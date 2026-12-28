@@ -1,4 +1,4 @@
-import { EVENT_TITLES } from "./event-titles";
+import type { EVENT_TITLES } from "./event-titles";
 import type { LogEv, RunState } from "./run";
 import { templates } from "./templates";
 
@@ -25,8 +25,12 @@ const T = templates(PUSH_TEXT);
 export const pushText = T.text;
 export const pushOf = T.of;
 
-const TITLE: Record<PushKey, string> = { sent: EVENT_TITLES.pushed, reached: EVENT_TITLES.pushed, githubOff: EVENT_TITLES.pushOff, noAccess: EVENT_TITLES.pushOff, moved: EVENT_TITLES.pushFailed, dirty: EVENT_TITLES.pushFailed, unreachable: EVENT_TITLES.pushFailed, noCopy: EVENT_TITLES.pushFailed };
-const TITLES = new Set([EVENT_TITLES.pushed, EVENT_TITLES.pushFailed, EVENT_TITLES.pushOff] as string[]);
+/** Written out and held to the list by the compiler: the request page opens with this file, and the whole list would come with it. */
+const NAMED = {
+  merged: "Merged", pushed: "Pushed to the remote", pushFailed: "Push failed", pushOff: "Not sent", tookSource: "Took changes from the source",
+} as const satisfies Pick<typeof EVENT_TITLES, "merged" | "pushed" | "pushFailed" | "pushOff" | "tookSource">;
+const TITLE: Record<PushKey, string> = { sent: NAMED.pushed, reached: NAMED.pushed, githubOff: NAMED.pushOff, noAccess: NAMED.pushOff, moved: NAMED.pushFailed, dirty: NAMED.pushFailed, unreachable: NAMED.pushFailed, noCopy: NAMED.pushFailed };
+const TITLES = new Set([NAMED.pushed, NAMED.pushFailed, NAMED.pushOff] as string[]);
 
 export function pushEntry(key: PushKey, vars: Record<string, string>, at: number, sha?: string): LogEv {
   return { actor: "Orchestrator", title: TITLE[key], text: pushText(key, vars), at, ...(sha ? { version: sha } : {}) };
@@ -35,18 +39,29 @@ export function pushEntry(key: PushKey, vars: Record<string, string>, at: number
 type Entry = Pick<LogEv, "title" | "text">;
 /** The last outcome after the run's last merge, or null (no merge, or none yet). */
 export function pushOutcome(log: readonly Entry[]): { key: PushKey; vars: Record<string, string> } | null {
-  const merge = log.findLastIndex((e) => e.title === EVENT_TITLES.merged);
+  const merge = log.findLastIndex((e) => e.title === NAMED.merged);
   if (merge < 0) return null;
   const last = log.slice(merge + 1).findLast((e) => TITLES.has(e.title));
   return last ? pushOf(last.text) : null;
 }
-export const needsPush = (log: readonly Entry[]): boolean => log.some((e) => e.title === EVENT_TITLES.merged) && pushOutcome(log) === null;
+export const needsPush = (log: readonly Entry[]): boolean => log.some((e) => e.title === NAMED.merged) && pushOutcome(log) === null;
 /** Outcomes a second try can't change on its own: a server setting or an owner, so the screen offers no Send again for them. */
 export const NO_RETRY: readonly PushKey[] = ["githubOff", "noAccess"];
 /** Send again: only after an outcome that didn't reach the source. */
 export function mayPushAgain(log: readonly Entry[]): boolean {
   const o = pushOutcome(log);
   return o !== null && o.key !== "sent" && o.key !== "reached";
+}
+/** A merge with no outcome yet is still going to be sent for this many days after the run's last change: as far back as the server looks. */
+export const SEND_DAYS = 7;
+/**
+ * What is left of sending the run's merge to where the project's code lives (`source`; null: nowhere, the merge is all):
+ * "due" while it goes on its own, "failed" once a person has to put something right and send it again, else null.
+ */
+export function sendLeft(log: readonly Entry[], source: string | null, changedAt: number, now: number): "due" | "failed" | null {
+  const o = pushOutcome(log);
+  if (o) return mayPushAgain(log) && !NO_RETRY.includes(o.key) ? "failed" : null;
+  return source !== null && needsPush(log) && now - changedAt < SEND_DAYS * 86_400_000 ? "due" : null;
 }
 
 /**
@@ -67,7 +82,7 @@ const TK = templates(TAKE_TEXT);
 export const takeText = TK.text;
 export const takeOf = TK.of;
 export const takeEntry = (key: TakeKey, vars: Record<string, string>, at: number, sha?: string): LogEv =>
-  ({ actor: "Orchestrator", title: EVENT_TITLES.tookSource, text: takeText(key, vars), at, ...(sha ? { version: sha } : {}) });
+  ({ actor: "Orchestrator", title: NAMED.tookSource, text: takeText(key, vars), at, ...(sha ? { version: sha } : {}) });
 
 export const PROJECT_SETTINGS = ".aidlc/project.json";
 /**

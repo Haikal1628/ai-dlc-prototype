@@ -7,17 +7,15 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import type { AdminCreatorBody, AdminCreatorDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { eq } from "drizzle-orm";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError, notFound } from "../../kernel/errors";
+import { notFound } from "../../kernel/errors";
 import { idParam } from "../../kernel/parse";
 import { recordActivity } from "../audit";
 import { actorPermissions, currentMutationActor, type Ctx, permsOf, rolesOf } from "../auth";
 import { checkTargetRank, users } from "../users";
 import { requireAppAdmin } from "./admin-access";
+import { refuse } from "./refuse";
 import { aidlcProjectCreators } from "./schema";
 
-export const ADMIN_ALWAYS = "Admins can always create projects.";
-const INACTIVE = "This user is turned off. Turn them on before letting them create projects.";
-const RANK = "You can't change this for a user whose permissions you don't all hold.";
 
 /** Whether `userId` was let create projects (beside the app's Admins, whom `mayCreateProject` checks first). */
 export async function isProjectCreator(tx: InTx, userId: string): Promise<boolean> {
@@ -48,10 +46,10 @@ export async function setAdminCreator(ctx: Ctx, rawId: string | undefined, b: Ad
     const u = await person(tx, id);
     const actor = await currentMutationActor(tx, ctx, null, "request");
     requireAppAdmin(actor);
-    if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms)) throw new ApiError("forbidden", RANK);
-    if (isAppAdmin(u.roles)) throw new ApiError("invalid_state", ADMIN_ALWAYS);
+    if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms)) throw refuse("forbidden", "refusal.creatorRank");
+    if (isAppAdmin(u.roles)) throw refuse("invalid_state", "refusal.creatorAdmin");
     // Turning an inactive person on is refused even when the row is already there; turning them off never is.
-    if (b.on && !u.isActive) throw new ApiError("invalid_state", INACTIVE);
+    if (b.on && !u.isActive) throw refuse("invalid_state", "refusal.creatorOff");
     const was = await isProjectCreator(tx, u.id);
     if (b.on === was) return dtoOf(u, was);
     if (b.on) await tx.insert(aidlcProjectCreators).values({ userId: u.id, grantedBy: actor.user.id });

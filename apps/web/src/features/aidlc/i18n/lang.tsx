@@ -1,5 +1,9 @@
 "use client";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useNavStarter } from "@/components/shell/nav-words";
+import { setFailWords } from "@/lib/client/api";
+import { inProductLanguage } from "@/lib/shared/nav";
 import { makeT, type Lang, type Messages, type T } from "./core";
 
 /**
@@ -21,4 +25,18 @@ export function useT(): T {
 export function useLang(): string {
   const v = useContext(LangContext);
   return v?.lang === "id" ? "id-ID" : "en-US";
+}
+
+/**
+ * Gives the API client this page's words for a failed call, on the pages in the viewer's language (`inProductLanguage`).
+ * During render, as `AuthProvider` gives the CSRF token: a child's first query runs before an effect here would; the
+ * effect takes them back once the shell is gone (a sign-in page, the starter kit). Browser only: the server module is
+ * shared by all requests.
+ */
+export function FailWords() {
+  const v = useContext(LangContext), here = inProductLanguage(usePathname(), useNavStarter());
+  const words = useMemo(() => (here && v ? { lang: v.lang, words: v.messages } : null), [here, v]);
+  if (typeof window !== "undefined") setFailWords(words);
+  useEffect(() => { setFailWords(words); return () => setFailWords(null); }, [words]);
+  return null;
 }

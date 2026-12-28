@@ -12,7 +12,7 @@ import { activity } from "../../../audit";
 import { spaceMembers } from "../../../spaces";
 import { aidlcPolicy, aidlcProjects } from "../../schema";
 import { PgRunStore } from "../../store";
-import { aidlcFixture } from "./fixture";
+import { aidlcFixture, placeProject } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 // The dev repositories root (AIDLC_REPOS_ROOT unset): the gitignored scratch area.
@@ -24,7 +24,8 @@ beforeEach(async () => {
 });
 afterAll(() => rmSync(REPO_DIR, { recursive: true, force: true }));
 const project = { name: "Tasks app", repoPath: REPO, slaHours: 24 };
-const create = () => call("POST", `${f.base}/project`, { token: f.token.owen, body: project });
+/** The project, as its Product Owner reads it. */
+const create = async () => { await placeProject(f.spaceId, project); return call("GET", `${f.base}/project`, { token: f.token.owen }); };
 // Route answers are read as loosely typed JSON in these tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (r: Response): Promise<any> => r.json();
@@ -38,19 +39,11 @@ describe("project", () => {
     expect((await call("GET", `${f.base}/project`, { token: f.token.obi })).status).toBe(404);
   });
 
-  it("the project Admin creates it once, recorded; an Observer may read but not create; a bad body is 400 after the guard", async () => {
-    expect((await call("POST", `${f.base}/project`, { token: f.token.obi, body: { name: "" } })).status).toBe(403);
-    expect((await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "relative/path" } })).status).toBe(400);
-    expect((await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "/srv/../etc" } })).status).toBe(400);
-    const missing = await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "no-such-repo" } });
-    expect([missing.status, (await json(missing)).error.message]).toEqual([400, "No folder named no-such-repo in the repositories root."]);
-    const made = await create();
-    expect(made.status).toBe(201);
-    // Decision 34 (Alvien, 22 Dec 2026): every project runs live; Practice is gone from the web.
-    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: true, killed: null });
-    expect((await create()).status).toBe(409);
-    expect(await actions("aidlc.project_create")).toBe(1);
-    expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });
+  it("New project is the only way to make one: a space's Product Owner and the app's Admin make none by its own address", async () => {
+    // It once took a folder's name here, without asking who may create projects or whether another project works in that folder.
+    for (const who of ["owen", "ana"] as const) expect((await call("POST", `${f.base}/project`, { token: f.token[who], body: project })).status, who).toBe(404);
+    expect(await db.select().from(aidlcProjects).where(eq(aidlcProjects.spaceId, f.spaceId))).toEqual([]);
+    expect(await actions("aidlc.project_create")).toBe(0);
   });
 
   it("settings change only by the project Admin, recorded with before and after; the same values record nothing", async () => {

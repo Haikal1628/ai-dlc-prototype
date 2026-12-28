@@ -4,12 +4,13 @@ import path from "node:path";
 import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
-import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
-import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { homeSecrets, readPreviewSlot, type Secrets, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
+import { checkLive } from "@starterkit/engine/src/live-watch";
 import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
@@ -29,7 +30,10 @@ import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
+import { watchFor } from "./watch";
+import { liveHandlers, liveWatch, type Look } from "./live-watch";
 import { activitySink } from "./activity";
+import { deployKeyValues } from "./deploy-keys";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
@@ -82,8 +86,12 @@ export const engineHome = (projectId: string, number: number) => path.join(tmpdi
 export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
+/** The deploy keys as the engine asks for them: what an Admin filled in (`deploy-keys.ts`), else the file on this computer. */
+const secretsOf = (home: string, keys: Map<string, string>): Secrets => (name) => keys.get(name) ?? homeSecrets(home)(name);
+/** Which two ports of this computer each project's app has: one folder for all of them, beside the projects' own. */
+export const portsHome = (projectId: string) => ({ dir: path.join(path.dirname(deployHome(projectId)), "ports"), project: projectId });
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
@@ -99,6 +107,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   },
   ...setupHandlers(on),
   ...pushHandlers(on),
+  ...liveHandlers(on, look),
 });
 
 /**
@@ -150,13 +159,16 @@ export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}, 
  * Q65: a run whose step failed for good. Its project's turn is freed and the next run in line woken, so one broken run
  * never blocks the others, and the app's Admins are told once per failed job (`key`). The cause goes to the server log
  * only. The turn is freed in its own transaction first, so a notice that cannot be sent never keeps it (logged, not thrown).
- * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it; a
- * deploy step under way is never parked (`systemStop`). A park that cannot be saved never keeps the turn either.
+ * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it. A
+ * deploy step has failed instead (`systemStop`): after a release the version before is put back, a step of its own queued
+ * here. A park that cannot be saved never keeps the turn either.
  */
 async function letGo(on: typeof db, spaceId: string, runId: string, key: string, cause?: unknown, notify: typeof notifyStepFailed = notifyStepFailed) {
   const at = { spaceIds: [spaceId], userId: null };
   log.warn({ runId, error: cause instanceof Error ? cause.name : "unknown", message: cause instanceof Error ? cause.message : undefined }, "aidlc: a step failed for good");
-  await parkFailed(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
+  await parkFailed(on, spaceId, runId)
+    .then((more) => (more ? enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId }) : null))
+    .catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
   const run = await withSpace(at, async (tx) => {
     const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
     if (!run) return null;
@@ -174,15 +186,28 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
 }
 
 const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
-async function parkFailed(on: typeof db, spaceId: string, runId: string) {
+/** What a run stopped by the system still does by itself: put the version before back. A parked one waits for a person. */
+const goesOn = (r: RunState): boolean => isDeployEffect(r.applying);
+/**
+ * The record of a run the system stops (`systemStop`), null when there is nothing to stop. An agent's step still open in it
+ * died with its worker: that its cost is unknown is said now, since a person may close the run before the engine reads it.
+ */
+function stopRecord<Ci, Qa>(rec: RunRecord<Ci, Qa>, cause: SystemStop, why: string, at: number, projectOnly = false) {
+  const stop = (run: RunState) => systemStop(run, cause, why, at, projectOnly);
+  if (stop(rec.run) === rec.run) return null;
+  const { open } = rec;
+  return recordWith({ ...rec, ...withoutOpen(rec) }, stop(open ? callFailed(rec.run, at, open.agent, open.attempt, null) : rec.run));
+}
+/** True when the run has a next step of its own all the same (`goesOn`). */
+async function parkFailed(on: typeof db, spaceId: string, runId: string): Promise<boolean> {
   const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
-  if (!run) return;
+  if (!run) return false;
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: run.projectId, on });
   const rec = await store.load(run.number);
-  const parked = rec && systemStop(rec.run, "stepFailed", STEP_FAILED, Date.now());
-  if (!rec || parked === rec.run) return;
-  const out = recordWith(rec, parked!);
+  const out = rec && stopRecord(rec, "stepFailed", STEP_FAILED, Date.now());
+  if (!out) return false;
   await store.save(out.record, out.events, rec.seq);
+  return goesOn(out.record.run);
 }
 
 /**
@@ -304,7 +329,13 @@ async function logQueued(on: typeof db, spaceId: string, projectId: string, numb
   await store.save(out.record, out.events, rec.seq);
 }
 
-async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Advanced> {
+/** How often the worker looks whether a person stopped the step under way. */
+const LOOK_MS = 2_000;
+const CHANGED = "A person changed this run while it was at work.";
+
+const LOOKED_AT = "The worker is looking at the project's live app; this step goes on in a moment.";
+
+async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Turn> {
   const at = { spaceIds: [spaceId], userId: null };
   const now = deps.now ?? Date.now;
   const found = await withSpace(at, async (tx) => {
@@ -316,7 +347,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if (!found) return skip("The run does not exist.");
   const { run, project } = found;
   // Nothing waits on a recorded or ended run: a silent skip.
-  if (run.source === "recorded") return skip("A recorded run is read-only.");
+  if (run.source === "recorded") return skip("A recorded request is read-only.");
   // Ended means nothing left to apply: a run killed at G3 still stops its test server (kontrak G3). Nothing else is applied
   // to an ended run.
   const held = (run.record as RunRecord).run as RunState;
@@ -339,16 +370,20 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     await endPreview(held);
     return skip("The run has ended.");
   }
+  // Parked, it waits for a person, and so does a decision not applied yet (an approved merge): no switch, source or git is
+  // touched for it, only its own test server is stopped.
+  if (run.stage === "parked" && !isDeployEffect(held.applying)) {
+    await endPreview(held);
+    return skip("The run is parked: a person decides what happens next.");
+  }
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
   const stop = async (cause: SystemStop, why: string, projectOnly = false): Promise<Advanced> => {
     const rec = await store.load(run.number);
-    const parked = rec && systemStop(rec.run, cause, why, now(), projectOnly);
-    if (rec && parked !== rec.run) {
-      const out = recordWith(rec, parked!);
-      await store.save(out.record, out.events, rec.seq);
-    }
-    if (parked) await endPreview(parked);
-    return skip(why);
+    const out = rec && stopRecord(rec, cause, why, now(), projectOnly);
+    if (out) await store.save(out.record, out.events, rec.seq);
+    if (rec) await endPreview((out?.record ?? rec).run);
+    // A release that could not run at all: the version before is put back next, a step of its own.
+    return { ...skip(why), more: Boolean(out && goesOn(out.record.run)) };
   };
   const applying = held.applying;
   // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut
@@ -409,11 +444,12 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
   // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
   // fails fails the step.
-  const { files: attached, missing } = await runAttachments(on, spaceId, runId);
+  // A deploy step reads none of them: the change is in main already.
+  const { files: attached, missing } = underWay ? { files: [], missing: [] } : await runAttachments(on, spaceId, runId);
   if (missing.length) {
     const rec = await store.load(run.number);
-    const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());
-    if (rec && parked && parked !== rec.run) { const o = recordWith(rec, parked); await store.save(o.record, o.events, rec.seq); }
+    const out = rec && !isEnded(rec.run) ? stopRecord(rec, "stepFailed", missingFilesText(missing), now()) : null;
+    if (rec && out) await store.save(out.record, out.events, rec.seq);
     // Like any step that failed for good: its turn freed, the next run woken, the app's Admins told once.
     await letGo(on, spaceId, runId, `missing-attachment:${runId}:${rec?.seq ?? 0}`, undefined, deps.notifyFailed);
     return { stepped: true, more: false };
@@ -421,9 +457,18 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const copyAttached = async (n: number, wd: string) => {
     if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
   };
+  // A person may stop the work while the step runs, and an agent's step has no limit of its own: Stop AI here or everywhere,
+  // or an act on the run itself, which would refuse the step's save anyway. A deploy step is finished whatever they do.
+  const cut = new AbortController();
+  const stopped = () => withSpace(at, async (tx) => {
+    const [x] = await tx.select({ seq: r.seq, killedAt: p.killedAt }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(eq(r.id, runId));
+    return !x || Boolean(x.killedAt) || store.movedOn(run.number, x.seq) || Boolean(await orgKilled(tx));
+  }, on);
+  // Read for a deploy step only: no agent's step has a key anywhere near it.
+  const keys = isDeployEffect(applying) ? await withSpace(at, (tx) => deployKeyValues(tx, project.id), on) : new Map<string, string>();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
@@ -431,9 +476,24 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
-    onPrepared: copyAttached,
+    onPrepared: copyAttached, signal: cut.signal, secrets: secretsOf(deployHome(project.id), keys),
   });
-  const out = await engine.step(run.number).finally(() => sink.close());
+  const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
+  // A release or a rollback has production to itself: the watch may be starting the version that goes (`live-watch.ts`).
+  const step = () => engine.step(run.number), alone = applying?.kind === "release" || applying?.kind === "rollback";
+  let out: Awaited<ReturnType<Engine["step"]>>;
+  try {
+    const did = alone ? await trySessionLock(on.$client, "aidlcProduction", project.id, step) : { held: true as const, value: await step() };
+    if (!did.held) return { ...skip(LOOKED_AT), retry: true };
+    out = did.value;
+  } catch (e) {
+    // What the person did stands. A change this step already put on the run's branch is undone, and told, by the next one.
+    if (e instanceof StaleWrite) return { stepped: false, more: true, why: CHANGED };
+    throw e;
+  } finally {
+    endWatch();
+    await sink.close();
+  }
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final
@@ -449,6 +509,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   }
   return { stepped: true, more: out.more };
 }
+
+/** The worker's loop over the live apps (`live-watch.ts`), with the engine's look; returns stop. */
+const look: Look = ({ keys, ...x }) => checkLive({ ...x, secrets: secretsOf(x.home, keys), now: Date.now });
+export const startLiveWatch = (on: typeof db) => liveWatch(on, look);
 
 /** The minute's sweep (`aidlc.start`): the runs sent while AI was stopped start once both switches are off (`wakeWaiting`). */
 export const startSweep = (on: typeof db): Promise<string[]> => wakeWaiting(on);

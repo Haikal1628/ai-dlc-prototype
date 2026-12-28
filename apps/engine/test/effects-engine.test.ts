@@ -2,9 +2,10 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
-import { decideG1, decideG2, decideParked, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { decideG1, decideG2, decideParked, gateTimeout, systemStop, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
+import { sh } from "../src/proc";
 import { git, ORCHESTRATOR } from "../src/git";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents } from "../src/stub";
@@ -85,6 +86,18 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect((await titles(store, 1)).filter((t) => t === "Merged")).toHaveLength(1);
   });
 
+  test("a run parked with its approved merge pending waits for a person: a step merges nothing", async () => {
+    const { dir, store, engine } = await setup("fx-parked");
+    await apiSubmit(store, 1);
+    await engine.advance(1);
+    await apiDecide(store, 1, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+    await apiDecide(store, 1, (r) => systemStop(r, "stepFailed", "It was tried several times and failed each time.", Date.now()));
+    expect(await engine.step(1)).toMatchObject({ more: false, run: { stage: "parked", applying: { kind: "merge" } } });
+    expect(await mergesOf(dir, 1)).toBe(0);
+    await apiDecide(store, 1, (r) => decideParked(r, { person: "Sari", role: "Admin" }, "resume", "", Date.now()));
+    expect((await engine.advance(1)).stage).toBe("merged");
+  });
+
   test("code that moved after G2 is not merged: the run parks for an Approver, the decision marked not applied", async () => {
     const { dir, store, engine } = await setup("fx-moved");
     await apiSubmit(store, 1);
@@ -122,6 +135,22 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect(back.stage).toBe("g1");
     expect(back.baselineVersion).not.toBe(atG1.baselineVersion);
     expect(back.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("a new plan for a run whose G1 went past its time waits at G1 again: no code before a person approves", async () => {
+    const { dir, store, engine } = await setup("fx-replan-g1");
+    await apiSubmit(store, 1, FULL);
+    expect((await engine.advance(1)).stage).toBe("g1");
+    for (let i = 0; i < 2; i++) await apiDecide(store, 1, (r) => gateTimeout(r, Date.now()));
+    await apiDecide(store, 1, (r) => decideParked(r, RINA, "replan", "Keep it to one line.", Date.now()));
+    const again = await engine.advance(1);
+    expect(again).toMatchObject({ stage: "g1", baselineVersion: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const seen = await titles(store, 1);
+    expect(seen.filter((t) => t === "Goal Baseline, spec and acceptance tests ready")).toHaveLength(2);
+    for (const code of ["Acceptance tests locked", "Replan ready", "Code and self-tests pushed"]) expect(seen).not.toContain(code);
+    expect((await git(dir, "diff", "--name-only", "main..aidlc/run-1", "--", "src")).out.trim()).toBe("");
+    await apiDecide(store, 1, (r) => decideG1(r, ANA, "approve", "", Date.now()));
+    expect((await engine.advance(1)).stage).toBe("verified");
   });
 });
 
@@ -173,6 +202,13 @@ describe("merge conflict: two runs change the same file", () => {
     const main = (await git(dir, "rev-parse", "main")).out.trim();
     expect((await git(dir, "merge-base", "main", "aidlc/run-2")).out.trim()).toBe(main);
     expect((await git(dir, "show", `aidlc/run-2:${runDir(2)}${ARTIFACTS.request}`)).out).toContain("Requested by Rina.");
+    // The computer may go off at any moment of it: the branch never stood on a commit without the run's own files.
+    const stood = (await git(dir, "reflog", "show", "--format=%H", "aidlc/run-2")).out.trim().split(/\r?\n/);
+    expect(stood).toContain((await git(dir, "rev-parse", "aidlc/run-2")).out.trim());
+    const without: string[] = [];
+    // The oldest one is where the branch was made, before the run wrote anything.
+    for (const c of stood.slice(0, -1)) if ((await sh(["git", "cat-file", "-e", `${c}:${runDir(2)}${ARTIFACTS.request}`], dir)).exit !== 0) without.push(c);
+    expect(without).toEqual([]);
     await apiDecide(store, 2, (x) => decideG2(x, DIMAS, "approve", "Evidence read again", Date.now()));
     expect((await second.advance(2)).stage).toBe("merged");
     expect((await git(dir, "show", "main:src/farewell.ts")).out).toMatch(/See you/);

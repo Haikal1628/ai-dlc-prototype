@@ -9,6 +9,7 @@ import { db } from "../../../../kernel/db";
 import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
 import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
+import { HOME_PROJECTS_MAX, slotRuns } from "../../service";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -64,6 +65,42 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.runs.spentUsd).toBeNull();
     expect(s.tiles).not.toHaveProperty("budget");
     expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("a Product Owner role lent for an away period (PRD 4.4) brings its decisions to the delegate's Home, and nothing it can't do", async () => {
+    const H = 3_600_000, lend = (from: number, to: string) => call("POST", `${f.base}/away`, {
+      token: f.token.owen, body: { start: new Date(Date.now() + from * H).toISOString(), end: new Date(Date.now() + (from + 24) * H).toISOString(), delegations: [{ role: "Owner", to }] },
+    });
+    // Not yet: the period starts in two days.
+    expect((await lend(48, f.ids.dimas)).status).toBe(201);
+    expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
+    expect((await lend(-1, f.ids.dimas)).status).toBe(201);
+    const s = await json(await home(f.token.dimas));
+    expect(s.needsAction).toMatchObject({ total: 1, items: [{ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Owen"] }] });
+    // What stays the lender's: the project's settings and Stop AI are asked of the person's own role, and so is what was spent.
+    expect(s.projects.map((x: { roles: string[] }) => x.roles)).toEqual([["Member"]]);
+    expect(s.runs.spentUsd).toBeNull();
+    // The lender keeps the decision and sees who else may take it; nobody else gets it.
+    expect((await json(await home(f.token.owen))).needsAction.items[0].pool).toEqual(["Rina", "Dimas"]);
+    expect((await json(await home(f.token.eko))).needsAction.total).toBe(0);
+  });
+
+  it("more projects than Home lists: the one with a request under way is listed, the rest are counted, and no decision is lost", async () => {
+    const many = Array.from({ length: HOME_PROJECTS_MAX + 5 }, (_, i) => ({ spaceId: Bun.randomUUIDv7(), id: Bun.randomUUIDv7(), n: String(i).padStart(3, "0") }));
+    await db.insert(spaces).values(many.map((x) => ({ id: x.spaceId, code: `many-${x.n}`, name: `Many ${x.n}`, status: x.n === "000" ? ("archived" as const) : ("active" as const) })));
+    await db.insert(aidlcProjects).values(many.map((x) => ({ id: x.id, spaceId: x.spaceId, name: `A project ${x.n}`, repoPath: `many-${x.n}` })));
+    // By name both projects with a request come last: "Other app" and "Tasks app".
+    const s = await json(await home(f.token.ana));
+    const listed = s.projects.map((x: { name: string }) => x.name) as string[];
+    expect([listed.length, s.projectsLeftOut]).toEqual([HOME_PROJECTS_MAX, 7]);
+    expect(listed.slice(0, 2)).toEqual(["Other app", "Tasks app"]);
+    // An archived one is the first to be left out.
+    expect(listed).not.toContain("A project 000");
+    expect(s.needsAction.total).toBe(2);
+    const decisions = await json(await call("GET", "/v1/aidlc/decisions", { token: f.token.ana }));
+    expect(decisions.items.map((x: { projectName: string }) => x.projectName).sort()).toEqual(["Other app", "Tasks app"]);
+    // Everything fits: nothing is said to be left out.
+    expect((await json(await home(f.token.owen))).projectsLeftOut).toBe(0);
   });
 
   it("each project says whether its space is archived (a field only: Home still lists it)", async () => {
@@ -149,6 +186,15 @@ describe("GET /v1/aidlc/home", () => {
     // A part without the project, or a malformed one, is 400 before anything is read.
     expect((await home(f.token.dimas, "?part=shop")).status).toBe(400);
     expect((await home(f.token.dimas, `?projectId=${a}&part=Shop!`)).status).toBe(400);
+  });
+
+  it("a released or rolled back request is over: its part does not count it, and it stands in nobody's way", async () => {
+    await db.insert(aidlcParts).values([{ id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "shop", name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"], position: 0 }]);
+    for (const [n, stage] of [[2, "live"], [3, "rolledBack"], [4, "building"]] as const) await place(f.spaceId, a, n, (r) => ({ ...verified(r), stage }));
+    await db.update(aidlcRuns).set({ area: "shop" }).where(eq(aidlcRuns.projectId, a));
+    // Run 1 waits at its final approval and run 4 is being built.
+    expect((await json(await home(f.token.dimas))).projects.find((p: { id: string }) => p.id === a).parts).toEqual([{ id: "shop", name: "Shop pages and cart", active: 2 }]);
+    expect((await db.transaction((tx) => slotRuns(tx, a))).map((x) => x.number).sort()).toEqual([1, 4]);
   });
 });
 

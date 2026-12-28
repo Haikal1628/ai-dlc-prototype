@@ -43,7 +43,7 @@ const NOW: readonly DeskState[] = ["working", "asking", "waiting", "stopped"];
 const inkOf = (d: Desk) => (d.sentBack ? "text-degraded-ink" : INK[d.state]);
 /** Off this run: drawn as an empty dashed circle. */
 const quiet = (d: Desk) => d.state === "unassigned" || d.state === "skipped";
-const discFill = (d: Desk) => (quiet(d) || d.kind !== "agent" ? "bg-tray text-fg-2" : cn(roleFill(d.role), "text-role-on"));
+const discFill = (d: Desk) => (quiet(d) || d.kind !== "agent" ? "bg-tray text-fg-2" : roleFill(d.role));
 
 function Mark({ desk, className }: { desk: Desk; className?: string }) {
   return <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", desk.sentBack ? "bg-degraded-mark" : MARK[desk.state], className)} />;
@@ -250,7 +250,7 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
   const decide = onOpenDecision != null && DECIDING.includes(desk.state);
   const own = details[desk.as ?? desk.id];
   const doing = own?.doing ?? (NOW.includes(desk.state) ? now : desk.sentBack?.by ? t("net.doing.passedBack", { who: name(desk.sentBack.by) })
-    : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.state as "done"}`));
+    : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.off ? "off" : (desk.state as "done")}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
   // Less text (Q48): the row says the round, the "i" beside Tries what happens at the limit.

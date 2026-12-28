@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
+import { BUN } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, viewport: { width: 1440, height: 900 } });
 for (const { height, active, motion } of [
@@ -88,7 +89,7 @@ for (const { height, active, motion } of [
     sourceRevision: process.env.E2E_SOURCE_REVISION ?? null,
     probeSha256: createHash("sha256").update(readFileSync(import.meta.filename)).digest("hex"),
     buildId: readFileSync(path.resolve(import.meta.dirname, "../../", process.env.NEXT_DIST_DIR ?? ".next-e2e", "BUILD_ID"), "utf8").trim(),
-    runtime: { node: process.version, bun: execFileSync("bun", ["--version"], { encoding: "utf8" }).trim(), browser: page.context().browser()?.version(), platform: process.platform },
+    runtime: { node: process.version, bun: execFileSync(BUN, ["--version"], { encoding: "utf8" }).trim(), browser: page.context().browser()?.version(), platform: process.platform },
     conditions: { cpuThrottle: 4, cache, viewport: page.viewportSize(), active, motion, theme: active ? "dark" : "light" },
     frames: "frames.json", settledScreenshot: "settled.png", captures,
   };

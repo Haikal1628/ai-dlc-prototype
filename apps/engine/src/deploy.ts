@@ -1,27 +1,35 @@
 import { spawn } from "node:child_process";
-import { connect } from "node:net";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
-import { replaceFile, sh, scrubbedEnv } from "./proc";
+import { forgetWorktree, gitRun, halfMade } from "./git";
+import { portAnswers } from "./ports";
+import { alive, projectEnv, replaceFile, sh, stopPid, stopRest } from "./proc";
 
 /**
  * The deploy's machinery (kontrak G3 sections 3, 7 and 8; PRD 8.6 step 2): code, no agent. Settings come from the merge
  * commit's `.aidlc/project.json`; each target runs from its own git worktree under the deploy home, never the working copy
- * the engine moves between run branches. A server the engine starts is recorded by PID and start time the moment it
- * starts, and stopped by that PID only after its start time says it is still the same process (never by name). Deploy
- * keys come from the engine's secret store, reach only the production and rollback commands, and are masked in every
- * line the run log keeps. The raw command logs stay in the deploy home, beside `secrets.json`, and are as private.
+ * the engine moves between run branches: a new one for each test server, one that stays for production (`live-folder.ts`).
+ * A server the engine starts is recorded by PID and start time the moment it starts, and stopped by that PID only after
+ * its start time says it is still the same process (never by name). Deploy keys come from the engine's secret store, reach
+ * only the production and rollback commands, and are masked in every line the run log keeps. The raw command logs stay in
+ * the deploy home, beside `secrets.json`, and are as private.
  */
 
 /** A version that was live, newest last: where a rollback goes back to. */
 export interface Release { run: number; sha: string }
 /**
  * What runs a target: its run, the commit, the process the engine started (null: none running, or a deploy script that
- * exited), when it started, its folder; production keeps the releases before it (`history`, newest last).
+ * exited), when it started, its folder; production keeps the releases before it (`history`, newest last) and, after a
+ * rollback, whose release it took out (`undone`), so one whose save was lost is never tried again. `unbegun`: a release
+ * whose command has not run. `script`: a deploy script put a version live here, so its address may answer with no process
+ * of the engine's. Production with no version live has no commit (`sha` empty).
  */
-export interface Slot { run: number; sha: string; pid: number | null; startedAt: number | null; dir: string | null; at: number; history?: Release[] }
+export interface Slot {
+  run: number; sha: string; pid: number | null; startedAt: number | null; dir: string | null; at: number; history?: Release[];
+  undone?: { run: number; nothingBefore: boolean }; unbegun?: boolean; script?: boolean;
+}
 /** One deploy command as the log keeps it: the command, how it ended (null: still running as the server), its last lines. */
 export interface DeployRun { step: DeployStep; command: string; exit: number | null; ms: number; tail: string }
 export interface Launched { health: Health; failed: string | null; pid: number | null; startedAt: number | null; run: DeployRun }
@@ -30,13 +38,18 @@ export type Secrets = (name: string) => string | undefined;
 export const deployDir = (home: string) => path.join(home, "deploy");
 const slotFile = (home: string, target: HealthTarget) => path.join(deployDir(home), `${target}.json`);
 
+/** What a commit's `.aidlc/project.json` holds under `deploy`, not judged yet: null when the file is missing there. */
+export async function deployAt(repo: string, sha: string): Promise<{ raw: unknown } | { ok: false; problem: string } | null> {
+  const r = await gitRun(["show", `${sha}:.aidlc/project.json`], repo);
+  if (r.exit !== 0) return null;
+  let all: unknown;
+  try { all = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
+  return { raw: all && typeof all === "object" ? (all as Record<string, unknown>).deploy : undefined };
+}
 /** The project's deploy settings at a commit: null when `.aidlc/project.json` has none (or the file is missing there). */
 export async function readDeploy(repo: string, sha: string): Promise<DeployRead | null> {
-  const r = await sh(["git", "show", `${sha}:.aidlc/project.json`], repo);
-  if (r.exit !== 0) return null;
-  let raw: unknown;
-  try { raw = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
-  return deployOf(raw && typeof raw === "object" ? (raw as Record<string, unknown>).deploy : undefined);
+  const at = await deployAt(repo, sha);
+  return at && "raw" in at ? deployOf(at.raw) : at;
 }
 
 /**
@@ -45,7 +58,7 @@ export async function readDeploy(repo: string, sha: string): Promise<DeployRead 
  * merge (none of a run's) is read as it is. Not a sandbox: the commands still run that commit's code.
  */
 export async function readOwnerDeploy(repo: string, sha: string): Promise<DeployRead | null> {
-  const parents = (await sh(["git", "rev-list", "--parents", "-n", "1", sha], repo)).out.trim().split(/\s+/);
+  const parents = (await gitRun(["rev-list", "--parents", "-n", "1", sha], repo)).out.trim().split(/\s+/);
   return readDeploy(repo, parents.length >= 3 ? parents[1]! : sha);
 }
 
@@ -58,24 +71,16 @@ export async function readReleaseDeploy(repo: string, sha: string): Promise<Depl
   return (await readOwnerDeploy(repo, sha)) ?? readDeploy(repo, sha);
 }
 
-/**
- * The default secret store: `<home>/deploy/secrets.json`, `{ "NAME": "value" }`, filled in by a person outside the target
- * repository (agents never hold secrets, PRD §4). Read on every call, so a key added while a run waits counts on resume.
- */
 /** A commit's `deploy.preview` (kontrak-agent-0.79 section 5): null when the commit or the setting is not there. */
 export async function readPreview(repo: string, sha: string): Promise<PreviewRead | null> {
-  const r = await sh(["git", "show", `${sha}:.aidlc/project.json`], repo);
-  if (r.exit !== 0) return null;
-  let raw: unknown;
-  try { raw = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
-  return previewOf(raw && typeof raw === "object" ? (raw as Record<string, unknown>).deploy : undefined);
+  const at = await deployAt(repo, sha);
+  return at && "raw" in at ? previewOf(at.raw) : at;
 }
-/** A port of 127.0.0.1 the system has free now (taken again before the server binds, the launch's own check says so). */
 /**
  * A port on 127.0.0.1 that nothing answers on, for a run's test server: a random one in 20000-39999, probed by connecting.
  * The engine opens no listener of its own (AGENTS.md section 1), so it never binds one to find out. A refused connection is
  * free; anything else (an answer, another error, no reply in 4 s; Windows takes about 2 s to refuse) counts as taken.
- * Another program may still take it before the server starts: `startPreview` says so.
+ * Another program may still take it before the server starts: `serveRun` says so.
  */
 export async function freePort(tries = 12): Promise<number> {
   for (let i = 0; i < tries; i++) {
@@ -84,22 +89,15 @@ export async function freePort(tries = 12): Promise<number> {
   }
   throw new Error("No free port on 127.0.0.1.");
 }
-function portAnswers(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const c = connect({ host: "127.0.0.1", port });
-    const done = (taken: boolean) => { c.destroy(); resolve(taken); };
-    c.setTimeout(4000, () => done(true));
-    c.once("connect", () => done(true));
-    c.once("error", (e: NodeJS.ErrnoException) => done(e.code !== "ECONNREFUSED"));
-  });
-}
 /**
  * A run's test server as the engine keeps it: its own process (PID and start time), its folder and its address. `stuck`:
  * its process would not stop; it is not tried again on every save, only before a new one starts.
  */
 export interface PreviewSlot { pid: number | null; startedAt: number | null; dir: string; url: string; stuck?: boolean }
 export const previewDir = (home: string) => path.join(home, "preview");
-const previewFile = (home: string, id: number) => path.join(previewDir(home), `run-${id}.json`);
+/** Where a run's own server gets its checkout. */
+export const previewFolder = (home: string, id: number) => path.join(previewDir(home), `run-${id}`);
+const previewFile = (home: string, id: number) => `${previewFolder(home, id)}.json`;
 export function readPreviewSlot(home: string, id: number): PreviewSlot | null {
   const f = previewFile(home, id);
   if (!existsSync(f)) return null;
@@ -124,18 +122,22 @@ export async function stopRunPreview(repo: string | null, home: string, id: numb
   if (repo) await dropWorktree(repo, slot.dir);
   else { try { rmSync(slot.dir, { recursive: true, force: true }); } catch { /* a folder Windows still holds: left, the record goes */ } }
   // Best effort: a log Windows still holds stays; the record goes, so nothing names a process any more.
-  try { rmSync(path.join(previewDir(home), `run-${id}.log`), { force: true }); } catch { /* left for the next start */ }
+  try { rmSync(`${previewFolder(home, id)}.log`, { force: true }); } catch { /* left for the next start */ }
   writePreviewSlot(home, id, null);
   return true;
 }
 /** A clean checkout of `sha` for a run's test server, as its own detached worktree in the engine home. */
-export async function previewTree(repo: string, dir: string, sha: string): Promise<void> {
+async function previewTree(repo: string, dir: string, sha: string): Promise<void> {
   rmSync(dir, { recursive: true, force: true });
-  await sh(["git", "worktree", "prune"], repo);
-  const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+  await forgetWorktree(repo, dir);
+  const r = await gitRun(["worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
 }
 
+/**
+ * The default secret store: `<home>/deploy/secrets.json`, `{ "NAME": "value" }`, filled in by a person outside the target
+ * repository (agents never hold secrets, PRD §4). Read on every call, so a key added while a run waits counts on resume.
+ */
 export function homeSecrets(home: string): Secrets {
   return (name) => {
     const f = path.join(deployDir(home), "secrets.json");
@@ -188,26 +190,22 @@ export function takeSlot(home: string, target: HealthTarget, s: Slot): boolean {
 /** A clean checkout of `sha` for one target, as its own git worktree outside the target project; reused when it exists. */
 export async function worktree(repo: string, home: string, target: HealthTarget, sha: string): Promise<string> {
   const dir = path.join(deployDir(home), `${target}-${sha.slice(0, 12)}`);
-  if (existsSync(path.join(dir, ".git"))) return dir;
+  if (existsSync(path.join(dir, ".git")) && !halfMade(dir)) return dir;
   mkdirSync(deployDir(home), { recursive: true });
   rmSync(dir, { recursive: true, force: true });
-  await sh(["git", "worktree", "prune"], repo);
-  const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+  await forgetWorktree(repo, dir);
+  const r = await gitRun(["worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   return dir;
 }
 /** Removes a target's checkout; a folder a process still holds open (Windows) is left for the next prune, never an error. */
 export async function dropWorktree(repo: string, dir: string | null): Promise<void> {
   if (!dir || !existsSync(dir)) return;
-  const r = await sh(["git", "worktree", "remove", "--force", dir], repo);
+  const r = await gitRun(["worktree", "remove", "--force", dir], repo);
   if (r.exit !== 0) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held open: pruned later */ } }
-  await sh(["git", "worktree", "prune"], repo);
+  await forgetWorktree(repo, dir);
 }
 
-/** Whether the process still runs (signal 0 checks without touching it). */
-export function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
-}
 /** When the process started (ms since 1970), from the operating system; null when it is gone or cannot be read. */
 export async function processStart(pid: number): Promise<number | null> {
   // Read twice at most, the second time with longer: PowerShell on a busy Windows can take over 20 s to start, and a time
@@ -224,34 +222,25 @@ export async function processStart(pid: number): Promise<number | null> {
 }
 /** How far the operating system's start time may be from the one the engine wrote and still be the same process. */
 const SAME_PROCESS_MS = 60_000;
-/** Stops a process the engine started, with its children, by its own PID (never by name). True once it is gone. */
-async function stopPid(pid: number): Promise<boolean> {
-  if (!alive(pid)) return true;
-  if (process.platform === "win32") await sh(["taskkill", "/PID", String(pid), "/T", "/F"], process.cwd(), 30_000);
-  else {
-    for (const sig of ["SIGTERM", "SIGKILL"] as const) {
-      try { process.kill(-pid, sig); } catch { /* not a group leader */ }
-      try { process.kill(pid, sig); } catch { /* already gone */ }
-      for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(100);
-      if (!alive(pid)) return true;
-    }
-  }
-  for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(100);
-  return !alive(pid);
-}
+type Started = { pid: number | null; startedAt: number | null };
 /**
  * Stops the server a slot names when it is still the process the engine started: a PID whose start time differs (the
  * server ended and the number went to another program, after a restart for instance) is left alone, as already gone.
  * False when the engine's own server is still running afterwards, or when whether it is ours cannot be told.
  */
-export async function stopOwn(s: { pid: number | null; startedAt: number | null }): Promise<boolean> {
-  if (s.pid == null || !alive(s.pid)) return true;
-  if (s.startedAt != null) {
-    const started = await processStart(s.pid);
-    if (started == null) return !alive(s.pid);
-    if (Math.abs(started - s.startedAt) > SAME_PROCESS_MS) return true;
-  }
-  return stopPid(s.pid);
+export async function stopOwn(s: Started): Promise<boolean> {
+  const own = await ownProcess(s);
+  return own === null ? false : own ? stopPid(s.pid!) : true;
+}
+/** Whether what the engine started there still runs; one whose start time cannot be read counts as running. */
+export const isOwn = async (s: Started): Promise<boolean> => (await ownProcess(s)) !== false;
+/** Null: a process of that number runs, and whether it is the engine's cannot be told. */
+async function ownProcess(s: Started): Promise<boolean | null> {
+  if (s.pid == null || !alive(s.pid)) return false;
+  if (s.startedAt == null) return true;
+  const started = await processStart(s.pid);
+  if (started == null) return alive(s.pid) ? null : false;
+  return Math.abs(started - s.startedAt) <= SAME_PROCESS_MS;
 }
 
 /** Whether an address is this computer's own (a production the engine runs here, as the local deploy does). */
@@ -265,10 +254,13 @@ export function listenEnv(url: string, target: HealthTarget): Record<string, str
   return { PORT: port, ...(local ? { HOST: "127.0.0.1" } : {}) };
 }
 
+/** How `launch` begins to say that another program has the address. */
+export const ADDRESS_TAKEN = "Something already answers at";
 const tailOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim().split(/\r?\n/).slice(-20).join("\n") : "");
-async function answers(url: string): Promise<number | null> {
+export async function answers(url: string, signal?: AbortSignal): Promise<number | null> {
+  const limit = AbortSignal.timeout(5_000);
   try {
-    const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
+    const res = await fetch(url, { redirect: "manual", signal: signal ? AbortSignal.any([signal, limit]) : limit });
     await res.body?.cancel();
     return res.status;
   } catch { return null; }
@@ -281,11 +273,12 @@ async function answers(url: string): Promise<number | null> {
  * otherwise pass for this version. A command that exits non-zero, or cannot start, fails. Anything still running when the
  * step fails is stopped (when it will not stop, `pid` still names it and the step fails). `onStart` gets the PID the moment the process starts, so a crash during the health check never
  * loses it. The environment is the CI's (no person's keys) plus `extraEnv`, then the address's PORT and HOST, which a
- * key never overrides; the home folder is the deploy home's own, kept while the server runs.
+ * key never overrides; the home folder is the deploy home's own, kept while the server runs. `signal`: a person stopped
+ * the work, so the wait ends and what was started is stopped like after any failed step.
  */
 export async function launch(o: {
   cwd: string; command: string[]; url: string; target: HealthTarget; step: DeployStep; timeoutSec: number; logFile: string; homeDir: string;
-  extraEnv: Record<string, string>; secrets: readonly string[]; pollMs: number; checkFree: boolean; onStart?: (pid: number, startedAt: number) => void;
+  extraEnv: Record<string, string>; secrets: readonly string[]; pollMs: number; checkFree: boolean; onStart?: (pid: number, startedAt: number) => void; signal?: AbortSignal;
 }): Promise<Launched> {
   const t0 = performance.now();
   const done = (failed: string | null, health: Health, pid: number | null, startedAt: number | null, exit: number | null): Launched => ({
@@ -299,12 +292,11 @@ export async function launch(o: {
     const taken = await answers(o.url);
     if (taken != null) {
       writeFileSync(o.logFile, "");
-      return done(`Something already answers at ${new URL(o.url).href} (${taken}): the address is taken, so its health would not be this version's. Stop it, then try again.`, health(taken, 0, 1), null, null, null);
+      return done(`${ADDRESS_TAKEN} ${new URL(o.url).href} (${taken}): the address is taken, so its health would not be this version's. Stop it, then try again.`, health(taken, 0, 1), null, null, null);
     }
   }
   mkdirSync(o.homeDir, { recursive: true });
-  const h = o.homeDir;
-  const env = { ...scrubbedEnv(), HOME: h, USERPROFILE: h, HOMEPATH: h, APPDATA: h, LOCALAPPDATA: h, ...o.extraEnv, ...listenEnv(o.url, o.target) };
+  const env = { ...projectEnv(o.homeDir), ...o.extraEnv, ...listenEnv(o.url, o.target) };
   const out = openSync(o.logFile, "w");
   let exit: number | null = null, error: string | null = null;
   // `bun` is the engine's own runtime: started by its path, so a Windows `bun.cmd` shim never reads the arguments.
@@ -323,9 +315,9 @@ export async function launch(o: {
     if (exit != null && exit !== 0) { failed = `${o.command.join(" ")} exited with code ${exit}.`; break; }
     checks++;
     const c0 = performance.now();
-    status = await answers(o.url);
+    status = await answers(o.url, o.signal);
     last = Math.max(0, Math.round(performance.now() - c0));
-    if (healthPassed(status) || Date.now() >= deadline) break;
+    if (healthPassed(status) || Date.now() >= deadline || o.signal?.aborted) break;
     await Bun.sleep(o.pollMs);
   }
   // A server that answered and then exited with an error (it lost its port, say) did not pass.
@@ -337,4 +329,39 @@ export async function launch(o: {
   if (stuck) failed = `${failed ?? "The health check did not pass."} Its process ${child.pid} did not stop.`;
   const pid = (healthy && running) || stuck ? child.pid! : null;
   return done(failed, health(status, last, checks), pid, pid != null ? startedAt : null, pid != null ? null : exit);
+}
+
+/**
+ * A run's own server as it was started: its address, whether it is healthy and why not (`why`: more than a health check that
+ * did not pass), its last HTTP status, and its command as the log keeps it. `taken`: another program got its port first.
+ */
+export interface Served { url: string; healthy: boolean; why: string | null; status: number | null; taken: boolean; run: DeployRun }
+/**
+ * Starts a run's own server and waits until it is healthy: from a clean checkout of `sha`, on a free port of 127.0.0.1
+ * (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Its process is recorded the moment it starts, so
+ * `stopRunPreview` ends it also after a crash; the caller calls that before (one server per run) and when this throws
+ * (a folder, a port, git). A command that ends is no server: what it left running is stopped here, since nothing could find
+ * it later and it would hold the folder.
+ */
+export async function serveRun(o: {
+  repo: string; home: string; id: number; sha: string; command: string[]; health: string; timeoutSec: number; pollMs: number; env?: Record<string, string>; signal?: AbortSignal;
+}): Promise<Served> {
+  const dir = previewFolder(o.home, o.id), url = `http://127.0.0.1:${await freePort()}${o.health}`, slot: PreviewSlot = { pid: null, startedAt: null, dir, url };
+  await previewTree(o.repo, dir, o.sha);
+  writePreviewSlot(o.home, o.id, slot);
+  let began: { pid: number; at: number } | null = null;
+  const out = await launch({ cwd: dir, command: o.command, url, target: "staging", step: "staging", timeoutSec: o.timeoutSec,
+    extraEnv: { AIDLC_RUN_ID: String(o.id), ...o.env }, secrets: [], checkFree: true, logFile: `${dir}.log`, homeDir: path.join(previewDir(o.home), "home"),
+    pollMs: o.pollMs, signal: o.signal, onStart: (pid, startedAt) => { began = { pid, at: startedAt }; writePreviewSlot(o.home, o.id, { ...slot, pid, startedAt }); } });
+  // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
+  const running = out.pid != null, healthy = running && !out.failed && out.health.ok;
+  if (running) writePreviewSlot(o.home, o.id, { ...slot, pid: out.pid, startedAt: out.startedAt });
+  else {
+    const own = began as { pid: number; at: number } | null;
+    if (own && out.run.exit !== null) await stopRest(own.pid, own.at);
+    await stopRunPreview(o.repo, o.home, o.id);
+  }
+  const taken = !running && out.failed?.startsWith(ADDRESS_TAKEN) === true;
+  const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
+  return { url, healthy, why, status: taken ? null : out.health.status, taken, run: out.run };
 }

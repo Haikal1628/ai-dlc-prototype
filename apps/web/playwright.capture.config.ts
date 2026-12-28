@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: [
     { ...api, command: `bun --preload ${clock} apps/api/test/fixtures/product-capture.ts && bun --preload ${clock} apps/api/src/index.ts`,
       env: { ...api.env, ...captureEnv } },
-    { ...web, command: `bun run build && NODE_ENV=test node --import ${clock} node_modules/next/dist/bin/next start -p ${process.env.E2E_PORT ?? 3123}`,
+    { ...web, command: `bun run build && NODE_ENV=test node --import ${clock} scripts/next.mjs start -p ${process.env.E2E_PORT ?? 3123}`,
       env: { ...web.env, E2E_PRODUCT_CAPTURE: "1" } },
   ],
 });

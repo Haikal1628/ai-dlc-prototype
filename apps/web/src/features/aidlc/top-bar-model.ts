@@ -65,25 +65,51 @@ export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number]
  * where the viewer may request, the line stays visible and the full reason (who to ask) is the button's description and
  * tooltip. While the projects load the button waits without a line, since that lasts a moment.
  */
-export function newRequestBlock(loaded: boolean, allowed: number, refused = false, setup: "pending" | "failed" | null = null): {
-  reason: "bar.newLoading" | "bar.newNoRole" | "bar.newNotAllowed" | "bar.newSetupPending" | "bar.newSetupFailed" | null;
-  line: "bar.newNoRoleLine" | "bar.newNotAllowedLine" | "bar.newSetupLine" | null;
+export function newRequestBlock(loaded: boolean, allowed: number, refused = false, setup: "pending" | "failed" | null = null, sample: "here" | "only" | null = null): {
+  reason: "bar.newLoading" | "bar.newNoRole" | "bar.newNotAllowed" | "bar.newSetupPending" | "bar.newSetupFailed" | "bar.newSample" | "bar.newSampleOnly" | null;
+  line: "bar.newNoRoleLine" | "bar.newNotAllowedLine" | "bar.newSetupLine" | "bar.newSampleLine" | null;
 } {
   if (!loaded) return { reason: "bar.newLoading", line: null };
+  // A sample project's page: whatever the viewer's role, no agent works there.
+  if (sample === "here") return { reason: "bar.newSample", line: "bar.newSampleLine" };
   // New project (F-A5): the page's project has no folder yet, or its setup failed.
   if (setup) return { reason: setup === "pending" ? "bar.newSetupPending" : "bar.newSetupFailed", line: "bar.newSetupLine" };
   // PRD 4.3 (1.18): a Member whose "Can send requests" is off reads why, and who to ask.
   if (refused) return { reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" };
-  return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
+  if (allowed) return { reason: null, line: null };
+  return sample ? { reason: "bar.newSampleOnly", line: "bar.newSampleLine" } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
 }
 
 /**
  * Whether the viewer's "Can send requests" refuses New request here (PRD 1.18, the server's `canRequest`): the project the
  * page shows (or a fix's project) when it is one of theirs, else every one of their projects refuses.
  */
-/** The projects New request may pick: the viewer may send there, it is not archived, and its folder is made (F-A5). */
-export function requestable<P extends { canRequest: boolean; archived: boolean; setup: string }>(projects: readonly P[]): P[] {
-  return projects.filter((p) => p.canRequest && !p.archived && p.setup === "ready");
+/**
+ * The projects New request may pick: the viewer may send there, it is not archived, its folder is made (F-A5), and it is
+ * not a sample project (`live` false: `db:seed:demo` makes those, and no agent works in them; decision 34).
+ */
+export function requestable<P extends { canRequest: boolean; archived: boolean; setup: string; live: boolean }>(projects: readonly P[]): P[] {
+  return projects.filter((p) => p.canRequest && !p.archived && p.setup === "ready" && p.live);
+}
+
+/**
+ * The mode under the picker (PRD 12.4): "All projects" reads Live once one project is live. A sample project is never
+ * called Live (TR-09), and with nothing but samples neither are they together.
+ */
+export function barMode(projects: readonly { live: boolean }[], picked?: { live: boolean }): "live" | "sample" {
+  const shown = picked ? [picked] : projects;
+  return shown.length > 0 && shown.every((p) => !p.live) ? "sample" : "live";
+}
+
+/**
+ * Whether sample projects are why New request is blocked: "here" on a sample project's own page (or a fix's project),
+ * "only" elsewhere when the viewer may send to nothing but samples.
+ */
+export function sampleBlock(projects: readonly { id: string; canRequest: boolean; archived: boolean; live: boolean }[], here: string | null): "here" | "only" | null {
+  const page = here ? projects.find((p) => p.id === here) : undefined;
+  if (page) return page.live ? null : "here";
+  const mine = projects.filter((p) => p.canRequest && !p.archived);
+  return mine.length > 0 && mine.every((p) => !p.live) ? "only" : null;
 }
 
 /** The page's project's setup when it is not ready (pending or failed), else null. */
@@ -96,8 +122,8 @@ export function setupHere(projects: readonly { id: string; setup: string }[], he
  * Off a project page: when none of the projects the viewer may send to is ready, whether one is still being set up
  * (pending first) or only failed ones are left, so New request says that instead of "no role" (review, F-A5).
  */
-export function setupWaiting(projects: readonly { canRequest: boolean; archived: boolean; setup: string }[]): "pending" | "failed" | null {
-  const mine = projects.filter((p) => p.canRequest && !p.archived);
+export function setupWaiting(projects: readonly { canRequest: boolean; archived: boolean; setup: string; live: boolean }[]): "pending" | "failed" | null {
+  const mine = projects.filter((p) => p.canRequest && !p.archived && p.live);
   if (mine.some((p) => p.setup === "ready")) return null;
   return mine.some((p) => p.setup === "pending") ? "pending" : mine.some((p) => p.setup === "failed") ? "failed" : null;
 }

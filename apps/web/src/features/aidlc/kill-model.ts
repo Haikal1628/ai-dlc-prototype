@@ -62,7 +62,7 @@ export function killWords(t: T, targets: readonly KillTarget[], c: KillChoice, o
   return {
     any: true,
     title: c.all ? t("side.kill.titleAll") : mine ? t("side.kill.titleMine") : t("side.kill.titleOne", { name }),
-    impact: [pauses, ...(c.all ? [t("side.kill.newWait")] : []), t("side.kill.nothingLost")].join(" "),
+    impact: [pauses, ...(c.all ? [t("side.kill.newWait")] : []), t(n ? "side.kill.kept" : "side.kill.nothingLost")].join(" "),
     label, ready: label.length <= TRACK_CHARS ? label : t("side.kill.slide"),
   };
 }

@@ -1,7 +1,8 @@
 // Q4, PRD decision 30 and 4.2: the organisation's kill switch. The app's Admins (global role Admin or Superadmin, not the
 // project's Product Owner) stop AI in every project at once, with a reason everyone sees; while it is on no agent step runs
 // anywhere, and a new request waits until it is off (stopped-queue.test.ts). Anyone signed in reads it (the stop line shows to everyone).
-import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -15,16 +16,18 @@ import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
 const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
+const DIR = `aidlc-worker-tests/org-${process.pid}`;
 const URL = "/v1/aidlc/kill";
 const NEED = { title: "Add a due date to tasks", text: "People want to see when a task is due." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let admin: string;
 let n = 0;
+afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
   await db.delete(aidlcOrg);
   admin = await platformAdmin();
-  const repo = `aidlc-worker-tests/org-${process.pid}-${n++}`;
+  const repo = `${DIR}/${n++}`;
   await createFixture(path.join(SCRATCH, repo));
   await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
 });

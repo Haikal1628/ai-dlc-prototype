@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readLocation, type Location } from "@starterkit/shared/aidlc/new-project";
-import { checkLocation, type LsRemote } from "../../new-project-check";
+import { checkLocation, isNewApp, type LsRemote } from "../../new-project-check";
 
 // F-A5 (PRD 0.74 "Project baru", design option C): the quick check before anything is made. A problem is a 400 under the
 // field, a taken name a 409; nothing on disk changes.
@@ -33,6 +33,13 @@ beforeEach(() => {
   repo(app);
 });
 afterEach(() => { if (base) rmSync(base, { recursive: true, force: true }); }); // rmSync("") empties the working folder
+
+describe("a new app or code that was there (PRD 1.33: only the first starts with the UI/UX Designer on)", () => {
+  it("started empty and an empty GitHub repository are new; a repository or a folder with code is not", () => {
+    const repo = { kind: "github", url: "https://github.com/new-order-aidlc/shop.git", owner: "new-order-aidlc", repo: "shop" } as const;
+    expect([{ kind: "empty" } as const, { ...repo, empty: true }, { ...repo, empty: false }, { kind: "folder", path: "C:/code/shop" } as const].map(isNewApp)).toEqual([true, true, false, false]);
+  });
+});
 
 describe("Start empty", () => {
   it("passes while the project's folder is free; a taken name is duplicate", async () => {

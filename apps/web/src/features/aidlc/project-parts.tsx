@@ -20,6 +20,7 @@ import { useT } from "./i18n/lang";
 import { added, removed, renamed, splitStep } from "./parts-model";
 import { useAidlcParts, useAidlcPartsActions } from "./use-aidlc";
 import { listError } from "./lists-model";
+import { useGiveBack } from "./use-give-back";
 
 const CARD = "grid content-start gap-2 rounded-lg border border-line bg-card p-4";
 
@@ -61,7 +62,7 @@ function WriteState({ space, d, edit }: { space: string; d: AidlcPartsDto; edit:
   return (
     <Notice tone="warn" live>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>{t("parts.writeFailed")}{d.write.error ? ` ${d.write.error}` : ""}</span>
+        <span>{t("parts.writeFailed")}{d.write.error ? ` ${t.reason(d.write.reason) ?? d.write.error}` : ""}</span>
         {edit && (
           <Button variant="outline" size="sm" pending={busy} onClick={async () => {
             setBusy(true);
@@ -164,12 +165,13 @@ function Cards({ space, d, edit }: { space: string; d: AidlcPartsDto; edit: bool
 function RenameDialog({ part, onClose, onSave }: { part: Part; onClose: () => void; onSave: (name: string) => Promise<void> }) {
   const t = useT();
   const id = useId();
+  const giveBack = useGiveBack();
   const [value, setValue] = useState(part.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")}>
+      <DialogContent closeLabel={t("dialog.close")} onCloseAutoFocus={giveBack}>
         <form noValidate onSubmit={async (e) => {
           e.preventDefault();
           if (!value.trim()) { setError(t("parts.nameEmpty")); return; }
@@ -196,6 +198,7 @@ function RenameDialog({ part, onClose, onSave }: { part: Part; onClose: () => vo
 function AddDialog({ space, onClose, onAdd }: { space: string; onClose: () => void; onAdd: (p: Part) => Promise<void> }) {
   const t = useT();
   const id = useId();
+  const giveBack = useGiveBack();
   const act = useAidlcPartsActions(space);
   const [sentence, setSentence] = useState("");
   const [found, setFound] = useState<PlacePartDto | null>(null);
@@ -204,7 +207,7 @@ function AddDialog({ space, onClose, onAdd }: { space: string; onClose: () => vo
   const field = useRef<HTMLInputElement>(null);
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")}>
+      <DialogContent closeLabel={t("dialog.close")} onCloseAutoFocus={giveBack}>
         <form noValidate onSubmit={async (e) => {
           e.preventDefault();
           if (sentence.trim().length < 3) { setError(t("parts.sentenceShort")); field.current?.focus(); return; }

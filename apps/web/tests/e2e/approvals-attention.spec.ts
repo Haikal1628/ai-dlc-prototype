@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { csrfOf, signIn } from "./helpers";
+import { BUN, csrfOf, signIn } from "./helpers";
 
 /**
  * Approval attention and return to the queue (W1-8, D4/D5) on the demo seed (Super Admin's Borobudur archive waits
@@ -22,7 +22,7 @@ const made: Record<string, string> = {};
 function sql(statement: string) {
   const db = URL.parse(process.env.E2E_DB ?? "");
   if (!db?.pathname.endsWith("_e2e")) throw new Error("runs only against the E2E database (E2E_DB, name ending in _e2e)");
-  execFileSync("bun", ["-e", `const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();`], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
+  execFileSync(BUN, ["-e", `const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();`], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
 }
 /** `n` waiting archive requests older than the demo's, asked by Super Admin, decided only by `decider`. */
 const fillers = (tag: string, n: number, decider: string, from: string) => sql(`

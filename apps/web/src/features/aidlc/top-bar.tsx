@@ -13,9 +13,10 @@ import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
+import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { defaultProject } from "./new-request-model";
-import { cardRole, decisionHref, newRequestBlock, picked, requestable, requestRefused, setupHere, setupWaiting } from "./top-bar-model";
+import { cardRole, decisionHref, newRequestBlock, picked, requestable, requestRefused, sampleBlock, setupHere, setupWaiting } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
 
@@ -44,11 +45,13 @@ export function useNewRequest(fix?: Fix, onClosed?: () => void) {
   const allowed = requestable(projects).filter((p) => !fix || p.id === fix.project);
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   // PRD 4.3 (1.18): a Member without "Can send requests" in the page's project (or the fix's) gets the PRD's reason.
-  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, fix ? fix.project : page), setupHere(projects, fix ? fix.project : page) ?? (allowed.length ? null : setupWaiting(projects)));
+  const here = fix ? fix.project : page;
+  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, here),
+    setupHere(projects, here) ?? (allowed.length ? null : setupWaiting(projects)), sampleBlock(projects, here));
   return {
     home: q.data, block, reason: block.reason && t(block.reason), start: () => setOpen(true),
     dialog: open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
-      initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
+      initial={defaultProject(allowed.map((p) => p.id), here, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
   };
 }
 
@@ -84,7 +87,7 @@ export function DecisionBell() {
   const [open, setOpen] = useState(false);
   const total = q.data?.needsAction.total;
   const items = q.data?.needsAction.items.slice(0, BELL_MAX) ?? [];
-  const label = total ? t("bar.bellLabel", { n: total }) : t("bar.bell");
+  const label = total ? waitingText(t, total) : t("bar.bell");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -118,6 +121,7 @@ export function DecisionBell() {
   );
 }
 
+const waitingText = (t: T, n: number) => t(n === 1 ? "bar.bellLabelOne" : "bar.bellLabel", { n });
 /** Home's count in the sidebar (PRD 12.4): the same number as the bell; its words for screen readers. */
 export function DecisionBadge() {
   const t = useT();
@@ -126,7 +130,7 @@ export function DecisionBadge() {
   // Sidebar v4 (PRD 0.83): the decision dot of the logo in --brand-accent, pulsing while decisions wait, and the number
   // as plain text (not a filled bubble); its words for screen readers.
   const n = total > 99 ? "99+" : String(total);
-  return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+  return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{waitingText(t, total)}</span></>;
 }
 
 /** Sidebar v4: the open requests (runs not ended) in the picker's scope, beside Requests. */

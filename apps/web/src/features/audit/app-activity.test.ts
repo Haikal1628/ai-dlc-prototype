@@ -20,7 +20,7 @@ describe("App activity (Q38)", () => {
   it("with the starter modules hidden: the Audit page, the Changes / Sign-ins segment, the tabs only for an app Admin", () => {
     const admin = html([APP_ADMIN_PAGE, "audit.view"], false);
     expect(admin).toContain("<h1>Audit</h1>");
-    expect(admin).toContain(">Run decisions</a>");
+    expect(admin).toContain(">Request decisions</a>");
     // App activity is the current tab on the sign-in log, but not its page: "true", never a second "page".
     expect(admin).toMatch(/<a (?=[^>]*href="\/audit\/activity")(?=[^>]*aria-current="true")[^>]*>App activity<\/a>/);
     expect(admin).not.toContain('aria-current="page"');
@@ -38,7 +38,7 @@ describe("App activity (Q38)", () => {
   it("with the starter modules shown: each log keeps its name and menu, no segment; the tabs still for an app Admin", () => {
     const admin = html([APP_ADMIN_PAGE, "audit.view"], true);
     expect(admin).toContain("<h1>Sign-in log</h1>");
-    expect(admin).toContain(">Run decisions</a>");
+    expect(admin).toContain(">Request decisions</a>");
     expect(admin).not.toContain("radiogroup");
     expect(html(["audit.view"], true)).toBe("<div><h1>Sign-in log</h1></div>");
   });

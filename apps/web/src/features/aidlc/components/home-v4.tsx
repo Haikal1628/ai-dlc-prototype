@@ -143,7 +143,7 @@ function ProjectBars({ h }: { h: Home }) {
           );
         })}
       </ul>
-      {rows.length > PROJECTS_SHOWN && <p className="m-0 text-caption text-fg-3">{t("home4.moreProjects", { n: rows.length - PROJECTS_SHOWN })}</p>}
+      {rows.length > PROJECTS_SHOWN && <p className="m-0 text-caption text-fg-3">{t(rows.length - PROJECTS_SHOWN === 1 ? "home4.moreProjectsOne" : "home4.moreProjects", { n: rows.length - PROJECTS_SHOWN })}</p>}
     </div>
   );
 }
@@ -227,7 +227,7 @@ export function ProjectsCard({ h }: { h: Home }) {
                     <div className="flex h-6 items-stretch gap-0.5">
                       {p.hourly.map((b, k) => {
                         const s = barState(b), n = Object.values(b).reduce((x, y) => x + y, 0);
-                        const name = s ? t("home4.bar", { time: hourOf(k), n, state: t(`home4.legend.${s}`) }) : t("home4.barEmpty", { time: hourOf(k) });
+                        const name = s ? t(n === 1 ? "home4.barOne" : "home4.bar", { time: hourOf(k), n, state: t(`home4.legend.${s}`) }) : t("home4.barEmpty", { time: hourOf(k) });
                         return <span key={k} role="img" aria-label={name} title={name} className={cn("w-2 min-w-1 flex-1 rounded-xs", s ? (s === "queued" ? "bg-tray inset-ring-1 inset-ring-fg-2" : DOT_FILL[s]) : "bg-tray")} />;
                       })}
                     </div>
@@ -255,19 +255,24 @@ export function ProjectsCard({ h }: { h: Home }) {
 export function DecideCard({ h }: { h: Home }) {
   const t = useT();
   const router = useRouter();
-  const items = h.needsAction.items;
-  const [at, setAt] = useState(0);
+  const items = h.needsAction.items.slice(0, 6);
+  // The open card by its request and decision, not its place: the list is read again while someone is on it.
+  const idOf = (c: Home["needsAction"]["items"][number]) => `${c.runId}-${c.gate}`;
+  const [on, setOn] = useState<string>();
+  const found = items.findIndex((c) => idOf(c) === on), at = Math.max(0, found), setAt = (k: number) => setOn(idOf(items[k]!));
+  // The first card is open until someone picks another, and stays open like a picked one: no card changes under a hand on its way.
+  if (items.length && found < 0) setOn(idOf(items[0]!));
   const list = useRef<HTMLOListElement>(null);
   const href = (k: number) => withFrom(items[k]!.gate === "answer" || items[k]!.gate === "parked" ? runHref(items[k]!.runId) : decisionHref(items[k]!.runId), "home");
   useEffect(() => {
-    const on = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (!items.length || e.metaKey || e.ctrlKey || e.altKey || tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement | null)?.isContentEditable) return;
-      if (e.key === "j" || e.key === "k") { e.preventDefault(); setAt((n) => Math.max(0, Math.min(items.length - 1, n + (e.key === "j" ? 1 : -1)))); }
+      if (e.key === "j" || e.key === "k") { e.preventDefault(); setAt(Math.max(0, Math.min(items.length - 1, at + (e.key === "j" ? 1 : -1)))); }
       else if (e.key === "Enter" && list.current?.contains(document.activeElement) && document.activeElement?.tagName !== "A") { router.push(href(at)); }
     };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   });
   const roles = (projectId: string) => h.projects.find((p) => p.id === projectId)?.roles ?? [];
   return (
@@ -279,11 +284,11 @@ export function DecideCard({ h }: { h: Home }) {
         </div>
       ) : (
         <ol ref={list} className="m-0 mb-4 grid list-none grid-cols-1 gap-2 p-0">
-          {items.slice(0, 6).map((c, k) => {
+          {items.map((c, k) => {
             const w = cardKind(c, roles(c.projectId));
             const open = k === at;
             return (
-              <li key={`${c.runId}-${c.gate}`} data-open={open ? "" : undefined} onMouseEnter={() => setAt(k)}
+              <li key={idOf(c)} data-open={open ? "" : undefined} onMouseEnter={() => setAt(k)}
                 className={cn("grid grid-cols-1 gap-1 rounded-lg px-4 py-3 transition-colors duration-(--dur-fast)", open ? "bg-card shadow-xs ring-1 ring-line" : "bg-tray hover:bg-inset")}>
                 <div className="flex items-center gap-2 text-caption text-fg-2">
                   <span aria-hidden="true" className={cn("size-1.5 rounded-full", w.dot === "paused" ? DOT_FILL.paused : "bg-brand-accent")} />

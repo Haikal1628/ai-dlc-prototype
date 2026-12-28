@@ -38,6 +38,11 @@ Add after `merged`: `staging`, `g3`, `releasing`, `live`, `rolledBack`.
 - `release { by, sha }`: stop staging, run `deploy.production.command` for the same `sha` with the named secrets, poll
   `deploy.production.health`. `sha` is the merge commit (on the "Merged" event as `version`, `deploySha`): the version
   tested at G3 is the version released, never `main` as it is by then.
+- Production keeps one folder for every release and rollback, `deploy/production` in the deploy home, moved from commit to
+  commit (27 Dec 2026). What the live app wrote there and git does not hold (a database file, uploads) stays; it used to
+  go with the folder at every release. A rollback puts the code back, never the data. Where the app and the new version
+  changed the same project file, the version's is used, the app's goes to `deploy/kept/<time>-run-<n>`, and the log says
+  so. A test server still starts in a new folder, without the live app's data.
 - `rollback`: `deploy.rollback.command` if set, else run the production command on the previous `main` commit; then health.
 - `stopStaging`: stop the staging PID (own PID only, never by name).
 - Results (shared functions the engine calls): `deployReadiness`, `stagingChecked` (healthy -> `g3`, else park
@@ -80,7 +85,16 @@ the agents' limits stay, and there is no replan (the change is in main). Close e
 ```
 - Staging health must be http://127.0.0.1; anything else is refused when the config is read.
 - `secrets` are names only; values come from the engine's secret store, never the repo, never a log.
+  The app's Admin fills them in on the project's Settings (28 Dec 2026, PRD 1.34; `modules/aidlc/deploy-keys.ts`): kept
+  encrypted, never shown again, read by the worker only, for a deploy step or to start the live app. The project's Product
+  Owner sees which are set.
+  `<deploy home>/deploy/secrets.json`, filled in by hand, still counts for a key the page holds no value of. The live app
+  uses a new value from its next start; one that is down for want of a key is started within seconds.
 - Parsed and validated in shared (`deployOf`), so the web can show "No deploy set up" with the same rules.
+- The engine starts a server on this computer with the port and address of its health URL in `PORT` and `HOST`; the app
+  listens there and nowhere else.
+- Two ports per project on this computer, between 12000 and 19999: one for its test server, the next one for its live app.
+  The engine keeps them (`apps/engine/src/ports.ts`, one folder for all projects), so two projects never name the same.
 
 ## 7. One staging per project
 A second run reaching `staging` while another waits at `g3` queues (existing `queue` event) until that one is released or cancelled.
@@ -116,6 +130,21 @@ type and not inside every run.
   (agents never hold secrets, PRD §4).
 - The web's "This project has no deploy set up" note offers "Set up deploy", a New request with that title filled in.
 
+Built (28 Dec 2026, PRD 1.34):
+- The guide: `apps/engine/rules/deploy.md`, a file in the run folder for the length of a call, with the project's own state
+  and ports filled in (`src/deploy-guide.ts`). On the full path the System Analyst, the plan check, the Solution Architect
+  and the Software Engineer get it; the QA and Security Engineer get it when the change touches `.aidlc/project.json`, and
+  that file's change is in the diff they read.
+- The deploy check (`src/deploy-check.ts`): new settings count only from the next request on, so they are tried before
+  anybody approves them. After green CI, and only when the change writes `deploy`: the format, the ports, then each
+  different start command from a clean checkout on a free port, its health address and first page, and that it does not
+  answer on the network. It is one more line of the round, "deploy check". PROBLEM lines go back to the Software Engineer,
+  NOTE lines are for QA. When it could not run here, the run stops for a person, with the reason.
+- The start command is an agent's code and runs as CI's does: no keys, an empty home folder, a time limit
+  (`healthTimeoutSec`). The live app's own command, its keys and a rollback run for the first time at a release.
+- A request that sets up or repairs the settings ends at its own merge. The next request gets the test server and can go
+  live. The run page says so, and offers "Set up deploy" where main still has no working settings (`deployReady`).
+
 ## 10. Built (step 1, 18 Dec 2026)
 `deploy.ts` (settings, readiness, health), `stages.ts`, `run.ts` (stages, decisions, effects, transitions above),
 `status.ts`, `plain.ts`, `home.ts` (G3 waits; its Home card comes with the web's G3 card), `members.ts`, `events.ts`,
@@ -134,7 +163,7 @@ Step 3 (API and web, 18 Dec 2026):
   latest release: 409 with the live run's number otherwise, `notLatestRelease` in `viewer.blocked`).
 - Migration `0041_aidlc_g3.sql`.
 - The worker gives each project a deploy home `<repos root>/.aidlc-deploy/<projectId>`. Its `deploy/secrets.json` is
-  filled in by a person.
+  filled in by a person (since 28 Dec 2026 the Settings page does this, section 6).
 - The worker finishes a deploy step under way whatever the kill switch says, and wakes a queued run when the test server
   frees.
 - Web: the G3 Decision card with "Ready to release" (settings, keys n/n, test server health and its address to open),
@@ -157,6 +186,31 @@ Review of step 3 (18 Dec 2026), fixed:
 
 Step 4: the sample project `.superpowers/scratch/contoh-tasks-app` (test server 127.0.0.1:4801, production :4802), run
 through G2, G3, release and rollback in the browser.
+
+## 11. The live app between releases (28 Dec 2026, PRD 1.34)
+A server the engine started for a release ends with the computer, so the worker looks at every project's production: when
+the worker starts, then every 30 seconds (`apps/engine/src/live-watch.ts` `checkLive`, `apps/api/src/modules/aidlc/live-watch.ts`).
+- It asks the health address the version was released with. Healthy: nothing happens.
+- Its own process is gone (PID and start time): the same commit is started again in production's folder, with its release's
+  command, settings and keys, and its health is checked. Its data is still there. When that fails, it is tried again after
+  1, 2, 5, 10, then every 30 minutes; 10 minutes up count as well again.
+- Its process runs and does not answer as healthy: said from the second look in a row on, and left alone. The engine
+  stops a live app only for a release, a rollback, or a person who turns it off.
+- Another program has its address, or one of its deploy keys is gone: said as that, and it starts by itself once that is put
+  right.
+- What a deploy script put live is only asked, never started: the engine has no process of it.
+- A release, a rollback or one left unfinished has production to itself: the look skips the project, and both hold the same
+  lock (`aidlcProduction`). The kill switch does not end the look: it releases nothing new and no AI works in it.
+- What it saw is `aidlc_projects.live_check` (`packages/shared/src/aidlc/live-check.ts`). "In production" on the request's
+  page says it, also when nobody has looked for 3 minutes (the worker is off). Down for 3 minutes: the project's Product
+  Owners and the Admins are told once (`aidlc.live_down`), in the app and by email.
+- Whoever manages the project turns the live app off, with a reason, and on again: in "In production", or in the ⋯ menu of the
+  project's page (`POST …/aidlc/project/live`, `aidlc_projects.live_off`). The API only keeps what is wanted; the worker stops or
+  starts the app within seconds (queue `aidlc.live`). Off holds, also after the computer restarts, until a person turns it on or
+  decides a release or a rollback. Nobody is told that it is down. What a deploy script put live can't be turned off here.
+- Archiving a project leaves its live app running and looked at; it can be turned off there, and on again once the project is
+  restored. Deleting a project waits until its live app is turned off and has stopped, and says that the app's files and what it
+  saved on this computer go too.
 
 ## Who builds
 - Shared contract (this file, as code + tests): Haikal, reviewed by design, before anything else.

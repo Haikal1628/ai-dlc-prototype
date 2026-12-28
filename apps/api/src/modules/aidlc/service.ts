@@ -1,27 +1,31 @@
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
+import { noDeadline } from "@starterkit/shared/aidlc/due";
+import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
-import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
-import { REVIEW_STALE, REVIEW_WORKING, reviewedAs, reviewOpen } from "@starterkit/shared/aidlc/human-review";
+import { deployOf } from "@starterkit/shared/aidlc/deploy";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import { reviewedAs, reviewOpen } from "@starterkit/shared/aidlc/human-review";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
-import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { recordWith, requestRecord, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
+import { ApiError, notFound } from "../../kernel/errors";
 import { boss, enqueue, QUEUES } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { likeEscape, one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
@@ -30,17 +34,18 @@ import { currentMutationActor, type Ctx } from "../auth";
 import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
-import { resolveRepo } from "./repos";
+import { prepareRoot, resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
 import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
-import { delegationsOf } from "./delegations";
+import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
-import { lastRunOnMain } from "./parts-git";
+import { lastRunOnMain, readSettings } from "./parts-git";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
+import { keptReason, refuse } from "./refuse";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -48,6 +53,12 @@ export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
 export function reposRoot(): string | null {
   const c = aidlcConfig();
   return c.AIDLC_REPOS_ROOT ?? (c.NODE_ENV === "production" ? null : path.join(APP_ROOT, ".superpowers", "scratch"));
+}
+/** Called once as the API and the worker start. */
+export function ensureReposRoot(): void {
+  const root = reposRoot(), is = prepareRoot(root, aidlcConfig().NODE_ENV === "production");
+  if (is === "made") log.info({ root }, "aidlc: made the folder that AI-DLC projects live in");
+  if (is === "missing") log.warn({ root }, "aidlc: the folder that AI-DLC projects live in (AIDLC_REPOS_ROOT) is not there; no project can be made or worked on until it is");
 }
 /**
  * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and
@@ -73,8 +84,9 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
-    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
+    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, reason: keptReason(x.setupError), source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
     archived: await isSpaceArchived(tx, x.spaceId),
+    liveApp: await liveAppOf(tx, x),
     createdAt: iso(x.createdAt),
   };
 }
@@ -110,24 +122,6 @@ export async function projectRow(tx: InTx, spaceId: string, lock = false): Promi
 
 export function projectOf(ctx: Ctx) {
   return inSpace(ctx, async (tx) => projectDto(tx, await projectRow(tx, ctx.space!.id)));
-}
-
-export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
-  const repo = resolveRepo(b.repoPath, reposRoot(), APP_ROOT);
-  if ("problem" in repo) throw new ApiError("bad_request", repo.problem);
-  return inSpace(ctx, async (tx) => {
-    const actor = await manager(tx, ctx);
-    // A new project's gate deadline: the one asked for, else the organisation's ground rules (Q12), else the default.
-    const slaHours = b.slaHours ?? (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
-    // Decision 34 (Alvien, 22 Dec 2026): every project made here runs live (Claude Code); only the demo seed makes simulated ones.
-    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b, slaHours, live: true }).returning().catch((e: unknown) => {
-      if (isUniqueViolation(e)) throw new ApiError("duplicate", "This space already has an AI-DLC project.");
-      throw e;
-    });
-    const x = made[0]!;
-    await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, slaHours: x.slaHours } });
-    return projectDto(tx, x);
-  });
 }
 
 export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
@@ -219,7 +213,7 @@ export function orgKillOf(ctx: Ctx) {
 export async function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
   const out = await db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
-    if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can stop or turn on AI in every project.");
+    if (!isAppAdmin(actor.user.roles)) throw refuse("forbidden", "refusal.aiAllAdmin");
     await tx.insert(org).values({ id: true }).onConflictDoNothing();
     const [o] = await tx.select().from(org).for("update");
     if (Boolean(o!.killedAt) !== b.on) {
@@ -253,15 +247,23 @@ export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
 
 async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
   const [x] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, id)));
-  if (!x) throw notFound("run");
+  if (!x) throw notFound("request");
   return x;
 }
 
-export function runDetail(ctx: Ctx, id: string) {
-  return inSpace(ctx, async (tx) => {
+export async function runDetail(ctx: Ctx, id: string) {
+  const [out, repo] = await inSpace(ctx, async (tx) => {
     const x = await runRow(tx, ctx.space!.id, id);
-    return detailFor(tx, ctx, x);
+    const noDeploy = x.stage === "merged" && (x.record as RunRecord).run.log.some((e) => e.title === EVENT_TITLES.noDeploy);
+    return [await detailFor(tx, ctx, x), noDeploy ? (await projectRow(tx, ctx.space!.id)).repoPath : null] as const;
   });
+  // Read from git after the transaction, so a slow disk holds no connection of the pool.
+  return repo === null ? out : { ...out, deployReady: await hasDeploy(repo) };
+}
+/** Whether the project's main holds deploy settings the engine can use; no when its folder can't be read. */
+async function hasDeploy(repoPath: string): Promise<boolean> {
+  const repo = resolveRepo(repoPath, reposRoot(), APP_ROOT);
+  return !("problem" in repo) && deployOf((await readSettings(repo.path))?.raw.deploy)?.ok === true;
 }
 
 export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
@@ -318,7 +320,7 @@ export async function people(tx: InTx, spaceId: string) {
   // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
   const flags = await memberFlags(tx, [spaceId]);
   const base = withAppAdmins(projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys, ...flags.get(`${spaceId}:${userId}`) }))), admins);
-  const project = { ...base, delegations: await delegationsOf(tx, spaceId) };
+  const project = { ...base, delegations: (await delegationsIn(tx, [spaceId])).get(spaceId) ?? [] };
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -328,9 +330,9 @@ export async function people(tx: InTx, spaceId: string) {
  * A Superadmin opens every space (DEC-051) and reads its AI-DLC data, but decides and requests only through an AI-DLC role
  * of their own: whether DEC-052's override reaches G1 and G2 is the owner's call (separation of duties), fail-closed until then.
  */
-function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }, act: string): never | void {
+function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }): never | void {
   if (actor.user.roles.includes(SUPERADMIN_ROLE) && !project.members.some((m) => m.person === actor.user.id)) {
-    throw new ApiError("forbidden", `A Superadmin needs an AI-DLC role on this project to ${act}.`);
+    throw refuse("forbidden", "refusal.superadminRole");
   }
 }
 
@@ -369,11 +371,13 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   // Q20: whether the caller may move this light run to the full path now, by the rule the path route checks again.
   const seat = viewerCode(team, me, "g1", run, now);
   const moveFull = x.source !== "recorded" && !run.applying && !("code" in seat) && pathChangeProblem(seat, run, "full") === null;
+  // Stopping this one request, by the rule the stop route checks again: a git step waiting for the worker is no reason not to.
+  const stop = x.source !== "recorded" && stopProblem(run) === null && !("code" in viewerCode(team, me, "stop", run, now));
   const blocked = Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>;
   // PRD 11.1: QA's latest verdict, offered to check to the seat of the final approval while the run stands still (reviewRun checks again).
   const g2 = viewerCode(team, me, "g2", run, now);
   const review = verdict && x.source !== "recorded" && reviewOpen(run) && !("code" in g2) ? { ...verdict, mine: reviewedAs(run, me, verdict.verdictSeq) } : null;
-  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, review };
+  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, stop, review };
 }
 /** QA's latest verdict on a run: its event's seq in the store (the one a review names) and whether it passed. */
 type Verdict = { verdictSeq: number; pass: boolean };
@@ -426,6 +430,37 @@ async function busyParts(tx: InTx, x: Run) {
     return by && by.id !== x.id ? [{ part: a.name, run: by.number }] : [];
   });
 }
+/**
+ * What the engine's record on this computer says is live (`Slot`, apps/engine/src/deploy.ts): the run that released it and
+ * the process the engine started for it, null when a deploy script put it live. Null: nothing is live, or it can't be read.
+ */
+export function liveSlot(projectId: string): { run: number; pid: number | null } | null {
+  try {
+    const s = JSON.parse(readFileSync(path.join(deployHome(projectId), "deploy", "production.json"), "utf8")) as { run?: unknown; sha?: unknown; pid?: unknown };
+    return typeof s.run === "number" && s.sha ? { run: s.run, pid: typeof s.pid === "number" ? s.pid : null } : null;
+  } catch {
+    return null;
+  }
+}
+async function liveAppOf(tx: InTx, x: Project): Promise<AidlcProjectDto["liveApp"]> {
+  const slot = liveSlot(x.id);
+  const [run] = slot ? await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), eq(r.number, slot.run))) : [];
+  return slot && run ? { run: slot.run, runId: run.id, ours: slot.pid !== null, check: seenLive(x.liveCheck, slot.run), off: await liveOffOf(tx, x) } : null;
+}
+async function liveOffOf(tx: InTx, x: Project) {
+  return x.liveOff ? { at: x.liveOff.at, byName: (await namesOf(tx, [x.liveOff.by])).get(x.liveOff.by) ?? null, reason: x.liveOff.reason } : null;
+}
+/** The live run's own part of its page: how its version is doing, who turned it off, and whether the caller may switch it. */
+async function liveNow(tx: InTx, ctx: Ctx, x: Project, run: number) {
+  const slot = liveSlot(x.id), off = await liveOffOf(tx, x);
+  // Turning it on starts something, so never in an archived project (`switchLive`).
+  const liveSwitch = slot?.run === run && (off !== null || slot.pid !== null) && ctx.space!.can.has("aidlc.manage") && !(off && (await isSpaceArchived(tx, x.spaceId)));
+  return { liveCheck: seenLive(x.liveCheck, run), liveOff: off, liveSwitch };
+}
+/** How this run's version is doing now; null when the worker has not looked at it yet. */
+function seenLive(c: LiveCheck | null, run: number) {
+  return c?.run === run ? { ok: c.ok, at: c.at, since: c.since, why: c.why, detail: c.detail, restartedAt: c.restartedAt } : null;
+}
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
@@ -443,6 +478,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release, verdict), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
+    ...(x.stage === "live" && live === x.number ? await liveNow(tx, ctx, own, x.number) : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
@@ -452,7 +488,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
 export async function slotRuns(tx: InTx, projectId: string): Promise<SlotRun[]> {
   const parts = await partKeys(tx, projectId);
   const rows = await tx.select({ id: r.id, number: r.number, stage: r.stage, record: r.record }).from(r)
-    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, ["merged", "rejected", "killed"])));
+    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, [...ENDED_STAGES])));
   return rows.map((x) => {
     const run = (x.record as RunRecord).run;
     return { id: x.id, number: x.number, stage: x.stage as SlotRun["stage"], queuedAt: queuedAtOf(run), lane: laneOf(run, parts) };
@@ -475,8 +511,6 @@ export async function setSlot(tx: InTx, projectId: string, lane: string, runId: 
   if (lane === WHOLE_APP) return (await tx.update(p).set({ slotRunId: runId }).where(eq(p.id, projectId)).returning({ id: p.id })).length > 0;
   return (await tx.update(aidlcParts).set({ slotRunId: runId }).where(and(eq(aidlcParts.projectId, projectId), eq(aidlcParts.key, lane))).returning({ id: aidlcParts.id })).length > 0;
 }
-export const QUEUE_FULL = "This project already has 5 requests waiting for their turn. Send this one once one of them starts.";
-export const QUEUE_FULL_PART = "This part of the app already has 5 requests waiting for their turn. Send this one once one of them starts.";
 const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: aidlcParts.key }).from(aidlcParts).where(eq(aidlcParts.projectId, projectId))).map((x) => x.key);
 
 /**
@@ -486,8 +520,8 @@ const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: 
  */
 /** New project (F-A5): nothing but the setup job touches a project's folder while it is pending or failed. */
 export function setupBlocks(x: { setup: string }): void {
-  if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. This can be done once its folder is ready.");
-  if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
+  if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPending");
+  if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
 }
 
 /** The caller may send a request in this space (and so attach files to one): a member whose role and flags allow it. */
@@ -495,7 +529,7 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
   const actor = await member(tx, ctx);
   const { project, words } = await people(tx, ctx.space!.id);
   const now = Date.now();
-  superadminWithoutRole(actor, project, "send a request");
+  superadminWithoutRole(actor, project);
   const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
   if (typeof v === "string") throw new ApiError("forbidden", words(v));
   return { actor, project, words };
@@ -506,24 +540,23 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
     // New project (F-A5): no request starts before its folder is made.
-    if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. New requests can start once its folder is ready.");
-    if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
+    if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPendingSend");
+    if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
     // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
     const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "send a request");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
-    const problem = projectProblem(project);
-    if (problem) throw new ApiError("invalid_state", problem);
+    if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
     // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
     // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
     const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
     // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
     const waiting = await slotRuns(tx, x.id);
     const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
-    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
+    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw refuse("invalid_state", lane === WHOLE_APP ? "refusal.queueFull" : "refusal.queueFullPart");
     // After every run the project has here and every one its repository brought along (`lastRunOnMain`).
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
@@ -574,7 +607,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const changesProduction = (b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close");
     const x = await projectRow(tx, ctx.space!.id, changesProduction);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying && !(rec.run.stage === "parked" && b.gate === "parked")) throw new ApiError("invalid_state", APPLYING_PROBLEM);
@@ -582,7 +615,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const ruled = policyOf(x, (await orgPoliciesOf(tx, [rec.run.policyVersion]))(rec.run.policyVersion));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "decide");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const choice = b.gate === "answer" ? "answer" : b.gate === "rollback" ? "rollback" : b.choice, reason = b.gate === "answer" ? "" : b.reason;
@@ -614,9 +647,12 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
     const run = apply(rec.run, v, b, now, ruled);
-    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
+    if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    // What is released or put back is to run, also when a person had turned the live app off before (`switchLive`).
+    if (x.liveOff && ((b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close" && rec.run.parkCause === "rollbackFailed")))
+      await tx.update(p).set({ liveOff: null }).where(eq(p.id, x.id));
     await recordDecision(tx, {
       spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
       role: v.role, boundTo: bound ?? acted ?? null, reason, recommended, ...(followed !== undefined ? { followed } : {}),
@@ -637,24 +673,61 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "decide");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "g1", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = pathChangeProblem(v, rec.run, b.to);
     if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
     const run = upgradeToFull(rec.run, v, b.reason, now);
-    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this move now. Reload the run and try again.");
+    if (!run) throw refuse("invalid_state", "refusal.pathNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.path_full", target: runTarget(locked), after: { to: b.to, role: v.role, reason: b.reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * Stops one request (PRD 1.34): whoever sent it, a Product Owner or an Admin. The run parks where it is, and the worker,
+ * which looks every two seconds, cuts off the agent or the checks at work on it (`movedOn`); its next job gives the run's
+ * turn to the one behind it. The same order as a decision; going on or closing it is a decision on a parked run. A git
+ * step waiting for the worker (its branch, the test lock) waits on meanwhile.
+ */
+export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("request");
+    const x = await projectRow(tx, ctx.space!.id);
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    superadminWithoutRole(actor, project);
+    const v = viewerFor(project, actor.user.id, "stop", rec.run, now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const problem = stopProblem(rec.run);
+    if (problem) throw new ApiError("invalid_state", problem);
+    const run = stopRun(rec.run, v, b.reason, now, rec.open);
+    if (!run) throw refuse("invalid_state", "refusal.stopNotNow");
+    const out = recordWith({ ...rec, ...withoutOpen(rec) }, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    // The same row as the kill switch of one run, which it is to whoever reads the decisions: a person stopped the AI on it.
+    await recordDecision(tx, {
+      spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: "kill", choice: "kill", personId: actor.user.id,
+      role: v.role, boundTo: null, reason: b.reason,
+    });
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.stop", target: runTarget(locked), after: { role: v.role, reason: b.reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });
@@ -670,22 +743,22 @@ export function reviewRun(ctx: Ctx, id: string, b: AidlcReviewBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "check QA's result");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "g2", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
-    if (!reviewOpen(rec.run)) throw new ApiError("invalid_state", REVIEW_WORKING);
+    if (!reviewOpen(rec.run)) throw refuse("invalid_state", "refusal.reviewWorking");
     const verdict = await lastVerdict(tx, locked.id);
-    if (!verdict) throw new ApiError("invalid_state", "QA has not judged this request yet. Check the result once QA has.");
-    if (verdict.verdictSeq !== b.verdictSeq) throw new ApiError("invalid_state", REVIEW_STALE);
-    if (b.label === "retracted" && reviewedAs(rec.run, actor.user.id, b.verdictSeq) === null) throw new ApiError("invalid_state", "You have not checked this result, so there is nothing to take back.");
+    if (!verdict) throw refuse("invalid_state", "refusal.reviewNotJudged");
+    if (verdict.verdictSeq !== b.verdictSeq) throw refuse("invalid_state", "refusal.reviewStale");
+    if (b.label === "retracted" && reviewedAs(rec.run, actor.user.id, b.verdictSeq) === null) throw refuse("invalid_state", "refusal.reviewNothing");
     const run = humanReview(rec.run, v, { label: b.label, blind: b.blind, note: b.note, verdictSeq: b.verdictSeq }, now);
-    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this check now. Reload the request and try again.");
+    if (!run) throw refuse("invalid_state", "refusal.reviewNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await recordActivity(tx, actor, { action: "aidlc.review", target: runTarget(locked), after: { label: b.label, blind: b.blind, verdictSeq: b.verdictSeq, role: v.role, note: b.note } });
@@ -722,7 +795,9 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
   });
 }
 
-const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
+/** The projects one answer of Home lists. More is rare, and never silent: `projectsLeftOut` says how many, and Search finds them. */
+export const HOME_PROJECTS_MAX = 200;
+const HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
 /** Home v4 (PRD 0.83): ended rows as far back as the Runs card reads (the window and the one before; 31 days for the typical run time). */
 const homeLookback = (range: AidlcHomeQuery["range"]) => (range === "30d" ? 60 : 31) * DAY_MS;
 
@@ -752,7 +827,7 @@ export async function runPlace(ctx: Ctx, id: string) {
     ? await withSpace({ spaceIds, userId: ctx.user.id }, (tx) =>
       tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, number: r.number }).from(r).where(and(eq(r.id, id), inArray(r.spaceId, spaceIds))).limit(1))
     : [];
-  if (!found[0]) throw notFound("run");
+  if (!found[0]) throw notFound("request");
   return found[0];
 }
 
@@ -829,16 +904,29 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
   return { ...out, orgKill, projects: out.projects.map((x) => (kill && !x.kill ? { ...x, killed: true, kill } : x)) };
 }
 
+/**
+ * The projects Home reads: with a request under way first, an archived one last, then by name, so that what the bound
+ * leaves out is what has the least to say. An archived project stays in the list (Projects shows it under Archived), but
+ * its requests count nowhere (PRD 1.31).
+ */
+async function homeProjects(tx: InTx, spaceIds: string[], projectId?: string) {
+  const mine = and(inArray(p.spaceId, spaceIds), projectId ? eq(p.id, projectId) : undefined);
+  const archived = sql<boolean>`${spaceTable.status} = 'archived'`;
+  const underWay = exists(tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, p.id), notInArray(r.stage, [...ENDED_STAGES]))));
+  const rows = await tx.select({ project: p, archived }).from(p).innerJoin(spaceTable, eq(spaceTable.id, p.spaceId)).where(mine)
+    .orderBy(archived, desc(underWay), p.name, p.id).limit(HOME_PROJECTS_MAX);
+  const all = rows.length < HOME_PROJECTS_MAX ? rows.length : (await tx.select({ n: count() }).from(p).where(mine))[0]!.n;
+  return { projects: rows.map((x) => x.project), archived: new Set(rows.filter((x) => x.archived).map((x) => x.project.spaceId)), leftOut: all - rows.length };
+}
+
 async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
   const spaceIds = await aidlcSpaces(ctx.user);
   const now = Date.now();
-  if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
+  const none = () => ({ ...homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range }), projectsLeftOut: 0 });
+  if (!spaceIds.length) return none();
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
-    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
-    if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
-    // An archived project stays in the list (Projects shows it under Archived), but its requests count nowhere (PRD 1.31).
-    const spaceRows = await tx.select({ id: spaceTable.id, status: spaceTable.status }).from(spaceTable).where(inArray(spaceTable.id, [...new Set(projects.map((x) => x.spaceId))]));
-    const archived = new Set(spaceRows.filter((x) => x.status === "archived").map((x) => x.id));
+    const { projects, archived, leftOut } = await homeProjects(tx, spaceIds, q.projectId);
+    if (!projects.length) return none();
     const ids = projects.filter((x) => !archived.has(x.spaceId) || x.id === q.projectId).map((x) => x.id);
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
@@ -853,7 +941,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
     const [partRows, partRuns] = await Promise.all([
       tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
       tx.select({ projectId: r.projectId, area: r.area, n: count() }).from(r)
-        .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, ["merged", "rejected", "killed"]))).groupBy(r.projectId, r.area),
+        .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, [...ENDED_STAGES]))).groupBy(r.projectId, r.area),
     ]);
     const partsOf = (id: string) => partRows.filter((x) => x.projectId === id)
       .map((x) => ({ id: x.key, name: x.name, active: partRuns.find((y) => y.projectId === id && y.area === x.key)?.n ?? 0 }));
@@ -869,26 +957,28 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));
       return [x.id, { members: { names: people.slice(0, 5), total: people.length }, notLive: projectGap(x.project) }] as const;
     }));
-    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id), archived: archived.has(x.spaceId) })) };
+    return { ...out, projectsLeftOut: leftOut, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id), archived: archived.has(x.spaceId) })) };
   });
 }
 
 type TeamRow = { spaceId: string; userId: string; role: string; name: string };
-type TeamList = TeamRow[] & { flags: Awaited<ReturnType<typeof memberFlags>>; admins: { id: string; name: string }[] };
+type TeamList = TeamRow[] & { flags: Awaited<ReturnType<typeof memberFlags>>; admins: { id: string; name: string }[]; lent: Awaited<ReturnType<typeof delegationsIn>> };
 /**
- * The active members of the projects' spaces with their space roles and names (Home, Decisions), a Member's two
- * permissions, and the app's Admins (Q17), who decide in every project without a row. The array is the members only.
+ * The active members of the projects' spaces with their space roles and names (Home, Decisions, Requests), a Member's two
+ * permissions, the app's Admins (Q17), who decide in every project without a row, and the roles lent in away periods (PRD
+ * 4.4), whose holders decide like the lender. The array is the members only.
  */
 async function teamRows(tx: InTx, projects: readonly Project[]): Promise<TeamList> {
   const spaceIds = projects.map((x) => x.spaceId);
-  const [rows, flags, adminIds] = await Promise.all([
+  const [rows, flags, adminIds, lent] = await Promise.all([
     tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
       .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, spaceIds), eq(users.isActive, true))),
     memberFlags(tx, spaceIds),
     appAdminIds(tx),
+    delegationsIn(tx, spaceIds),
   ]);
   const admins = adminIds.length ? await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, adminIds)) : [];
-  return Object.assign(rows, { flags, admins });
+  return Object.assign(rows, { flags, admins, lent });
 }
 /** Every name the team rows know, the app's Admins included. */
 const teamNames = (t: TeamList) => [...t.admins.map((a) => [a.id, a.name] as const), ...t.map((m) => [m.userId, m.name] as const)];
@@ -897,7 +987,8 @@ function listProjects(projects: readonly Project[], members: TeamList): ListProj
   return projects.map((x) => {
     const keys = new Map<string, string[]>();
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
-    const project = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
+    const team = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
+    const project = { ...team, delegations: members.lent.get(x.spaceId) ?? [] };
     return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), live: x.live, setup: x.setup as "ready" | "pending" | "failed",
       kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });
@@ -905,7 +996,7 @@ function listProjects(projects: readonly Project[], members: TeamList): ListProj
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The display names of these user ids (a requester is a user id in the API; anything else has none). */
-async function namesOf(tx: InTx, ids: readonly string[]): Promise<Map<string, string>> {
+export async function namesOf(tx: InTx, ids: readonly string[]): Promise<Map<string, string>> {
   const valid = [...new Set(ids.filter((x) => UUID.test(x)))];
   if (!valid.length) return new Map();
   return new Map((await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, valid))).map((u) => [u.id, u.name] as const));
@@ -1033,15 +1124,15 @@ const EMPTY_DECISIONS = { waitingForMe: 0, decidedByMe: 0, waitingForOthers: 0, 
 const waitDto = (w: DecisionWait) => ({
   runId: w.runId, spaceId: w.spaceId, projectId: w.projectId, projectName: w.projectName, number: w.number, title: w.title, kind: w.kind, role: w.role,
   blocker: w.blocker, pool: w.pool, waitingMs: w.waitingMs,
-  // G3 has no deadline (kontrak G3 section 2): nothing is released, or comes due, on its own.
-  dueAt: w.kind === "g3" ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
+  // The card on the run's page says the same deadline (`decisionDue`).
+  dueAt: noDeadline(w.run, w.kind) ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
   choice: null, decidedAt: null,
 });
 
 /**
  * The Decisions page (PRD 12.4, decision 0.31) across the caller's spaces. The waiting tabs need each person's role on
  * each run, so they are worked out in memory by the shared rules (`decisionWaits`, the same as Home and the bell) over at
- * most DECISION_RUNS_MAX open runs at a gate and paged there; Decided by me (the four person gates only) pages in SQL. A
+ * most DECISION_RUNS_MAX open runs at a gate, whatever the number of projects, and paged there; Decided by me (the four person gates only) pages in SQL. A
  * fixed number of queries whatever the number of runs, as approvals reads "Waiting for me".
  */
 export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise<AidlcDecisionPage> {
@@ -1049,16 +1140,15 @@ export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise
   if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
   const now = Date.now();
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
-    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
-    if (!projects.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
-    const ids = projects.map((x) => x.id);
+    const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
     const kinds = q.kind?.length ? q.kind : null;
-    const decided = and(eq(d.personId, ctx.user.id), inArray(d.gate, [...DECISION_KINDS]), inArray(r.projectId, ids));
-    const [open, members, decidedByGate] = await Promise.all([
-      tx.select().from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, GATE_STAGES), ne(r.source, "recorded"))).orderBy(r.updatedAt).limit(DECISION_RUNS_MAX),
-      teamRows(tx, projects),
+    const decided = and(eq(d.personId, ctx.user.id), inArray(d.gate, [...DECISION_KINDS]), scope);
+    const [rows, decidedByGate] = await Promise.all([
+      tx.select({ run: r, project: p }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(and(scope, inArray(r.stage, GATE_STAGES), ne(r.source, "recorded"))).orderBy(r.updatedAt).limit(DECISION_RUNS_MAX),
       tx.select({ gate: d.gate, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId)).where(decided).groupBy(d.gate),
     ]);
+    const open = rows.map((x) => x.run), projects = [...new Map(rows.map((x) => [x.project.id, x.project])).values()];
+    const members = await teamRows(tx, projects);
     const names = new Map(teamNames(members));
     const waits = decisionWaits({
       viewer: ctx.user.id, projects: listProjects(projects, members), names, now,

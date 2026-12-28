@@ -176,6 +176,8 @@ const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group ===
  */
 export const inProductLanguage = (path: string, starter: boolean) =>
   isActive(path, "/aidlc") || (!starter && (isActive(path, "/users") || isActive(path, "/audit")));
+/** What `<html lang>` says of the page at `path`, so a screen reader pronounces it right (WCAG 3.1.1). */
+export const pageLang = (path: string, starter: boolean, lang: "en" | "id") => (inProductLanguage(path, starter) ? lang : "en");
 /** A tab's crumb (People and access / Roles) has no link of its own, but is a nav word all the same. */
 const TAB_LABELS = new Set(NAV.flatMap((n) => (n.tabOf ? [n.tabOf.label] : [])));
 export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string, starter: boolean): NavSection[] {

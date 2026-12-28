@@ -40,8 +40,8 @@ const BEFORE_OWN_PASSWORD = new Set(["GET /v1/auth/context", "GET /v1/me", "POST
  * A bearer token → a live session (else 401 `unauthenticated`) → `perm` held (else 403 `forbidden`), before anything
  * else is read. `null` = any signed-in user. CSRF is checked by Next, not here.
  */
-export async function authenticate(token: string | undefined, perm: PermissionName | null, route?: string): Promise<AuthUser> {
-  const auth = token ? await resolveSession(token) : null;
+export async function authenticate(token: string | undefined, perm: PermissionName | null, route?: string, unattended = false): Promise<AuthUser> {
+  const auth = token ? await resolveSession(token, unattended) : null;
   if (!auth) throw new ApiError("unauthenticated");
   // a password an admin set: the user's own first (`route` = "METHOD /path"; without one, as for OAuth linking, it's due too)
   if (auth.user.mustChangePassword && !(route && BEFORE_OWN_PASSWORD.has(route))) throw new ApiError("password_change_required");
@@ -73,8 +73,8 @@ async function withGrants(user: { id: string; roles: readonly string[] }, spaceI
   return extra.length ? { roles: access.roles, can: new Set([...access.can, ...extra]) } : access;
 }
 
-async function authenticateInSpace(token: string | undefined, g: SpaceGuard, spaceId: string | undefined, method: string, route: string): Promise<Pick<Ctx, keyof AuthUser | "space">> {
-  const auth = await authenticate(token, null, route);
+async function authenticateInSpace(token: string | undefined, g: SpaceGuard, spaceId: string | undefined, method: string, route: string, unattended: boolean): Promise<Pick<Ctx, keyof AuthUser | "space">> {
+  const auth = await authenticate(token, null, route, unattended);
   const id = idParam(spaceId, "space");
   const access = isSuperadmin(auth.user.roles)
     ? (await spaceExists(db, id) ? await fullSpaceAccess(db) : { roles: [], can: new Set<string>() })
@@ -99,8 +99,8 @@ export const guard = new Elysia({ name: "auth.guard" }).use(context).macro({
   guard: (g: PermissionName | null | SpaceGuard) => ({
     resolve: async ({ request, client, requestId, params }) => {
       const token = bearer(request.headers.get("authorization"));
-      const route = `${request.method} ${new URL(request.url).pathname}`;
-      const auth = g !== null && typeof g === "object" ? await authenticateInSpace(token, g, (params as Record<string, string | undefined>).spaceId, request.method, route) : await authenticate(token, g, route);
+      const route = `${request.method} ${new URL(request.url).pathname}`, unattended = request.headers.get("x-unattended") === "1";
+      const auth = g !== null && typeof g === "object" ? await authenticateInSpace(token, g, (params as Record<string, string | undefined>).spaceId, request.method, route, unattended) : await authenticate(token, g, route, unattended);
       return { ctx: { ...auth, client, requestId } satisfies Ctx as Ctx };
     },
   }),

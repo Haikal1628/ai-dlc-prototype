@@ -7,34 +7,38 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
-  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
+  POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, callFailed, planCheckDropped, type Meter, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
-import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
-import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
+import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
+import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciCommands, runCi } from "./ci";
-import { staticPageOf, staticPreview } from "./static-page";
-import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
-import { keepNote, readNotes } from "./notes";
+import { checkDeploy, deployStopped } from "./deploy-check";
+import type { PortsFolder } from "./ports";
+import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
+import { evidenceOf, notCheckedOf, proofGiven, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
-import { git, head, ORCHESTRATOR } from "./git";
+import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
+import { afterChecks, cleanIgnored, dropIgnored, ignoredIn } from "./leftovers";
 import { withMergeLock } from "./lock";
-import { scrubbedEnv, sh } from "./proc";
+import { scrubbedEnv } from "./proc";
+import { planScreens, SCREENS_FILE } from "./screens";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
-import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
+import { logEvents, recordWith, StaleWrite, withoutOpen, type RunStore } from "@starterkit/shared/aidlc/store";
 import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, homeSecrets, isLoopback, launch, previewFolder, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, serveRun, stopOwn, stopRunPreview, takeSlot, worktree, writeSlot, type DeployRun, type Release, type Secrets, type Served, type Slot } from "./deploy";
+import { liveTold, liveTree } from "./live-folder";
 import { visibleText } from "./request-text";
 
 /**
@@ -92,14 +96,19 @@ export interface EngineOptions {
    * logs "Over the cost cap" once and the run goes on. Not given: no check.
    */
   runCapUsd?: (r: RunState) => Promise<number>;
-  /** The browser check after green CI, for a project whose `.aidlc/project.json` names a `browser.entry`; the real tool by default. */
+  /** The browser check after green CI, on the page `.aidlc/project.json` names (`browser.entry`) or the plain page the change is tried on; the real tool by default. */
   browserCheck?: BrowserCheck;
   /**
    * Where the project's deploy state lives (its servers' PIDs and checkouts, `secrets.json`): one folder per project, kept
    * after a run ends, since a release outlives its run. `home` by default; the API worker passes a project folder.
    */
   deployHome?: string;
-  /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person. */
+  /**
+   * Where this computer keeps two ports per project (`ports.ts`) and which are this one's: `<deployHome>/ports` by default.
+   * A caller with several projects gives them one folder, so no two write the same port into their deploy settings.
+   */
+  ports?: PortsFolder;
+  /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person; the worker puts the ones kept on the project's Settings before it. */
   secrets?: Secrets;
   /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
   deployPollMs?: number;
@@ -126,6 +135,12 @@ export interface EngineOptions {
    * a folder made again inside its step. A hook that throws fails the step. Not given: nothing runs.
    */
   onPrepared?: (runId: number, dir: string) => Promise<void>;
+  /**
+   * Aborted when a person stops the work while a step is under way (the API worker watches for it). The agent, the plan check
+   * or the project's checks at work end at once and nothing of them is kept: the run stays where it was, and `more` says the
+   * step is still to do. A decision's effect (a merge, a deploy step) is always finished. Not given: every step runs to its end.
+   */
+  signal?: AbortSignal;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -163,11 +178,12 @@ const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 const MAIN = "refs/heads/main";
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "signal">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "signal">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000, ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000,
+      ports: { dir: path.join(o.deployHome ?? o.home, "ports"), project: path.basename(o.deployHome ?? o.home) }, ...o };
     this.deployHome = o.deployHome ?? o.home;
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
@@ -176,6 +192,8 @@ export class Engine {
   }
   private get killFile() { return this.o.killFile; }
   private get killed() { return existsSync(this.o.killFile); }
+  /** A person stopped the work (`signal`). */
+  private get stopped() { return this.o.signal?.aborted === true; }
   /** The runs of this project, oldest first. */
   runs(): Promise<number[]> { return this.store.ids(); }
   /** A run's working folder: its own git worktree when `worktrees` is set, else the project's one working copy. */
@@ -192,16 +210,19 @@ export class Engine {
   private async prepare(id: number) {
     const wd = this.wd(id);
     // A folder whose git link is gone (pruned, half removed) is made again rather than failing every step.
-    const broken = async () => !existsSync(path.join(wd, ".git")) || (await sh(["git", "rev-parse", "--git-dir"], wd)).exit !== 0;
+    const broken = async () => !existsSync(path.join(wd, ".git")) || halfMade(wd) || (await gitRun(["rev-parse", "--git-dir"], wd)).exit !== 0;
     if (this.o.worktrees && (await broken())) {
       mkdirSync(this.o.worktrees, { recursive: true });
       rmSync(wd, { recursive: true, force: true });
-      await sh(["git", "worktree", "prune"], this.o.dir);
-      if ((await sh(["git", "symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() === `refs/heads/${branch(id)}`) await git(this.o.dir, "checkout", "-q", "--detach");
+      await forgetWorktree(this.o.dir, wd);
+      if ((await gitRun(["symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() === `refs/heads/${branch(id)}`) await git(this.o.dir, "checkout", "-q", "--detach");
       await git(this.o.dir, "worktree", "add", "-q", wd, branch(id));
     }
+    if (this.o.worktrees) await freeLocks(wd, branch(id));
     await git(wd, "reset", "-q", "--hard");
     await git(wd, "clean", "-q", "-fd");
+    // Ignored files too in the run's own folder; the project's own working copy may hold a person's (`.env`, a build).
+    if (this.o.worktrees) await cleanIgnored(wd);
     await git(wd, "checkout", "-q", branch(id));
     await this.o.onPrepared?.(id, wd);
   }
@@ -210,10 +231,10 @@ export class Engine {
    * brought along, file by file, so it does not look like it undid the merge. One with changes of its own is left as it is.
    */
   private async mainMoved(from: string, to: string) {
-    if ((await sh(["git", "symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() !== "refs/heads/main") return;
+    if ((await gitRun(["symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() !== "refs/heads/main") return;
     // Stale file times would make unchanged files look edited, and read-tree would then leave them as they were.
-    await sh(["git", "update-index", "-q", "--refresh"], this.o.dir);
-    await sh(["git", "read-tree", "-m", "-u", from, to], this.o.dir);
+    await gitRun(["update-index", "-q", "--refresh"], this.o.dir);
+    await gitRun(["read-tree", "-m", "-u", from, to], this.o.dir);
   }
   async load(id: number): Promise<RunState> { return (await this.state(id)).run; }
   private async record(id: number): Promise<EngineRecord> {
@@ -257,11 +278,9 @@ export class Engine {
    * a lower bound (design ruling E5.2b).
    */
   private async recover(s: State) {
-    if (await this.recoverCommits(s)) { s.open = null; return; }
-    if (s.open) {
-      s.run = stepInterrupted(s.run, this.o.now(), s.open.agent, s.open.attempt);
-      s.open = null;
-    }
+    const { open } = s;
+    if (!(await this.recoverCommits(s)) && open) s.run = stepInterrupted(s.run, this.o.now(), open.agent, open.attempt);
+    Object.assign(s, withoutOpen(s));
   }
   private async recoverCommits(s: State): Promise<boolean> {
     if ((await head(this.wd(s.run.id))) === s.head) return false;
@@ -338,11 +357,11 @@ export class Engine {
     return s.run;
   }
 
-  /** Runs agent and system steps until a person is needed or the run ended; applies gate SLAs. */
+  /** Runs agent and system steps until a person is needed, the run ended or a person stopped the work; applies gate SLAs. */
   async advance(id: number): Promise<RunState> {
     for (let guard = 0; guard < 60; guard++) {
       const out = await this.step(id);
-      if (!out.more) return out.run;
+      if (!out.more || this.stopped) return out.run;
     }
     throw new Error(`Run ${id} did not settle after 60 steps.`);
   }
@@ -358,6 +377,13 @@ export class Engine {
     // run waits. An ended run still stops its test server, and a live run still rolls back.
     const underWay = isDeployEffect(r.applying) && !(r.applying.kind === "staging" && !r.applying.ready);
     if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
+    // Parked, a decision not applied yet waits as well: the person may close the run or ask for a new plan instead.
+    if (r.stage === "parked" && !isDeployEffect(r.applying)) return { run: r, more: false };
+    // Stopped before anything of it began: nothing starts. A lost save found just now (`recover`) is still written down.
+    if (this.stopped && !isDeployEffect(r.applying)) {
+      if (r.log.length > s.logged) await this.save(s, r.log.at(-1)!.title);
+      return { run: r, more: true };
+    }
     if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
     // Resumed at G2 (a G2 timeout parked it and stopped its test server): a new test server for the requester (section 5),
     // once: any outcome logs one of PREVIEW_TITLES. A project without one changes nothing and goes on to the gate's clock.
@@ -374,9 +400,12 @@ export class Engine {
       return { run: s.run, more: true };
     }
     if (this.o.agents.planCheck && planCheckDue(r)) {
-      await this.planCheck(s, this.o.agents.planCheck);
-      await this.save(s, "plan check");
-      return { run: s.run, more: false };
+      const { done, spent } = await this.planCheck(s, this.o.agents.planCheck);
+      try { await this.save(s, "plan check"); } catch (e) {
+        if (e instanceof StaleWrite) await this.keepCheckCost(id, spent);
+        throw e;
+      }
+      return { run: s.run, more: !done };
     }
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
@@ -394,44 +423,120 @@ export class Engine {
   /**
    * The plan check while the plan waits for its approval (PRD 12.13 item 4). It only suggests: a check that fails, or gives
    * nothing usable, is said once and the approval goes on; whatever it left in the working folder is undone. A person who
-   * decides meanwhile wins: the save then meets a newer record, and the next step finds nothing left to check.
+   * decides meanwhile wins: the save then meets a newer record, which only gets what the check cost (`keepCheckCost`), and
+   * the next step finds nothing left to check. `done` false when it was cut off: it is still to do. `spent` null: nobody
+   * knows what it cost.
    */
-  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>) {
+  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>): Promise<{ done: boolean; spent: Meter | null }> {
     const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
     let out: PlanCheckOut;
     try {
-      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null });
+      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, ports: this.o.ports, signal: this.o.signal });
     } catch (e) {
-      out = { meter: e instanceof StepCostLimit ? e.meter : { cost: 0, ms: 0 }, check: null };
+      const paid = e instanceof CallFailed ? e.meter : null;
+      if (this.stopped && (!paid || paid.lost)) {
+        await undo(wd, base);
+        s.run = stepCutOff(r, this.o.now(), null);
+        return { done: false, spent: null };
+      }
+      out = { meter: paid ?? { cost: 0, ms: 0 }, check: null };
     }
-    await git(wd, "reset", "-q", "--hard", base);
-    await git(wd, "clean", "-q", "-fd");
-    s.run = planChecked(r, out.check, this.o.now(), { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) });
+    await undo(wd, base);
+    const at = this.o.now(), spent = out.meter.lost ? null : { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
+    s.run = planChecked(spent ? r : callFailed(r, at, null, 1, null), out.check, at, spent);
+    return { done: true, spent };
+  }
+  /** The run changed while the plan check was at work: that change stands, and gets what the check cost. The store only; git is left alone. */
+  private async keepCheckCost(id: number, spent: Meter | null): Promise<void> {
+    for (let tries = 3; tries > 0; tries--) {
+      const rec = await this.record(id), run = planCheckDropped(rec.run, this.o.now(), spent);
+      if (run === rec.run) return;
+      const out = recordWith(rec, run);
+      try { return await this.store.save(out.record, out.events, rec.seq); } catch (e) { if (!(e instanceof StaleWrite)) throw e; }
+    }
   }
 
   private async ci(s: State) {
-    const read = await readProject(this.wd(s.run.id));
+    const base = await head(this.wd(s.run.id)), read = await readProject(this.wd(s.run.id));
     const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
-    const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.wd(s.run.id), cfg));
-    // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
-    if (ci.pass && cfg.browser) {
-      const b = await this.o.browserCheck(this.wd(s.run.id), cfg.browser.entry, screensDir(this.o.home, s.run.id));
-      ci.commands.push(b.command);
-      ci.ms += b.command.ms;
-      ci.pass = b.pass;
-    }
+    const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
+      const ci = await runCi(this.wd(s.run.id), cfg, undefined, this.o.signal);
+      if (!ci.pass) return { ci, stopped: null };
+      // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
+      // the Software Engineer. Both in one round, so one try can repair what both found.
+      const stopped = await this.openPages(s, ci, cfg.browser?.entry);
+      return { ci, stopped: stopped ?? (await this.tryDeploy(s, ci, base)) };
+    });
+    // What the checks left in the folder is no part of the change: it passed no gate.
+    await afterChecks(this.wd(s.run.id), s.base, base, ci.pass && !this.stopped);
+    // Cut off: no round, whatever it says. The checks cost nothing, so all of them run again once the run goes on.
+    if (this.stopped) return;
+    // The Software Engineer cannot see why a file it wrote is missing: said where it reads what failed.
+    const last = ci.commands.at(-1);
+    if (!ci.pass && s.leftOut?.length && last) last.tail = `${last.tail}\nThe project's .gitignore leaves these files out, so they are not part of the change and were not there: ${s.leftOut.slice(0, 20).join(", ")}.`.trim();
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
     const done = this.o.now();
     s.lastCi = ci;
+    if (stopped) { s.run = systemStop(s.run, "stepFailed", stopped, done); return; }
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
-      const changed = (await git(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      const changed = (await names(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).filter((f) => !isRunFile(f));
       s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
+  }
+
+  /**
+   * The change's pages in a real browser: what the project's settings name, else the page the change is tried on, and the
+   * states its plan names. Adds its line to the round. Not null: why the run stops, when the settings ask for this check and
+   * it cannot run here. On a page nobody named the round then stays green, and its line tells QA that nobody opened it.
+   */
+  private async openPages(s: State, ci: CiRun, named?: string): Promise<string | null> {
+    const wd = this.wd(s.run.id), out = screensDir(this.o.home, s.run.id), to = await pagesToOpen(wd, s.base, named);
+    if (!to?.entry) rmSync(out, { recursive: true, force: true }); // an earlier version's pictures are not this one's
+    if (!to) return null;
+    const lost = to.lost && `The project's settings name ${to.lost} for the browser check, ${to.removed ? "and this change took that page away" : "and the project has no such page"}`;
+    if (!to.entry) {
+      ci.commands.push({ command: `${BROWSER_COMMAND} (${to.lost})`, exit: to.removed ? 1 : 0, ms: 0, tail: to.removed ? `PROBLEM ${lost}: put it back.` : `NOTE ${lost}, so nothing was opened.` });
+      ci.pass = !to.removed;
+      return null;
+    }
+    const plan = await planScreens(wd, runDir(s.run.id));
+    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] }, this.o.signal);
+    ci.commands.push(b.command);
+    ci.ms += b.command.ms;
+    if (b.broken !== undefined && to.guessed) return null;
+    ci.pass = b.pass;
+    return b.broken === undefined ? null : browserStopped(b.broken);
+  }
+
+  /**
+   * Pictures of the page as the project has it now, for the UI/UX Designer, who designs before any check of the run: the page
+   * the settings name, else the one the plan's files are about. None when there is no page to open, or no browser: they
+   * only help the design, so nothing here stops the run or counts against it.
+   */
+  private async pageNow(id: number, named?: string): Promise<string[]> {
+    const wd = this.wd(id), to = await pagesToOpen(wd, "HEAD", named, plannedFiles(this.planHere(id)));
+    if (!to?.entry) return [];
+    const b = await this.o.browserCheck(wd, to.entry, pageNowDir(this.o.home, id), { also: to.also, guessed: to.guessed }, this.o.signal);
+    return b.broken === undefined ? b.shots : [];
+  }
+
+  /**
+   * New deploy settings, tried before QA and a person read them (`deploy-check.ts`). Adds its line to the round. Not null: why
+   * the run stops, when they could not be tried here.
+   */
+  private async tryDeploy(s: State, ci: CiRun, sha: string): Promise<string | null> {
+    const tried = await checkDeploy({ repo: this.o.dir, base: s.base, head: sha, id: s.run.id, home: this.deployHome, ports: this.o.ports, pollMs: this.o.deployPollMs, signal: this.o.signal });
+    if (!tried) return null;
+    ci.commands.push(tried.command);
+    ci.ms += tried.command.ms;
+    if (tried.broken !== undefined) return deployStopped(tried.broken);
+    if (tried.command.exit !== 0) ci.pass = false;
+    return null;
   }
 
   /** One agent's call, by its role. */
@@ -463,7 +568,8 @@ export class Engine {
   private async agentStep(s: State) {
     // A run the app created records no models; the agents doing its work name theirs (evidence bundle, event lines).
     s.run = withModels(s.run, this.o.agents.models);
-    const r = s.run, cfg = await readProject(this.wd(s.run.id));
+    let r = s.run;
+    const cfg = await readProject(this.wd(r.id));
     const actor: Agent = turnOf(r) ?? "Builder";
     const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
     const base = await head(this.wd(s.run.id));
@@ -476,23 +582,25 @@ export class Engine {
     // The agent's id, not its display name: the web reads this line to tell which step began (detail-model.ts).
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
-    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
-    const notes = readNotes(this.o.home, r.id);
-    if (notes.length) input.notes = notes;
+    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, tries: attempt - (s.lost?.[actor] ?? 0), findings: s.findings, ci: s.lastCi, ports: this.o.ports, signal: this.o.signal };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
     if (actor === "QA" || rework) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    // The UI/UX Designer designs for the page there is, so it sees that page first.
+    if (actor === "Designer") { const shots = await this.pageNow(r.id, cfg.browser?.entry); if (shots.length) input.screens = shots; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
-    // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
+    // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
+    // settings with it (deploy commands run on this computer), the run's own documents not.
     if (actor === "Security" || actor === "QA") {
-      const d = (await git(this.wd(s.run.id), "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
+      const d = (await git(this.wd(s.run.id), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
-    // would be bound to the new plan's version (review C1). A replan keeps the agreed plan, so it keeps its short form.
-    if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
+    // would be bound to the new plan's version (review C1), and its screens would hold the Software Engineer to words the new
+    // plan may not have. A replan keeps the agreed plan, so it keeps both.
+    if (actor === "Planner" && !r.replanning) for (const f of [ARTIFACTS.planSummary, SCREENS_FILE]) rmSync(this.file(r.id, f), { force: true });
     const tell = this.o.onActivity;
     if (await this.restoreKept(s, actor, base)) input.restored = true;
     // The approved plan's photos (B8), in the project before the Software Engineer starts, so its code can use them.
@@ -502,6 +610,8 @@ export class Engine {
     const photos = readPhotos(wd, input.runDir, planned), placed = placePhotos(wd, photos);
     if (placed.length) this.push(s, "Orchestrator", "step", "Photos put in the project", `As the approved plan says: ${placed.map((p) => `${p.from} to ${p.to}`).join(", ")}.`);
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
+    // What git ignores there now: anything more after the step is the agent's, and the gate would not see it.
+    const began = this.o.worktrees ? Date.now() : 0, had = await ignoredIn(wd);
     const t0 = performance.now();
     let out: AgentOut;
     let done: number;
@@ -510,16 +620,27 @@ export class Engine {
       s.open = null;
       done = this.o.now();
     } catch (e) {
-      s.open = null;
       done = this.o.now();
-      const g = await gate(this.wd(s.run.id), { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
-      void g; // undo whatever the agent left
+      await undo(wd, base); // whatever the agent left
+      const paid = e instanceof CallFailed ? e.meter : null;
+      // Cut off by a person: no failure of the run. What was put back for this try waits for the next one.
+      if (this.stopped && (!paid || paid.lost)) {
+        Object.assign(s, withoutOpen(s));
+        s.run = stepCutOff(r, done, actor, attempt);
+        return;
+      }
+      s.open = null;
+      this.dropKept(r.id);
       // Its own dollar limit reached (pesanan A4): parked with that cause and the step's cost, not as a failed run.
       if (e instanceof StepCostLimit) { s.run = stepCostStopped(r, done, e.meter, actor, e.limitUsd); return; }
-      s.run = gateFailed(r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
+      // Whatever it cost stays with the run, though nothing came of it.
+      s.run = gateFailed(paid ? callFailed(r, done, actor, attempt, paid.lost ? null : paid) : r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
       return;
     }
+    this.dropKept(r.id);
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
+    // An answer all the same (QA's INCONCLUSIVE, when its call broke off), but no word of what it cost.
+    if (out.meter.lost) r = callFailed(r, done, actor, attempt, null);
     const meter = { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
     if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
       await git(this.wd(s.run.id), "reset", "-q", "--hard", base);
@@ -527,8 +648,10 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
+    const unseen = await dropIgnored(wd, had, began, !!this.o.worktrees);
+    if (actor === "Builder") s.leftOut = unseen;
     placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
-    let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
+    let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, from: s.base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     // A plan whose photos cannot be put in the project is refused before a person reads it (B8), never found out after.
     if (g.ok && actor === "Planner" && !r.replanning) {
       const no = await this.photosRefused(r.id, cfg);
@@ -573,9 +696,8 @@ export class Engine {
       if (why) {
         // Keep what was tried (files, lines, patch hash) for the Planner, not the diff itself (design ruling on E5.2c).
         await git(this.wd(s.run.id), "add", "-A");
-        const rows = (await git(this.wd(s.run.id), "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
-        const files = rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, lines: (Number(a) || 0) + (Number(d) || 0) }; });
-        const patch = (await git(this.wd(s.run.id), "diff", "--cached", "--binary", "--no-renames", base)).out;
+        const files = (await lineCounts(this.wd(s.run.id), "--cached", base)).map((f) => ({ path: f.path, lines: f.added + f.removed }));
+        const patch = (await git(this.wd(s.run.id), "diff", ...PLAIN, "--cached", "--binary", "--no-renames", base)).out;
         await git(this.wd(s.run.id), "reset", "-q", "--hard", base);
         await git(this.wd(s.run.id), "clean", "-q", "-fd");
         s.run = rerouteToFull(noted, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
@@ -589,12 +711,12 @@ export class Engine {
         s.run = buildReady(noted, done, meter, changed.length ? changed : shortPlan(r.planSummary, r.baselineVersion)?.fields ?? []);
       }
     } else {
-      const qa = out as QaOut;
+      const said = out as QaOut, qa: QaOut = { ...said, findings: proofGiven(said.findings, input.screens?.length ?? 0) };
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
+      s.run = qaResult(r, qa.verdict, done, qa.meter.lost ? null : meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's
@@ -632,56 +754,41 @@ export class Engine {
   }
 
   /**
-   * The run's own test server (kontrak-agent-0.79 section 5, pesanan B4): from the commit QA judged, in its own folder of
-   * the engine home, on a free port of 127.0.0.1 (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Only a
-   * server the engine started and can stop counts: a command that ends at once leaves nothing to stop, so it is no test
-   * server. Never parks: the G2 card shows the answer.
+   * The run's own test server (kontrak-agent-0.79 section 5, pesanan B4), from the commit QA judged (`serveRun`). Never
+   * parks: the G2 card shows whether it answers.
    */
   private async startPreview(s: State) {
     const sha = s.run.reviewSha;
     if (!sha) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
-    const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
+    const id = s.run.id, home = this.deployHome;
     let read = await readPreview(this.o.dir, MAIN);
     if (!read) {
       if ((await readPreview(this.o.dir, sha))?.ok) { s.run = previewDeferred(s.run, this.o.now()); return; }
       // No settings anywhere: a plain HTML page needs none to be tried (`static-page.ts`); anything else has no test server.
       const page = await staticPageOf(this.o.dir, s.base, sha);
       if (!page) return;
-      read = staticPreview(page, dir);
+      read = staticPreview(page, previewFolder(home, id));
     }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
-    const left = readPreviewSlot(this.deployHome, id);
+    const left = readPreviewSlot(home, id);
     if (left) {
       s.run = previewChecked(s.run, null, false, `An earlier test server of this run (process ${left.pid}) did not stop, so no new one starts. Stop it by hand.`, this.o.now());
       return;
     }
     // Never a lost QA step: anything that fails while starting it (a folder, a port, git) is said in the log instead.
-    let out: Awaited<ReturnType<typeof launch>>, url: string, base: { pid: null; startedAt: null; dir: string; url: string };
+    let out: Served;
     try {
-      url = `http://127.0.0.1:${await freePort()}${read.preview.health}`;
-      base = { pid: null, startedAt: null, dir, url };
-      await previewTree(this.o.dir, dir, sha);
-      writePreviewSlot(this.deployHome, id, base);
-      const b = base;
-      out = await launch({ cwd: dir, command: read.preview.command, url, target: "staging", step: "staging", timeoutSec: read.healthTimeoutSec,
-        extraEnv: { AIDLC_RUN_ID: String(id) }, secrets: [], checkFree: true, logFile: path.join(home, `run-${id}.log`), homeDir: path.join(home, "home"),
-        pollMs: this.o.deployPollMs!, onStart: (pid, startedAt) => writePreviewSlot(this.deployHome, id, { ...b, pid, startedAt }) });
+      out = await serveRun({ repo: this.o.dir, home, id, sha, ...read.preview, timeoutSec: read.healthTimeoutSec, pollMs: this.o.deployPollMs });
     } catch (e) {
-      const stopped = await stopRunPreview(this.o.dir, this.deployHome, id).catch(() => false);
+      const stopped = await stopRunPreview(this.o.dir, home, id).catch(() => false);
       const msg = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
       s.run = previewChecked(s.run, null, false, `The test server could not start: ${msg}.${stopped ? "" : " Its process did not stop: stop it by hand."}`, this.o.now());
       return;
     }
-    // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
-    const running = out.pid != null, healthy = running && !out.failed && out.health.ok;
-    if (running) writePreviewSlot(this.deployHome, id, { ...base, pid: out.pid, startedAt: out.startedAt });
-    else await stopRunPreview(this.o.dir, this.deployHome, id);
-    const taken = !running && out.failed?.startsWith("Something already answers") === true;
-    const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), read.preview.account);
+    s.run = previewChecked(s.run, out.url, out.healthy, out.why, this.o.now(), read.preview.account);
   }
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {
@@ -719,7 +826,7 @@ export class Engine {
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */
   private async planText(id: number): Promise<string> {
     // A document the run has not written yet reads as nothing (git's error text is no plan).
-    const show = async (name: string) => { const r = await sh(["git", "show", `refs/heads/${branch(id)}:${runDir(id)}${name}`], this.o.dir); return r.exit === 0 ? r.out : ""; };
+    const show = async (name: string) => { const r = await gitRun(["show", `refs/heads/${branch(id)}:${runDir(id)}${name}`], this.o.dir); return r.exit === 0 ? r.out : ""; };
     return (await Promise.all(PLAN_DOCS.map(show))).join("\n");
   }
   /**
@@ -736,8 +843,8 @@ export class Engine {
       // Ended, or merged already and in the deploy (its change is in main now): no other run's change to warn about.
       if (!rec?.base || isEnded(rec.run) || DEPLOY_STAGES.includes(rec.run.stage)) continue;
       const tip = `refs/heads/${branch(other)}`;
-      if ((await sh(["git", "rev-parse", "--verify", "--quiet", tip], this.o.dir)).exit !== 0) continue;
-      const changed = (await git(this.o.dir, "diff", "--name-only", "--no-renames", rec.base, tip)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      if ((await gitRun(["rev-parse", "--verify", "--quiet", tip], this.o.dir)).exit !== 0) continue;
+      const changed = (await names(this.o.dir, "diff", "--name-only", "--no-renames", rec.base, tip)).filter((f) => !isRunFile(f));
       const theirs = new Set([...changed, ...plannedFiles(await this.planText(other))]);
       const files = mine.filter((f) => theirs.has(f));
       if (files.length) out.push({ run: other, files });
@@ -751,7 +858,7 @@ export class Engine {
    */
   private async lockedNamed(dir: string, cfg: ProjectConfig, base: string, own: string[], defaults: string[]): Promise<string[]> {
     if (!cfg.lockedPaths.length) return [];
-    const existing = (await git(dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter((f) => f && !own.includes(f));
+    const existing = (await names(dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).filter((f) => !own.includes(f));
     const texts = [...defaults, ...own.filter((f) => !cfg.lockedPaths.some((l) => f.startsWith(l))).map((f) => { try { return readFileSync(path.join(dir, f), "utf8"); } catch { return ""; } })].join("\n");
     return existing.filter((f) => texts.includes(f) || texts.includes(path.posix.basename(f)));
   }
@@ -787,64 +894,67 @@ export class Engine {
    */
   private async generated(dir: string, base: string, files: readonly string[]): Promise<{ files: string[]; lines: number }> {
     if (!files.length) return { files: [], lines: 0 };
-    const out = (await git(dir, "check-attr", `--source=${base}`, "linguist-generated", "--", ...files)).out;
-    const marked = new Set(out.split(/\r?\n/).flatMap((l) => { const m = /^(.*): linguist-generated: (set|true)$/.exec(l); return m ? [m[1]!] : []; }));
+    // Three words per file: its name, the attribute and what it is set to.
+    const said = ((await git(dir, "check-attr", "-z", `--source=${base}`, "linguist-generated", "--", ...files)).stdout ?? "").split("\0");
+    const marked = new Set(said.filter((_, i) => i % 3 === 0 && ["set", "true"].includes(said[i + 2]!)));
     const gen = files.filter((f) => marked.has(f) || LOCKFILES.includes(f.split("/").at(-1)!));
     if (!gen.length) return { files: [], lines: 0 };
-    const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
-    const lines = rows.reduce((n, row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return gen.includes(f) ? n + (Number(a) || 0) + (Number(d) || 0) : n; }, 0);
+    const lines = (await lineCounts(dir, "--cached", base)).reduce((n, f) => (gen.includes(f.path) ? n + f.added + f.removed : n), 0);
     return { files: gen, lines };
   }
   /** Lines added and removed per file of the run's change (code only: no run files under .aidlc/, the settings file counts); a binary file counts 0. */
   private async numstat(dir: string, base: string) {
-    const rows = (await git(dir, "diff", "--numstat", "--no-renames", `${base}..HEAD`)).out.trim().split(/\r?\n/).filter(Boolean);
-    return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
-      .filter((f) => !isRunFile(f.path));
+    return (await lineCounts(dir, `${base}..HEAD`)).filter((f) => !isRunFile(f.path));
   }
   private keptFile(id: number) { return path.join(this.o.home, "kept", `run-${id}.json`); }
-  /** A refused change's allowed files, in the engine home (never in git) until the same agent tries again. */
+  /** A refused change's allowed files, in the engine home (never in git) until the same agent has tried again. */
   private keep(id: number, actor: Agent, base: string, patch: string) {
     mkdirSync(path.dirname(this.keptFile(id)), { recursive: true });
     writeFileSync(this.keptFile(id), JSON.stringify({ actor, base, patch }));
   }
   /**
-   * Puts them back before that agent's next try, on the same commit; read once. Another agent's step in between (a new
-   * plan), a moved branch or a patch that no longer applies starts clean, as before.
+   * Puts them back before that agent's next try, on the same commit. They stay kept until that try has ended by itself
+   * (`dropKept`): one cut off, or lost with its process, is no try. Another agent's step in between (a new plan), a moved
+   * branch or a patch that no longer applies starts clean, as before.
    */
   private async restoreKept(s: State, actor: Agent, base: string): Promise<boolean> {
     const f = this.keptFile(s.run.id);
     if (!existsSync(f)) return false;
-    const read = readFileSync(f, "utf8");
-    rmSync(f, { force: true });
     try {
-      const k = JSON.parse(read) as { actor: string; base: string; patch: string };
-      if (k.actor !== actor || k.base !== base) return false;
-      const file = `${f}.patch`;
-      writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
-      const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
-      rmSync(file, { force: true });
-      return r?.exit === 0;
-    } catch { return false; }
+      const k = JSON.parse(readFileSync(f, "utf8")) as { actor: string; base: string; patch: string };
+      if (k.actor === actor && k.base === base) {
+        const file = `${f}.patch`;
+        writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
+        const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
+        rmSync(file, { force: true });
+        if (r?.exit === 0) return true;
+      }
+    } catch { /* unreadable: as if none was kept */ }
+    this.dropKept(s.run.id);
+    return false;
   }
+  private dropKept(id: number) { rmSync(this.keptFile(id), { force: true }); }
   /** The locked acceptance tests the branch tracks. */
   private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
-    return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];
+    return cfg.lockedPaths.length ? names(dir, "ls-files", "--", ...cfg.lockedPaths) : [];
   }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
-    const d = this.wd(s.run.id), names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
-    const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
+    const d = this.wd(s.run.id), diff = (...a: string[]) => names(d, "diff", "--name-only", ...a);
+    const changed = (await diff(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
     const acceptance = await this.acceptance(d, cfg);
     return {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,
       acceptanceTests: acceptance,
-      lockedUnchanged: (await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0,
+      // None since they were locked, and none that main already held (this run's own are new files).
+      lockedUnchanged: !cfg.lockedPaths.length || ((await diff(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0
+        && (await diff("--no-renames", "--diff-filter=a", `${s.base}..HEAD`, "--", ...cfg.lockedPaths)).length === 0),
       changedFiles: changed,
       testsChanged: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f)),
       builderTests: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f) && !cfg.lockedPaths.some((l) => f.startsWith(l))),
-      projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
+      projectConfigUnchanged: (await diff(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
       security: this.readSecurity(s.run.id),
@@ -890,7 +1000,7 @@ export class Engine {
         }
         s.run = areaResolved(s.run, area);
       }
-      const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
+      const exists = (await gitRun(["rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
       if (!exists) await git(this.o.dir, "branch", branch(id), MAIN);
       await this.prepare(id);
       const base = (await git(this.wd(s.run.id), "merge-base", MAIN, "HEAD")).out.trim();
@@ -908,17 +1018,20 @@ export class Engine {
       // After a merge conflict (PRD 0.17 section 7): the branch starts again from the latest main, with the run's own files
       // (its .aidlc folder and the acceptance tests it added) carried over; the change itself is built again.
       const ref = `refs/heads/${branch(id)}`;
-      const old = (await sh(["git", "rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
+      const old = (await gitRun(["rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
       const main = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
       if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
         const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
-        const own = (await git(this.wd(s.run.id), "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
-        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), MAIN);
+        const files = (filter: string, ...paths: string[]) => names(this.wd(s.run.id), "diff", "--name-only", "--no-renames", `--diff-filter=${filter}`, from, old, "--", ...paths);
+        const own = [...await files("AM", runDir(id)), ...(cfg.lockedPaths.length ? await files("A", ...cfg.lockedPaths) : [])];
+        // Made beside the branch, which moves in one step once the files are in: cut off before that, it still has its plan.
+        await git(this.wd(s.run.id), "checkout", "-q", "--detach", MAIN);
         if (own.length) {
-          await git(this.wd(s.run.id), "checkout", old, "--", ...own);
+          await git(this.wd(s.run.id), "checkout", old, "--", ...own.map((f) => `:(literal)${f}`));
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
         }
+        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id));
       }
       s.base = main;
       s.head = s.lockedAt = await head(this.wd(s.run.id));
@@ -959,7 +1072,7 @@ export class Engine {
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {
     const id = s.run.id;
     const tip = await head(this.wd(s.run.id));
-    if ((await sh(["git", "merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
+    if ((await gitRun(["merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
       // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
       // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
       // The version is this run's own merge commit (the one whose second parent is the run's tip), never main's head, which
@@ -973,7 +1086,7 @@ export class Engine {
       if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
       return;
     }
-    const changed = async (from: string, to: string) => (await git(this.wd(s.run.id), "diff", "--name-only", "--no-renames", from, to)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+    const changed = async (from: string, to: string) => (await names(this.wd(s.run.id), "diff", "--name-only", "--no-renames", from, to)).filter((f) => !isRunFile(f));
     // Synced before its event was saved (a crash between the sync's merge and the save): the tip is this run's own sync
     // commit, so the sync is recorded from it, never read as commits made after the approval.
     const [subject, parents] = (await git(this.wd(s.run.id), "log", "-1", "--format=%s%x00%P", tip)).out.trim().split("\0") as [string, string];
@@ -994,9 +1107,10 @@ export class Engine {
     // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
     // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
     const latest = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
-    const trial = await sh(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
+    const trial = await gitRun(["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
+    const [tree, ...clashing] = (trial.stdout ?? "").split("\0") as [string, ...string[]];
     if (trial.exit === 1) {
-      const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
+      const files = clashing.filter(Boolean);
       s.run = mergeConflicted(s.run, files, now);
       return this.save(s, "merge conflict");
     }
@@ -1016,7 +1130,6 @@ export class Engine {
     }
     // The merge commit is made from the tree merge-tree wrote, without checking main out (other runs work in their own
     // folders meanwhile), and main moves only from the commit it was built on: a main that moved since is never overwritten.
-    const tree = trial.out.trim().split(/\r?\n/)[0]!;
     const merged = (await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit-tree", tree, "-p", latest, "-p", tip, "-m", `Merge run ${id}: ${s.run.title}`)).out.trim();
     await git(this.wd(s.run.id), "update-ref", "-m", `Merge run ${id}`, "refs/heads/main", merged, latest);
     await this.mainMoved(latest, merged);
@@ -1039,6 +1152,25 @@ export class Engine {
   }
   private launchOpts(target: "staging" | "production", id: number, step: string) {
     return { logFile: path.join(deployDir(this.deployHome), `${step}-run-${id}.log`), homeDir: path.join(deployDir(this.deployHome), `home-${target}`), pollMs: this.o.deployPollMs };
+  }
+  /**
+   * Production's folder brought to `sha` (`liveTree`). What gave way in it, or came back, is saved in the log at once: a
+   * step that dies after this would lose it.
+   */
+  private async liveFolder(s: State, sha: string, had: string | null): Promise<string> {
+    const at = new Date(this.o.now()).toISOString().slice(0, 19).replaceAll(":", "-");
+    const { dir, notes } = await liveTree(this.o.dir, this.deployHome, sha, had, `${at}-run-${s.run.id}`);
+    if (!notes.length) return dir;
+    this.sync(s);
+    for (const n of notes) {
+      const files = n.files.slice(0, 10).join(", ") + (n.files.length > 10 ? ` and ${n.files.length - 10} more` : "");
+      if (n.what === "aside") this.push(s, "Orchestrator", "step", "Live app's own files set aside", `This version brings files with these names, so the live app's own were set aside: ${files}. They are kept in the project's deploy folder, in ${n.folder}.`);
+      else if (n.what === "back") this.push(s, "Orchestrator", "step", "Live app's own files put back", `These files are again as the live app left them when this version was last live: ${files}.`);
+      else this.push(s, "Orchestrator", "step", "Live app's own files left in place", `This version does not have these files, but the live app changed them, so they stay where they are: ${files}.`);
+    }
+    await this.save(s, "the live app's own files");
+    liveTold(this.deployHome);
+    return dir;
   }
   /** Whether a run still needs the test server it holds: at G3 or starting it, stopping it, or parked from there. */
   private needsTestServer(r: RunState): boolean {
@@ -1154,13 +1286,15 @@ export class Engine {
       return true;
     }
     if (a.kind === "release") return this.release(s, a.sha);
-    return this.rollback(s, a.by == null);
+    // Once live a person asked for it; before that it follows a release that failed, also when a person resumes it.
+    return this.rollback(s, s.run.stage === "releasing");
   }
   /**
    * Puts the tested commit in production (kontrak G3 section 3). The version live now stops first; if it does not, nothing
    * in production changed and the release fails. The production slot is this run's from then on, with the releases before
    * it (`history`, newest last), so a rollback knows what to put back, also after several rollbacks. A release tried again
-   * (its save was lost) keeps the history it had, never itself as the version before.
+   * (its save was lost) keeps the history it had, never itself as the version before. Its folder stays from release to
+   * release, with what the app wrote there.
    */
   private async release(s: State, sha: string | null): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now();
@@ -1190,19 +1324,18 @@ export class Engine {
       return true;
     }
     // From here production is this run's: whatever fails next, the automatic rollback puts the version before back.
-    writeSlot(this.deployHome, "production", { run: id, sha, pid: null, startedAt: null, dir: again ? before!.dir : null, at: now(), history });
-    if (before && !again) await dropWorktree(this.o.dir, before.dir);
-    const dir = await worktree(this.o.dir, this.deployHome, "production", sha);
-    const base: Slot = { run: id, sha, pid: null, startedAt: null, dir, at: now(), history };
-    writeSlot(this.deployHome, "production", base);
+    const slot: Slot = { run: id, sha, pid: null, startedAt: null, dir: before?.dir ?? null, at: now(), history, unbegun: again ? before!.unbegun : true, script: again ? before!.script : scriptLive(before) };
+    writeSlot(this.deployHome, "production", slot);
+    const dir = slot.dir = await this.liveFolder(s, sha, slot.dir);
+    writeSlot(this.deployHome, "production", slot);
     const keys = this.secretValues(d.production.secrets);
     const out = await launch({ cwd: dir, command: d.production.command, url: d.production.health, target: "production", step: "production", timeoutSec: d.healthTimeoutSec,
       // A production on this computer is checked free first, like the test server; one elsewhere (a deploy script to a
       // host) answers all along, and its health after the command is the check. So does a local version a deploy script
       // put live: no process of the engine's runs it, so the script itself replaces it.
-      extraEnv: { ...keys, AIDLC_DEPLOY_SHA: sha }, secrets: Object.values(keys), checkFree: isLoopback(d.production.health) && !scriptLive(before), ...this.launchOpts("production", id, "production"),
-      onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...base, pid, startedAt }) });
-    writeSlot(this.deployHome, "production", { ...base, pid: out.pid, startedAt: out.startedAt });
+      extraEnv: { ...keys, AIDLC_DEPLOY_SHA: sha }, secrets: Object.values(keys), checkFree: isLoopback(d.production.health) && !slot.script, ...this.launchOpts("production", id, "production"),
+      onStart: (pid, startedAt) => { slot.unbegun = false; writeSlot(this.deployHome, "production", { ...slot, pid, startedAt }); } });
+    writeSlot(this.deployHome, "production", { ...slot, pid: out.pid, startedAt: out.startedAt, script: slot.script || out.run.exit === 0 });
     this.sync(s);
     this.logRun(s, out.run, history.at(-1)?.sha ?? null);
     s.run = out.failed ? deployCommandFailed(s.run, out.failed, now()) : productionChecked(s.run, out.health, now());
@@ -1213,29 +1346,36 @@ export class Engine {
    * Puts the version before this run's back (kontrak G3 section 3): this release's rollback command when it has one, else
    * the previous commit started again with its own production settings (the ones that released it, so a broken command
    * in this release cannot break its rollback too); with neither an earlier version nor a rollback command, this run's
-   * version is stopped, as production was before its first release. `auto`: after a failed release; when that release
-   * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was.
+   * version is stopped, as production was before its first release. It puts the code back, never what the app wrote:
+   * that stays in production's folder. `auto`: after a failed release; when that release
+   * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was. One
+   * already done, its save lost in a crash, is only recorded.
    */
   private async rollback(s: State, auto: boolean): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now(), slot = readSlot(this.deployHome, "production");
     const fail = async (why: string) => { s.run = rollbackFailed(s.run, why, now()); await this.save(s, "rollback failed"); return true; };
     if (!slot || slot.run !== id) {
+      if (slot?.undone?.run === id) {
+        s.run = effectApplied(s.run, { kind: "rollback", sha: slot.sha }, now(), { nothingBefore: slot.undone.nothingBefore });
+        await this.save(s, "rolled back");
+        return true;
+      }
       if (auto) {
         s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now(), { nothingBefore: !slot?.sha });
         await this.save(s, "nothing to roll back");
         return true;
       }
-      return fail(slot ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
+      return fail(slot?.sha ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
     }
     const history = slot.history ?? [], target = history.at(-1) ?? null;
     // The rollback uses the settings in force when each release went live, never ones the run rolled back could change.
     const read = await readReleaseDeploy(this.o.dir, slot.sha);
-    const own = read?.ok ? read.deploy : null;
+    // A release whose command never ran has nothing its own rollback command could undo: the version before starts again.
+    const own = read?.ok && !slot.unbegun ? read.deploy : null;
     if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
     if (!own?.rollback && !target) {
-      await dropWorktree(this.o.dir, slot.dir);
-      writeSlot(this.deployHome, "production", null);
+      writeSlot(this.deployHome, "production", { run: 0, sha: "", pid: null, startedAt: null, dir: slot.dir, at: now(), history: [], undone: { run: id, nothingBefore: true } });
       s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now(), { nothingBefore: true });
       await this.save(s, "rolled back");
       return true;
@@ -1246,21 +1386,19 @@ export class Engine {
       if (!prev?.ok) return fail("The deploy settings of the previous version could not be read.");
       was = prev.deploy;
     }
-    const keys = this.secretValues(was!.production.secrets);
-    // A rollback command runs in this release's checkout, made again when the release failed before it had one; never in
-    // the engine's own folder.
-    const dir = own?.rollback ? slot.dir ?? await worktree(this.o.dir, this.deployHome, "production", slot.sha) : await worktree(this.o.dir, this.deployHome, "production", target!.sha);
+    const keys = this.secretValues(was!.production.secrets), script = slot.script ?? scriptLive(slot);
+    // A rollback command runs in this release's checkout.
+    const dir = await this.liveFolder(s, own?.rollback ? slot.sha : target!.sha, slot.dir);
     const out = await launch({ cwd: dir, command: own?.rollback ? own.rollback.command : was!.production.command, url: was!.production.health, target: "production",
-      step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !scriptLive(slot),
+      step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !script,
       ...this.launchOpts("production", id, "rollback"),
       onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...slot, pid, startedAt }) });
     this.sync(s);
     this.logRun(s, out.run, target?.sha ?? null);
     if (out.failed || !out.health.ok) return fail(out.failed ?? `Production did not answer as healthy after the rollback (${out.health.status ?? "no answer"}).`);
-    if (dir !== slot.dir) await dropWorktree(this.o.dir, slot.dir);
     // Production is the version before now, with the history before it; a rollback command with no earlier version leaves
     // whatever it started, kept by its PID.
-    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1) });
+    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1), undone: { run: id, nothingBefore: false }, script: script || out.run.exit === 0 });
     s.run = effectApplied(s.run, { kind: "rollback", sha: target?.sha ?? "" }, now());
     await this.save(s, "rolled back");
     return true;
@@ -1269,7 +1407,7 @@ export class Engine {
   /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
   private async pushMain(s: State, remote: string): Promise<void> {
     const main = (await git(this.o.dir, "rev-parse", MAIN)).out.trim();
-    const r = await sh(["git", "push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
+    const r = await gitRun(["push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
     if (r.exit === 0) this.push(s, "Orchestrator", "apply", "Pushed to the remote", `main at ${main.slice(0, 7)} pushed to ${remote}.`);
     else this.push(s, "Orchestrator", "apply", "Push failed", `git push ${remote} main failed (${r.exit}): ${r.out.trim().slice(-500)} The merge stays on the local main.`);
     await this.save(s, r.exit === 0 ? "pushed" : "push failed");
@@ -1292,7 +1430,6 @@ export class Engine {
     const nr = f(s.run, v);
     if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy) ?? "This decision is not possible on this run now.");
     s.run = nr;
-    keepNote(this.o.home, id, { gate: d, person: v.person, at: this.o.now(), text: reason });
     await this.save(s, `${message} by ${v.person}`);
     return s;
   }
@@ -1305,7 +1442,7 @@ export class Engine {
       if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
     }
     if (d === "g2" && r.stage === "verified" && r.reviewSha) {
-      const moved = (await git(this.wd(s.run.id), "diff", "--name-only", r.reviewSha, "HEAD")).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      const moved = (await names(this.wd(s.run.id), "diff", "--name-only", r.reviewSha, "HEAD")).filter((f) => !isRunFile(f));
       if (moved.length) throw new Error(`The code changed after QA judged it (${moved.join(", ")}). G2 is refused; the change must go through CI and QA again.`);
     }
   }
@@ -1335,7 +1472,7 @@ export class Engine {
   async decideRollback(id: number, v: Viewer, reason: string): Promise<RunState> {
     const live = readSlot(this.deployHome, "production");
     if ((await this.peek(id)).stage === "live" && live?.run !== id) {
-      throw new Error(live ? `Only the latest release can be rolled back: run ${live.run} is live now.` : "The engine has no record of a release in production.");
+      throw new Error(live?.sha ? `Only the latest release can be rolled back: run ${live.run} is live now.` : "The engine has no record of a release in production.");
     }
     const s = await this.decide(id, "rollback", v, "rollback", reason, undefined, (r, w) => decideRollback(r, w, reason, this.o.now(), this.o.policy), "rollback asked");
     if (s.run.applying) await this.applyEffect(s);
@@ -1343,7 +1480,11 @@ export class Engine {
   }
   /** `note`: what the person adds to the option they picked; the log keeps the option, the agent gets both. */
   async answer(id: number, v: Viewer, answer: string, note = ""): Promise<RunState> {
-    return (await this.decide(id, "answer", v, "answer", note, undefined, (r, w) => answerQuestion(r, w, answer, this.o.now()), "question answered")).run;
+    const answered = (r: RunState, w: Viewer) => {
+      const at = this.o.now(), nr = answerQuestion(r, w, answer, at);
+      return nr && withNote(nr, { gate: "answer", person: w.person, at, text: note });
+    };
+    return (await this.decide(id, "answer", v, "answer", note, undefined, answered, "question answered")).run;
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;

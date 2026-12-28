@@ -19,13 +19,16 @@ export type Source =
   | { kind: "empty" }
   | { kind: "github"; url: string; owner: string; repo: string; empty: boolean }
   | { kind: "folder"; path: string };
+/** Begins without code: started empty, or a GitHub repository with nothing in it yet. */
+export const isNewApp = (s: Source): s is Extract<Source, { kind: "empty" }> | (Extract<Source, { kind: "github" }> & { empty: true }) =>
+  s.kind === "empty" || (s.kind === "github" && s.empty);
 export type Checked = { ok: true; source: Source } | { ok: false; code: "bad_request" | "duplicate"; problem: string };
 /** `git ls-remote` of a GitHub address; `signIn` lets the machine's credential helper answer. */
 export type LsRemote = (url: string, signIn: boolean, deadline?: number) => Promise<{ ok: boolean; out: string }>;
 
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ALLOW_PROTOCOL: "https" };
-/** The settings every git call here runs with: no hooks, no file-system monitor, nothing a repository's config may start. */
-export const SAFE_GIT = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.askPass=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always"];
+/** The settings every git call here runs with: no hooks, no file-system monitor, no signing, nothing a repository's config may start. */
+export const SAFE_GIT = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.askPass=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always"];
 
 export function gitEnv(extra: Record<string, string> = {}): Record<string, string> {
   return { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "", HOME: process.env.HOME ?? process.env.USERPROFILE ?? "", USERPROFILE: process.env.USERPROFILE ?? "", APPDATA: process.env.APPDATA ?? "", LOCALAPPDATA: process.env.LOCALAPPDATA ?? "", ...NO_PROMPT, ...extra };

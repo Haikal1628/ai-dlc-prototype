@@ -44,6 +44,14 @@ describe("the Security Engineer's view (PRD 0.62)", () => {
     expect(en).toMatch(/data-slot="work-avatar"[^>]*><span data-slot="role-glyph" data-role="Security"/);
     expect(en).not.toContain("Replay");
   });
+  it("called because the request is high risk, not for the names of its files: it says so", () => {
+    const events = base();
+    events[0] = ev({ actor: "Orchestrator", kind: "step", title: "Agents for this run", roster: [{ agent: "Security", assigned: true, reason: "highRisk" }] });
+    const { en, id } = both(body(events));
+    expect(en).toContain("The request is rated high risk, so its change is always reviewed for security.");
+    expect(en).not.toContain("list of sensitive paths");
+    expect(id).toContain("Request ini dinilai berisiko tinggi, jadi keamanan perubahannya selalu diperiksa.");
+  });
   it("a finished review: each finding above its file's diff with its fix, the list worst first, levels as text", () => {
     const events = [...base(), ev({
       actor: "Security", kind: "step", title: "Security review: work sent back",

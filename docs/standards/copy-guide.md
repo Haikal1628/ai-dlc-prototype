@@ -152,7 +152,9 @@ The first five rows are the help panel's glossary (PRD 12). "Kept in English" ma
 | paused | diparkir | ditangguhkan, dijeda | |
 | Triage | Triage | triase | yes |
 | Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
-| Request | Request | | yes |
+| Request | Request | permintaan, permintaannya, run | yes |
+| Project | Project | proyek, proyeknya | yes |
+| Agent | Agent | agen, agennya | yes |
 | Product Owner | Product Owner | | yes |
 | Admin | Admin | | yes |
 

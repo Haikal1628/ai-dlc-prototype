@@ -39,6 +39,13 @@ export function dueWords(t: T, dueAt: number | null, now: number): { text: strin
     : { text: t("dec.overdue", { by: durText(t, now - dueAt) }), short: t("dec.late", { by: ageWords(t, now - dueAt) }), late: true };
 }
 
+/** The same deadline on the decision card, with what happens at it: the Admins are told, then the request is paused. */
+export function dueLine(t: T, due: { at: number; pauses: number | null }, now: number): { text: string; late: boolean } {
+  const { text, late } = dueWords(t, due.at, now);
+  const then = due.pauses === null ? "" : !late ? t("dec.due.then") : now < due.pauses ? t("dec.due.pauses", { in: durText(t, due.pauses - now) }) : "";
+  return { text: `${text}. ${then}`.trim(), late };
+}
+
 /** The row's button: a question is answered on the spot, every other decision is opened (mockup menu-lima). */
 export const actionWords = (t: T, kind: string): string => (kind === "answer" ? t("dec.answer") : t("dec.open"));
 

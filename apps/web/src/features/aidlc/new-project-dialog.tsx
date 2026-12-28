@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
 import { problemOf, readLocation, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import type { Agent } from "@starterkit/shared/aidlc/run";
+import { NEW_APP_AGENTS, PROJECT_AGENTS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, RadioGroup } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -13,8 +15,10 @@ import { Input } from "@starterkit/ui/ui/input";
 import { toast } from "@starterkit/ui/ui/toast";
 import { api, errorText } from "@/lib/client/api";
 import { AIDLC_KEY } from "@/lib/shared/queries";
+import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { failedField, locationShown, whereMade } from "./new-project-model";
+import { useGiveBack } from "./use-give-back";
 
 type Where = "empty" | "existing";
 /** A GitHub address of the one owner this computer's sign-in sends to (letter case aside, as GitHub). */
@@ -23,6 +27,10 @@ const signInOwner = (location: string) => {
   return "kind" in l && l.kind === "github" && l.owner.toLowerCase() === SIGN_IN_OWNER.toLowerCase();
 };
 const CODE = "font-mono text-caption";
+/** On every project from its first request; the others start off (`PROJECT_AGENTS`), but for a new app's (`NEW_APP_AGENTS`). */
+const ALWAYS: readonly Agent[] = ["Planner", "Builder", "QA"];
+
+const all = (t: T, agents: readonly Agent[]) => new Intl.ListFormat(t.lang, { type: "conjunction" }).format(agents.map((a) => t.actor(a)));
 
 /** The location field with what it was read as on its right. The field's id and aria props reach the input itself. */
 function LocationInput({ kind, ...input }: { kind: string | null } & ComponentProps<typeof Input>) {
@@ -48,6 +56,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
   const id = useId();
   const qc = useQueryClient();
   const router = useRouter();
+  const giveBack = useGiveBack();
   const [name, setName] = useState("");
   const [where, setWhere] = useState<Where>("empty");
   const [location, setLocation] = useState("");
@@ -94,7 +103,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-160">
+      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-160" onCloseAutoFocus={giveBack}>
         <form noValidate className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <DialogHeader className="shrink-0">
             <DialogTitle>{t("newProject.title")}</DialogTitle>
@@ -133,6 +142,9 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
                 <h3 className="m-0 text-label text-fg">{t("newProject.next")}</h3>
                 <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextOwner")}</p>
                 <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextMembers")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{where === "empty"
+                  ? t("newProject.nextAgentsNew", { on: all(t, ALWAYS), also: all(t, NEW_APP_AGENTS), off: all(t, PROJECT_AGENTS.filter((a) => !NEW_APP_AGENTS.includes(a))) })
+                  : t("newProject.nextAgents", { on: all(t, ALWAYS), off: all(t, PROJECT_AGENTS) })}</p>
               </section>
             )}
             {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{said(failed.text)}</p>}

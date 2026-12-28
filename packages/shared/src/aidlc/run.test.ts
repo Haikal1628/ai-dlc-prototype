@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
-  waitingOn, type RunState, type Viewer,
+  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer, upgradeToFull
 } from "./run";
+import { answerOf } from "./admin-decisions";
 
 const T = 1_800_000_000_000;
 const OWNER: Viewer = { person: "Rina", role: "Owner" };
@@ -17,6 +18,9 @@ function atCi(): RunState {
   r = decideG1(r, OWNER, "approve", "", T)!;
   return buildReady(r, T, M);
 }
+
+/** Back with the Software Engineer after a red CI, its plan approved at G1. */
+const atCiAgain = () => ciResult(atCi(), false, T, 500);
 
 describe("aidlc run: outcome-driven transitions for the engine", () => {
   it("starts at intake with the requester's event and zero counters", () => {
@@ -74,6 +78,38 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(r.stage).toBe("planning");
     expect(planReady(r, T, M).stage).toBe("building");
   });
+  it("a new plan for one G1 never approved goes to G1 again, never straight to the code", () => {
+    const planning = triaged(intakeDone(fresh(), T), T), atG1 = planReady(planning, T, M);
+    const late = (r: RunState) => gateTimeout(gateTimeout(r, T), T);
+    const stopped: Record<string, RunState> = {
+      "a refused change of the System Analyst": gateFailed(planning, "A path outside its own.", T, M, "Planner"),
+      "a step at its cost limit": stepCostStopped(planning, T, M, "Planner", 1),
+      "a question nobody answered": late(askQuestion(planning, "Planner", { text: "Who is it for?", options: ["Users", "Admins"], blocking: true }, T, M)),
+      "a change asked at G1, then a refused one": gateFailed(decideG1(atG1, OWNER, "change", "Shorter", T)!, "A path outside its own.", T, M, "Planner"),
+      "G1 past its time": late(atG1),
+      "an approval git no longer matched": effectRefused(decideG1(atG1, OWNER, "approve", "", T)!, "The Goal Baseline changed.", T, { baselineVersion: "b".repeat(64) }),
+    };
+    for (const [why, r] of Object.entries(stopped)) {
+      expect(r.stage, why).toBe("parked");
+      const again = decideParked(r, { person: "Dimas", role: waitingOn(r)! }, "replan", "Plan it again.", T)!;
+      expect(again, why).toMatchObject({ stage: "planning", replanning: false, replans: 0, totals: { replans: 0 } });
+      expect(planReady(again, T, M).stage, why).toBe("g1");
+    }
+  });
+  it("a new plan for an approved one stays inside what was agreed: back to the code, also when the replan itself was stopped", () => {
+    const by = (r: RunState) => ({ person: "Dimas", role: waitingOn(r)! });
+    const limit = gateFailed(atCiAgain(), "Outside.", T, M, "Builder");
+    const again = decideParked(limit, by(limit), "replan", "", T)!;
+    expect(again).toMatchObject({ stage: "planning", replanning: true, replans: 1 });
+    expect(planReady(again, T, M).stage).toBe("building");
+    const refused = gateFailed(again, "A path outside its own.", T, M, "Planner");
+    expect(planReady(decideParked(refused, by(refused), "replan", "", T)!, T, M).stage).toBe("building");
+    // Approved a second time after git no longer matched the first: that approval counts.
+    const atG1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    const changed = effectRefused(decideG1(atG1, OWNER, "approve", "", T)!, "The Goal Baseline changed.", T, { baselineVersion: "b".repeat(64) });
+    const second = gateFailed(decideG1(decideParked(changed, by(changed), "resume", "", T)!, OWNER, "approve", "", T)!, "Outside.", T, M, "Builder");
+    expect(planReady(decideParked(second, by(second), "replan", "", T)!, T, M).stage).toBe("building");
+  });
   it("a gate past its SLA is escalated to the project Admin first, then parked; never approved (PRD 4.4)", () => {
     const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
     const e1 = gateTimeout(g1, T);
@@ -118,6 +154,34 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const refused = gateFailed(building, "Changed a locked test", T, { cost: 0.4, ms: 9 });
     expect(runCost(refused)).toBeCloseTo(0.4);
     expect(refused.log.find((e) => e.cost)?.actor).toBe("Builder");
+  });
+  it("a reason the log cuts stays whole on the run, for the agents that act on it; a short one needs no copy", () => {
+    const long = `Fix four things. ${"One is about the tablet layout. ".repeat(8)}END-OF-NOTE`;
+    const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    const v2 = qaResult(ciResult(atCi(), true, T, 1), "PASS", T, M);
+    expect(decideG1(g1, OWNER, "change", "Shorter, please.", T)?.notes).toBeUndefined();
+    expect(decideG1(g1, OWNER, "change", ` ${long} `, T)?.notes).toEqual([{ gate: "g1", person: "Rina", at: T, text: long }]);
+    const twice = decideG1(planReady(decideG1(g1, OWNER, "change", long, T)!, T, M), OWNER, "approve", long, T)!;
+    expect(twice.notes?.map((n) => n.gate)).toEqual(["g1", "g1"]);
+    const rework = decideG2(v2, OWNER, "rework", long, T)!;
+    expect(rework.notes?.[0]).toMatchObject({ gate: "g2", text: long });
+    expect(rework.log.at(-1)!.text).not.toContain("END-OF-NOTE");
+    const light = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
+    expect(upgradeToFull(light, OWNER, long, T)?.notes).toEqual([{ gate: "path", person: "Rina", at: T, text: long }]);
+    // The last rework allowed was used: it parks, and the note is still there when a person goes on.
+    const parked = decideG2({ ...v2, reworks: POLICY.rework }, OWNER, "rework", long, T)!;
+    expect(parked).toMatchObject({ stage: "parked", notes: [{ gate: "g2", text: long }] });
+    expect(decideParked(parked, { person: "Dimas", role: "Approver" }, "replan", long, T)?.notes?.map((n) => n.gate)).toEqual(["g2", "parked"]);
+  });
+  it("an answer is one of the options or the person's own words, kept whole; an empty one is none", () => {
+    const asked = askQuestion(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), "Builder", { text: "Which label?", options: ["A", "B"], blocking: true }, T);
+    const own = "Neither. Use the words from the old page:\n\"Receive\", with a capital R.";
+    const r = answerQuestion(asked, OWNER, `  ${own} `, T);
+    expect(r).toMatchObject({ stage: "building", question: { text: "Which label?", answer: own } });
+    // The log's sentence ends once, whether or not the answer brought its own full stop.
+    expect(r!.log.at(-1)!.text).toBe(`"Which label?" Answer: ${own}`);
+    expect(answerOf(r!.log.at(-1)!.text)).toBe(own.slice(0, -1));
+    expect(answerQuestion(asked, OWNER, "  ", T)).toBeNull();
   });
   it("an unanswered question parks after the gate SLA, the Owner decides, and resume asks the same question again", () => {
     const q = { text: "Which label?", options: ["A", "B"], blocking: true };

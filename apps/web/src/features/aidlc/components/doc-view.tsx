@@ -10,7 +10,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { FileIcon } from "@starterkit/ui/ui/icons";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { liveText, type LiveFile } from "../live-files";
 import { useStick } from "../use-stick";
 import { docSections, workDocs, workSteps, type DocBlock, type WorkDoc } from "../doc-model";

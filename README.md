@@ -12,67 +12,127 @@
   <a href="AGENTS.md">Aturan</a>
 </p>
 
-New Order adalah pipeline AI-DLC (AI-driven development lifecycle): satu request dari Owner dibawa agent sampai jadi
-**Verified PR**. Pipeline-nya deterministik. Orkestrasi, gate, audit dan batas biaya dikerjakan kode, bukan model.
-Manusia hanya menjawab pertanyaan agent dan memutuskan di dua gate.
+New Order adalah pipeline AI-DLC (AI-driven development lifecycle): seseorang menulis request di website, agent AI
+merencanakan, menulis kode, dan mengujinya, lalu aplikasinya jalan. Urutan langkah, izin, pengecekan, dan catatannya
+dikerjakan kode, bukan model. Manusia menjawab pertanyaan agent dan memutuskan di tiga titik.
 
 ## Cara kerjanya
 
-Dasarnya riset [AI-DLC Fully Agentic (Desember 2026)](prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md)
-dan [PRD PoC](docs/aidlc/PRD-AI-DLC.md):
-
-- **Spec-driven, bukan agent yang ngobrol bebas.** Satu orchestrator memegang state, agent pekerja stateless dengan
-  tugas sempit. Artefak (spec, plan, tasks, laporan tes) disimpan di Git dan menjadi kontrak antartahap.
-- **Gate manusia berbasis risiko.** G1 menyetujui spec (Goal Baseline), G2 menyetujui merge PR. G3 (deploy produksi)
-  ada di luar PoC.
-- **Pertanyaan agent lewat satu inbox**, dengan pilihan jawaban, saran, default yang aman, dan batas waktu.
-- **Blueprint B (GitHub-native).** Issue, PR dan GitHub Actions menjadi state machine; Claude Code sebagai penulis kode;
-  CI sebagai hakim.
-- **Aman sejak hari pertama.** Agent tidak memegang secret atau token write, dan hanya jalan atas izin maintainer
-  (mencegah prompt injection lewat issue atau PR).
-
 ```
-Request ─► Triage ─► Pertanyaan ke Owner ─► Spec ─► G1 ─► Build ─► CI + QA ─► G2 ─► Verified PR
+Request ─► Triage ─► Rencana ─► G1 ─► Kode ─► CI + cek browser ─► QA ─► G2 ─► merge ─► server uji ─► G3 ─► live
 ```
+
+- **G1 menyetujui rencana, G2 menyetujui hasilnya masuk ke `main`, G3 merilisnya.** Request kecil yang tidak berisiko
+  melewati G1. Yang memutuskan adalah pengirim request, Product Owner project itu, atau Admin.
+- **Enam agent:** System Analyst, Solution Architect, UI/UX Designer, Software Engineer, QA Engineer, Security Engineer.
+  Agent hanya membaca dan menulis file di tempat yang diizinkan. Tidak ada agent yang menjalankan perintah atau memegang kunci.
+- **Tes, merge, dan rilis dijalankan engine.** Setiap langkah tercatat dan bisa dibuka di halaman request.
+- **Semuanya jalan di komputer ini.** Server uji dan aplikasi live mendengarkan di `127.0.0.1`.
+
+Aturan lengkapnya ada di [PRD](docs/aidlc/PRD-AI-DLC.md); dasarnya [riset AI-DLC Fully Agentic (Desember 2026)](prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md).
 
 ## Status
 
 | Bagian | Keadaan | Letak |
 |---|---|---|
-| Interface `/aidlc` | Simulasi di browser: data di `localStorage`, tanpa login dan database | `apps/web/src/features/aidlc` |
-| Agent engine | Jalan lokal dengan agent stub (tanpa model, tanpa biaya); adapter Claude Code tersedia | `apps/engine` |
-| State machine run dan log kejadian | Dipakai bersama web dan engine | `packages/shared/src/aidlc` |
-| Interface siap produksi (modul API `aidlc` + PostgreSQL) | Disetujui (DEC-066), belum dibangun | [`docs/decisions.md`](docs/decisions.md) |
-| Pindah ke GitHub Actions (E4) | Menunggu keputusan repo pilot dan akun API dengan batas biaya | [rencana engine](docs/superpowers/plans/2026-12-16-aidlc-agent-engine.md) |
-| Prototipe HTML awal | Arsip, beserta dokumen roadmap dan keputusannya | [`prototype-html/`](prototype-html) |
-
-Agent sungguhan (Claude Code) tidak dijalankan tanpa izin Owner, karena memakai kuota atau biaya API.
+| Website `/aidlc` | Jalan, dengan login, izin per project, bahasa Indonesia dan Inggris. Untuk layar 1280 px ke atas | `apps/web/src/features/aidlc` |
+| API dan database | Jalan: modul `aidlc` di PostgreSQL | `apps/api/src/modules/aidlc` |
+| Worker | Jalan: mengerjakan request selangkah demi selangkah dan menjaga aplikasi live | `apps/api/src/worker.ts` |
+| Engine | Jalan, dengan Claude Code atau agent tiruan untuk tes | `apps/engine` |
+| GitHub | Project bisa disalin dari repository GitHub, dan hasil yang disetujui dikirim balik bila dinyalakan | `apps/api/src/modules/aidlc/source-push.ts` |
+| Rilis di luar komputer ini | Belum ada | [kontrak G3](docs/aidlc/kontrak-g3.md) |
+| Engine di GitHub Actions (tahap E4) | Belum dibangun | [PRD bagian 8.4](docs/aidlc/PRD-AI-DLC.md) |
+| Prototipe HTML awal | Arsip | [`prototype-html/`](prototype-html) |
 
 ## Menjalankan
 
-Butuh Bun 1.4.3 dan Node 24.
+Yang harus terpasang: Bun 1.4.3, Node 24, Git, dan PostgreSQL 18 dengan akun yang boleh membuat database.
+
+1. Pasang dan siapkan. Ganti `user`, `password`, dan nama databasenya. Pakai nama database yang belum ada.
+
+   PowerShell (Windows):
+
+   ```powershell
+   bun install
+   $env:DATABASE_URL = "postgresql://user:password@localhost:5432/new_order"
+   bun run setup
+   ```
+
+   macOS atau Linux:
+
+   ```sh
+   bun install
+   DATABASE_URL='postgresql://user:password@localhost:5432/new_order' bun run setup
+   ```
+
+   `setup` menulis kedua file setelan, membuat database, dan mengisi data contoh.
+
+2. Nyalakan. Satu perintah ini menjalankan website, API, dan worker:
+
+   ```sh
+   bun run dev
+   ```
+
+3. Buka http://localhost:3000/aidlc dan masuk sebagai salah satu akun contoh. Password semuanya `Password123!`.
+
+   | Username | Peran | Bisa apa |
+   |---|---|---|
+   | `ana.kusuma` | Admin | Membuat project, mengisi kunci deploy, memutuskan request yang terhenti karena sistem |
+   | `owen.halim` | Product Owner Tasks app | Mengatur project itu dan memutuskan request siapa pun di dalamnya |
+   | `sari.lestari` | Product Owner Invoice portal | Sama, untuk project itu |
+   | `rina.saputri` | Member | Mengirim request dan memutuskan request sendiri |
+   | `obi.tanoto` | Member | Hanya melihat |
+
+Tasks app dan Invoice portal hanya berisi riwayat contoh, tanpa kode. Untuk mencoba sungguhan, masuk sebagai `ana.kusuma`,
+buka **Project**, lalu **Project baru**. Kodenya disimpan di `.superpowers/scratch/<nama-project>`; folder itu dibuat sendiri
+saat API atau worker pertama kali jalan.
+
+### Menyalakan AI sungguhan
+
+Tanpa langkah ini, request berhenti di langkah AI pertama dengan pesan "Mode live tidak tersedia di server ini". Agent
+sungguhan **memakai kuota atau biaya akun Claude Anda, dan tidak ada batas biaya**. Untuk project sungguhan, minta izin Alvien dulu.
+
+1. Pasang [Claude Code](https://claude.com/claude-code), jalankan `claude` sekali, lalu masuk ke akun Anda.
+2. Pasang browser untuk mengecek halaman: `cd apps/web`, lalu `bunx playwright install chromium`. Tanpa ini, pengecekan di
+   browser dilewati atau menghentikan request bila project memintanya.
+3. Tambahkan `AIDLC_LIVE=true` ke `apps/api/.env`, lalu nyalakan ulang `bun run dev`.
+
+Untuk menghentikan semua agent: **Hentikan AI** di menu kiri.
+
+| Setelan di `apps/api/.env` | Bawaan | Artinya |
+|---|---|---|
+| `AIDLC_LIVE` | `false` | Agent memakai Claude Code sungguhan. Ditolak di production |
+| `AIDLC_GITHUB_PUSH` | `false` | Hasil yang disetujui dikirim ke `main` repository GitHub asal project |
+| `AIDLC_REPOS_ROOT` | `.superpowers/scratch` | Folder tempat kode semua project. Di production wajib diisi, dan foldernya harus sudah ada |
+
+### Kalau tidak jalan
+
+| Yang terlihat | Penyebab dan jalan keluarnya |
+|---|---|
+| Baris "Mesin yang mengerjakan request (worker) sedang mati" di atas halaman, project baru terus "disiapkan", atau request tidak bergerak | Worker mati. Lihat baris `dev:worker` di terminal `bun run dev`, lalu nyalakan ulang perintah itu |
+| "Mode live tidak tersedia di server ini" | `AIDLC_LIVE` belum dinyalakan (lihat di atas) |
+| Langkah AI terputus lalu diulang | Worker mati di tengah langkah: `bun run dev` dihentikan, atau laptopnya mati |
+| Kode worker sudah diubah tapi belum terasa | Worker mulai lagi sendiri begitu langkah AI yang sedang jalan selesai. Kalau tidak mau menunggu, hentikan `bun run dev` lalu nyalakan lagi; langkah itu diulang dari awal |
+| `bun run setup` tidak mengubah setelan | File `.env` yang sudah ada tidak ditimpa. Ubah langsung isinya |
+| Port 3000 atau 4000 terpakai | Hentikan `bun run dev` yang lain, termasuk yang di Docker |
+
+### Engine saja, tanpa website
+
+Memakai agent tiruan: tanpa model, tanpa biaya, tanpa database.
 
 ```sh
-bun install
-cd apps/web && bunx next dev -H 127.0.0.1 -p 3000   # buka http://127.0.0.1:3000/aidlc
-```
-
-Interface `/aidlc` tidak butuh API atau database. Data tersimpan di browser; hapus lewat menu akun, "Hapus semua request".
-
-Engine dengan agent stub:
-
-```sh
-cd apps/engine && bun test                          # tes engine, tanpa model dan tanpa jaringan
 bun apps/engine/src/cli.ts sample --project <folder>
 bun apps/engine/src/cli.ts submit --project <folder> --as Rina:Owner --title "..." --text "..."
 bun apps/engine/src/cli.ts advance 1 --project <folder>
 ```
 
-Perintah lengkap: `bun apps/engine/src/cli.ts` tanpa argumen. Peran `--as`: Owner, Approver, Admin.
+Daftar perintahnya muncul bila dijalankan tanpa argumen. Tesnya: `cd apps/engine`, lalu `bun test`.
 
 ## Dokumen
 
 - [PRD AI-DLC (PoC)](docs/aidlc/PRD-AI-DLC.md): peran, alur, gate, keamanan, metrik, interface.
+- [Kontrak G3](docs/aidlc/kontrak-g3.md): server uji, rilis, rollback, dan kunci deploy.
+- [Cara kerja dengan pemilik](docs/working-agreement.md) dan [aturan kode](AGENTS.md).
 - [Riset dan blueprint](prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md): lanskap AI-DLC, Blueprint A/B/C, roadmap.
 - [Rencana agent engine](docs/superpowers/plans/2026-12-16-aidlc-agent-engine.md) dan [rencana interface](docs/superpowers/plans/2026-12-16-aidlc-poc-interface.md).
 - [Roadmap](prototype-html/docs/ROADMAP-AI-DLC.md) dan [keputusan](prototype-html/docs/DECISIONS.md) dari tahap prototipe.
@@ -95,8 +155,8 @@ Adding a module? Follow the [Projects extension walkthrough](docs/extension-walk
 - Password, two-factor (TOTP, with single-use recovery codes), Google and Apple (only an identity the user connected
   first), and LDAP.
 - "Forgot password?" and invitation links by email; production sends over SMTP with TLS only.
-- Sessions end 12 hours after sign-in or after 120 idle minutes (both configurable); users see and end their own on
-  `/me/sessions`.
+- Sessions end 12 hours after sign-in or after 120 idle minutes (both configurable), also when a page is left open and goes
+  on reading by itself; users see and end their own on `/me/sessions`.
 - The browser talks only to the Next.js BFF: sealed session cookie, CSRF token on mutations, nonce CSP. The API checks
   an internal token and the caller's permission on every request.
 - Rate limits on sign-in, forgot-password, re-authentication and OAuth start, shared by every API process through
@@ -204,8 +264,10 @@ Needs Bun 1.4.3, Node 24 and a PostgreSQL server you can create databases on.
 ```sh
 bun install
 DATABASE_URL='postgresql://user:password@localhost:5432/starterkit' bun run setup
-bun run dev     # web http://localhost:3000, API http://127.0.0.1:4000
+bun run dev     # web http://localhost:3000, API http://127.0.0.1:4000, and the worker
 ```
+
+In PowerShell, set the variable first: `$env:DATABASE_URL = "postgresql://…"`, then `bun run setup`.
 
 `bun run setup` (`scripts/setup.ts`) prints file names and steps, never a value. It:
 
@@ -225,8 +287,9 @@ works too, but `bun run` echoes the command line, password included. With `NODE_
 ### Quick start in Docker (hot reload)
 
 Needs Docker only. `docker-compose.dev.yml` runs PostgreSQL and one container with `bun run dev` on the mounted
-checkout: a saved file reloads the web (Fast Refresh) or restarts the API (`bun --watch`), no image rebuild. One host
-port, http://localhost:3000; the API and the database stay inside. The first `up` installs, migrates and runs both
+checkout: a saved file reloads the web (Fast Refresh) or restarts the API (`bun --watch`) and, once the
+AI step it is at has ended, the worker (`scripts/dev-worker.ts`), no image rebuild. One host port,
+http://localhost:3000; the API and the database stay inside. The first `up` installs, migrates and runs both
 seeds (`scripts/docker-dev.sh`); secrets are generated once into a volume. Database roles match production: the
 servers connect as `starterkit_app` (SELECT/INSERT/UPDATE/DELETE only), migrations and seeds run as the owner.
 
@@ -264,6 +327,9 @@ old is archived (a newer one archives at once), and three requests `superadmin` 
 | `google@example.com` | Viewer | Connected to Google: "Continue with Google" signs in as this user; needs `OAUTH_MOCK=true`. |
 | `apple@example.com` | Viewer | Connected to Apple: "Continue with Apple" signs in as this user; needs `OAUTH_MOCK=true`. |
 
+The AI-DLC people (`ana.kusuma`, `owen.halim`, `sari.lestari`, `rina.saputri`, `dimas.prakoso`, `eko.wibowo`,
+`obi.tanoto`; roles under [Menjalankan](#menjalankan)) sign in with the same password.
+
 The demo seed also adds 42 generated users (`<name>.<n>@example.com`, same password, about 20 % Admin and 10 %
 inactive), 200 activity entries and 300 sign-in log entries. These credentials exist only in the demo seed; never reuse
 them.
@@ -287,7 +353,7 @@ password must be 12 to 128 characters; elsewhere a shorter one is accepted with 
 | Command | What it does |
 |---|---|
 | `bun run setup` | Env files (when missing), database, migrations, both seeds (see Quick start). |
-| `bun run dev` | `apps/web` on :3000 and `apps/api` on :4000 together. |
+| `bun run dev` | `apps/web` on :3000, `apps/api` on :4000 and its worker together, open to this computer only (`WEB_HOST` changes the web's address, as the dev container does). |
 | `bun run db:generate` | The next `apps/api/drizzle/NNNN_*.sql` from every module's `schema.ts` (drizzle-kit), with `"public".` stripped from its foreign keys; `-- --custom --name=<name>` (from `apps/api`) makes an empty file for custom SQL. Never edit an applied file. |
 | `bun run db:migrate` | Applies pending `apps/api/drizzle/*.sql` as `MIGRATION_DATABASE_URL` (else `DATABASE_URL`). |
 | `bun run db:seed` | Permission catalog, roles Superadmin/Admin/Viewer, and the `SEED_SUPERADMIN_*` user while no active Superadmin exists. Idempotent. |
@@ -376,7 +442,7 @@ or invalid value stops the process with an error that names the key, never the v
 | `MIGRATION_DATABASE_URL` | recommended | `DATABASE_URL` | The schema owner, for `db:migrate`, `db:seed` and `db:reset`. |
 | `DB_POOL_MAX` | no | `10` | Pool size, 1 to 100. |
 | `INTERNAL_API_TOKEN` | yes | – | At least 32 characters, the same value as the web's; every request but `GET /healthz` and `/readyz` must send it. |
-| `DATA_ENCRYPTION_KEY` | yes | – | Base64 of exactly 32 bytes (`openssl rand -base64 32`); encrypts TOTP secrets. |
+| `DATA_ENCRYPTION_KEY` | yes | – | Base64 of exactly 32 bytes (`openssl rand -base64 32`); encrypts TOTP secrets, connector secrets and AI-DLC deploy keys. |
 | `API_HOST` | no | `127.0.0.1` | Listen address (the image sets `0.0.0.0` inside its network). |
 | `API_PORT` | no | `4000` | Listen port. |
 | `SESSION_TTL_HOURS` | no | `12` | A session ends this long after sign-in, 1 to 24. |
@@ -396,6 +462,9 @@ or invalid value stops the process with an error that names the key, never the v
 | `LDAP_STARTTLS` | with `ldap://` | `false` | Upgrade an `ldap://` connection with StartTLS first. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | – | Google sign-in; both or neither. |
 | `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | no | – | Sign in with Apple; all four or none. The key is the `.p8` PKCS#8 PEM; line breaks may be written as `\n`. |
+| `AIDLC_REPOS_ROOT` | for AI-DLC | `.superpowers/scratch` | The one folder the AI-DLC projects' code lives under; the API and the worker read the same path. Made at the start when it is not there, never in production. |
+| `AIDLC_LIVE` | must be `false` | `false` | Real Claude Code agents, on this machine's own sign-in; every run spends that account's usage. |
+| `AIDLC_GITHUB_PUSH` | no | `false` | Send each approved merge of a project copied from GitHub back to that repository. |
 | `SEED_SUPERADMIN_NAME` / `_EMAIL` / `_USERNAME` / `_PASSWORD` | no | – | Read by `db:seed` only: the first Superadmin, created once (skipped while an active Superadmin exists); all four or none; password 12 to 128 characters in production. |
 
 ### Web (`apps/web/.env.local`, schema `apps/web/src/lib/server/config.ts`)
@@ -468,19 +537,24 @@ docker compose --env-file .env.compose down             # `down -v` also drops t
   Tables that already exist need `grant select, insert, update, delete on all tables in schema public to starterkit_app;`.
 - Security findings, local retests, measured performance and remaining integration requirements: [security and performance audit](docs/security-performance-audit.md). Run `bun run audit:dependencies` for the full dependency advisory gate (also enforced by CI), or `bun run audit:production` for runtime dependencies only. The two narrowly scoped tooling overrides and their compatibility checks are described in the [change review](docs/security-change-review.md).
 - Before configuring an external environment, follow the [staging readiness guide](docs/staging-readiness.md). It distinguishes the completed local production rehearsal from live LDAP, SMTP, OAuth and ingress checks that still need an authorized staging environment.
-- Images: `apps/api/Dockerfile` (`oven/bun:1.4.3`, user `bun`, `HEALTHCHECK` on `/healthz`) and `apps/web/Dockerfile`
-  (built with Bun on `node:24-slim`, Next standalone, user `node`, `HEALTHCHECK` on `/login`). Neither image carries
-  tests or env files (`.dockerignore`).
+- Images: `apps/api/Dockerfile` (the API and the worker with the AI-DLC engine; Bun on
+  `mcr.microsoft.com/playwright:v1.63.0-noble`, which brings Chromium and git; user `pwuser`, `HEALTHCHECK` on `/healthz`)
+  and `apps/web/Dockerfile` (built with Bun on `node:24-slim`, Next standalone, user `node`, `HEALTHCHECK` on `/login`).
+  Neither image carries tests or env files (`.dockerignore`). A new workspace belongs in both files:
+  `apps/api/test/architecture/images.test.ts` fails until it is there.
 - The API answers `SIGTERM` by stopping the janitor and waiting up to 10 s for requests in flight before it closes the
   pool. `/healthz` (process up) and `/readyz` (database answers within 2 s, else 503) need no token.
-- The standalone web image includes `public` and `.next/static`. After building it, run `node scripts/smoke-web-image.mjs <local-image-tag>` to check the non-root runtime, login and public artwork without external network access.
+- After building an image, check it without external network access or a database: `node scripts/smoke-web-image.mjs <local-image-tag>`
+  (non-root runtime, login, the files of `public` and `.next/static`) and `node scripts/smoke-api-image.mjs <local-image-tag>`
+  (non-root runtime, API health, the worker's AI-DLC engine with git and its browser check).
 - TLS ends in front of the web (a proxy or load balancer); then set `COOKIE_SECURE=true`, and `TRUSTED_PROXY=true` when
   that proxy sets `X-Forwarded-*`. Without `TRUSTED_PROXY` the web can't see client addresses (no socket address reaches
   a Next route handler), so every request counts as IP "unknown" and the per-IP limits are off; the fleet-wide
   breakers and the per-account limits still apply.
-- CI (`.github/workflows/ci.yml`): gitleaks on every push; `bun run check`, E2E on a production build (4 parallel
-  shards, each with its own PostgreSQL 18 service) and the bundle budget on pushes to `main`, pull requests and manual
-  runs. A branch push is checked by its pull request, not twice. A change that touches only Markdown or `docs/` skips E2E.
+- CI (`.github/workflows/ci.yml`): gitleaks on every push; `bun run check`, a build and smoke test of both images, E2E on a
+  production build (4 parallel shards, each with its own PostgreSQL 18 service) and the bundle budget on pushes to `main`,
+  pull requests and manual runs. A branch push is checked by its pull request, not twice. A change that touches only Markdown
+  or `docs/` skips the images and E2E.
 
 ## Operations
 
@@ -568,11 +642,13 @@ outbox: a failed mail is not retried.
   no real iPhone or iPad (Safari's keyboard over fixed layers, real safe-area insets).
 - Real Google, Apple and LDAP sign-in are tested against fakes only (token endpoint, JWKS, directory); a run against the
   real providers needs real credentials.
-- The compose stack has run end to end on one machine (Docker Desktop, macOS, arm64): build, migrations and seed,
-  health checks, a sign-in through the web on :3001. Not on a Linux host or behind a TLS proxy yet.
-- The API image is 696 MB, the web image 444 MB (`docker images`, arm64). The API's share is mostly
-  `@starterkit/ui`'s runtime dependencies that come with the workspace; a `bun build` bundle is the upgrade path
-  (`apps/api/Dockerfile`).
+- The compose stack has run end to end on one machine (Docker Desktop, macOS, arm64), before the AI-DLC engine and Chromium
+  joined the API image: build, migrations and seed, health checks, a sign-in through the web on :3001. Since then the API
+  and the worker have started from that image's content on a base without Chromium; CI builds and starts both images as
+  they are. Not on a Linux host or behind a TLS proxy yet.
+- The web image is 444 MB (`docker images`, arm64). The API image is much larger since it carries Chromium: its base alone is
+  a 956 MB download (amd64). Its own share is mostly `@starterkit/ui`'s runtime dependencies that come with the workspace;
+  a `bun build` bundle is the upgrade path (`apps/api/Dockerfile`).
 - `DATA_ENCRYPTION_KEY` can't be rotated yet (see Operations).
 
 ## Contributing and docs

@@ -55,6 +55,7 @@ export const EVENT_TITLES = {
   changeRefused: "Change refused",
   gateFailed: "Gate failed",
   stepCostStopped: "Step stopped at its cost limit",
+  stepUnanswered: "Step ended without an answer",
   // areas (engine contract 0.79 section 3)
   areaMissing: "Area not found",
   sharedTouched: "Touches shared code",
@@ -69,6 +70,7 @@ export const EVENT_TITLES = {
   manualReplan: "Manual replan",
   parkedClosed: "Parked run closed",
   killed: "Kill switch",
+  requestStopped: "Request stopped",
   humanReview: "Human review",
   branchCreated: "Run branch created",
   branchRestarted: "Run branch restarted from main",
@@ -114,6 +116,9 @@ export const EVENT_TITLES = {
   stagingNotStarted: "Test server did not start",
   releaseFailed: "Release failed",
   stagingNotStopped: "Test server did not stop",
+  appFilesAside: "Live app's own files set aside",
+  appFilesBack: "Live app's own files put back",
+  appFilesStay: "Live app's own files left in place",
   // the engine's own (apps/engine)
   stepStarted: "Step started",
   appliedToBranch: "Applied to the run branch",

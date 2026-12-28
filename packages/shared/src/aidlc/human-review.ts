@@ -23,11 +23,6 @@ export const reviewCounts = (label: ReviewLabel, blind: boolean, pass: boolean):
  */
 export const workLog = <E extends { review?: unknown }>(log: readonly E[]): E[] => log.filter((e) => !e.review);
 
-/** What the API answers when the run is not standing still. */
-export const REVIEW_WORKING = "The AI is working on this request now. Check the QA result once it waits for a person or has ended.";
-/** What the API answers when the verdict named is not QA's latest. */
-export const REVIEW_STALE = "QA judged this request again since you opened it. Reload the request and check the latest result.";
-
 /** The caller's latest review of this verdict (the one the metrics count), or null when they gave none. */
 export function reviewedAs(r: RunState, person: string, verdictSeq: number): ReviewLabel | null {
   return r.log.findLast((e) => e.review && e.person === person && e.review.verdictSeq === verdictSeq)?.review?.label ?? null;

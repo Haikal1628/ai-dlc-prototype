@@ -1,12 +1,13 @@
 import { and, eq, ilike, ne, sql } from "drizzle-orm";
 import type { InTx } from "../../kernel/db";
 import type { AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcMemberPermissionsListQuery } from "@starterkit/shared/contracts/aidlc";
-import { ApiError, notFound } from "../../kernel/errors";
+import { notFound } from "../../kernel/errors";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { spaceMembers, withSpace } from "../spaces";
 import { users } from "../users";
+import { refuse } from "./refuse";
 import { aidlcMemberFlags as fl } from "./schema";
 import { inSpace, manager } from "./service";
 
@@ -78,7 +79,7 @@ export async function membershipChanged(tx: InTx, spaceId: string, userId: strin
     const others = (await tx.select(one).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId))
       .where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.role, "aidlc_owner"), ne(spaceMembers.userId, userId), eq(users.isActive, true))).limit(1)).length;
     const active = await tx.$count(users, and(eq(users.id, userId), eq(users.isActive, true)));
-    if (active && !others) throw new ApiError("invalid_state", "This is the project's last Product Owner. Make another member Product Owner first.");
+    if (active && !others) throw refuse("invalid_state", "refusal.lastOwner");
   }
   if (after.includes("aidlc_member")) return;
   await withSpace({ spaceIds: [spaceId], userId: null }, (t) => t.delete(fl).where(and(eq(fl.spaceId, spaceId), eq(fl.userId, userId))), tx);

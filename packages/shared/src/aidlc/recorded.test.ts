@@ -58,7 +58,7 @@ describe("importLog", () => {
   });
 
   it("a schema v1 line (E3) is read and stored as the current version", () => {
-    const l = lines(verified()).map((e) => { const { source: _s, basis: _b, ...rest } = e; return { ...rest, v: 1 }; });
+    const l = lines(verified()).map((e) => { const { source: _s, basis: _b, roster: _r, ...rest } = e; return { ...rest, v: 1 }; });
     const out = ok(importLog(l, { id: 1, title: "t", sha256: "e".repeat(64) }));
     expect(out.events.every((e) => e.v === EVENT_SCHEMA_VERSION)).toBe(true);
   });

@@ -1,27 +1,23 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { awayProblem, type AwayProblem, type ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { AidlcAwayBody, AidlcAwayDto, AidlcAwayListQuery } from "@starterkit/shared/contracts/aidlc";
+import type { RefusalKey } from "@starterkit/shared/aidlc/refusals";
 import type { InTx } from "../../kernel/db";
-import { ApiError, notFound } from "../../kernel/errors";
+import { notFound } from "../../kernel/errors";
 import { one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { spaceMembers } from "../spaces";
 import { users } from "../users";
+import { refuse } from "./refuse";
 import { aidlcAway as a, aidlcDelegations as d } from "./schema";
 import { inSpace, iso, member, people } from "./service";
 
 /** PRD 4.4: a member marks only themselves away, optionally lending their own roles for the period; they stay in every pool. */
-const WHY: Record<AwayProblem, string> = {
-  notMember: "Only a member of the AI-DLC project can mark themselves away.",
-  period: "The end must come after the start and after now.",
-  overlap: "You are already marked away for part of this period. End that period first or pick other dates.",
-  self: "You cannot lend a role to yourself.",
-  delegateNotMember: "The person you lend a role to must be a member of this project.",
-  notOwnRole: "You can only lend a role you hold yourself; a borrowed role cannot be lent on.",
-  delegateHolds: "The person you lend a role to already holds that role.",
-  roleTwice: "Lend each role to one person only.",
-};
+const WHY = {
+  notMember: "refusal.awayMember", period: "refusal.awayPeriod", overlap: "refusal.awayOverlap", self: "refusal.awaySelf", delegateNotMember: "refusal.awayDelegate",
+  notOwnRole: "refusal.awayNotOwn", delegateHolds: "refusal.awayHolds", roleTwice: "refusal.awayTwice",
+} as const satisfies Record<AwayProblem, RefusalKey>;
 const target = (row: { id: string }, name: string) => ({ type: "aidlc_away", id: row.id, label: name });
 
 async function dtos(tx: InTx, rows: { id: string; userId: string; name: string; startsAt: Date; endsAt: Date; endedEarlyAt: Date | null }[]): Promise<AidlcAwayDto[]> {
@@ -65,7 +61,7 @@ export function setAway(ctx: Ctx, b: AidlcAwayBody) {
     const others = await tx.select({ start: a.startsAt, end: a.endsAt }).from(a).where(and(eq(a.spaceId, spaceId), eq(a.userId, me), gt(a.endsAt, sql`now()`)));
     const plan = { start: Date.parse(b.start), end: Date.parse(b.end), delegations: b.delegations };
     const why = awayProblem(project, me, plan, others.map((o) => ({ start: o.start.getTime(), end: o.end.getTime() })), Date.now());
-    if (why) throw new ApiError("bad_request", WHY[why]);
+    if (why) throw refuse("bad_request", WHY[why]);
     const [row] = await tx.insert(a).values({ id: Bun.randomUUIDv7(), spaceId, userId: me, startsAt: new Date(plan.start), endsAt: new Date(plan.end) }).returning();
     if (b.delegations.length) {
       await tx.insert(d).values(b.delegations.map((x) => ({ id: Bun.randomUUIDv7(), spaceId, awayId: row!.id, role: x.role, toUserId: x.to })));
@@ -86,9 +82,9 @@ export function endAway(ctx: Ctx, id: string) {
     const actor = await member(tx, ctx);
     const [x] = await tx.select().from(a).where(and(eq(a.spaceId, ctx.space!.id), eq(a.id, id))).for("update");
     if (!x) throw notFound("Away period");
-    if (x.userId !== actor.user.id) throw new ApiError("forbidden", "Only the member who is away can end their away period.");
+    if (x.userId !== actor.user.id) throw refuse("forbidden", "refusal.awayNotYours");
     const now = new Date();
-    if (x.endsAt <= now) throw new ApiError("invalid_state", "This away period is already over.");
+    if (x.endsAt <= now) throw refuse("invalid_state", "refusal.awayOver");
     const startsAt = x.startsAt < now ? x.startsAt : new Date(now.getTime() - 1);
     const [y] = await tx.update(a).set({ startsAt, endsAt: now, endedEarlyAt: now }).where(eq(a.id, x.id)).returning();
     const [who] = await tx.select({ name: users.name }).from(users).where(eq(users.id, x.userId));

@@ -1,9 +1,10 @@
 // Sending an approved merge back to the project's source (F-A5, design option B): a project copied from a folder on this
 // computer gets main sent back after each merge, never forced; a source that moved or a folder with uncommitted changes
-// keeps the merge here and says why; GitHub is off by default; Start empty sends nothing. Local folders only: no network.
+// keeps the merge here and says why; GitHub is off by default; Start empty sends nothing. No network: the GitHub of these
+// tests is a server on this computer (`test/helpers/fake-github.ts`).
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { requestRecord, recordWith } from "@starterkit/shared/aidlc/store";
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import { PgRunStore } from "../../store";
 import { askAgainForSettings, guardSyncedSettings, noteTaken, pushSweep, pushToSource, takeSource } from "../../source-push";
 import { STARTER_MESSAGE } from "../../new-project-setup";
 import { asAppRole } from "../../../../../test/helpers/app-role";
+import { type FakeGithub, fakeGithub } from "../../../../../test/helpers/fake-github";
 import { trySessionLock } from "../../../../kernel/locks";
 import { aidlcFixture } from "./fixture";
 import { decideG2 } from "@starterkit/shared/aidlc/run";
@@ -27,6 +29,7 @@ import { withMergeLock } from "@starterkit/engine/src/lock";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { advanceRun } from "../../worker";
 
+setDefaultTimeout(60_000);
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let base = "";
 const made: string[] = [];
@@ -78,7 +81,7 @@ beforeEach(async () => {
   base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-push-")));
 });
 afterEach(() => {
-  if (base) rmSync(base, { recursive: true, force: true }); // still "" when beforeEach timed out, and rmSync("") empties the working folder
+  if (base) rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); // still "" when beforeEach timed out, and rmSync("") empties the working folder
   for (const slug of made.splice(0)) rmSync(path.join(reposRoot()!, slug), { recursive: true, force: true });
 });
 
@@ -108,8 +111,9 @@ describe("a project copied from a folder on this computer", () => {
     expect(git(src, "rev-parse", "main")).toBe(before);
     const e = await lastEntry(m.store);
     expect(e.title).toBe(EVENT_TITLES.pushFailed);
-    // What the person at the source can do: pull from this project's copy, by its full path.
-    expect(e.text).toContain(`run git pull ${x.dir.replaceAll("\\", "/")} main`);
+    // What the person at the source can do: pull from this project's copy, by its full path, in quotes where it has a space.
+    const copy = x.dir.replaceAll("\\", "/");
+    expect(e.text).toContain(`run git pull ${copy.includes(" ") ? `"${copy}"` : copy} main`);
   });
 
   it("a folder with uncommitted changes: nothing is sent and the changes stay", async () => {
@@ -204,6 +208,57 @@ describe("a project copied from a folder on this computer", () => {
     const log = (await m.store.load(1))!.run.log;
     expect(log.filter((e) => e.title === EVENT_TITLES.pushed)).toHaveLength(1);
     expect(log.some((e) => e.title === "Test server stopped")).toBe(true);
+  });
+});
+
+describe("a project copied from GitHub, with the server's switch on", () => {
+  let github: FakeGithub;
+  beforeEach(() => { github = fakeGithub(base); });
+  afterEach(() => github.stop());
+  const url = "https://github.com/new-order-aidlc/shop.git";
+  /** The repository on GitHub with one commit, and a project made from its address. */
+  const shop = async () => {
+    const there = github.repo("new-order-aidlc", "shop");
+    git(sourceRepo(), "push", "-q", there, "main");
+    return { there, x: await project(url) };
+  };
+
+  it("gets the merged main sent back with the computer's sign-in, and the run says so with the commit", async () => {
+    const { there, x } = await shop();
+    const m = await merged(x);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("sent");
+    expect(git(there, "rev-parse", "main")).toBe(m.sha);
+    expect(git(there, "show", "main:run-1.txt")).toBe("run 1");
+    const e = await lastEntry(m.store);
+    expect(e).toMatchObject({ title: EVENT_TITLES.pushed, version: m.sha, text: `Merged and sent to ${url} as ${m.sha.slice(0, 7)}.` });
+    expect(github.calls).toContainEqual({ what: "POST /new-order-aidlc/shop.git/git-receive-pack", signedIn: true });
+    // The sign-in stays with git.
+    expect(JSON.stringify((await m.store.load(1))!)).not.toContain(github.token);
+    expect(git(x.dir, "config", "--local", "--list")).not.toContain(github.token);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBeNull();
+  });
+
+  it("an empty repository gets its first main", async () => {
+    const there = github.repo("new-order-aidlc", "shop"), x = await project(url), m = await merged(x);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("sent");
+    expect(git(there, "rev-parse", "main")).toBe(m.sha);
+  });
+
+  it("a repository nobody may write to, or changes made there since: nothing is forced, the run says why", async () => {
+    const { there, x } = await shop();
+    const m = await merged(x);
+    github.readOnly();
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("unreachable");
+    const other = path.join(base, "other");
+    git(base, "clone", "-q", there, other);
+    writeFileSync(path.join(other, "other.txt"), "made outside");
+    git(other, "add", "-A");
+    git(other, "commit", "-q", "-m", "outside");
+    git(other, "push", "-q", "origin", "main");
+    const before = git(there, "rev-parse", "main");
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true }, { githubPush: true })).toBe("moved");
+    expect(git(there, "rev-parse", "main")).toBe(before);
+    expect((await lastEntry(m.store)).title).toBe(EVENT_TITLES.pushFailed);
   });
 });
 

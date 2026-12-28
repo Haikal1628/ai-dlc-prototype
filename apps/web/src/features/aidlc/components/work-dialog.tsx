@@ -29,9 +29,9 @@ import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
  * carries it. View only: it reads the run's event pages with the same keys as Activity (aidlc.view, the route's guard).
  */
-export default function WorkDialog({ space, id, run, policy, recorded = false, actor, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
+export default function WorkDialog({ space, id, run, policy, recorded = false, working, actor, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
   /** An agent, or CI for its full terminal (PRD 12.11). */
-  space: string; id: string; run: RunState; /** The run's own rules (`ruledBy`): its limits read against them. */ policy: Policy; /** Only its log was kept: it stands where that ends. */ recorded?: boolean; actor: Agent | "CI"; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+  space: string; id: string; run: RunState; /** The run's own rules (`ruledBy`): its limits read against them. */ policy: Policy; /** Only its log was kept: it stands where that ends. */ recorded?: boolean; /** Whether AI works on it now (not a sample, not queued). */ working: boolean; actor: Agent | "CI"; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
   /** Who decides now (the run header's names), for the handoff card when the work goes to a person. */
   waitingFor: readonly string[];
   /** The requester's display name (the document view's "Reading"); null when the account is gone. */
@@ -47,13 +47,13 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const now = useNow();
   const q = useRunEvents(space, id);
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
-  const live = actor === "CI" ? run.stage === "ci" : turnOf(run) === actor;
+  const live = working && (actor === "CI" ? run.stage === "ci" : turnOf(run) === actor);
   const loading = useDelayedFlag(!q.items && !q.error);
-  const working = useAidlcWorkingNow();
+  const others = useAidlcWorkingNow();
   // Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; CI keeps its own terminal.
   const liveBlocks = useLiveActivity(space, id, actor, actor !== "CI");
   const activity = useMemo(() => termBlocks(liveBlocks.blocks, actor), [liveBlocks.blocks, actor]);
-  const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
+  const items = useMemo(() => workingNow(others.data?.items ?? []), [others.data]);
   // The role rail (PRD 0.66, 0.69): every role's state from the run, the one at work with its task count.
   const rail = useMemo(() => { const tk = workTasks(events); return !placeKnown(run, recorded) ? [] : roleRail(stood(run, recorded), tk ? { done: tk.done, total: tk.items.length } : null); }, [run, recorded, events]);
   const gate = run.stage === "g1" ? "g1" : run.stage === "verified" ? "g2" : null;
@@ -93,7 +93,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} plan={shortPlan(run.planSummary, run.baselineVersion)?.criteria ?? null} activity={activity} onActivityRetry={liveBlocks.error ? liveBlocks.retry : undefined}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} still={!working} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} plan={shortPlan(run.planSummary, run.baselineVersion)?.criteria ?? null} activity={activity} onActivityRetry={liveBlocks.error ? liveBlocks.retry : undefined}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).

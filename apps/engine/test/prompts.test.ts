@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { acceptanceFile, SYSTEM, taskPrompt } from "../src/prompts";
+import { acceptanceFile, SYSTEM, taskPrompt, type PromptRole } from "../src/prompts";
 import { HIDDEN, visibleText } from "../src/request-text";
+import { SCREEN_KEYS, SCREENS_MAX, screensOf } from "../src/screens";
 
 /** What each role is told (PRD 4.5): the rules in its system prompt, the run's facts in its task prompt. Pure, no model. */
 const PATHS = { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
@@ -54,6 +55,46 @@ describe("prompts: the interface the locked tests and the code share", () => {
       expect(taskPrompt("planner", input(), { builderPaths: ["src/"], lockedPaths })).toContain("write no test file");
     }
   });
+  test("sent back before G1 approved it, the System Analyst rewrites its own test and leaves every other request's alone", () => {
+    expect(SYSTEM.planner).toContain("Never change, empty or delete any other test file in that folder: it belongs to another request");
+    expect(SYSTEM.planner).toMatch(/The one at your path is\s+this request's own: when it is there already, from the plan before, change it to fit the new plan\./);
+    expect(SYSTEM.planner).not.toContain("a test file that is already in that folder");
+  });
+});
+
+describe("prompts: a page is judged in use, not only opened (screens.json)", () => {
+  test("the System Analyst's example is one the browser check can play, whole; its limits and keys are the reader's own", () => {
+    const example = SYSTEM.planner.split("\n").find((l) => l.startsWith('{"screens":'))!, { screens, problems } = screensOf(example);
+    expect(problems).toEqual([]);
+    expect([...new Set(screens.flatMap((s) => s.steps.map((x) => Object.keys(x)[0]!)))].sort()).toEqual(["choose", "click", "fill", "press"]);
+    expect([screens[0]!.page, screens[0]!.see.length]).toEqual(["src/shop/index.html", 2]);
+    expect(SYSTEM.planner).toContain(`At most ${SCREENS_MAX.screens} states`);
+    expect(SYSTEM.planner).toContain(`press (${SCREEN_KEYS.join(", ")})`);
+  });
+  test("the plan check opens what will check the plan: this plan's test and its states, and looks for a criterion nothing really checks", () => {
+    const p = taskPrompt("planCheck", input(), PATHS);
+    expect(p).toContain("- test/acceptance/run-7.accept.test.ts (one test per criterion)\n- .aidlc/runs/7/screens.json");
+    expect(taskPrompt("planCheck", input(), { builderPaths: ["src/"], lockedPaths: [] })).not.toContain("one test per criterion");
+    expect(SYSTEM.planCheck).toMatch(/one that no test and no state really checks/);
+    for (const role of ["planner", "builder", "qa"] as const) expect(taskPrompt(role, input(), PATHS), role).not.toContain("What will check the plan");
+  });
+  test("whoever writes the page keeps the words the states name; only a replan corrects them", () => {
+    for (const role of ["builder", "designer"] as const) expect(SYSTEM[role], role).toContain("screens.json");
+    expect(SYSTEM.builder).toMatch(/You cannot change that\s+file either: when a state in it cannot be right, ask a blocking question/);
+    expect(taskPrompt("planner", input({ run: run({ replanning: true }) }), PATHS)).toContain("Rewrite plan.md and tasks.md only; correct screens.json where a state in it is wrong.");
+  });
+  test("QA looks at the page in use first, and says so when nobody saw it", () => {
+    expect(taskPrompt("qa", input(), PATHS, false, [".aidlc/runs/7/screens/screen-1-keranjang-desktop-light.png"])).toContain("First the page in use (screen-<n>-<state>-...)");
+    expect(SYSTEM.qa).toMatch(/say in notChecked that nobody saw it in a browser/);
+  });
+
+  test("the UI/UX Designer reads the pictures of the page there is, and is told what they are for; without any, nothing is said of them", () => {
+    const p = taskPrompt("designer", input(), PATHS, false, [".aidlc/runs/7/screens/home-desktop-light.png"]);
+    expect(p).toContain("The page as it is now");
+    expect(p).toContain("- .aidlc/runs/7/screens/home-desktop-light.png");
+    expect(p).not.toContain("Your last version in a browser");
+    expect(taskPrompt("designer", input(), PATHS)).not.toContain("The page as it is now");
+  });
 });
 
 describe("prompts: a person's direction reaches the agent that acts on it", () => {
@@ -65,9 +106,24 @@ describe("prompts: a person's direction reaches the agent that acts on it", () =
     for (const role of ["planner", "architect"] as const) expect(taskPrompt(role, input({ run: r }), PATHS)).toContain("- G1: changes requested. Reason: Only the footer, not the header.");
     for (const role of ["builder", "qa", "security", "designer"] as const) expect(taskPrompt(role, input({ run: r }), PATHS), role).not.toContain("What people decided");
   });
-  test("the Builder ticks a finished task's box in tasks.md and, when asked, sets the deploy key; nothing else under .aidlc/", () => {
+  test("the Builder ticks a finished task's box in tasks.md and, when asked, sets the deploy key; nothing else under .aidlc/, in both of its texts", () => {
     expect(taskPrompt("builder", input({}), PATHS)).toContain("the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file");
-    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.');
+    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,\na release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.');
+    expect(SYSTEM.builder).not.toContain("anything else under .aidlc/");
+  });
+  test("the deploy guide is named to whoever plans and builds, for a request about it only; who judges the settings is sent to its last part", () => {
+    const at = ".aidlc/runs/1/deploy-guide.md", with_ = (role: PromptRole) => taskPrompt(role, input({}), PATHS, false, [], [], at);
+    for (const role of ["planner", "planCheck", "architect", "builder"] as const) {
+      expect(with_(role), role).toContain(`${at} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it.`);
+      expect(with_(role), role).toContain("For any other request leave the deploy settings as they are and do not bring them up.");
+    }
+    for (const role of ["qa", "security"] as const) expect(with_(role), role).toContain(`This change touches the project's deploy settings. Read ${at}: its last part says what to look at.`);
+    // The planner is told that the settings file is open for this alone; without a guide nothing of it is said.
+    expect(with_("planner")).toContain("For the deploy settings alone, also .aidlc/project.json (see the deploy guide).");
+    for (const role of ["planner", "planCheck", "architect", "builder", "qa", "security", "designer"] as const) expect(taskPrompt(role, input({}), PATHS), role).not.toContain("eploy guide");
+  });
+  test("QA knows what a NOTE of the deploy check is", () => {
+    expect(SYSTEM.qa).toContain("In the CI output, a line that starts with NOTE is\nsomething the browser check or the deploy check could not settle, for you to judge");
   });
   test("tasks.md holds only what the Software Engineer can tick: running the tests is CI's work", () => {
     expect(SYSTEM.planner).toContain("tasks.md (a checklist of the changes the Software Engineer makes; never running the tests, which is CI's work)");
@@ -126,9 +182,14 @@ describe("prompts: where QA reports text that tries to steer it", () => {
 describe("prompts: the gate's size limit (first real web run, 23 Dec 2026)", () => {
   const paths = { ...PATHS, maxDiffLines: 400 };
   const at = 1;
-  test("every role that writes files is told the limit; a reader is not", () => {
-    for (const role of ["planner", "architect", "designer", "builder"] as const) expect(taskPrompt(role, input(), paths)).toContain("At most 400 lines in all");
-    for (const role of ["qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("At most 400 lines");
+  test("who writes code or tests is told the limit, and that documents do not count; who writes only documents, or only reads, is not", () => {
+    expect(taskPrompt("planner", input(), paths)).toContain("At most 400 lines in the acceptance test");
+    expect(taskPrompt("planner", input(), paths)).toContain("Your documents in the run folder do not count");
+    expect(taskPrompt("builder", input(), paths)).toContain("At most 400 lines in all");
+    // Quality first (Alvien, 28 Dec 2026): a try told to stay far under the limit leaves out what was asked.
+    for (const role of ["planner", "builder"] as const) expect(taskPrompt(role, input(), paths)).not.toMatch(/well under/i);
+    expect(taskPrompt("planner", { ...input(), run: { ...input().run, replanning: true } } as AgentInput, paths)).not.toContain("400 lines");
+    for (const role of ["architect", "designer", "qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("400 lines");
     expect(taskPrompt("designer", input(), PATHS)).not.toContain("Size of your change");
   });
   test("a refused try says why to the next one, until an agent finishes something", () => {

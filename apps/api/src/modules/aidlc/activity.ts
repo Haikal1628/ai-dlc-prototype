@@ -13,8 +13,8 @@ import { activityChanged } from "./stream";
  */
 export const ACTIVITY = { blockBytes: 4096, batchBytes: 65_536, batchBlocks: 50, flushMs: 500, perAttempt: 2000, perRun: 12_000, days: 7, purgeMax: 10_000 };
 export type ActivityLimits = typeof ACTIVITY;
-export const STEP_SHORTENED = "Output shortened: the rest of this agent's work in this step is not shown here. The run log keeps what it did.";
-export const RUN_SHORTENED = "Output shortened: the rest of this run's work is not shown here. The run log keeps what it did.";
+export const STEP_SHORTENED = "Output shortened: the rest of this agent's work in this step is not shown here. The Activity tab keeps what it did.";
+export const RUN_SHORTENED = "Output shortened: the rest of the work on this request is not shown here. Its Activity tab keeps what was done.";
 
 type Block = { actor: string; block: string };
 

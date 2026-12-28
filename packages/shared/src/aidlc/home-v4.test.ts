@@ -52,6 +52,16 @@ describe("Home v4: the Runs card", () => {
     expect(s.runs).toMatchObject({ ended: 2, merged: 1 });
   });
 
+  it("a released run is in the app and over: not running, not open, not asking for attention; a rolled back one is over, not in the app", () => {
+    const over = (stage: "live" | "rolledBack", o: Partial<RunState> = {}): RunState => ({ ...merged(1, T - 3 * H, H), stage, reworks: 1, ...o });
+    const state = (r: RunState) => { const s = home([row("a", r)]); return { dot: s.runs.dots[0]!.state, ended: s.runs.ended, merged: s.runs.merged, typical: s.runs.typicalMs, attention: s.runs.attention, open: s.tiles.openRequests, week: s.tiles.mergedThisWeek, bar: s.projects.find((x) => x.id === "a")!.hourly[20] }; };
+    expect(state(over("live"))).toEqual({ dot: "merged", ended: 1, merged: 1, typical: H, attention: null, open: 0, week: 1, bar: { merged: 1, running: 0, paused: 0, rejected: 0, queued: 0 } });
+    expect(state(over("rolledBack"))).toEqual({ dot: "rejected", ended: 1, merged: 0, typical: null, attention: null, open: 0, week: 0, bar: { merged: 0, running: 0, paused: 0, rejected: 1, queued: 0 } });
+    // While the rollback itself runs, the run is at work again, in the chart and in the count alike.
+    const back = home([row("a", over("live", { applying: { kind: "rollback" } as RunState["applying"] }))]);
+    expect([back.runs.dots[0]!.state, back.tiles.runningByStage]).toEqual(["running", { live: 1 }]);
+  });
+
   it("typical run: the median request-to-merge time of the runs merged in the last 30 days, null without one", () => {
     const s = home([row("a", merged(1, T - 5 * H, H)), row("a", merged(2, T - 10 * D, 3 * H)), row("b", merged(3, T - 20 * D, 2 * H)), row("b", merged(4, T - 50 * D, 9 * H))]);
     expect(s.runs.typicalMs).toBe(2 * H);

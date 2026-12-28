@@ -20,6 +20,8 @@ export interface Metrics {
   delivered: number;
   /** VDR: delivered / settled, null with nothing settled. */
   vdr: number | null;
+  /** Delivered runs by how often a person sent the checked work back first: never, and once at most (the goals of PRD §11.1). */
+  approved: { asIs: number; oneRound: number };
   /** Every run's cost, failed attempts included (USD). */
   cost: number;
   /** A step was interrupted with its cost unknown: cost and CVD are lower bounds. */
@@ -37,8 +39,8 @@ export interface Metrics {
   humanDecisions: number;
   /** How long delivered runs waited on people (each decision's time since the event before it), per delivery. A proxy. */
   humanWaitMinutesPerDelivery: number | null;
-  /** Tasks with at least three runs; passed when the first three all reached a verified pull request. */
-  pass3: { tasks: number; passed: number; rate: number | null };
+  /** Tasks with at least three runs; passed when the first three all reached a verified pull request. `triesPassed`: of those 3 x tasks runs. */
+  pass3: { tasks: number; passed: number; triesPassed: number; rate: number | null };
 }
 
 type Status = "merged" | "rejected" | "killed" | "parked" | "open";
@@ -51,6 +53,14 @@ function status(evs: RunEvent[]): Status {
   return park > back ? "parked" : "open";
 }
 const reachedVerified = (evs: RunEvent[]) => evs.some((e) => e.title === "QA verdict: PASS");
+/**
+ * How often a person sent work back that QA had passed: changes asked for at the final approval, a new plan, or the full
+ * path. What was asked before QA's first pass (a plan's changes, an answer) is no revision of the result.
+ */
+function sentBack(evs: RunEvent[]): number {
+  const checked = evs.findIndex((e) => e.title === "QA verdict: PASS");
+  return checked < 0 ? 0 : evs.slice(checked).filter((e) => e.person && /^(G2: rework requested.*|Manual replan|Moved to the full path)$/.test(e.title)).length;
+}
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
 
 function measure(logs: RunLog[]): Metrics {
@@ -93,11 +103,13 @@ function measure(logs: RunLog[]): Metrics {
   for (const r of runs) tasks.set(`${r.project}\u0000${r.task}`, [...(tasks.get(`${r.project}\u0000${r.task}`) ?? []), r]);
   const triples = [...tasks.values()].filter((t) => t.length >= 3).map((t) => [...t].sort((a, b) => a.run - b.run).slice(0, 3));
   const passed = triples.filter((t) => t.every((r) => reachedVerified(r.events))).length;
+  const back = delivered.map((r) => sentBack(r.events));
   return {
     label: METRICS_LABEL, runs: runs.length, settled, open: runs.length - settled, delivered: delivered.length, vdr: ratio(delivered.length, settled),
+    approved: { asIs: back.filter((n) => n === 0).length, oneRound: back.filter((n) => n <= 1).length },
     acGap, cost, costLowerBound: runs.some((r) => r.events.some((e) => e.title === "Step interrupted, cost unknown")), cvd: ratio(cost, delivered.length), qa,
     humanDecisions: decisions, humanWaitMinutesPerDelivery: delivered.length ? waitMs / 60_000 / delivered.length : null,
-    pass3: { tasks: triples.length, passed, rate: ratio(passed, triples.length) },
+    pass3: { tasks: triples.length, passed, triesPassed: triples.flat().filter((r) => reachedVerified(r.events)).length, rate: ratio(passed, triples.length) },
   };
 }
 

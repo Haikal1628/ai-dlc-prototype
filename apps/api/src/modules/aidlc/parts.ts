@@ -1,15 +1,15 @@
 import { and, asc, count, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { matchPart, partId, partsProblem, stubSuggest, SUGGEST_AGAIN_MAX, takenFrom, WHOLE_APP, type Part } from "@starterkit/shared/aidlc/parts";
+import { matchPart, partId, partsRefusal, stubSuggest, SUGGEST_AGAIN_MAX, takenFrom, WHOLE_APP, type Part } from "@starterkit/shared/aidlc/parts";
 import type { AidlcPartsDto, MatchPartBody, MatchPartDto, PlacePartBody, PlacePartDto, SavePartsBody, SuggestPartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
 import type { db, InTx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { users } from "../users";
 import { readSettings, topFolders, writeAreas, type RepoSettings } from "./parts-git";
+import { keptReason, refuse, refuseAs } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcParts as pt, aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { aheadOfNew } from "./rules";
@@ -60,7 +60,7 @@ const baseOf = (s: RepoSettings | undefined) => builderOf(s)[0]!;
 
 /** A part the requester chose (PRD 1.10): one the project has now, or the whole app. */
 function chosenPart(id: string, parts: readonly Part[]): string {
-  if (id !== WHOLE_APP && !parts.some((y) => y.id === id)) throw new ApiError("invalid_state", "This part of the app is no longer in the project. Choose another part.");
+  if (id !== WHOLE_APP && !parts.some((y) => y.id === id)) throw refuse("invalid_state", "refusal.partGone");
   return id;
 }
 /** A request's part: the one chosen, else read from its words; null for the whole app. */
@@ -91,7 +91,7 @@ async function partsDto(tx: InTx, x: typeof p.$inferSelect): Promise<AidlcPartsD
     })),
     sharedPaths: repo?.s.sharedPaths ?? [],
     suggestsLeft: SUGGEST_AGAIN_MAX - x.partsSuggests,
-    write: { state: x.partsWrite as AidlcPartsDto["write"]["state"], error: x.partsWriteError, at: x.partsWriteAt ? iso(x.partsWriteAt) : null, commit: x.partsCommit },
+    write: { state: x.partsWrite as AidlcPartsDto["write"]["state"], error: x.partsWriteError, reason: keptReason(x.partsWriteError), at: x.partsWriteAt ? iso(x.partsWriteAt) : null, commit: x.partsCommit },
   };
 }
 
@@ -104,7 +104,7 @@ export function suggestParts(ctx: Ctx, b: SuggestPartsBody): Promise<SuggestPart
     await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id, true);
     let used = b.again ? x.partsSuggests : 0;
-    if (b.again && used >= SUGGEST_AGAIN_MAX) throw new ApiError("invalid_state", `You asked for ${SUGGEST_AGAIN_MAX} new suggestions already. Pick the closest one and change it on the Parts tab.`);
+    if (b.again && used >= SUGGEST_AGAIN_MAX) throw refuse("invalid_state", "refusal.partSuggestMax", { n: SUGGEST_AGAIN_MAX });
     if (b.again) used += 1;
     if (used !== x.partsSuggests) await tx.update(p).set({ partsSuggests: used }).where(eq(p.id, x.id));
     const repo = await settingsOf(x.repoPath);
@@ -155,8 +155,8 @@ export function saveParts(ctx: Ctx, b: SavePartsBody): Promise<AidlcPartsDto> {
       return { id, name: y.name, sentence: y.sentence, paths: y.paths };
     });
     const repo = await settingsOf(x.repoPath);
-    const problem = partsProblem(parts, { builderPaths: builderOf(repo?.s), sharedPaths: repo?.s.sharedPaths ?? [] });
-    if (problem) throw new ApiError("bad_request", problem);
+    const problem = partsRefusal(parts, { builderPaths: builderOf(repo?.s), sharedPaths: repo?.s.sharedPaths ?? [] });
+    if (problem) throw refuseAs("bad_request", problem);
     const rows = await rowsOf(tx, x.id), before = rows.map(shape);
     if (JSON.stringify(before) === JSON.stringify(parts)) return partsDto(tx, x);
     // A part kept by its key keeps the run whose turn it is (pesanan B3): a rename or a new part never frees it mid-step.
@@ -179,7 +179,7 @@ export function retryPartsWrite(ctx: Ctx): Promise<AidlcPartsDto> {
     const actor = await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id, true);
     setupBlocks(x);
-    if (x.partsWrite !== "failed") throw new ApiError("invalid_state", "The parts are not waiting for a new try.");
+    if (x.partsWrite !== "failed") throw refuse("invalid_state", "refusal.partsNotWaiting");
     const [y] = await tx.update(p).set({ partsWrite: "pending", partsWriteError: null }).where(eq(p.id, x.id)).returning();
     await enqueue(QUEUES.aidlcPartsWrite, { spaceId: x.spaceId, projectId: x.id }, { key: x.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.parts_write", target: target(x), after: { retry: true } });

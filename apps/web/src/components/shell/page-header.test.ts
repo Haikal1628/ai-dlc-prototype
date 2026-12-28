@@ -4,6 +4,8 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
+import { KitWordsProvider } from "@starterkit/ui/ds/kit-words";
+import type { KitWords } from "@starterkit/ui/lib/kit-words";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PageHeader } from "./page-header";
 import { SpaceScopeProvider } from "@/lib/client/page-scope";
@@ -22,6 +24,13 @@ describe("PageHeader more actions", () => {
     expect(trigger).toBeDefined();
     expect(trigger).not.toContain("md:hidden");
     expect(html([{ label: "View projects", href: "/projects" }])).toContain('href="/projects"');
+  });
+  it("the ⋯ button's name is in the page's language", () => {
+    const more = [{ label: "Arsipkan project", destructive: true, onSelect: () => {} }];
+    const words = { lang: "id", words: { "kit.moreActions": "Tindakan lain" } } as unknown as KitWords;
+    const out = renderToStaticMarkup(h(KitWordsProvider, { words, children: h(TooltipProvider, null, h(PageHeader, { title: "Toko", more })) }));
+    expect(out).toContain('aria-label="Tindakan lain"');
+    expect(out).not.toContain("More actions");
   });
   it("a destructive action that opens its own confirmation (Archive project) is only in the ⋯ menu, never a header button", () => {
     const out = html([{ label: "Restore project", onSelect: () => {} }, { label: "Archive project", destructive: true, onSelect: () => {} }]);

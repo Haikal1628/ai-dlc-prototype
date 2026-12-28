@@ -7,6 +7,7 @@ import { KIT_WORDS, type KitKey } from "@starterkit/ui/lib/kit-words";
 import { getT, kitWordsOf, LANGS, langOf, placeholders, screenWordsOf, translate } from "./index";
 import { SCREEN_WORDS, type ScreenKey } from "@/lib/shared/screen-words";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
+import { ERROR_CODES } from "@starterkit/shared/contracts/common";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
@@ -27,10 +28,15 @@ describe("AI-DLC message catalogs", () => {
     }
   });
 
+  it("every error code of the API has words of its own for a failed call, and so has a server that doesn't answer", () => {
+    const keys = Object.keys(en).filter((k) => k.startsWith("fail.")).map((k) => k.slice(5)).sort();
+    expect(keys).toEqual([...ERROR_CODES, "unreachable"].sort());
+  });
+
   it("translate fills placeholders in the chosen language", () => {
-    expect(translate("en", "net.count.ci", { used: 2, max: 3 })).toBe("check round 2 of 3");
-    expect(translate("id", "net.count.ci", { used: 2, max: 3 })).toBe("putaran pengecekan 2 dari 3");
-    expect(translate("en", "source.recorded")).toBe("Recorded run");
+    expect(translate("en", "net.count.ci", { used: 2, max: 3 })).toBe("Check round 2 of 3");
+    expect(translate("id", "net.count.ci", { used: 2, max: 3 })).toBe("Putaran pengecekan 2 dari 3");
+    expect(translate("en", "source.recorded")).toBe("Recorded request");
     // A missing placeholder value or an unknown key fails typecheck (checked by tsc, not at runtime).
     // @ts-expect-error: net.count.ci needs { used, max }
     void (() => translate("en", "net.count.ci"));
@@ -40,25 +46,25 @@ describe("AI-DLC message catalogs", () => {
 
   it("getT: the same text for server parts; actor names from the shared map in both languages; unknown language is English", () => {
     const t = getT("id");
-    expect(t("source.recorded")).toBe("Run rekaman");
+    expect(t("source.recorded")).toBe("Request rekaman");
     expect(t.actor("Planner")).toBe("Analis Sistem");
     for (const a of ACTORS) for (const l of LANGS) expect(getT(l).actor(a).trim()).not.toBe("");
     expect([langOf("id"), langOf("en"), langOf("fr"), langOf(undefined)]).toEqual(["id", "en", "en", "en"]);
   });
 
   it("an Indonesian text equal to its English source is one of the listed terms Indonesian keeps; anything new is English left behind (id mapping)", () => {
-    // Kept on purpose: gate and stage names (G1, G2, CI, QA, Triage, Merge, Verified PR, verdict), the words the catalog keeps
-    // in English (Request, Project, Live, Agent, rework, replan, Status, file, Terminal), job names, codes and pure placeholders.
+    // Kept on purpose: the words the catalog keeps in English (Request, Project, Live, Agent, Status, file, Terminal), job names,
+    // codes and pure placeholders.
     const SAME = new Set([
-      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "flow.triage", "step.verified",
-      "count.rework", "title.killed",
+      "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request", "step.triage", "flow.triage",
+      "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
       "work.live", "work.terminal", "newProject.kind.github",
-      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage", "stage.qa", 
+      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage",
       "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
       "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
-      "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",
-      "act.doc.spec", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
+      "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "out.triage", "out.file", "act.doc.request",
+      "act.doc.spec", "hstep.request.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
       "step.live", "title.live", "stage.live", "flow.live", "out.live",
       // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
@@ -83,6 +89,11 @@ describe("AI-DLC message catalogs", () => {
     expect([...SAME].filter((k) => !same.includes(k as keyof typeof en))).toEqual([]);
   });
 
+  it("a count of one has its own English sentence: never \"1 files changed\"", () => {
+    const one = Object.entries(en).filter(([k]) => k.endsWith("One") && k.slice(0, -3) in en);
+    expect(one.map(([k]) => k)).toEqual(expect.arrayContaining(["g2.filesOne", "home4.moreProjectsOne", "home4.barOne", "bar.bellLabelOne", "admin.audit.busiestOne"]));
+    for (const [k, v] of one) expect(v, k).not.toMatch(/\b1 (more )?(files|requests|decisions|projects|agents|parts|checks|times)\b/);
+  });
   it("dates go through format.ts in the viewer's language: Indonesian month names, the same numbers and clock (id mapping)", () => {
     const dec = Date.UTC(2026, 11, 19, 5, 7), oct = Date.UTC(2026, 9, 3, 1, 0), may = Date.UTC(2026, 4, 9, 2, 0), aug = Date.UTC(2026, 7, 30, 3, 0);
     expect([getT("en").date(dec), getT("id").date(dec)]).toEqual(["19 Dec", "19 Des"]);

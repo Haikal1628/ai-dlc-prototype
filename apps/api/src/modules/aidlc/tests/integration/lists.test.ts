@@ -150,6 +150,17 @@ describe("GET /v1/aidlc/decisions", () => {
     expect((await get("/v1/aidlc/decisions?kind=kill", f.token.dimas)).status).toBe(400);
   });
 
+  it("a lent Product Owner role (PRD 4.4): the delegate finds the decision under Waiting for me, and the Requests page names them", async () => {
+    const lent = { start: new Date(T - H).toISOString(), end: new Date(T + 24 * H).toISOString(), delegations: [{ role: "Owner", to: f.ids.dimas }] };
+    expect((await call("POST", `${f.base}/away`, { token: f.token.owen, body: lent })).status).toBe(201);
+    const s = await json(await get("/v1/aidlc/decisions", f.token.dimas));
+    expect(s.items.map((x: { number: number; pool: string[] }) => [x.number, x.pool])).toEqual([[1, ["Rina", "Owen"]]]);
+    expect(s.counts).toMatchObject({ waitingForMe: 1, waitingForOthers: 0, g2: 1 });
+    const waitingFor = async (who: "dimas" | "eko") => (await json(await get("/v1/aidlc/requests?tab=all", f.token[who]))).items.find((x: { number: number }) => x.number === 1).waitingFor;
+    expect(await waitingFor("dimas")).toEqual({ you: true, names: ["Rina", "Owen"] });
+    expect(await waitingFor("eko")).toEqual({ you: false, names: ["Rina", "Owen", "Dimas"] });
+  });
+
   it("Decided by me: the four person gates only, newest first, with the choice; a kill switch decision stays out", async () => {
     const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a));
     let seq = 0;

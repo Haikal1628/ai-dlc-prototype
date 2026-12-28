@@ -24,7 +24,10 @@ const AdminMetricsDto = z.object({
   runs: z.int(), settled: z.int(), delivered: z.int(),
   /** USD, failed tries included; `costLowerBound` when a step's cost was lost. */
   cost: z.number(), costLowerBound: z.boolean(), cvd: z.number().nullable(),
-  pass3: z.object({ tasks: z.int(), passed: z.int() }),
+  /** Of `delivered`: approved with no changes asked for after QA passed the work, and after one round at most. */
+  approved: z.object({ asIs: z.int(), oneRound: z.int() }),
+  /** `triesPassed`: of the 3 x `tasks` runs compared. */
+  pass3: z.object({ tasks: z.int(), passed: z.int(), triesPassed: z.int() }),
   /** Blind reviews of a QA PASS: how many found a defect QA missed, of all those labelled. */
   falsePass: z.object({ missed: z.int(), labelled: z.int() }),
   /** Minutes delivered runs waited on people, per delivery (a proxy: waiting, not effort). */

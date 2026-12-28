@@ -1,27 +1,33 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { git, head, ORCHESTRATOR } from "./git";
-import { sh } from "./proc";
+import { git, gitRun, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
 import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
+import { SCREENS_FILE } from "./screens";
 
 /**
  * The deterministic gate between an agent and the run branch (PRD §8.2, local form). An agent edits files; it never
  * commits. The gate stages the change and checks it: kill switch absent, no commit by the agent, every file inside the
- * role's paths, no locked acceptance test touched, the diff within the size limit. A refused change is undone, so the
- * branch keeps only what passed. Fail closed: anything unexpected refuses.
+ * role's paths, no locked acceptance test touched, the diff within the size limit (the documents and sketches in the run's
+ * own folder do not count against it). A refused change is undone, so the branch keeps only what passed. Fail closed:
+ * anything unexpected refuses.
  */
 /**
  * `architect`, `designer`: their own file in the run folder only. `qa` stands for every read-only role (QA, Security).
- * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it).
+ * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it), and only this
+ * run's own: one that main already holds is changed by a person alone (PRD 7.3).
  */
 export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
-/** `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app. */
-export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area }
+/**
+ * `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app.
+ * `from`: the commit of main the run is measured against, whose locked tests are not this run's; absent: `base`.
+ */
+export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area; from?: string }
 /** The UI/UX Designer also writes its rough sketch (pesanan C4 a). */
 const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
-const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
+const RESERVED = ["change.diff", "deploy-guide.md", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
+ * `lines`: every line of the change, the run's documents included.
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
  * `kept`: a refusal for size or for the area alone keeps the files this role may write, as a patch, so the next try goes on
  * from them instead of paying for the same work again (first real web run, 23 Dec 2026). The gate judges it all again.
@@ -49,12 +55,15 @@ export function ticksOnly(before: string, after: string): boolean {
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
 /** Where the Software Engineer may write in this project (a run's area narrows it further). */
 export const builderMay = (file: string, cfg: Pick<ProjectConfig, "builderPaths" | "lockedPaths">) => under(file, cfg.builderPaths) && !under(file, cfg.lockedPaths) && !file.startsWith(".aidlc/");
+/** The run's own folder: its documents and sketches, never code. */
+const runFolder = (i: GateInput) => `.aidlc/runs/${i.runId}/`;
 function allowed(role: GateRole, file: string, i: GateInput): boolean {
-  const own = [`.aidlc/runs/${i.runId}/`];
+  const own = [runFolder(i)];
   // The Planner writes its own artifacts, never another role's file or the Orchestrator's (a security review it wrote would pass for one).
   if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]) && !RESERVED.some((f) => file === `${own[0]}${f}`);
-  // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
-  if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
+  // A replan rewrites the plan, the tasks and the screens QA gets to see (a wrong word in them would hold every try back); the
+  // Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
+  if (role === "replanner") return ["plan.md", "tasks.md", SCREENS_FILE].some((f) => file === `${own[0]}${f}`);
   if (role === "builder") return builderMay(file, i.cfg);
   return (OWN_FILE[role] ?? []).some((f) => file === `${own[0]}${f}`);
 }
@@ -71,7 +80,7 @@ export async function undo(dir: string, base: string) {
 
 export async function gate(dir: string, i: GateInput): Promise<GateResult> {
   const refuse = async (reason: string, outsideArea = false, keep: string[] = []): Promise<GateResult> => {
-    const patch = keep.length ? (await git(dir, "diff", "--cached", "--binary", "--no-renames", i.base, "--", ...keep.map((f) => `:(literal)${f}`))).stdout ?? "" : "";
+    const patch = keep.length ? (await git(dir, "diff", ...PLAIN, "--cached", "--binary", "--no-renames", i.base, "--", ...keep.map((f) => `:(literal)${f}`))).stdout ?? "" : "";
     await undo(dir, i.base);
     return { ok: false, reason, ...(outsideArea ? { outsideArea: true as const } : {}), ...(patch.trim() ? { kept: patch } : {}) };
   };
@@ -82,24 +91,28 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     if (existsSync(i.killFile)) return await refuse("The kill switch is active: no change is applied.");
     if ((await head(dir)) !== i.base) return await refuse("The agent made a commit itself; only the Orchestrator commits.");
     await git(dir, "add", "-A");
-    const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames")).out.trim().split(/\r?\n/).filter(Boolean);
+    const rows = await lineCounts(dir, "--cached");
     let lines = 0;
+    // What the limit is for: code and tests. A long design is not a risky change (update-haikal.md 4.1, T1).
+    let counted = 0;
     const files: string[] = [];
-    for (const row of rows) {
-      const [add, del, file] = row.split("\t") as [string, string, string];
+    for (const { path: file, added, removed } of rows) {
       files.push(file);
-      lines += (Number(add) || 0) + (Number(del) || 0);
-      if (i.role !== "planner" && under(file, i.cfg.lockedPaths)) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      lines += added + removed;
+      if (!file.startsWith(runFolder(i))) counted += added + removed;
+      if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
+        return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      }
       if (i.role === "builder" && file === `.aidlc/runs/${i.runId}/tasks.md`) {
         // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
-        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const was = await gitRun(["show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Software Engineer may only tick boxes in tasks.md: ${file}.`);
         continue;
       }
       if (i.role === "builder" && file === PROJECT_FILE) {
         // Its deploy settings only, on a settings file main already has (kontrak G3 section 9).
-        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const was = await gitRun(["show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !deployOnlyChange(was.stdout ?? was.out, readFileSync(now, "utf8"))) {
           return await refuse(`The Software Engineer may only change the deploy settings in ${PROJECT_FILE}.`);
@@ -113,10 +126,10 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         const other = i.cfg.areas.find((a) => a.id !== i.area!.id && under(file, a.paths));
         return await refuse(other
           ? `The change touches the area ${other.name}, which this request is not for: ${file}.`
-          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.split("\t")[2]!).filter(mayWrite));
+          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.path).filter(mayWrite));
       }
     }
-    if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
+    if (counted > i.cfg.maxDiffLines) return await refuse(`The change has ${counted} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
     return { ok: true, files, lines, shared };
   } catch (e) {
     return refuse(`The gate could not check the change: ${(e as Error).message}`);
@@ -126,7 +139,6 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
 /** The Orchestrator commits what passed the gate (and its own run files) to the run branch. */
 export async function apply(dir: string, message: string): Promise<string> {
   await git(dir, "add", "-A");
-  const staged = (await git(dir, "diff", "--cached", "--name-only")).out.trim();
-  if (staged) await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", message);
+  if ((await names(dir, "diff", "--cached", "--name-only")).length) await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", message);
   return head(dir);
 }

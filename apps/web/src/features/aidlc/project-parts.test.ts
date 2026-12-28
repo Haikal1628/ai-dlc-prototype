@@ -14,7 +14,7 @@ const D = {
   parts: [{ id: "a", name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/web/"], runsThisWeek: 4, usual: ["Budi Santoso", "Lina Wijaya"] }],
   sharedPaths: ["src/lib/"], suggestsLeft: 3, write: { state: "done" },
 };
-const render = (p: Partial<typeof s>) => { Object.assign(s, { data: D, error: null }, p); return html(h(ProjectParts, { space: "s", name: "Toko", edit: true, onAgreed: () => {} })); };
+const render = (p: Partial<typeof s>, lang: "en" | "id" = "en") => { Object.assign(s, { data: D, error: null }, p); return html(h(ProjectParts, { space: "s", name: "Toko", edit: true, onAgreed: () => {} }), lang); };
 
 describe("the project's Parts tab (U5, U14)", () => {
   it("the card is roomy and each part shows who usually asks as faces with first names", () => {
@@ -22,6 +22,15 @@ describe("the project's Parts tab (U5, U14)", () => {
     expect(out).toContain('data-card="roomy"');
     expect(out).toContain('data-slot="avatar-disc"');
     expect(out).toContain(">Budi, Lina<");
+  });
+  it("a write that failed says why in the page's language; words nobody knows stay as they were kept", () => {
+    const failed = (error: string, reason: unknown) => ({ data: { ...D, write: { state: "failed", error, reason, at: null, commit: null } } });
+    const moved = failed("main changed while the parts were being written. Try again.", { key: "kept.mainMoved", values: {} });
+    expect(render(moved, "id")).toContain("Branch main berubah saat bagian-bagiannya sedang ditulis. Coba lagi.");
+    expect(render(moved, "id")).not.toContain("main changed");
+    expect(render(moved)).toContain("main changed while the parts were being written. Try again.");
+    expect(render(failed("Disk full", null), "id")).toContain("Disk full");
+    expect(render(failed("Something newer", { key: "kept.newerThanThisPage", values: {} }), "id")).toContain("Something newer");
   });
   it("couldn't reach the server: nothing is lost, Try again", () => {
     const out = render({ data: undefined, error: new TypeError("Failed to fetch") });

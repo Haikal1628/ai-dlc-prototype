@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceOf } from "@starterkit/shared/aidlc/evidence";
+import { evidenceOf, type Proof } from "@starterkit/shared/aidlc/evidence";
 import { buildReady, ciResult, intakeDone, newRun, qaResult, triaged, withEvidence, type RunState } from "@starterkit/shared/aidlc/run";
 import { g2View } from "./g2-model";
 
@@ -33,6 +33,13 @@ describe("the G2 card from the run's evidence (PRD §12.13 item 2)", () => {
     expect(said({ security: [{ level: "Low" }] })).toEqual(["ciPassed", "qaPassed", "securityNotes"]);
     expect(said({ ci: null, qa: null })).toEqual(["ciNotRun", "qaNotRun", "securityNotCalled"]);
     expect(said({ ci: { pass: false, round: 2 } })[0]).toBe("ciFailed");
+  });
+
+  it("a goal that was only read in the code is said in that line, and each goal keeps its kind of proof", () => {
+    const goal = facts.qa.findings[0]!, of = (...proofs: Proof[]) => g2View(withEvidence(verified(), evidenceOf({ ...facts, qa: { verdict: "PASS", findings: proofs.map((proof) => ({ ...goal, proof })) } })));
+    expect(of("test", "picture").said).toEqual(["ciPassed", "qaPassed", "securityNotCalled"]);
+    expect(of("test", "code").said).toEqual(["ciPassed", "qaPassed", "qaReadOnly", "securityNotCalled"]);
+    expect(of("test", "code").criteria.map((c) => c.proof)).toEqual(["test", "code"]);
   });
 
   it("what to try is QA's own sentence from its last verdict; none said, none shown", () => {

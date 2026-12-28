@@ -75,6 +75,38 @@
             "null"
           ]
         },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "key",
+                "values"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "at": {
           "type": [
             "string",
@@ -91,6 +123,7 @@
       "required": [
         "state",
         "error",
+        "reason",
         "at",
         "commit"
       ],

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
+import { trySessionLock } from "../../../../kernel/locks";
 import { activity } from "../../../audit";
 import type { Ctx } from "../../../auth";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
@@ -119,7 +120,10 @@ describe("Archive and restore", () => {
     await run(x, "building");
     expect((await post(x, "archive", f.token.rina, { archived: true })).status).toBe(403);
     const r = await post(x, "archive", f.token.owen, { archived: true });
-    expect([r.status, await message(r)]).toEqual([409, "Request #1 is still going. Wait until it ends, or stop it first."]);
+    // The key and its values travel with the English sentence, so the page can say it in its own language.
+    expect([r.status, await r.json()]).toEqual([409, { error: {
+      code: "invalid_state", message: "Request #1 is still going. Wait until it ends, or stop it first.", reason: { key: "refusal.requestGoing", values: { n: 1 } },
+    } }]);
     expect((await db.select().from(spaces).where(eq(spaces.id, x.spaceId)))[0]!.status).toBe("active");
   });
 });
@@ -178,6 +182,28 @@ describe("Delete", () => {
     const r = await post(x, "delete", f.token.ana, { name: x.name });
     expect([r.status, await message(r)]).toEqual([409, "The project's app is still running on this computer. Try again once it has stopped."]);
     expect(await gone(x)).toBe(false);
+  });
+
+  it("a live app: archiving leaves it running; deleting waits until someone turned it off and the worker has stopped it", async () => {
+    const x = await project();
+    const slot = path.join(deployHome(x.id), "deploy", "production.json");
+    mkdirSync(path.dirname(slot), { recursive: true });
+    // This test's own process stands for the app: it runs all along.
+    writeFileSync(slot, JSON.stringify({ run: 1, sha: "e".repeat(40), pid: process.pid }));
+    const set = (v: Partial<typeof aidlcProjects.$inferInsert>) => inIt(x, (tx) => tx.update(aidlcProjects).set(v).where(eq(aidlcProjects.id, x.id)));
+    const del = async () => { const r = await post(x, "delete", f.token.ana, { name: x.name }); return r.status === 204 ? 204 : [r.status, await message(r)]; };
+    expect((await post(x, "archive", f.token.owen, { archived: true })).status).toBe(200);
+    expect(await del()).toEqual([409, "The live app of this project is still turned on. Turn it off first, then delete the project."]);
+    // Off was asked, and the worker has not got to it.
+    const down = { run: 1, sha: "e".repeat(40), ok: true, at: 1, since: 1, why: null, detail: null, restartedAt: null, tries: 0, next: null, missed: false };
+    await set({ liveOff: { by: f.ids.ana, at: 1, reason: "Not needed." }, liveCheck: down });
+    expect(await del()).toEqual([409, "The live app of this project is being turned off. Try again in a moment."]);
+    await set({ liveCheck: { ...down, ok: false, why: "off" } });
+    // Someone looks at it right now: nothing is deleted under them.
+    await trySessionLock(db.$client, "aidlcProduction", x.id, async () => { expect(await del()).toEqual([409, "The worker is looking at the live app of this project. Try again in a minute."]); });
+    expect(await gone(x)).toBe(false);
+    expect(await del()).toBe(204);
+    expect(existsSync(deployHome(x.id))).toBe(false);
   });
 
   it("a server record that names no process, or one that ended, doesn't hold it; an unreadable one does", () => {

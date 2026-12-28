@@ -758,6 +758,9 @@
         "moveFull": {
           "type": "boolean"
         },
+        "stop": {
+          "type": "boolean"
+        },
         "review": {
           "anyOf": [
             {
@@ -805,6 +808,7 @@
         "roles",
         "blocked",
         "moveFull",
+        "stop",
         "review"
       ],
       "additionalProperties": false
@@ -900,6 +904,101 @@
         ],
         "additionalProperties": false
       }
+    },
+    "liveCheck": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "number"
+            },
+            "since": {
+              "type": "number"
+            },
+            "why": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unhealthy",
+                    "failed",
+                    "taken",
+                    "key",
+                    "off"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restartedAt": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ok",
+            "at",
+            "since",
+            "why",
+            "detail",
+            "restartedAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "liveOff": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number"
+            },
+            "byName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "byName",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "liveSwitch": {
+      "type": "boolean"
+    },
+    "deployReady": {
+      "type": "boolean"
     }
   },
   "required": [

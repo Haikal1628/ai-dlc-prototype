@@ -9,7 +9,7 @@ import { migrateJobs } from "../../../db/migrate";
 import { asAppRole } from "../../../../test/helpers/app-role";
 import { applyOnce, dropProbe, effects, resetProbe } from "../../../../test/helpers/jobs";
 import { db } from "../../db";
-import { boss, closeJobs, enqueue, ensureQueues, QUEUE_OPTIONS, QUEUES, scheduleEvery, startWorker, unschedule, workerAlive } from "../../jobs";
+import { boss, closeJobs, enqueue, ensureQueues, finishQueue, QUEUE_OPTIONS, QUEUES, scheduleEvery, startWorker, unschedule, workerAlive } from "../../jobs";
 import { log } from "../../log";
 import { workerDb } from "../../worker-db";
 
@@ -214,7 +214,7 @@ describe("job kernel", () => {
       const id = await enqueue(Q, { key }, { key });
       expect(id).toBeString();
       expect(await stateOf(Q, id!)).toMatchObject({ heartbeatSeconds: 10, expireInSeconds: QUEUE_OPTIONS[Q].expireInSeconds! });
-      const child = Bun.spawn(["bun", path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
+      const child = Bun.spawn([process.execPath, path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
       let out = "";
       const reader = child.stdout.getReader();
       await until(async () => {
@@ -386,9 +386,52 @@ describe("job kernel", () => {
     }
   }, 20_000);
 
+  it("finishQueue() lets a queue's running job take its time and takes no new one of it, while the other queues go on", async () => {
+    const release = gate(), started = gate(), other = QUEUES.reportSend, seen: string[] = [];
+    let served = 0, ended = false;
+    const stop = await startWorker({
+      [Q]: async ({ id }) => { seen.push(id); started.open(); await release.opened; },
+      [other]: async () => { served++; },
+    }, FAST);
+    try {
+      const first = await enqueue(Q, {}, { key: "at-work" });
+      await started.opened;
+      const finishing = finishQueue(Q).then(() => { ended = true; });
+      const next = await enqueue(Q, {}, { key: "later" });
+      await enqueue(other, {}, { key: "meanwhile" });
+      await until(() => served === 1);
+      await Bun.sleep(1200); // two polls
+      expect({ ended, seen, alive: workerAlive() }).toEqual({ ended: false, seen: [first!], alive: true });
+      release.open();
+      await finishing;
+      expect((await stateOf(Q, first!))?.state).toBe("completed");
+      expect((await stateOf(Q, next!))?.state).toBe("created");
+    } finally {
+      release.open();
+      await stop();
+    }
+  }, 20_000);
+
+  it("the worker process says when it runs, and ends by itself when new code waits for it or its starter is gone", async () => {
+    for (const end of ["reload", "stop", "gone"] as const) {
+      const running = gate();
+      const child = Bun.spawn([process.execPath, "src/worker.ts"], {
+        cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(4180 + Math.floor(Math.random() * 9)) }, stdout: "ignore", stderr: "inherit",
+        ipc: (m) => { if (m === "running") running.open(); },
+      });
+      try {
+        await running.opened;
+        if (end === "gone") child.disconnect(); else child.send(end);
+        expect([end, await child.exited]).toEqual([end, 0]);
+      } finally {
+        child.kill("SIGKILL");
+      }
+    }
+  }, 60_000);
+
   it("the worker process answers /healthz 200 while its loop runs and exits 0 on SIGTERM", async () => {
     const port = 4190 + Math.floor(Math.random() * 9);
-    const child = Bun.spawn(["bun", "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
+    const child = Bun.spawn([process.execPath, "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
     try {
       await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.status === 200, 15_000);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);

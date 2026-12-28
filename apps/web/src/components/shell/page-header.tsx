@@ -2,6 +2,7 @@
 
 import { cn } from "@starterkit/ui/lib/cn";
 import { BlockedButton, verbVariant } from "@starterkit/ui/ds";
+import { useKitT } from "@starterkit/ui/ds/kit-words";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -65,11 +66,12 @@ function ActionButton({ a }: { a: HeaderAction }) {
  * destructive and menu-only ones (the others are buttons there). A blocked or running item is off, with its reason.
  */
 function MoreMenu({ actions, onConfirm }: { actions: HeaderAction[]; onConfirm: (a: Confirmed) => void }) {
+  const k = useKitT();
   const persistent = actions.some((a) => a.destructive || a.menuOnly);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="icon" aria-label="More actions" data-more-actions className={persistent ? undefined : "md:hidden"}><Icon icon={MoreIcon} /></Button>
+        <Button variant="secondary" size="icon" aria-label={k("kit.moreActions")} data-more-actions className={persistent ? undefined : "md:hidden"}><Icon icon={MoreIcon} /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         {[...actions.filter((a) => !a.destructive), ...actions.filter((a) => a.destructive)].map((a) => {

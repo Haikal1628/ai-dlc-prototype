@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { type Browser, expect, type Page, test, type TestInfo } from "@playwright/test";
 import { SCRATCH } from "./global-setup";
-import { signIn } from "./helpers";
+import { BUN, signIn } from "./helpers";
 
 /**
  * Approvals queue truth and return, at every width (W1-8 review B1–B5; desktop, tablet and mobile): a filter change
@@ -20,7 +20,7 @@ const ADMIN_STATE = path.join(SCRATCH, "w18q-admin.json");
 function sql(statement: string) {
   const db = URL.parse(process.env.E2E_DB ?? "");
   if (!db?.pathname.endsWith("_e2e")) throw new Error("runs only against the E2E database (E2E_DB, name ending in _e2e)");
-  execFileSync("bun", ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();"], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
+  execFileSync(BUN, ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();"], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
 }
 /** `n` waiting archive requests labelled `<label> 001…`, asked by Super Admin, decided only by `decider`, from `from` on. */
 const fillers = (tag: string, label: string, n: number, decider: string, from: string) => sql(`

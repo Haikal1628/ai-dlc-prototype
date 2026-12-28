@@ -114,7 +114,7 @@ export async function currentMutationActor(tx: InTx, ctx: Ctx, permission: Permi
   return { ...ctx, ...permissions, user: { ...ctx.user, name: actor.name, roles: actor.roles } };
 }
 
-/** SQL: a `sessions` row has not ended (SESSION_TTL_HOURS since sign-in, SESSION_IDLE_MINUTES since its last request). */
+/** SQL: a `sessions` row has not ended (SESSION_TTL_HOURS since sign-in, SESSION_IDLE_MINUTES since the person's last request). */
 export const sessionLive = (asOf = sql`now()`): SQL =>
   and(gt(sessions.expiresAt, asOf), gte(sessions.lastSeenAt, sql`${asOf} - make_interval(mins => ${config().SESSION_IDLE_MINUTES})`))!;
 
@@ -135,9 +135,10 @@ const MINUTE_AGO = sql`now() - interval '60 seconds'`;
 /**
  * The user behind a session token, or null: unknown token, the session expired (SESSION_TTL_HOURS) or went idle
  * (SESSION_IDLE_MINUTES; its row is deleted), or the user is inactive. One query reads the session, the user, their
- * roles and the union of the roles' permissions; a live session is marked seen at most once a minute.
+ * roles and the union of the roles' permissions; a live session is marked seen at most once a minute, and never by a read
+ * its page made by itself (`unattended`): that is no sign of the person.
  */
-export async function resolveSession(token: string): Promise<AuthUser | null> {
+export async function resolveSession(token: string, unattended = false): Promise<AuthUser | null> {
   const [r] = await db.select({
     ...getTableColumns(users),
     sid: sessions.id,
@@ -154,7 +155,7 @@ export async function resolveSession(token: string): Promise<AuthUser | null> {
     return null;
   }
   if (!r.isActive) return null;
-  if (r.stale) await db.update(sessions).set({ lastSeenAt: sql`now()` }).where(and(eq(sessions.id, r.sid), lt(sessions.lastSeenAt, MINUTE_AGO)));
+  if (r.stale && !unattended) await db.update(sessions).set({ lastSeenAt: sql`now()` }).where(and(eq(sessions.id, r.sid), lt(sessions.lastSeenAt, MINUTE_AGO)));
   return { user: toUserRow(r), sid: r.sid, ...sessionPermissions(r.perms), reauthFresh: r.reauthFresh };
 }
 

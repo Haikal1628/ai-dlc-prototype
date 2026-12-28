@@ -227,7 +227,7 @@ describe("Stop AI", () => {
     expect(who(e!.recipientIds)).toEqual(["ana", "dimas", "eko", "obi", "reza", "rina"]);
     await fan(e!);
     expect(await got(e!.id)).toEqual(["ana", "dimas", "eko", "obi", "reza", "rina"]);
-    expect((await inbox("dimas"))[0]).toMatchObject({ title: "AI stopped in your project", body: "Owen stopped AI in Tasks app. Runs pause where they are and nothing is lost.", href: `/aidlc/projects/${projectId}` });
+    expect((await inbox("dimas"))[0]).toMatchObject({ title: "AI stopped in your project", body: "Owen stopped AI in Tasks app. Runs pause where they are and finished work is kept.", href: `/aidlc/projects/${projectId}` });
     await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
     expect(await waits(run.id)).toHaveLength(0);
     expect((await stop(f.token.owen, false)).status).toBe(200);
@@ -292,11 +292,62 @@ describe("by email", () => {
   });
 });
 
+describe("one request a person stopped", () => {
+  const stopOne = async (p: Person, id: string) => expect((await call("POST", `${f.base}/runs/${id}/stop`, { token: f.token[p], body: { reason: "Wrong page." } })).status).toBe(200);
+  const goOn = async (p: Person, id: string) => expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token[p], body: { gate: "parked", choice: "resume", reason: "" } })).status).toBe(200);
+
+  it("whoever sent it is told who stopped it, once; nobody is asked for a decision, a Product Owner added later neither", async () => {
+    const run = await request();
+    await stopOne("owen", run.id);
+    const [e, ...rest] = await sent("aidlc.request_stopped");
+    expect(rest).toHaveLength(0);
+    expect(who(e!.recipientIds)).toEqual(["rina"]);
+    await fan(e!);
+    expect((await inbox("rina"))[0]).toMatchObject({
+      category: "activity", title: "Your request was stopped", href: `/aidlc/requests/${run.id}`,
+      body: "Owen stopped #1 Add a due date, in Tasks app. Finished work is kept. A Product Owner or an Admin can let it go on.",
+    });
+    await db.insert(spaceMembers).values({ spaceId: f.spaceId, userId: f.ids.mira, role: "aidlc_owner" });
+    await sweepNotices(db);
+    expect(await made()).toEqual(["aidlc.request_stopped"]);
+  });
+
+  it("their own stop tells nobody", async () => {
+    const run = await request();
+    await stopOne("rina", run.id);
+    await sweepNotices(db);
+    expect(await made()).toEqual([]);
+  });
+
+  it("let go on before it was delivered: nothing to tell; stopped again, told again", async () => {
+    const run = await request();
+    await stopOne("ana", run.id);
+    const [e] = await sent("aidlc.request_stopped");
+    await goOn("owen", run.id);
+    await fan(e!);
+    expect(await got(e!.id)).toEqual([]);
+    await stopOne("owen", run.id);
+    const all = await sent("aidlc.request_stopped");
+    expect(all).toHaveLength(2);
+    await fan(all[1]!);
+    expect((await inbox("rina")).map((x) => x.body)).toEqual(["Owen stopped #1 Add a due date, in Tasks app. Finished work is kept. A Product Owner or an Admin can let it go on."]);
+  });
+
+  it("whoever sent it left the project: they are not told, and the notice makes nothing fail", async () => {
+    const run = await request();
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.rina)));
+    await stopOne("owen", run.id);
+    const [e] = await sent("aidlc.request_stopped");
+    await fan(e!);
+    expect(await got(e!.id)).toEqual([]);
+  });
+});
+
 it("no type is left without a rule for the app's Admin, and the obsolete cost notice still reads", () => {
-  expect(aidlcNotifications.map((d) => d.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.run_cost_over_cap", "aidlc.runs_waiting", "aidlc.step_failed"]);
+  expect(aidlcNotifications.map((d) => d.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.live_down", "aidlc.request_stopped", "aidlc.run_cost_over_cap", "aidlc.runs_waiting", "aidlc.step_failed"]);
   expect(aidlcNotifications.every((d) => d.spaces)).toBe(true);
   const mailed = aidlcNotifications.filter((d) => d.email).map((d) => d.type).sort();
-  expect(mailed).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.runs_waiting"]);
+  expect(mailed).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.live_down", "aidlc.request_stopped", "aidlc.runs_waiting"]);
 });
 
 /** Every notice breaks: its audience throws, or the queue is down. */
@@ -372,7 +423,7 @@ describe("AI on again", () => {
     const all = await byPerson();
     expect(Object.keys(all).sort()).toEqual(["ana", "reza"]);
     for (const e of Object.values(all)) await fan(e!);
-    expect((await inbox("ana"))[0]).toMatchObject({ title: "2 parked requests wait for your decision", body: "AI is on again in Tasks app. 2 requests it had paused wait for you.", href: "/aidlc/decisions" });
+    expect((await inbox("ana"))[0]).toMatchObject({ title: "2 paused requests wait for your decision", body: "AI is on again in Tasks app. 2 requests it had paused wait for you.", href: "/aidlc/decisions" });
     expect(await inbox("rina")).toHaveLength(0);
     expect(Object.keys(await byPerson())).toHaveLength(2);
     expect(await stored("aidlc.decision_waiting")).toHaveLength(0);
@@ -393,7 +444,7 @@ describe("AI on again", () => {
     const again = (await sent("aidlc.runs_waiting")).at(-1)!;
     expect(again.id).not.toBe(ana!.id);
     await fan(again);
-    expect((await inbox("ana"))[0]).toMatchObject({ title: "A parked request waits for your decision", href: `/aidlc/requests/${run.id}` });
+    expect((await inbox("ana"))[0]).toMatchObject({ title: "A paused request waits for your decision", href: `/aidlc/requests/${run.id}` });
   });
   it("a run that ends in the stop only after its lift was told is told by itself, whatever the two clocks say", async () => {
     await stop(f.token.owen);
@@ -417,7 +468,7 @@ describe("AI on again", () => {
     await stop(f.token.owen, false);
     const { ana } = await byPerson();
     await fan(ana!);
-    expect((await inbox("ana"))[0]!.title).toBe("2 parked requests wait for your decision");
+    expect((await inbox("ana"))[0]!.title).toBe("2 paused requests wait for your decision");
     await sweepNotices(db);
     expect(await made()).toEqual(["aidlc.runs_waiting"]);
   });

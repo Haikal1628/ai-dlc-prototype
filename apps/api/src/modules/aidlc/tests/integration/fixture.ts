@@ -8,7 +8,7 @@ import { firstTime } from "../../../notifications";
 import { roles as roleTable, userRoles } from "../../../rbac";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
 import { NOTICES_FROM } from "../../notice-types";
-import { aidlcMemberFlags } from "../../schema";
+import { aidlcMemberFlags, aidlcProjects } from "../../schema";
 import { users } from "../../../users";
 
 export const PEOPLE = {
@@ -42,4 +42,11 @@ export async function aidlcFixture() {
   const token = {} as Record<Person, string>;
   for (const p of Object.keys(PEOPLE) as Person[]) token[p] = await signIn(p);
   return { spaceId, otherSpaceId, ids, token, superadmin: await signIn("superadmin"), base: `/v1/spaces/${spaceId}/aidlc` };
+}
+
+/** A project in a space that is there already, as one made before the test: New project (its own test) makes a space with it. */
+export async function placeProject(spaceId: string, x: { name: string; repoPath: string; slaHours?: number }): Promise<string> {
+  const id = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values({ id, spaceId, live: true, ...x });
+  return id;
 }

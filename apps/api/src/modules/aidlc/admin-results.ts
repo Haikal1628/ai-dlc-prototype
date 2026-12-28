@@ -16,7 +16,8 @@ const EVENT_CHUNK = 200;
 
 const metricsDto = (m: Metrics) => ({
   runs: m.runs, settled: m.settled, delivered: m.delivered, cost: m.cost, costLowerBound: m.costLowerBound, cvd: m.cvd,
-  pass3: { tasks: m.pass3.tasks, passed: m.pass3.passed },
+  approved: m.approved,
+  pass3: { tasks: m.pass3.tasks, passed: m.pass3.passed, triesPassed: m.pass3.triesPassed },
   falsePass: { missed: m.qa.passDefect, labelled: m.qa.passDefect + m.qa.passClean },
   waitMinutes: m.humanWaitMinutesPerDelivery,
 });

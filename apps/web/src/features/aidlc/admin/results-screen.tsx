@@ -13,7 +13,7 @@ import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { useT } from "../i18n/lang";
 import { StaleNotice } from "../components/stale-notice";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
-import { projectRows, type ProofState, proofRows, resultCards, type ResultCard } from "./results-model";
+import { type GoalState, goalRows, projectRows, type ProofState, proofRows, resultCards, type ResultCard } from "./results-model";
 import { useAdminResults } from "./use-admin-insights";
 
 /** /aidlc/admin/metrics: the header, the filters, five question cards and the By project table. */
@@ -24,6 +24,9 @@ const NetworkCard = dynamic(() => import("./network-card").then((m) => m.Network
 
 /** Green only for a layer with data in this range; a neutral dot for nothing yet, an outline for not in the app. */
 const PROOF_DOT: Record<ProofState, string> = { recorded: "bg-healthy-mark", empty: "bg-fg-4", notRecorded: "border border-fg-4" };
+/** The same for a goal: a colour only once it was judged, always beside the word. */
+const GOAL_DOT: Record<GoalState, string> = { reached: "bg-healthy-mark", notReached: "bg-degraded-mark", early: "bg-fg-4", notMeasured: "border border-fg-4", notSet: "border border-fg-4" };
+const GOAL_INK: Partial<Record<GoalState, string>> = { reached: "text-healthy-ink", notReached: "text-degraded-ink" };
 /** The By project table's columns (U5): fixed widths but for the project, the numbers right-aligned. */
 export const BY_PROJECT_HEADS = [
   { key: "project", label: "admin.col.project", className: "" },
@@ -34,6 +37,20 @@ export const BY_PROJECT_HEADS = [
   { key: "view", label: "admin.view", className: "w-24 text-right" },
 ] as const;
 const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartIcon, pass3: RefreshIcon, falsePass: WarningIcon, wait: TimeIcon };
+
+/** One line of the lists under the table: what it is about, its state in a word beside a dot, and one or two sentences. */
+export function StateLine({ slot, name, dot, ink = "text-fg-3", word, text }: { slot: string; name: string; dot: string; ink?: string; word: string; text: string }) {
+  return (
+    <li data-slot={slot} className="grid gap-1 px-5 py-3.5 md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_minmax(0,1fr)] md:items-baseline md:gap-4">
+      <span className="text-body-sm font-semibold text-fg">{name}</span>
+      <span className={cn("flex items-center gap-1.5 text-body-sm", ink)}>
+        <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+        {word}
+      </span>
+      <span className="text-body-sm text-fg-2">{text}</span>
+    </li>
+  );
+}
 
 /**
  * Insights / Results (Q9, PRD "Area admin", decision 33 mockup ground-rules-results): is the AI helping, as five questions
@@ -109,18 +126,18 @@ export function AdminResultsScreen() {
               </TableBody>
             </Table>
           </Panel>
+          <Panel size="roomy" title={t("admin.goals.title")} description={t("admin.goals.lead")} flush>
+            <ul className="divide-y divide-line">
+              {goalRows(t, d.total).map((r) => (
+                <StateLine key={r.key} slot={`goal-${r.key}`} name={r.name} dot={GOAL_DOT[r.state]} ink={GOAL_INK[r.state]} word={t(`admin.goals.${r.state}`)} text={r.text} />
+              ))}
+            </ul>
+          </Panel>
           <LazyMount minHeight={560}><ChunkBoundary><NetworkCard st={url.st} /></ChunkBoundary></LazyMount>
           <Panel size="roomy" title={t("admin.proof.title")} description={t("admin.proof.lead")} flush>
             <ul className="divide-y divide-line">
               {proofRows(t, d.livePilot).map((r) => (
-                <li key={r.key} data-slot={`proof-${r.key}`} className="grid gap-1 px-5 py-3.5 md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_minmax(0,1fr)] md:items-baseline md:gap-4">
-                  <span className="text-body-sm font-semibold text-fg">{r.name}</span>
-                  <span className={cn("flex items-center gap-1.5 text-body-sm", r.state === "recorded" ? "text-healthy-ink" : "text-fg-3")}>
-                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", PROOF_DOT[r.state])} />
-                    {t(`admin.proof.${r.state}`)}
-                  </span>
-                  <span className="text-body-sm text-fg-2">{r.text}</span>
-                </li>
+                <StateLine key={r.key} slot={`proof-${r.key}`} name={r.name} dot={PROOF_DOT[r.state]} ink={r.state === "recorded" ? "text-healthy-ink" : undefined} word={t(`admin.proof.${r.state}`)} text={r.text} />
               ))}
             </ul>
           </Panel>

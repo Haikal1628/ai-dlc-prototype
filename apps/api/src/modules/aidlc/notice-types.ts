@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { decider, GATE } from "@starterkit/shared/aidlc/home";
+import { LIVE_WHY, type LiveWhy } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
@@ -34,10 +35,13 @@ const but = (ids: readonly string[], by: readonly string[]) => [...new Set(ids)]
 
 /** Who caused the wait (a decision that parked the run): the people on the log entries of that very moment. */
 export const causedBy = (r: RunState) => [...new Set(r.log.flatMap((e) => (e.at === r.at && e.person && isUuid(e.person) ? [e.person] : [])))].sort();
-/** The decision a run waits on now, and since when; null while an earlier decision is still being applied. */
+/**
+ * The decision a run waits on now, and since when; null while an earlier decision is still being applied, and for a request
+ * a person stopped: nobody is asked about what they paused on purpose (its sender hears of it, `aidlc.request_stopped`).
+ */
 export function waitOf(r: RunState) {
   const gate = GATE[r.stage];
-  return gate && (gate === "parked" || !r.applying) ? { gate, at: r.at } : null;
+  return gate && (gate === "parked" ? r.parkCause !== "stopped" : !r.applying) ? { gate, at: r.at } : null;
 }
 /** Everyone who may take the decision this run waits on, by the rule the Decisions page and Home read (`decider`). */
 export async function decidersOf(tx: InTx, spaceId: string, run: RunState): Promise<string[]> {
@@ -90,6 +94,18 @@ const many = { runs: z.int().min(1), late: z.int().min(0), runId: id.nullable() 
 export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, why: z.enum(["lift", "new"]), lift: id.nullable(), covers: z.string(), own: z.string(), ...many, mail: z.strictObject(many).nullable() });
 export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nullable(), byName: name, at: z.number(), quiet });
 export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number(), quiet });
+/** One request someone other than its sender stopped (`stopRun`), at that moment. */
+export const RequestStopped = z.strictObject({ runId: id, number: z.int(), title: name, project: name, byName: name, at: z.number(), quiet });
+/** The version in production has been down since then; `runId`: its request, when it is still there. */
+export const LiveDown = z.strictObject({ projectId: id, project: name, runId: id.nullable(), why: z.enum(LIVE_WHY), keys: z.string().max(300).nullable(), since: z.number(), quiet });
+const DOWN_BODY: Record<LiveWhy, (p: z.infer<typeof LiveDown>) => string> = {
+  unhealthy: (p) => `${p.project} has not answered as healthy for more than 3 minutes. The worker left it as it is.`,
+  failed: (p) => `${p.project} stopped, and starting it again did not work. The worker keeps trying.`,
+  taken: (p) => `Another program on the computer uses the address of ${p.project}. Close that program and the app starts by itself.`,
+  key: (p) => `${p.project} stopped and needs a deploy key that is not set: ${p.keys ?? "see its deploy settings"}. Once the key is set, the app starts by itself.`,
+  // Never told: whoever turned it off knows (`liveDown`).
+  off: (p) => `${p.project} was turned off.`,
+};
 /** The parks for time (Q2) and the gate that waited too long. */
 export const OVERDUE: Partial<Record<string, "g1" | "needsInput" | "verified">> = { g1Timeout: "g1", questionTimeout: "needsInput", g2Timeout: "verified" };
 const count = z.int().min(0);
@@ -107,7 +123,7 @@ export type Digest = z.infer<typeof Digest>;
 
 const ASKS = {
   g1: "A plan waits for your approval", g2: "A result waits for your final approval", g3: "A release waits for your approval",
-  answer: "An AI agent has a question for you", parked: "A parked request waits for your decision",
+  answer: "An AI agent has a question for you", parked: "A paused request waits for your decision",
 } as const;
 const n = (x: number, singular: string, plural: string) => (x ? [`${x} ${x === 1 ? singular : plural}`] : []);
 function lineText(p: DigestLine): string {
@@ -181,7 +197,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
         return { title: one ? "A request waits for your decision" : `${p.runs} requests wait for your decision`, body: `You may decide on ${one ? "it" : "them"} now, in ${p.project}.${late}`, href };
       }
       return {
-        title: one ? "A parked request waits for your decision" : `${p.runs} parked requests wait for your decision`,
+        title: one ? "A paused request waits for your decision" : `${p.runs} paused requests wait for your decision`,
         body: `AI is on again in ${p.project}. ${one ? "A request it had paused waits" : `${p.runs} requests it had paused wait`} for you.`,
         href,
       };
@@ -196,7 +212,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
     },
     render: (event) => {
       const p = Stopped.parse(event.payload);
-      return { title: "AI stopped in your project", body: `${p.byName} stopped AI in ${p.project}. Runs pause where they are and nothing is lost.`, href: `/aidlc/projects/${p.projectId}` };
+      return { title: "AI stopped in your project", body: `${p.byName} stopped AI in ${p.project}. Runs pause where they are and finished work is kept.`, href: `/aidlc/projects/${p.projectId}` };
     },
   }, {
     ...base, type: "aidlc.ai_stopped_everywhere", category: "system", schema: AllStopped, visible: anywhere,
@@ -211,7 +227,33 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const [x] = await tx.select({ at: aidlcOrg.killedAt }).from(aidlcOrg);
       return x?.at?.getTime() === AllStopped.parse(event.payload).at;
     },
-    render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and nothing is lost.`, href: "/aidlc" }),
+    render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and finished work is kept.`, href: "/aidlc" }),
+  }, {
+    ...base, type: "aidlc.request_stopped", category: "activity", schema: RequestStopped, visible: inSpace,
+    audience: async (tx, _ctx, event) => { const run = await runOf(tx, RequestStopped.parse(event.payload).runId); return run ? but([run.requester], [run.stoppedBy ?? ""]) : []; },
+    // Still paused by that same stop: once it goes on, or is closed, there is nothing left to tell.
+    eligible: async (tx, _who, event) => {
+      const p = RequestStopped.parse(event.payload), run = await runOf(tx, p.runId);
+      return run?.stage === "parked" && run.parkCause === "stopped" && run.at === p.at;
+    },
+    render: (event) => {
+      const p = RequestStopped.parse(event.payload);
+      return { title: "Your request was stopped", body: `${p.byName} stopped #${p.number} ${p.title}, in ${p.project}. Finished work is kept. A Product Owner or an Admin can let it go on.`, href: `/aidlc/requests/${p.runId}` };
+    },
+  }, {
+    ...base, type: "aidlc.live_down", category: "system", schema: LiveDown, visible: inSpace,
+    // Whoever may roll it back or see to the computer: the project's Product Owners and the app's Admins.
+    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!)).project.members.filter((m) => m.roles.some((x) => x === "Owner" || x === "Admin")).map((m) => m.person), []),
+    // Still the same stop: once it answers again there is nothing left to tell.
+    eligible: async (tx, _who, event) => {
+      const p = LiveDown.parse(event.payload);
+      const [x] = await tx.select({ c: aidlcProjects.liveCheck }).from(aidlcProjects).where(eq(aidlcProjects.id, p.projectId));
+      return Boolean(x?.c && !x.c.ok && x.c.since === p.since);
+    },
+    render: (event) => {
+      const p = LiveDown.parse(event.payload);
+      return { title: "The live app is down", body: DOWN_BODY[p.why](p), href: p.runId ? `/aidlc/requests/${p.runId}` : `/aidlc/projects/${p.projectId}` };
+    },
   }, {
     ...base, type: "aidlc.daily_digest", category: "activity", schema: Digest, visible: anywhere,
     audience: async (_tx, _ctx, event) => [Digest.parse(event.payload).personId],
