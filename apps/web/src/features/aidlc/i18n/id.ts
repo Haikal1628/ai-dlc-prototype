@@ -1599,6 +1599,8 @@ export const id: Record<keyof typeof en, string> = {
   "office.quality.high": "Tinggi",
   "office.quality.auto": "Otomatis",
   "office.quality.low": "Rendah",
+  "office.quality.still": "Diam",
+  "office.stillChosen": "Tampilan diam, dipilih lewat Kualitas di menu.",
   "office.otherRuns": "{n} request lain",
   "office.otherRun": "1 request lain",
   "office.watch": "Lihat dari mejanya",

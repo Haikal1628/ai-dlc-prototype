@@ -50,8 +50,8 @@ export function arrowTo<W>(list: readonly W[], at: W, key: string): W | null {
   return key === "Home" ? list[0]! : key === "End" ? list[n - 1]! : null;
 }
 
-/** How sharp the office is drawn, remembered on this device. Auto starts sharp and steps down on a slow one. */
-export const QUALITIES = ["high", "auto", "low"] as const;
+/** How the office is drawn, remembered on this device (PRD §12.12.7a): Auto starts sharp and steps down on a slow one; Still is the flat picture, with no scene at all. */
+export const QUALITIES = ["high", "auto", "low", "still"] as const;
 export type Quality = (typeof QUALITIES)[number];
 const KEY = "aidlc.office.quality";
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -63,15 +63,17 @@ export function writeQuality(store: () => Store, q: Quality): void {
   try { store().setItem(KEY, q); } catch { /* see above */ }
 }
 
-/** How the scene draws now: canvas pixels per CSS pixel, and every how many frames the shadows are drawn again. */
-export interface Draw { ratio: number; shadowEvery: number; slow: number }
-export const drawOf = (q: Quality, dpr: number): Draw =>
-  q === "high" ? { ratio: Math.min(dpr, 2), shadowEvery: 3, slow: 0 } : q === "low" ? { ratio: 0.75, shadowEvery: 12, slow: 0 } : { ratio: Math.min(dpr, 1.5), shadowEvery: 6, slow: 0 };
-const SLOW_MS = 28, PATIENCE = 45, FLOOR = 0.75;
-/** Auto, one frame later: after about a second more slow frames than quick ones, fewer shadows first, then fewer pixels. Never back up: it would flicker. */
+/** How the scene draws now: canvas pixels per CSS pixel and the fewest Auto may go to, and every how many frames the shadows are drawn again (0: none). */
+export interface Draw { ratio: number; least: number; shadowEvery: number; slow: number }
+export const drawOf = (q: Quality, dpr: number): Draw => {
+  const least = Math.min(dpr, 1.25);
+  return q === "high" ? { ratio: Math.min(dpr, 2), least, shadowEvery: 1, slow: 0 } : q === "auto" ? { ratio: Math.min(dpr, 1.5), least, shadowEvery: 2, slow: 0 } : { ratio: least, least, shadowEvery: 0, slow: 0 };
+};
+const SLOW_MS = 28, PATIENCE = 45, RAREST = 8;
+/** Auto, one frame later: after about a second more slow frames than quick ones, shadows less often first, then fewer pixels. Never back up: it would flicker. */
 export function autoDraw(d: Draw, ms: number): Draw {
   if (ms > 250) return d; // the tab was away, not slow
   const slow = ms > SLOW_MS ? d.slow + 1 : Math.max(0, d.slow - 1);
   if (slow <= PATIENCE) return slow === d.slow ? d : { ...d, slow };
-  return d.shadowEvery < 12 ? { ...d, shadowEvery: 12, slow: 0 } : { ...d, ratio: Math.max(FLOOR, d.ratio - 0.25), slow: 0 };
+  return d.shadowEvery < RAREST ? { ...d, shadowEvery: d.shadowEvery * 2, slow: 0 } : { ...d, ratio: Math.max(d.least, d.ratio - 0.25), slow: 0 };
 }

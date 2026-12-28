@@ -1631,11 +1631,12 @@ Sumber data per layar, sesuai engine saat ini (dicek 17 Des 2026 di `apps/engine
 - **Pojok baru untuk agent menganggur:** pantry (mesin kopi, kulkas, wastafel, kursi bar, dan dispenser galon yang pindah ke sini), meja pingpong (dua pemain), pojok baca (rak buku, kursi berlengan, lampu). Dispenser jatuh tetap berlaku; OB datang dan pergi lewat lift.
 - **Drag agent ke kegiatan:** agent yang menganggur bisa ditarik ke arcade, foosball, pingpong, kopi, air, kursi baca, atau mejanya. Klik biasa (gerak di bawah 6 px) tetap membuka kartu agent; hover sama seperti sebelumnya. Saat ditarik, tempat yang bisa dituju bercincin hijau, yang terisi abu-abu; dilepas di tempat sah, agent berjalan ke sana; di tempat lain kembali; Esc membatalkan. Pingpong dan foosball menunggu pemain kedua 10 detik. Agent yang sedang bekerja tidak bisa ditarik: "Busy now" muncul sebentar di label nama di atas kepalanya, hanya saat dicoba ditarik; kartunya tidak menulis apa pun tentang itu. Pekerjaan selalu menang: agent yang dapat tugas kembali ke mejanya. Hanya tampilan, tidak mengubah run. Cincin pojok baca dibuat lebih besar daripada di mockup supaya terlihat di sekeliling kursinya. Kartu agent yang menganggur punya **satu tombol "Send to"** (bukan enam tombol kecil seperti di mockup) yang membuka menu berisi keenam tempat, ditambah "Back to their desk" bila ia sedang tidak di mejanya. Menu ini satu-satunya cara tanpa mouse, jadi harus lengkap dengan keyboard dan pembaca layar: tempat yang tidak bisa dipilih tetap bisa dicapai tombol panah dan menyebut alasannya ("Here now", "In use", "Being cleaned"), Enter di situ tidak melakukan apa pun, Esc menutup menu lalu kartunya, dan hasilnya diucapkan ("Security Engineer: On a break: arcade").
 
-**Kualitas tampilan.** Pilihan **High / Auto / Low** di pojok kanan bawah, diingat di perangkat:
+**Kualitas tampilan.** Pilihan **High / Auto / Low / Still** di menu ⋯ kantor, diingat di perangkat:
 
 - High: resolusi penuh dan bayangan diperbarui tiap frame.
 - Auto (bawaan): mulai tajam; bila patah-patah, frekuensi bayangan dikurangi dulu, lalu resolusi turun paling rendah 1,25×.
 - Low: tanpa bayangan, resolusi 1,25×.
+- Still: gambar diam tanpa scene 3D, pilihan terendah (bagian 12.12.7). Menu yang sama membawa kembali ke scene.
 
 Pengukuran di laptop Alvien (GPU AMD Radeon terintegrasi, mockup sambil browser lain merender): High sekitar 10 fps, Auto sekitar 10 fps, Low sekitar 15 fps. Angka ini kasar dan belum diukur di build aplikasi.
 

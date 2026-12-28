@@ -3,6 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { steps } from "@starterkit/shared/aidlc/run";
+import { menuLoader } from "@starterkit/ui/ui/dropdown-menu";
 import { getT } from "../i18n";
 import { networkOfRun } from "../network";
 import { monitorsOf, type Screens } from "../office-monitor";
@@ -16,15 +17,15 @@ import { inApp } from "./render.test-util";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The scene, seen from the view: every one built, what it was handed, and whether it was given back. */
-interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void }
+interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void; pick: (who: string) => void }
 const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, runs: { runs: null as unknown, failed: false }, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
-  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void }) => {
-    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
+  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void; onPick: (who: string) => void }) => {
+    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd, pick: o.onPick }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
     at.built.push(one);
     return {
       ready: at.ready ?? Promise.resolve(), dispose: () => { one.disposed = true; },
-      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "screens", "letGo", "places", "fly"].map((k) => [k, take(k)])),
+      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "pile", "screens", "letGo", "places", "fly"].map((k) => [k, take(k)])),
     };
   },
 }));
@@ -162,5 +163,41 @@ describe("the drone's way in, once a session", () => {
     await close(); const two = (at.built = [], await open()); await part();
     await act(async () => el("office-intro-skip")!.click());
     expect([two.got.get("aim"), el("office-intro-skip")]).toEqual([[{ kind: "auto" }], null]);
+  });
+});
+
+describe("Still, the lowest quality (PRD 12.12.7)", () => {
+  afterEach(() => localStorage.clear());
+  const pick = async (to: string) => {
+    await act(async () => { await menuLoader.load(); });
+    const press = (x: Element | null | undefined, key: string) => act(async () => { (x as HTMLElement).focus(); x!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+    await press(el("office-more"), "Enter");
+    await press([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent!.startsWith(t("office.quality"))), "ArrowRight");
+    await press([...document.querySelectorAll('[role="menuitemradio"]')].find((x) => x.textContent === to), "Enter");
+  };
+  it("no scene is built, it says why, and the menu leads back to one", async () => {
+    localStorage.setItem("aidlc.office.quality", "still");
+    mount(); await put(view()); await later(2.5);
+    expect([mode(), at.built.length, el("office-loader"), el("office-note")!.textContent]).toEqual(["still", 0, null, t("office.stillChosen")]);
+    await pick(t("office.quality.auto")); await later(2.5);
+    expect([mode(), at.built.length]).toEqual(["scene", 1]);
+    await pick(t("office.quality.still")); await later(0.1);
+    expect([mode(), at.built[0]!.disposed, !!el("office-still")]).toEqual(["still", true, true]);
+  });
+});
+
+describe("the other requests' papers on the round table (PRD 12.12.5)", () => {
+  const picked: string[] = [];
+  const runs = { at: 1, total: 3, next: () => {}, pick: (id: string) => { picked.push(id); }, auto: null, urgent: null, others: [{ runId: "r2", name: "#8 Sort the list" }, { runId: "r3", name: "#9 Add a cart" }] };
+  it("the scene gets how many, a screen reader the same words, and a click lists them to choose from", async () => {
+    mount(); await put(inApp(h(OfficeView, { scene, screens, narration: "", runs: runs as never, onClose: () => {} }))); await later(2.5);
+    expect(at.built[0]!.got.get("pile")).toEqual([2]);
+    expect(el("office-others-text")!.textContent).toBe(t("office.otherRuns", { n: 2 }));
+    await act(async () => { await menuLoader.load(); });
+    await act(async () => { at.built[0]!.pick("pile"); await vi.advanceTimersByTimeAsync(50); });
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((x) => x.textContent)).toEqual(["#8 Sort the list", "#9 Add a cart"]);
+    await act(async () => { items[1]!.focus(); items[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+    expect(picked).toEqual(["r3"]);
   });
 });

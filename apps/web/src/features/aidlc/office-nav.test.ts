@@ -59,13 +59,19 @@ describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
     expect(readQuality(store)).toBe("auto");
     writeQuality(store, "low");
     expect(readQuality(store)).toBe("low");
+    writeQuality(store, "still");
+    expect(readQuality(store)).toBe("still");
     m.forEach((_, k) => m.set(k, "ultra"));
     expect(readQuality(store)).toBe("auto");
     const blocked = () => { throw new Error("SecurityError"); };
     expect(readQuality(blocked)).toBe("auto");
     expect(() => writeQuality(blocked, "high")).not.toThrow();
   });
-  it("Auto draws fewer shadows, then fewer pixels, only after a run of slow frames; a hidden tab doesn't count", () => {
+  it("High: every pixel and the shadows of every frame; Low: no shadows, 1.25 pixels (PRD 12.12.7a)", () => {
+    const of = (q: "high" | "low", dpr: number) => { const d = drawOf(q, dpr); return [d.ratio, d.shadowEvery]; };
+    expect([of("high", 2), of("high", 1), of("low", 2), of("low", 1)]).toEqual([[2, 1], [1, 1], [1.25, 0], [1, 0]]);
+  });
+  it("Auto draws the shadows less often, then fewer pixels, only after a run of slow frames; a hidden tab doesn't count", () => {
     let d = drawOf("auto", 2);
     const start = d;
     expect(d.ratio).toBe(1.5);
@@ -73,9 +79,13 @@ describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
     expect([d.ratio, d.shadowEvery]).toEqual([start.ratio, start.shadowEvery]);
     expect(autoDraw(start, 5_000)).toEqual(start);
     for (let i = 0; i < 46; i++) d = autoDraw(d, 40);
-    expect([d.ratio, d.shadowEvery]).toEqual([1.5, 12]);
+    expect([d.ratio, d.shadowEvery]).toEqual([1.5, 4]);
+    for (let i = 0; i < 46; i++) d = autoDraw(d, 40);
+    expect([d.ratio, d.shadowEvery]).toEqual([1.5, 8]);
     for (let i = 0; i < 1_000; i++) d = autoDraw(d, 40);
-    expect(d.ratio).toBe(0.75);
-    expect(drawOf("high", 1).ratio).toBe(1);
+    expect(d.ratio).toBe(1.25);
+    let one = drawOf("auto", 1);
+    for (let i = 0; i < 1_000; i++) one = autoDraw(one, 40);
+    expect(one.ratio).toBe(1);
   });
 });

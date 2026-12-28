@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PLACES, type PlaceState } from "../office-idle";
-import { DESKS, GUARD, LIFTS, LOBBY, deskSeat, type Corner } from "../office-layout";
+import { DESKS, GUARD, LIFTS, LOBBY, PILE, deskSeat, type Corner } from "../office-layout";
 import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
 import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, clearOf, dashShot, deskShot, easeOf, followShot, type Label, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
 import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
+import { buildPile } from "./pile";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { INTRO_SECONDS, introAt, introShot, introStart } from "../office-intro";
 import type { Screens } from "../office-monitor";
@@ -69,6 +70,8 @@ export interface Office {
   letGo(): boolean;
   /** Draw today's summary on the wall screen (office-dash.ts). */
   dash(d: Dash): void;
+  /** How many other requests there are: their papers on the round table. */
+  pile(n: number): void;
   /** Put this on the desks' screens and the checks' console (office-monitor.ts). */
   screens(m: Screens): void;
   dispose(): void;
@@ -77,7 +80,9 @@ export interface Office {
  * `dash`: in front of the wall screen. */
 export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "follow" } | { kind: "dash" };
 /** What a pointer can rest on: someone, their desk (by whose it is), or the wall screen. */
-export type Pickable = OfficeWho | "dash";
+export type Pickable = OfficeWho | "dash" | "pile";
+/** Someone, not a thing in the room. */
+export const isWho = (w: Pickable | null): w is OfficeWho => w !== null && w !== "dash" && w !== "pile";
 export interface OfficeEvents {
   /** The pointer is over someone or a desk (null: over nothing). */
   onHover?(who: Pickable | null): void;
@@ -143,7 +148,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   s.add(new THREE.HemisphereLight(dark ? 0x6a5aa0 : 0xffe8cc, dark ? 0x1a1022 : 0x7a4a3a, dark ? 0.3 : 0.6));
   const key = new THREE.DirectionalLight(dark ? 0x9db0ff : 0xffe0b8, dark ? 0.45 : 2.4);
   key.position.set(14.75, 16, 12); key.target.position.set(4.75, 0, 0);
-  key.castShadow = true;
+  key.castShadow = drawn.shadowEvery > 0;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
   key.shadow.bias = -0.0004;
@@ -201,7 +206,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   if (await left()) return null;
   const room = buildRoom(kit);
   if (await left(room.materials)) return null;
-  const wall = buildDash(kit);
+  const wall = buildDash(kit), pile = buildPile(kit);
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
   kit.put(s, kit.sphere(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
@@ -307,8 +312,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     chair: scene?.chair && crew.seated(scene.chair) ? scene.chair : null, shelved: scene?.shelved,
     gathered: !!scene && scene.table !== "dim" && OFFICE_WHO.some((w) => crew.seated(w)),
   });
-  /** From a desk or at the wall screen the picture is words to read: never fewer pixels than the page has, whatever the quality. */
-  const pixels = () => renderer.setPixelRatio(reading() ? Math.max(1, drawn.ratio) : drawn.ratio);
+  /** From a desk or at the wall screen the picture is words to read: Auto takes no pixels away there. */
   const reading = () => focus.kind === "desk" || focus.kind === "dash";
   const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(seated());
   const aimAt = (to: Shot) => {
@@ -328,7 +332,6 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const turnTo = (f: Focus) => {
     if (focus.kind === "intro") { top?.dispose(); top = null; put(shot = OVERVIEW); move = null; renderer.shadowMap.needsUpdate = true; }
     focus = f;
-    pixels();
   };
   const owner = people.get("owner")!;
   const camera = (dt: number) => {
@@ -355,6 +358,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   for (const [w, b] of people) owners.set(b.rig.g, w);
   for (const [w, g] of room.deskGroup) owners.set(g, w);
   owners.set(wall.mesh, "dash");
+  owners.set(pile.g, "pile");
   /** Whether the last hit was on the person, not on their desk. */
   let onBody = false;
   const hit = (e: PointerEvent): Pickable | null => {
@@ -365,18 +369,19 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     for (const h of ray.intersectObjects(roots, true)) {
       let x: THREE.Object3D | null = h.object;
       while (x && !owners.has(x)) x = x.parent;
-      if (x) { const w = owners.get(x)!; onBody = w !== "dash" && x === people.get(w)!.rig.g; return w; }
+      if (x) { const w = owners.get(x)!; onBody = isWho(w) && x === people.get(w)!.rig.g; return w; }
     }
     return null;
   };
   let label: HTMLElement | null = null, labelled: Pickable | null = null;
   const name = () => {
     if (!label) return;
-    const b = labelled && labelled !== "dash" ? people.get(labelled)! : null;
+    const b = isWho(labelled) ? people.get(labelled)! : null, thing = labelled === "dash" || (labelled === "pile" && pile.g.visible);
     const g = b && (b.rig.g.visible ? b.rig.head : room.deskGroup.get(labelled as Agent));
     if (labelled === "dash") head.set(DASH.x, DASH.y + DASH.h / 2, DASH.z);
+    else if (labelled === "pile") head.set(PILE.x, 1.05, PILE.z);
     else if (g) { g.getWorldPosition(head); head.y += 0.45; }
-    over(label, labelled === "dash" || !!g);
+    over(label, thing || !!g);
   };
   let hovered: Pickable | null = null;
   const point = (w: Pickable | null, cursor: string) => {
@@ -400,7 +405,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     letGo();
     if (e.button !== 0 || focus.kind !== "auto" || o.mayDrag?.() === false) return;
     const w = hit(e);
-    if (!w || w === "dash" || w === "owner" || w === "approver") return;
+    if (!isWho(w) || w === "owner" || w === "approver") return;
     if (onBody || people.get(w)!.spot?.kind === "desk") press = { who: w, x: e.clientX, y: e.clientY, drag: false, over: null };
   };
   const onMove = (e: PointerEvent) => {
@@ -417,7 +422,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     }
     const w = hit(e);
     if (press?.drag) { press.over = rings.over(ray.ray); point(null, "grabbing"); return; }
-    const grab = w && w !== "dash" && focus.kind === "auto" && crew.free(w) && (onBody || people.get(w)!.spot?.kind === "desk") && o.mayDrag?.() !== false;
+    const grab = isWho(w) && focus.kind === "auto" && crew.free(w) && (onBody || people.get(w)!.spot?.kind === "desk") && o.mayDrag?.() !== false;
     point(w, grab ? "grab" : w ? "pointer" : "");
   };
   const onUp = () => {
@@ -465,9 +470,9 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     if (level === "auto" && !reading() && focus.kind !== "intro") {
       const next = autoDraw(drawn, ms), fewer = next.ratio !== drawn.ratio;
       drawn = next;
-      if (fewer) pixels();
+      if (fewer) renderer.setPixelRatio(drawn.ratio);
     }
-    if (frames++ % drawn.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+    if (drawn.shadowEvery && frames++ % drawn.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
   };
 
@@ -528,13 +533,16 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     quality(q) {
       if (q === level) return;
       level = q; drawn = drawOf(q, window.devicePixelRatio || 1);
-      pixels();
+      renderer.setPixelRatio(drawn.ratio);
+      // The light alone: three compiles the materials it falls on anew by itself.
+      key.castShadow = drawn.shadowEvery > 0;
       size();
     },
     places: (w) => (scene && crew.free(w) ? (Object.fromEntries(PLACES.map((at) => [at, crew.place(w, at)])) as Record<Corner, PlaceState>) : null),
     send: (w, to) => { letGo(); return crew.sendTo(w, to); },
     letGo,
     dash: (d) => wall.draw(d),
+    pile: (n) => pile.show(n),
     screens: (m) => room.screens(m),
     fly() { if (focus.kind === "intro") flown ??= 0; },
     replay() {

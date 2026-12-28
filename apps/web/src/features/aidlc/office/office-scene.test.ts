@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { Mesh, PlaneGeometry, Raycaster, Vector3, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Scene } from "three";
+import { DirectionalLight, Mesh, PlaneGeometry, Raycaster, Vector3, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Scene } from "three";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OVERVIEW, deskShot } from "../office-camera";
 import { INTRO_SECONDS } from "../office-intro";
 import { DESKS, DESK_SCREENS, TOWER } from "../office-layout";
+import { restScene } from "../office-model";
 import type { Quality } from "../office-nav";
 import { createOffice, type Office, type OfficeEvents } from "./office-scene";
 
@@ -90,15 +91,17 @@ describe("a shape is made once and worn by everything of its size", () => {
 });
 
 describe("words to read are drawn sharp (§12.12.7a)", () => {
-  it("at a desk and at the wall screen, never fewer pixels than the page has, whatever the quality; back in the room, as chosen", async () => {
+  it("whatever the quality, as many pixels as the page has or 1.25 of them, at a desk and at the wall screen too; Low has no shadows", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
     const { office: o } = await open({ quality: "low" });
     await settled();
-    const room = card.ratio;
-    expect(room).toBeLessThan(1);
-    for (const f of [{ kind: "desk", who: "builder" }, { kind: "dash" }] as const) {
-      o.aim(f); expect(card.ratio, f.kind).toBeGreaterThanOrEqual(1);
-      o.aim({ kind: "auto" }); expect(card.ratio).toBe(room);
-    }
+    const lit = () => { let sun = false; (card.scene as Scene).traverse((x) => { if (x instanceof DirectionalLight) sun = x.castShadow; }); return [card.ratio, sun]; };
+    o.show(restScene());
+    expect(lit()).toEqual([1.25, false]);
+    for (const f of [{ kind: "desk", who: "builder" }, { kind: "dash" }] as const) { o.aim(f); expect(lit(), f.kind).toEqual([1.25, false]); }
+    o.quality("high"); expect(lit()).toEqual([2, true]);
+    o.quality("auto"); expect(lit()).toEqual([1.5, true]);
+    vi.unstubAllGlobals();
   });
 });
 

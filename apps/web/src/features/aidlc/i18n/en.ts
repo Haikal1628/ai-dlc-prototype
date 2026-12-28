@@ -786,6 +786,8 @@ export const en = {
   "office.quality.high": "High",
   "office.quality.auto": "Auto",
   "office.quality.low": "Low",
+  "office.quality.still": "Still",
+  "office.stillChosen": "Still view, chosen under Quality in the menu.",
   "office.otherRuns": "{n} other requests",
   "office.otherRun": "1 other request",
   "office.watch": "Watch from the desk",

@@ -55,6 +55,8 @@ export function onFloor(p: { x: number; z: number }, margin = 0): boolean {
 }
 
 export const TABLE = { x: 0, z: 1.6, r: 1.2, seat: 1.68 } as const;
+/** The other requests' papers, at the table's front edge where nobody sits (§12.12.5). */
+export const PILE = { x: TABLE.x - 0.3, z: TABLE.z + 0.78, ry: 0.35 } as const;
 /** The QA glass room, right of the rack, closed on the east: one way in, its gap at the front left. */
 export const GLASS = { x0: 3.0, x1: 7.9, z0: -5, z1: -1 } as const;
 export const RACK = { x: -0.4, z: -4.2 } as const;

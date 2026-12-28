@@ -31,7 +31,7 @@ import { introDue, introSeen } from "../office-intro";
 import { LOAD, NEAR, OfficeLoader, type LoadStep } from "./office-loader";
 import { OfficeStill } from "./office-still";
 
-/** What the stage area shows: the scene, or the still picture with why (reduced motion, no WebGL, a failed load). */
+/** What the stage area shows: the scene, or the still picture with why (reduced motion or chosen, no WebGL, a failed load). */
 type Mode = "loading" | "scene" | "still" | "noWebgl" | "failed";
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 const isAgent = (w: OfficeWho): w is Agent => w !== "owner" && w !== "approver";
@@ -144,7 +144,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [gl] = useState(webgl);
   const [quality, setQuality] = useState(() => readQuality(() => window.localStorage));
   const [loaded, setLoaded] = useState<"loading" | "scene" | "failed">("loading");
-  const mode: Mode = reduced ? "still" : !gl ? "noWebgl" : loaded === "scene" && !begun ? "loading" : loaded;
+  const flat = reduced || quality === "still", mode: Mode = flat ? "still" : !gl ? "noWebgl" : loaded === "scene" && !begun ? "loading" : loaded;
   const live = mode === "scene", still = mode !== "scene" && mode !== "loading";
   const [load, setLoad] = useState(START);
   /** The scene stands, perhaps still under the loader: what its screens say is drawn there, where it holds nothing up. */
@@ -159,6 +159,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [full, setFull] = useState(false);
   /** Which menu is open: the bar's, or the card's "Send to". */
   const [menu, setMenu] = useState<"more" | "send" | null>(null);
+  /** The bar's menu holds only the other requests: a click on their papers opened it. */
+  const [listing, setListing] = useState(false);
   /** Which idle agents are at a corner or on a stroll now, and whoever was dragged although they have work: said for a moment. */
   const [away, setAway] = useState<Partial<Record<Agent, Corner | "stroll">>>({});
   const [busy, setBusy] = useState<Agent | null>(null);
@@ -185,6 +187,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const choose = (w: Pickable | null) => {
     if (full || camera === "intro") return;
     if (!w) { if (card && !camera) closeCard(); return; }
+    if (w === "pile") { setListing(true); setMenu("more"); return; }
     if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
     if (w === "dash") { setCard(null); setCamera("dash"); office.current?.aim({ kind: "dash" }); return; }
     if (w !== card && camera) toOffice();
@@ -212,7 +215,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const firstQuality = useRef(quality);
   useEffect(() => { firstQuality.current = quality; office.current?.quality(quality); }, [quality]);
   useEffect(() => {
-    if (reduced || !gl) return;
+    if (flat || !gl) return;
     let on = true;
     const shown = performance.now(), late = setTimeout(() => setLoad((l) => ({ ...l, slow: true })), LOAD.slow * 1000);
     const at = (step: LoadStep) => setLoad((l) => ({ ...l, step }));
@@ -250,7 +253,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
     build().catch(() => { if (on) setLoaded("failed"); });
     // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
     return () => { on = false; clearTimeout(late); office.current?.dispose(); office.current = null; setLoaded("loading"); setLoad(START); setCamera(null); setHanding(null); setAway({}); };
-  }, [reduced, gl, dark]);
+  }, [flat, gl, dark]);
   const parted = () => {
     setLoad((l) => ({ ...l, gone: true }));
     if (camera !== "intro") return;
@@ -268,6 +271,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   useEffect(() => { dashRef.current = dash; });
   useEffect(() => { if (up) office.current?.dash(dashRef.current); }, [up, dashKey]);
 
+  const piled = runs?.others.length ?? 0;
+  useEffect(() => { if (up) office.current?.pile(piled); }, [up, piled]);
   useEffect(() => { if (up && screens && !pending) office.current?.screens(screens); }, [up, screens, pending]);
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
@@ -283,12 +288,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [stop, setStop] = useState<OfficeWho | null>(null);
   const at = stop && present.includes(stop) ? stop : present[0]!;
 
-  const why = mode === "still" ? t("office.still") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
+  const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const need = needOf(t, scene, waiting), tone = stageTone(scene);
   const opens = mode === "loading" || pending, canReplay = live && scene.who.owner.place === "table";
   const hidden = full && "invisible";
   const others = runs?.others ?? [];
-  const items = live || others.length > 0 || !!runs?.auto;
+  /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
+  const tunable = !reduced && gl && loaded !== "failed";
+  const items = tunable || others.length > 0 || !!runs?.auto;
+  const otherItems = runs && others.map((r) => <DropdownMenuItem key={r.runId} onSelect={() => change(() => runs.pick(r.runId))}><span className="truncate">{r.name}</span></DropdownMenuItem>);
+  const otherWords = t(others.length === 1 ? "office.otherRun" : "office.otherRuns", { n: others.length });
   return (
     <section ref={setRoot} data-slot="office" data-mode={mode} data-full={full || undefined} aria-labelledby="office-stage" className="relative size-full overflow-hidden bg-tray">
       <div className="sr-only">
@@ -341,14 +350,14 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           </>}
           {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
-            <DropdownMenu open={menu === "more"} onOpenChange={(on) => setMenu(on ? "more" : null)}>
+            <DropdownMenu open={menu === "more"} onOpenChange={(on) => { if (on) setListing(false); setMenu(on ? "more" : null); }}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="icon" data-slot="office-more" aria-label={t("office.more")} title={t("office.more")}><Icon icon={MoreIcon} /></Button>
               </DropdownMenuTrigger>
               {/* Inside the office: a full-screen element shows nothing that sits in <body>. */}
-              <DropdownMenuContent container={root} align="end" className="w-56">
+              {listing && others.length > 0 ? <DropdownMenuContent container={root} align="end" data-slot="office-others" className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">{otherItems}</DropdownMenuContent> : <DropdownMenuContent container={root} align="end" className="w-56">
                 {canReplay && <DropdownMenuItem onSelect={() => office.current?.replay()}><Icon icon={RefreshIcon} />{t("office.replay")}</DropdownMenuItem>}
-                {live && (
+                {tunable && (
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>{t("office.quality")}<span className="text-fg-3">{t(`office.quality.${quality}`)}</span></DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -360,14 +369,14 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
                 )}
                 {runs && others.length > 0 && (
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>{t(others.length === 1 ? "office.otherRun" : "office.otherRuns", { n: others.length })}</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger>{otherWords}</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">
-                      {others.map((r) => <DropdownMenuItem key={r.runId} onSelect={() => change(() => runs.pick(r.runId))}><span className="truncate">{r.name}</span></DropdownMenuItem>)}
+                      {otherItems}
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
                 )}
                 {runs?.auto && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => change(runs.auto!)}>{t("office.backAuto")}</DropdownMenuItem></>}
-              </DropdownMenuContent>
+              </DropdownMenuContent>}
             </DropdownMenu>
           )}
         </div>
@@ -406,8 +415,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         <div ref={tagEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
           {named && (
             <span className={cn("flex items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label whitespace-nowrap text-fg shadow-overlay", keyed === named && "outline-2 outline-primary")}>
-              {named !== "dash" && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
-              {named === "dash" ? t("office.dash.hover") : deskRole(t, { role: OFFICE_ROLE[named] })}
+              {named !== "dash" && named !== "pile" && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
+              {named === "dash" ? t("office.dash.hover") : named === "pile" ? otherWords : deskRole(t, { role: OFFICE_ROLE[named] })}
               {busy === named && <span className="font-normal text-fg-3">{t("office.busy")}</span>}
             </span>
           )}
@@ -415,7 +424,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       )}
       {still && (
         <div className="absolute inset-0 grid place-items-center py-24 pr-88 pl-16">
-          <OfficeStill scene={scene} folder={told?.story.folder?.at} />
+          <OfficeStill scene={scene} folder={told?.story.folder?.at} others={others.length} />
         </div>
       )}
 
@@ -442,6 +451,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         {told?.table && <p className="m-0 text-body-sm text-fg" data-slot="office-table-words"><span className="font-medium">{told.table.title}</span> · {told.table.text}</p>}
         {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
         {last && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, last.who)} · {last.text}</p>}
+        {others.length > 0 && <p className="m-0 text-body-sm text-fg-2" data-slot="office-others-text">{otherWords}</p>}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
         {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>

@@ -1,6 +1,6 @@
 import { cn } from "@starterkit/ui/lib/cn";
 import { useT } from "../i18n/lang";
-import { CABINETS, CONSOLE, CORNERS, DESKS, FLOOR, GLASS, LIFTS, LOBBY, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, tableSeat } from "../office-layout";
+import { CABINETS, CONSOLE, CORNERS, DESKS, FLOOR, GLASS, LIFTS, LOBBY, PILE, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, tableSeat } from "../office-layout";
 import { stageText } from "../office-nav";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { isDesk, type FolderAt } from "../office-story";
@@ -54,8 +54,8 @@ function folderSpot(at: FolderAt): { x: number; z: number } {
   return isDesk(at) ? DESKS[at] : CABINETS;
 }
 
-/** `folder`: where the run's one folder is, when its log says. */
-export function OfficeStill({ scene, folder, className }: { scene: OfficeScene; folder?: FolderAt; className?: string }) {
+/** `folder`: where the run's one folder is, when its log says; `others`: how many other requests have their papers on the table. */
+export function OfficeStill({ scene, folder, others = 0, className }: { scene: OfficeScene; folder?: FolderAt; others?: number; className?: string }) {
   const t = useT();
   const floor = pts(OUTLINE.map((p) => [p.x, p.z] as const));
   const wall = (a: { X: number; Y: number }, b: { X: number; Y: number }, h = 60) => `${a.X},${a.Y} ${b.X},${b.Y} ${b.X},${b.Y - h} ${a.X},${a.Y - h}`;
@@ -93,6 +93,12 @@ export function OfficeStill({ scene, folder, className }: { scene: OfficeScene; 
       {lit && <circle cx={iso(lit.x, lit.z).X} cy={iso(lit.x, lit.z).Y} r={11} data-slot="office-chair" className="fill-degraded-mark/50 stroke-degraded-mark" strokeWidth={2} />}
       {scene.release !== "off" && <circle cx={iso(-2.45, FLOOR.back).X} cy={iso(-2.45, FLOOR.back).Y - 44} r={5} data-slot="office-live" className={scene.release === "live" ? "fill-healthy-mark" : "fill-down-mark"} />}
       {folder && <polygon points={turned(folderSpot(folder).x, folderSpot(folder).z, 0.2, 0.26, 0.2)} data-slot="office-folder" data-at={folder} className="fill-progress-mark stroke-card" />}
+      {others > 0 && (
+        <g data-slot="office-pile">
+          {[0, 1, 2].slice(0, others).map((i) => <polygon key={i} points={turned(PILE.x - i * 0.04, PILE.z - i * 0.04, 0.16, 0.21, PILE.ry)} className="fill-card stroke-fg-3" />)}
+          <text x={iso(PILE.x, PILE.z).X - 2} y={iso(PILE.x, PILE.z).Y + 1} textAnchor="middle" fontSize={9} className="fill-fg">{others}</text>
+        </g>
+      )}
       {people.map(({ who, at }) => {
         const p = iso(at.x, at.z), working = scene.who[who].doing === "work";
         return (
