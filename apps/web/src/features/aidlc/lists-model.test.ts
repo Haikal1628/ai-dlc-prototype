@@ -14,7 +14,7 @@ const en = getT("en"), id = getT("id");
 
 describe("kindWords and choiceWords", () => {
   it("the four person decisions in plain words, as the mockup names them", () => {
-    expect((["g1", "g2", "answer", "parked"] as const).map((k) => kindWords(en, k))).toEqual(["Plan approval", "Final approval", "Question", "Paused"]);
+    expect((["g1", "g2", "answer", "parked"] as const).map((k) => kindWords(en, k))).toEqual(["Plan approval", "Final approval", "Question from the AI", "Paused"]);
     expect(kindWords(id, "g1")).not.toBe("Plan approval");
   });
   it("a stored choice in plain words (design note 2); an unknown one is shown as stored", () => {
@@ -79,9 +79,9 @@ describe("less text: short words", () => {
   it("the state is a short word: the gate a person acts on, else the stage", () => {
     expect(stateWord(en, at("needsInput"))).toBe("Answer needed");
     expect(stateWord(id, at("needsInput"))).toBe("Perlu jawaban");
-    expect(stateWord(en, atG1)).toBe("Plan to check");
-    expect(stateWord(en, at("verified"))).toBe("Finished work to check");
-    expect(stateWord(en, at("parked"))).toBe("Work stopped");
+    expect(stateWord(en, atG1)).toBe("Plan approval");
+    expect(stateWord(en, at("verified"))).toBe("Final approval");
+    expect(stateWord(en, at("parked"))).toBe("Paused");
     expect(stateWord(en, at("building"))).toBe("Building");
   });
   it("an age is a number and a unit, no 'ago': now, 5 min, 15 h, 3 d", () => {

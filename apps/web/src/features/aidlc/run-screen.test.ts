@@ -199,7 +199,7 @@ describe("See the work says Live only while an agent works", () => {
   }, 60_000);
 });
 
-describe("stopping one request (PRD 1.33)", () => {
+describe("stopping one request (PRD 1.34)", () => {
   const building: RunState = { ...effectApplied(decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!, { kind: "lock", sha: "b".repeat(40) }, T0 + 6), turn: "Builder" };
   const named = (text: string, within: ParentNode = document) => [...within.querySelectorAll("button")].filter((b) => b.textContent === text);
   const dialog = () => document.querySelector('[role="dialog"]');
@@ -255,7 +255,7 @@ describe("the request page as run-rapi (U4)", () => {
   it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
     const { server } = await open("");
     const head = server.slice(server.lastIndexOf("<header", server.indexOf("border-b border-line px-card")));
-    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Larger change: plan first|Small change: straight to building)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
+    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Larger change|Small change)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
     expect(server).not.toContain('data-slot="route-tabs"');
   }, 60_000);
 });

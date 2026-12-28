@@ -45,7 +45,7 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "productionBusy": return t("block.productionBusy", { run: b.run });
       case "cannotRequest": return t("block.cannotRequest", { owner: a("Owner"), admin: a("Admin") });
       case "needsRole":
-        // PRD 0.78, 1.09 and 1.33: G1, G2, G3, a rollback, an answer and stopping one request belong to the requester, a Product Owner or an Admin, whatever seat the code names.
+        // PRD 0.78, 1.09 and 1.34: G1, G2, G3, a rollback, an answer and stopping one request belong to the requester, a Product Owner or an Admin, whatever seat the code names.
         if (b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer" || b.act === "stop") return t("block.needsRequester");
         // The final approval is the Admin's already (decision 31 revised): escalating it names no one else.
         return b.escalated && b.role !== "Approver" ? t("block.needsRoleEscalated", { role: a(b.role), admin: role("Admin") }) : t("block.needsRole", { role: a(b.role) });

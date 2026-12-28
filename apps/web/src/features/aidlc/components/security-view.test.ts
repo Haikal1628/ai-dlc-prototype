@@ -35,8 +35,9 @@ describe("the Security Engineer's view (PRD 0.62)", () => {
     expect(en).toMatch(/bg-code-panel[\s\S]*?<span class="text-code-cyan glow">forMonth<\/span>/);
     expect(en).toContain("Still checking");
     expect(en).toContain("Findings show here when the review finishes.");
-    expect(en).toContain("Medium or higher goes back to the Software Engineer.");
-    expect(en).toContain("Low is noted on the final approval card.");
+    // Less text (Q48): what happens with a finding is behind the "i" beside Findings.
+    expect(en).toContain('aria-label="About What happens with these"');
+    expect(en).not.toContain("Medium or higher goes back to the Software Engineer.");
     expect(en).not.toContain("Tech Lead");
     expect(id).toContain("Masih memeriksa");
     // Its avatar never reads like the Software Engineer's "SE" (mockup: SC); no Replay, it edits nothing.

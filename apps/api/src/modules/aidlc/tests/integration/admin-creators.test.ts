@@ -1,7 +1,7 @@
 // "Can create projects" (PRD 0.74 "Siapa", design 23 Dec 2026): an app Admin lets one person create AI-DLC projects.
 // PUT /v1/aidlc/admin/creators/:id (the People list and GET /v1/aidlc/admin/people/:id read it as `creator`); POST /v1/aidlc/projects reads it on the next request (mayCreateProject).
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { AdminCreatorDto, AdminPersonDto } from "@starterkit/shared/contracts/aidlc-admin";
@@ -26,6 +26,7 @@ const tryCreate = (token: string) => call("POST", "/v1/aidlc/projects", { token,
 beforeEach(async () => {
   f = await aidlcFixture();
   await db.delete(aidlcProjectCreators);
+  mkdirSync(reposRoot()!, { recursive: true }); // a fresh clone has no scratch folder yet
 });
 afterEach(() => {
   for (const slug of made.splice(0)) rmSync(path.join(reposRoot()!, slug), { recursive: true, force: true });

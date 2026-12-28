@@ -71,6 +71,11 @@ export const REFUSALS = {
   "refusal.decideNotNow": "This request can't take that decision now. Reload the page and decide again.",
   "refusal.pathNotNow": "This request can't change its path now. Reload the page and try again.",
   "refusal.stopNotNow": "This request can't be stopped now. Reload it and try again.",
+  "refusal.reviewWorking": "The AI is working on this request now. Check QA's result once it waits for a person or has ended.",
+  "refusal.reviewNotJudged": "QA hasn't judged this request yet. Check the result once QA has.",
+  "refusal.reviewStale": "QA judged this request again since you opened it. Reload the page and check the latest result.",
+  "refusal.reviewNothing": "You haven't checked this result, so there is nothing to take back.",
+  "refusal.reviewNotNow": "This result can't be checked now. Reload the page and try again.",
   "refusal.pushNothing": "This request has nothing to send again: its change reached its source, or it was never sent.",
   "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
 } as const;

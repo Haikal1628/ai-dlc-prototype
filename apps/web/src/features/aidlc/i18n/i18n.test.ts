@@ -34,12 +34,12 @@ describe("AI-DLC message catalogs", () => {
   });
 
   it("translate fills placeholders in the chosen language", () => {
-    expect(translate("en", "limit.ciRounds", { used: 2, max: 3 })).toBe("Automatic check rounds for this request: 2 of 3");
-    expect(translate("id", "limit.ciRounds", { used: 2, max: 3 })).toBe("Putaran pemeriksaan otomatis request ini: 2 dari 3");
+    expect(translate("en", "net.count.ci", { used: 2, max: 3 })).toBe("Check round 2 of 3");
+    expect(translate("id", "net.count.ci", { used: 2, max: 3 })).toBe("Putaran pengecekan 2 dari 3");
     expect(translate("en", "source.recorded")).toBe("Recorded request");
     // A missing placeholder value or an unknown key fails typecheck (checked by tsc, not at runtime).
-    // @ts-expect-error: limit.ciRounds needs { used, max }
-    void (() => translate("en", "limit.ciRounds"));
+    // @ts-expect-error: net.count.ci needs { used, max }
+    void (() => translate("en", "net.count.ci"));
     // @ts-expect-error: no such key
     void (() => translate("en", "no.such.key"));
   });
@@ -56,15 +56,15 @@ describe("AI-DLC message catalogs", () => {
     // Kept on purpose: the words the catalog keeps in English (Request, Project, Live, Agent, Status, file, Terminal), job names,
     // codes and pure placeholders.
     const SAME = new Set([
-      "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request",
+      "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request", "step.triage", "flow.triage",
       "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
-      "work.live", "work.terminal", "work.rail.here", "newProject.kind.github",
-      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict",
-      "projectPage.repo", "runs.col.number", "runs.col.status", "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
+      "work.live", "work.terminal", "newProject.kind.github",
+      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage",
+      "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
       "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "out.triage", "out.file", "act.doc.request",
-      "act.doc.spec", "act.file", "hstep.request.name", "hstep.live.name", "hstep.who.ai",
+      "act.doc.spec", "hstep.request.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
       "step.live", "title.live", "stage.live", "flow.live", "out.live",
       // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.

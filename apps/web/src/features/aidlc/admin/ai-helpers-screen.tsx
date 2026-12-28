@@ -1,5 +1,6 @@
 "use client";
 
+import { AGENT_SKILLS, CHECKS_RUN_ON, SKILLS_AGENT } from "@starterkit/shared/aidlc/engine-tools";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TEAM, type TeamAgent, TRIAL_AGENTS, type TrialAgent } from "@starterkit/shared/aidlc/org-policy";
@@ -107,7 +108,7 @@ function Team({ d }: { d: AdminAgentsDto }) {
   );
 }
 
-/** What the AI runs on (Q37): the coding tool's version as the newest live or recorded run noted it; the rest is not reported. */
+/** What the AI runs on (Q37): the coding tool's version as the newest live or recorded run noted it, where the checks run and the skills given out (`engine-tools.ts`). */
 function Tools({ d }: { d: AdminAgentsDto }) {
   const t = useT();
   const tool = d.codingTool;
@@ -130,8 +131,8 @@ function Tools({ d }: { d: AdminAgentsDto }) {
         {tool
           ? card(t("admin.tools.coding"), t("admin.tools.codingValue", { version: tool.version }), t("admin.tools.codingSeen", { date: t.dateTime(Date.parse(tool.seenAt)) }))
           : card(t("admin.tools.coding"), t("admin.tools.codingNone"), t("admin.tools.codingNoneText"))}
-        {card(t("admin.tools.checks"), t("admin.tools.notReported"), t("admin.tools.notReportedText"))}
-        {card(t("admin.tools.skills"), t("admin.tools.notReported"), t("admin.tools.notReportedText"))}
+        {card(t("admin.tools.checks"), t(`admin.tools.checksOn.${CHECKS_RUN_ON}`), t(`admin.tools.checksOn.${CHECKS_RUN_ON}Text`))}
+        {card(t("admin.tools.skills"), AGENT_SKILLS.map((x) => x.name).join(", "), t("admin.tools.skillsText", { agent: t.actor(SKILLS_AGENT) }))}
       </div>
     </section>
   );

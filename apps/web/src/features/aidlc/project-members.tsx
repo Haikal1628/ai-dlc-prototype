@@ -23,7 +23,7 @@ import { statusTone } from "@/lib/shared/categories";
 import { AIDLC_MEMBERS } from "@/lib/shared/queries";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { lendable, permissionCell } from "./project-page";
+import { lendable, managesMembers, permissionCell } from "./project-page";
 import { useAidlcAway, useAidlcAwayActions, useAidlcMemberPermissions } from "./use-aidlc";
 import { StaleNotice } from "./components/stale-notice";
 
@@ -86,7 +86,7 @@ export function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | u
 
 /**
  * The Members tab (PRD 4.3, 4.4): the project's people with their AI-DLC roles and who is away. Add, change roles and
- * remove show only with member.manage in the space; anyone in the project marks themselves away and ends their own period.
+ * remove show only to who manages the members (`managesMembers`); anyone in the project marks themselves away and ends their own period.
  */
 export function ProjectMembers({ space, name, can, myRoles }: {
   space: string; name: string; can: readonly string[]; myRoles: readonly string[];
@@ -96,7 +96,7 @@ export function ProjectMembers({ space, name, can, myRoles }: {
   const q = useTableQuery<SpaceMemberDto, { q: string }>(AIDLC_MEMBERS(space));
   const [awayPage, setAwayPage] = useState(1);
   const away = useAidlcAway(space, awayPage);
-  const manage = can.includes("member.manage");
+  const manage = managesMembers(can);
   // PRD 4.3 (1.18): a Product Owner and the app's Admin (aidlc.manage in the space) change a Member's two permissions.
   const setPerms = can.includes("aidlc.manage");
   // One read of the Members' permissions (100 a page, the same search), mapped by person. Honest limit: a project with more
@@ -149,7 +149,7 @@ export function ProjectMembers({ space, name, can, myRoles }: {
                   const cell = permissionCell(m.roles, permsOf(m.userId));
                   const actions = [
                     ...(setPerms && cell.kind === "member" ? [{ id: "perms", label: t("members.changePerms"), onSelect: () => open({ kind: "perms", member: m, current: { userId: m.userId, name: m.name, canRequest: cell.canRequest, canApproveOwn: cell.canApproveOwn } }) }] : []),
-                    ...(manage ? [
+                    ...(managesMembers(can, m.userId === user.id) ? [
                       { id: "roles", label: t("members.changeRoles"), onSelect: () => open({ kind: "roles", member: m }) },
                       { id: "remove", label: t("members.remove"), destructive: true, onSelect: () => open({ kind: "remove", member: m }) },
                     ] : []),
@@ -161,7 +161,7 @@ export function ProjectMembers({ space, name, can, myRoles }: {
         </FilterLayout>
       </FilterSurface>
       <AwayPanel periods={periods} me={user.id} query={away} page={awayPage} setPage={setAwayPage} space={space} onMark={() => open({ kind: "away" })} />
-      {manage && dialog?.kind === "add" && <AddMemberDialog project={project} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
+      {manage && dialog?.kind === "add" && <AddMemberDialog project={project} hidden={managesMembers(can, true) ? null : user.id} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {manage && dialog?.kind === "roles" && <ChangeRolesDialog project={project} member={dialog.member} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {manage && dialog?.kind === "remove" && <RemoveMemberDialog project={project} member={dialog.member} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {setPerms && dialog?.kind === "perms" && <PermissionsDialog project={project} member={dialog.member} current={dialog.current} onClose={() => setDialog(null)} returnFocus={returnFocus} />}

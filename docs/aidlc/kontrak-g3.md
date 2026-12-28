@@ -85,7 +85,7 @@ the agents' limits stay, and there is no replan (the change is in main). Close e
 ```
 - Staging health must be http://127.0.0.1; anything else is refused when the config is read.
 - `secrets` are names only; values come from the engine's secret store, never the repo, never a log.
-  The app's Admin fills them in on the project's Settings (28 Dec 2026, PRD 1.33; `modules/aidlc/deploy-keys.ts`): kept
+  The app's Admin fills them in on the project's Settings (28 Dec 2026, PRD 1.34; `modules/aidlc/deploy-keys.ts`): kept
   encrypted, never shown again, read by the worker only, for a deploy step or to start the live app. The project's Product
   Owner sees which are set.
   `<deploy home>/deploy/secrets.json`, filled in by hand, still counts for a key the page holds no value of. The live app
@@ -130,7 +130,7 @@ type and not inside every run.
   (agents never hold secrets, PRD §4).
 - The web's "This project has no deploy set up" note offers "Set up deploy", a New request with that title filled in.
 
-Built (28 Dec 2026, PRD 1.33):
+Built (28 Dec 2026, PRD 1.34):
 - The guide: `apps/engine/rules/deploy.md`, a file in the run folder for the length of a call, with the project's own state
   and ports filled in (`src/deploy-guide.ts`). On the full path the System Analyst, the plan check, the Solution Architect
   and the Software Engineer get it; the QA and Security Engineer get it when the change touches `.aidlc/project.json`, and
@@ -187,7 +187,7 @@ Review of step 3 (18 Dec 2026), fixed:
 Step 4: the sample project `.superpowers/scratch/contoh-tasks-app` (test server 127.0.0.1:4801, production :4802), run
 through G2, G3, release and rollback in the browser.
 
-## 11. The live app between releases (28 Dec 2026, PRD 1.33)
+## 11. The live app between releases (28 Dec 2026, PRD 1.34)
 A server the engine started for a release ends with the computer, so the worker looks at every project's production: when
 the worker starts, then every 30 seconds (`apps/engine/src/live-watch.ts` `checkLive`, `apps/api/src/modules/aidlc/live-watch.ts`).
 - It asks the health address the version was released with. Healthy: nothing happens.

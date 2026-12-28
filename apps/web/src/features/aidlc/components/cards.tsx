@@ -47,7 +47,7 @@ export function NeedsActionCard({ href, title, project, gate, waitedMs }: { href
         <span title={title} className="w-full min-w-0 truncate text-body text-fg">{title}</span>
         {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
         <MetaRow>
-          <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`needs.gate.${gate}`)}</span>
+          <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`home4.kind.${gate === "question" ? "answer" : gate}`)}</span>
           <MetaItem icon={FolderIcon} label={t("meta.project", { name: project })}>{project}</MetaItem>
           <MetaItem icon={TimeIcon} label={t("needs.waited", { ago: durText(t, waitedMs) })}>{ageWords(t, waitedMs)}</MetaItem>
         </MetaRow>

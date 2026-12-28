@@ -183,7 +183,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const el = await mount(g3());
     // G3's parts load on demand: wait for them as the browser would.
     const ready = await part(el, '[data-slot="g3-ready"]');
-    expect(ready.textContent).toContain("Read from the app's code before this change went in");
+    expect(ready.textContent).toContain("Read from the app's code before the change was added");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
@@ -277,7 +277,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
-    expect(id).toContain("3 dari 3 pemeriksaan lulus");
+    expect(id).toContain("3 dari 3 pengecekan lulus");
     expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
     // A check that did not run still counts in the total and never as passed.
     expect(both(card(g2({ checks: [...checks, { label: "Automatic tests", ok: null }] }))).en).toContain("3 of 4 checks passed");
@@ -567,7 +567,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(id).not.toMatch(/\{\w+\}/);
   });
 
-  it("a request a person stopped (PRD 1.33): it goes on where it stopped, no new try and no limits reset, and a press sends the same decision", async () => {
+  it("a request a person stopped (PRD 1.34): it goes on where it stopped, no new try and no limits reset, and a press sends the same decision", async () => {
     const onDecide = vi.fn(), stopped = parked({ goesOn: true, recommendation: null, happened: "Rina stopped this request.", cause: "The work was stopped on purpose; nothing failed. No reason given.", onDecide });
     const el = await mount(stopped);
     expect(el.querySelector('[data-slot="parked-facts"]')!.textContent).toBe("Rina stopped this request. The work was stopped on purpose; nothing failed. No reason given. Nothing went into the app; the work is kept.");
@@ -644,7 +644,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     const onDecide = vi.fn();
     const el = await mount({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], onDecide }, "id");
     expect(el.textContent).toContain("Which date format?");
-    expect(el.textContent).toContain("Pertanyaan dari agent");
+    expect(el.textContent).toContain("Pertanyaan dari AI");
     await act(async () => button(el, "YYYY-MM-DD").click());
     expect(onDecide).toHaveBeenCalledWith({ choice: "answer", reason: "YYYY-MM-DD", followed: false });
     await type(el, "Use the user's locale.");

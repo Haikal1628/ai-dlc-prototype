@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
@@ -22,7 +22,7 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, submitRun, updateProject } from "./service";
 import { workerSeen } from "./worker-seen";
 
 /**
@@ -215,6 +215,14 @@ export const aidlcController = () =>
       async (c) => {
         const b = await body(c, AidlcStopBody);
         return stopRequest(c.ctx, idParam(c.params.id, "run"), b);
+      },
+      { guard: { space: "aidlc.view" } },
+    )
+    .post(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/review",
+      async (c) => {
+        const b = await body(c, AidlcReviewBody);
+        return reviewRun(c.ctx, idParam(c.params.id, "run"), b);
       },
       { guard: { space: "aidlc.view" } },
     )

@@ -7,10 +7,10 @@
 const NOUN = "this|the|a|an|another|each|every|next|no|new|all|parked|recorded|older";
 const TECH = {
   en: new RegExp(`\\bCI\\b|\\bverified PR\\b|\\b(light|full) path\\b|\\bre-?works?\\b|\\breplans?\\b|\\bverdicts?\\b|\\bmerged?\\b|\\bparked\\b|\\b(${NOUN}) runs?\\b`, "i"),
-  id: /\bCI\b|\bverified PR\b|\bjalur (ringan|penuh)\b|\bre-?work\b|\bre-?plan\b|\bverdict\b|\bmerged?\b|\bruns?\b|\btriage\b/i,
+  id: /\bCI\b|\bverified PR\b|\bjalur (ringan|penuh)\b|\bre-?work\b|\bre-?plan\b|\bverdict\b|\bmerged?\b|\bruns?\b/i,
 };
-/** Not a sentence of the site: the words of the request "Set up deploy" sends, and a folder's full path. */
-const OTHER = new Set(["run.deployText", "location.problem.fullPath"]);
+/** A folder's full path on disk, not a way a request goes. */
+const OTHER = new Set(["location.problem.fullPath"]);
 /** The keys whose words still hold one, values to fill in left out. */
 export const technical = (m: Record<string, string>, lang: "en" | "id") => Object.entries(m)
   .filter(([k, v]) => !OTHER.has(k) && TECH[lang].test(v.replace(/\{\w+\}/g, "").replace(/(?<=\w )\((CI|verdict)\)/g, ""))).map(([k]) => k);

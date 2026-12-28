@@ -83,7 +83,7 @@ describe("the L1 line", () => {
       expect(lineWords(id, at["g1"]!, none).text).toBe("Menunggu pengirim request, Product Owner, atau Admin menyetujui rencana.");
       expect(lineWords(en, at["g1"]!, none).text).toBe("Waiting on the requester, a Product Owner or an Admin to approve the plan.");
     }
-    expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false, stop: false }, waitingFor: mine }).line.text)
+    expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false, stop: false, review: null }, waitingFor: mine }).line.text)
       .toBe("Waiting on you or Owen to approve the plan.");
   });
 });
@@ -113,7 +113,7 @@ describe("the failure card", () => {
   });
   it("numbers from the code", () => {
     const r = Object.fromEntries(parked)["parked ciLimit one left"]!;
-    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("Pemeriksaan otomatis berjalan 1 dari 2 kali; sisa 1. Total 5 kali di request ini.");
+    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("Pengecekan berjalan 1 dari 2 kali; sisa 1. Total 5 kali di request ini.");
   });
 });
 
@@ -138,12 +138,12 @@ describe("the run page's words from a run detail answer", () => {
   const detail = {
     run: run as unknown as Record<string, unknown>,
     rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false, stop: false },
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false, stop: false, review: null },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
-    expect(w.line.text).toBe("Diparkir: Pemeriksaan otomatis project terus gagal. Menunggu Admin.");
-    expect(w.failure?.card.what).toBe("Pemeriksaan otomatis project terus gagal.");
+    expect(w.line.text).toBe("Diparkir: Pengecekan otomatis project terus gagal. Menunggu Admin.");
+    expect(w.failure?.card.what).toBe("Pengecekan otomatis project terus gagal.");
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
     expect(blockWords(en, { code: "needsRole", act: "g3", role: "Owner", escalated: false }).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");
@@ -177,9 +177,9 @@ describe("event titles", () => {
     }
   });
   it("parameters are worded too; a command or a file stays as written", () => {
-    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Dipilah: perubahan kecil, risiko sedang");
+    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: perubahan kecil, risiko sedang");
     expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan: menunggu terlalu lama");
-    expect(titleWords(id, "CI failed (1/2)").text).toBe("Pemeriksaan otomatis gagal (1 dari 2)");
+    expect(titleWords(id, "CI failed (1/2)").text).toBe("Pengecekan otomatis gagal (1 dari 2)");
     expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");
   });
   it("in English a title that is plain already is shown as recorded, with no original", () => {
@@ -206,7 +206,7 @@ describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)",
     { id: "checkout", name: "Cart and checkout", paths: ["src/checkout/"] }), T), T);
   for (let i = 0; i <= POLICY.rework; i++) r = areaRefused(r, "The change touches the area Product catalog.", T, M);
   const detail = (run: RunState) => ({ run: run as unknown as Record<string, unknown>, rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: false } });
+    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: false, review: null } });
   it("says what happened and why in plain words, in both languages, without blaming QA", () => {
     expect([r.stage, r.parkCause]).toEqual(["parked", "qaLimit"]);
     expect(runWords(en, detail(r)).failure?.card).toMatchObject({
@@ -214,7 +214,7 @@ describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)",
       cause: "The automatic check refused the change each time: it still wrote outside Cart and checkout. QA never saw it." });
     expect(runWords(id, detail(r)).failure?.card).toMatchObject({
       what: "Perubahannya terus keluar dari bagian yang dituju request ini.",
-      cause: "Pemeriksaan otomatis menolak perubahan itu setiap kali: masih menulis di luar Cart and checkout. QA tidak pernah melihatnya." });
+      cause: "Pengecekan otomatis menolak perubahan itu setiap kali: masih menulis di luar Cart and checkout. QA tidak pernah melihatnya." });
   });
   it("a QA limit that QA reached keeps its own words, and the engine's cause as recorded", () => {
     const qa = Object.fromEntries(lineCases())["parked qaLimit"]! as RunState;

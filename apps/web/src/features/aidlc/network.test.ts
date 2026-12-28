@@ -207,7 +207,7 @@ describe("lineName: a line's accessible name", () => {
   it("who to whom and the state in words, in both languages", () => {
     expect(lineName(getT("en"), { from: "planner", to: "designer", state: "done" })).toBe("System Analyst to UI/UX Designer, handed over");
     expect(lineName(getT("en"), { from: "builder", to: "ci", state: "active", back: true })).toBe("Software Engineer to Automatic checks, sent back to fix");
-    expect(lineName(getT("id"), { from: "ci", to: "qa", state: "todo" })).toBe("Pemeriksaan otomatis ke QA Engineer, belum diserahkan");
+    expect(lineName(getT("id"), { from: "ci", to: "qa", state: "todo" })).toBe("Pengecekan otomatis ke QA Engineer, belum diserahkan");
   });
 });
 

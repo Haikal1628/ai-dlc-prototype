@@ -108,7 +108,7 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     if (roles.includes("Admin")) return { person, role: r.escalated ? "Admin" : "Owner" };
     return { code: "needsRole", act, role, escalated: r.escalated };
   }
-  // Stopping one request, and letting it go on (PRD 1.33): the person who sent it, whatever their two permissions, a Product
+  // Stopping one request, and letting it go on (PRD 1.34): the person who sent it, whatever their two permissions, a Product
   // Owner or an Admin. What a Product Owner or an Admin stopped is not the sender's to start again.
   if (act === "stop" || (act === "parked" && r.parkCause === "stopped")) {
     if (roles.includes("Owner") || (person === r.requester && (act === "stop" || r.stoppedBy === person))) return { person, role: "Owner" };

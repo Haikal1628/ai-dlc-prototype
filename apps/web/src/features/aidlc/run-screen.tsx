@@ -30,6 +30,7 @@ import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
+import type { RunDialog } from "./components/run-dialogs";
 import { RoomLine } from "./components/room-line";
 import { PersonNextLine } from "./components/person-next";
 import { roomLeft } from "./room-left";
@@ -116,8 +117,8 @@ const NoDeploy = dynamic(() => import("./components/no-deploy").then((m) => m.No
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
-const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
-const StopDialog = dynamic(() => import("./components/stop-dialog"), { ssr: false });
+/** Move to the full path, stop the request, check QA's result: the last only when the API offers it (viewer.review). */
+const RunDialogs = dynamic(() => import("./components/run-dialogs"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 // So does the Activity tab's, with its wording of every event (bundle budget, lazy-parts.test.ts).
@@ -153,10 +154,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
   const workFrom = useRef<HTMLElement | null>(null);
-  // Q20: the ⋯ menu's "Move to the full path", offered only to someone the API says may (viewer.moveFull).
-  const [moving, setMoving] = useState(false);
-  // PRD 1.33: "Stop this request", in the ⋯ menu and on the Working now card, for someone the API says may (viewer.stop).
-  const [stopping, setStopping] = useState(false);
+  // The dialog that is open: Q20's "Move to the full path", PRD 1.34's "Stop this request" (also on the Working now card) or
+  // PRD 11.1's check of QA's result, each offered only to someone the API says may (viewer.moveFull, stop, review).
+  const [asking, setAsking] = useState<RunDialog | null>(null);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -270,8 +270,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
-        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : []),
-          ...(d.viewer.stop ? [{ label: t("stop.menu"), menuOnly: true, onSelect: () => setStopping(true) }] : [])]}
+        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setAsking("path") }] : []),
+          ...(d.viewer.stop ? [{ label: t("stop.menu"), menuOnly: true, onSelect: () => setAsking("stop") }] : []),
+          ...(d.viewer.review ? [{ label: t("review.menu"), menuOnly: true, onSelect: () => setAsking("review") }] : [])]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -299,7 +300,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
       {working && onward && <PersonNextLine next={onward} source={source} />}
-      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setStopping(true) : undefined} /></ChunkBoundary>}
+      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
       {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
@@ -394,8 +395,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
-      {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {stopping && <StopDialog space={space} id={id} own={run.requester === user.id} onClose={() => setStopping(false)} />}
+      {asking && <RunDialogs open={asking} space={space} id={id} own={run.requester === user.id} review={d.viewer.review} onClose={() => setAsking(null)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} working={working} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

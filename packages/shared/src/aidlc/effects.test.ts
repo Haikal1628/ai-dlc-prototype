@@ -57,7 +57,7 @@ describe("G2: approved now, merged by the worker", () => {
     expect(r.stage).toBe("verified");
     expect(r.applying).toEqual({ kind: "merge", sha: SHA, by: "Dimas" });
     expect(r.log.some((e) => e.title === "Merged")).toBe(false);
-    expect(status(r).label).toBe("Applying the decision: merging");
+    expect(status(r).label).toBe("Applying the decision: adding the change to the app");
   });
   it("while a decision is applying, no further G2 decision is taken", () => {
     const r = decideG2(verified(), DIMAS, "approve", "", T)!;

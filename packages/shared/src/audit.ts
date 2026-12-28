@@ -91,6 +91,7 @@ export const ACTION_LABEL = {
   "aidlc.decide": "AI-DLC request decided",
   "aidlc.path_full": "AI-DLC request: a plan asked for first",
   "aidlc.stop": "AI-DLC request stopped",
+  "aidlc.review": "AI-DLC request's QA result checked by a person",
   "aidlc.import": "AI-DLC recorded request imported",
   "aidlc.away_set": "AI-DLC member marked away",
   "aidlc.away_end": "AI-DLC away period ended early",

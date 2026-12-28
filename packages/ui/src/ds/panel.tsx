@@ -62,7 +62,7 @@ export function Panel({ title, description, actions, children, flush, className,
   const infoLegend = legendAt === "head" ? legend : undefined;
   const titleClass = tabs ? "sr-only" : cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
   const header = (title || tabs || actions || infoLegend || toolbar) && (
-    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : tabs ? "border-b border-line px-card" : roomy ? "px-card pt-5 pb-3" : "px-card pt-3 pb-2")}>
+    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : tabs ? "gap-x-4 border-b border-line px-card" : roomy ? "px-card pt-5 pb-3" : "px-card pt-3 pb-2")}>
       {icon && <Icon icon={icon} className="size-4 shrink-0 text-fg-2" />}
       {title && (level === "h3" ? <h3 className={titleClass}>{title}</h3> : <h2 className={titleClass}>{title}</h2>)}
       {tabs}
@@ -74,7 +74,8 @@ export function Panel({ title, description, actions, children, flush, className,
         : <p className="min-w-0 grow basis-48 text-body-sm text-fg-3 max-md:order-last max-md:basis-full"><span aria-hidden="true" className="mr-2 text-fg-4 max-md:hidden">·</span>{description}</p>)}
       {/* With a toolbar: phone = title row with the actions, then the toolbar, then the description; wider = title,
           toolbar, actions on one row, the description under it. */}
-      {toolbar && <div className="order-2 flex min-w-0 grow basis-96 max-md:basis-full *:w-full md:*:justify-end">{toolbar}</div>}
+      {/* Beside tabs the toolbar needs 30rem for one row (search, Views, Columns); with less it takes the row under the tabs whole. */}
+      {toolbar && <div className={cn("order-2 flex min-w-0 grow max-md:basis-full *:w-full md:*:justify-end", tabs ? "basis-120 py-1.5" : "basis-96")}>{toolbar}</div>}
       {(actions || infoLegend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{infoLegend && <StatusLegend items={infoLegend} />}</div>}
     </header>
   );

@@ -2,7 +2,7 @@ import type { Screen, ScreenStep } from "../tools/screen-steps";
 import { gitRun } from "./git";
 
 /**
- * The states of a page QA has to see (PRD 1.33): opened and left alone, a page shows its empty state only, so QA judged a
+ * The states of a page QA has to see (PRD 1.34): opened and left alone, a page shows its empty state only, so QA judged a
  * calculator nobody had typed in. The System Analyst writes them beside the plan, the gate keeps the Software Engineer off
  * them, and the browser check plays each one after green CI (`tools/screen-steps.ts`).
  */

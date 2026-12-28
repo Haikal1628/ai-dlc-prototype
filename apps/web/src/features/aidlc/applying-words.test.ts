@@ -20,7 +20,7 @@ describe("words for a decision being applied", () => {
   });
   it("the plain sentence of Home, Decisions and Requests rows", () => {
     expect(plainLineWords(getT("en"), plainLine(merging), null, null)).toBe("Approved. Adding the change to the app.");
-    expect(plainLineWords(getT("id"), plainLine(merging), null, null)).toBe("Disetujui. Perubahan sedang ditambahkan ke aplikasi.");
+    expect(plainLineWords(getT("id"), plainLine(merging), null, null)).toBe("Disetujui. Perubahan sedang dimasukkan ke aplikasi.");
     expect(plainLineWords(getT("en"), plainLine(locking), null, null)).toBe("Plan approved. Locking the tests it must pass.");
   });
 });
@@ -28,7 +28,7 @@ describe("words for a decision being applied", () => {
 describe("the run header's state word while a decision is applied (run #5: approved at G2, the merge still to run)", () => {
   it("says what is pending, never the gate that was already decided", () => {
     expect(stateWord(getT("en"), merging)).toBe("Approved, adding to the app");
-    expect(stateWord(getT("id"), merging)).toBe("Disetujui, sedang dimasukkan ke aplikasi");
+    expect(stateWord(getT("id"), merging)).toBe("Disetujui, sedang masuk ke aplikasi");
     expect(stateWord(getT("en"), locking)).toBe("Approved, locking tests");
     expect(stateWord(getT("id"), locking)).toBe("Disetujui, tes sedang dikunci");
     expect(stateWord(getT("en"), verified)).not.toBe("Approved, adding to the app");

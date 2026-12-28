@@ -49,5 +49,5 @@ describe("test-only product capture clock", () => {
         expect(result.stderr).toContain("E2E NEXT_DIST_DIR must be outside the dev .next directory.");
       }
     }
-  });
+  }, 30_000); // seven processes, one after the other
 });

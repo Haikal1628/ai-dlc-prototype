@@ -5,6 +5,7 @@ import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { DUR, useDelayedFlag, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
+import { InfoTip } from "@starterkit/ui/ds/info-tip";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import { ActiveUserIcon, AllowlistIcon, ArrowRightIcon, CheckIcon, CloseIcon, RefreshIcon, SecureIcon } from "@starterkit/ui/ui/icons";
@@ -252,14 +253,15 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
     : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.off ? "off" : (desk.state as "done")}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
-  const rows: [string, string][] = [
+  // Less text (Q48): the row says the round, the "i" beside Tries what happens at the limit.
+  const rows: [string, string, string?][] = [
     [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
     desk.state === "waiting" && desk.kind === "person"
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deskRole(t, desk) })]
       : (desk.state === "stopped" || desk.state === "asking") && deciders.length
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
-    ...(tries ? [[t("net.panel.tries"), t("net.panel.triesOf", { count: tries, max: by?.sentBack?.max ?? desk.count!.max })] as [string, string]] : []),
+    ...(tries ? [[t("net.panel.tries"), tries, t("net.panel.triesOf", { max: by?.sentBack?.max ?? desk.count!.max })] as [string, string, string]] : []),
     [t("net.panel.cost"), usd(cost.spentUsd)],
   ];
   const recent = (own?.recent ?? []).slice(0, 3);
@@ -273,7 +275,7 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
       {desk.as && <p className="m-0 text-body-sm text-fg-2">{t("net.doing.as", { old: t.actor(desk.as), now: deskRole(t, desk) })}</p>}
       {desk.state !== "unassigned" && (
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-tray p-3 text-body-sm">
-          {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 text-fg">{v}</dd></div>)}
+          {rows.map(([k, v, rule]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 flex items-center gap-1 text-fg"><span>{v}</span>{rule && <InfoTip label={k}>{rule}</InfoTip>}</dd></div>)}
         </dl>
       )}
       {desk.state !== "unassigned" && (

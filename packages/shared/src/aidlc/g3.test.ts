@@ -104,7 +104,7 @@ describe("readiness before the test server (kontrak G3 section 8)", () => {
     // Parked before the test server started; stopping it anyway is harmless and never leaves one behind.
     expect(r).toMatchObject({ stage: "rejected", closed: true, applying: { kind: "stopStaging", by: "Sari" } });
     expect(last(r).text).toBe('Closed without a release. The change stays in main. Reason: "No server yet.".');
-    expect(statusLine(r)).toBe("Closed after the merge, without a release.");
+    expect(statusLine(r)).toBe("Closed after the change was added to the app, without a release.");
   });
 });
 
@@ -451,7 +451,7 @@ describe("review of the deploy rules (findings 1 to 8)", () => {
   it("a system stop at G3, closed: the log says the change stays in main, like the status line", () => {
     const closed = decideParked(systemStop(atG3(), "liveOff", "Off.", T + 5), SARI, "close", "Done.", T + 6)!;
     expect(last(closed).text).toBe('Closed without a release. The change stays in main. Reason: "Done.".');
-    expect(statusLine(closed)).toBe("Closed after the merge, without a release.");
+    expect(statusLine(closed)).toBe("Closed after the change was added to the app, without a release.");
   });
   it("an imported log that went into the deploy shows its deploy stage, health and readiness kept", () => {
     const rec = requestRecord({ id: 7, ...FULL, requester: "Rina", at: T }).record;

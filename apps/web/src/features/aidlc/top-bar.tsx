@@ -107,7 +107,7 @@ export function DecisionBell() {
                   <span className="truncate text-body-sm text-fg">{c.title}</span>
                   {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
                   <MetaRow>
-                    <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`needs.gate.${c.gate === "answer" ? "question" : c.gate}`)}</span>
+                    <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`home4.kind.${c.gate}`)}</span>
                     <MetaItem tip={false} icon={FolderIcon} label={t("meta.project", { name: c.projectName })}>{c.projectName}</MetaItem>
                     <MetaItem tip={false} icon={TimeIcon} label={t("needs.waited", { ago: durText(t, c.waitingMs) })}>{ageWords(t, c.waitingMs)}</MetaItem>
                   </MetaRow>

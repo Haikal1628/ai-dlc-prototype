@@ -1,4 +1,4 @@
-// A person stops one request (PRD 1.33): whoever sent it, a Product Owner or an Admin. In the §12 order, inside one
+// A person stops one request (PRD 1.34): whoever sent it, a Product Owner or an Admin. In the §12 order, inside one
 // transaction after the run row's lock: the seat (viewerFor, act "stop"), the run's rule (stopProblem), the record and its
 // events, the decision row, the activity entry and aidlc.advance for the worker, which gives the run's turn back.
 import { beforeEach, describe, expect, it } from "bun:test";

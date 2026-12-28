@@ -63,6 +63,14 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     expect(s).toMatch(/<ChunkBoundary><ActivityTab\b/);
     expect(s).toMatch(/activity-tab"\), \{ ssr: false, loading: \(\) => <LazyShape\b/);
   });
+  it("the run page's dialogs (full path, stop, the check of QA's result) are one lazy part, not one each", () => {
+    const s = src("run-screen.tsx");
+    expect(lazy(s, "./components/run-dialogs")).toBe(true);
+    for (const d of ["move-full-dialog", "stop-dialog", "check-qa-dialog"]) {
+      expect(s).not.toContain(`./components/${d}`);
+      expect(staticFrom(src("components/run-dialogs.tsx"))).toContain(`./${d}`);
+    }
+  });
   it("the shell takes Help's key and the kill switch's failure from their own small files, not the closed panel's or dialog's", () => {
     for (const f of ["side-bar.tsx", "components/help-panel.tsx", "kill-row.tsx"]) {
       for (const from of staticFrom(src(f))) expect(from, f).not.toMatch(/\/(help-v2|kill-model)$/);

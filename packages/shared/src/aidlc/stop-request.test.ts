@@ -9,7 +9,7 @@ import {
 import { statusLine } from "./status";
 
 /**
- * A person stops one request (PRD 1.33): the AI's work on it ends at once and the request is paused, not ended. Nothing
+ * A person stops one request (PRD 1.34): the AI's work on it ends at once and the request is paused, not ended. Nothing
  * failed, so it goes on exactly where it was; or its plan is written anew, or it is closed.
  */
 const T = 1_800_000_000_000, M = { cost: 0.1, ms: 1000 };
@@ -38,12 +38,12 @@ describe("stopping one request", () => {
     expect(s.log.at(-2)!.text).toBe('The AI stops working on this request. Reason: "Wrong page.".');
     expect(s.log.at(-1)!.card).toEqual({
       what: "A person stopped this request.", cause: 'The work was stopped on purpose; nothing failed. Reason: "Wrong page.".', causedBy: "person",
-      impact: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      impact: "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       attempts: "Nothing failed, so no limit was used: the run goes on where it stopped.",
       next: `An Owner decides: let it go on where it stopped, ${parkedWays(s).includes("replan") ? "replan, " : ""}or close the run.`,
     });
     expect(waitingOn(s)).toBe("Owner");
-    expect(statusLine(s)).toBe("Parked: A person stopped this request. Waiting on a Product Owner.");
+    expect(statusLine(s)).toBe("Paused: A person stopped this request. Waiting on a Product Owner.");
   });
 
   it("the agent it cut off is written down, so what the request cost is never shown as exact", () => {

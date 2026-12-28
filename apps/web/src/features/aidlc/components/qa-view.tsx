@@ -126,7 +126,7 @@ export function QaColumns({ events, plan = null, blocks = [], live = false }: {
         )}
         {review && !revealing && (
           <p data-slot="qa-verdict" data-verdict={review.verdict} className={cn("grid gap-1 rounded-xl px-5 py-3 text-body-sm", BAND[review.verdict])}>
-            <span className="font-medium">{t("work.qa.verdict", { verdict: review.verdict, means: t(`help.verdict.${review.verdict}.means`) })}</span>
+            <span className="font-medium">{t("work.qa.verdict", { verdict: t(`out.verdict.${review.verdict}`), means: t(`help.verdict.${review.verdict}.means`) })}</span>
             {review.note && <span>{review.note}</span>}
           </p>
         )}

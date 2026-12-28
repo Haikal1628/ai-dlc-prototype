@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/client/api";
 import { inApp } from "./render.test-util";
 
-/** Stopping one request (PRD 1.33): what happens is said before the press, and nothing is sent twice or lost on a failure. */
+/** Stopping one request (PRD 1.34): what happens is said before the press, and nothing is sent twice or lost on a failure. */
 const calls = vi.hoisted(() => ({ api: vi.fn(), toast: vi.fn() }));
 vi.mock("@starterkit/ui/ui/toast", () => ({ toast: Object.assign(calls.toast, { success: calls.toast, error: vi.fn() }) }));
 vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: calls.api }));

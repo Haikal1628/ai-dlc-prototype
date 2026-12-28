@@ -20,7 +20,7 @@ export const ACTOR_NAMES: Record<Actor, Record<Lang, string>> = {
   TestAutomation: { en: "QA Automation Engineer", id: "QA Automation Engineer" },
   Security: { en: "Security Engineer", id: "Security Engineer" },
   Orchestrator: { en: "Orchestrator (system)", id: "Orchestrator (sistem)" },
-  CI: { en: "Automatic checks (system)", id: "Pemeriksaan otomatis (sistem)" },
+  CI: { en: "Automatic checks (system)", id: "Pengecekan otomatis (sistem)" },
 };
 export const actorName = (a: Actor, lang: Lang = "en"): string => ACTOR_NAMES[a][lang];
 /** An English name with its indefinite article: "an Admin", "a Product Owner". */

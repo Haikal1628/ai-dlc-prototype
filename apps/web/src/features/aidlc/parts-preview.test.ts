@@ -17,7 +17,7 @@ describe("/aidlc/parts preview", () => {
       t("attempts.qa", { reworks: 2, rework: 2, replans: 1, replan: 1 }), t("failure.impactText"),
       t("block.needsRequester"), t("error.invalid_state"), t("what.qaLimit"),
     ]) expect(id).toContain(s);
-    for (const s of ["Waiting on a Tech Lead", "is writing the code", "none left", "Nothing is merged",
+    for (const s of ["Waiting on a Tech Lead", "is writing the code", "none left", "Nothing was added to the app",
       "must be decided by another", "The run moved on", "An Approver decides", "QA did not pass"]) expect(id).not.toContain(s);
   });
 

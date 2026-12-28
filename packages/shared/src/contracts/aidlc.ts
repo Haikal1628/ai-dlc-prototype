@@ -3,7 +3,8 @@ import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aid
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
 import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
 import { LIVE_WHY } from "../aidlc/live-check";
-import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
+import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
+import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ErrorReason, ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -183,6 +184,11 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     moveFull: z.boolean(),
     /** The caller may stop this one request now (`POST …/runs/{id}/stop` checks again). */
     stop: z.boolean(),
+    /**
+     * PRD 11.1: QA's latest verdict the caller may check now (the seat of the final approval, the run standing still), with
+     * its event's seq to send back and the caller's own latest check of it; null when they may not check one now.
+     */
+    review: z.object({ verdictSeq: z.int(), pass: z.boolean(), mine: z.enum(REVIEW_LABELS).nullable() }).nullable(),
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
@@ -262,9 +268,19 @@ export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 /** Q20 (PRD §5.2): an Owner moves a light run up to the full path; nobody moves one down, so `to` is only "full". */
 export const AidlcPathBody = z.strictObject({ to: z.literal("full"), reason });
 export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
-/** Stop one request (PRD 1.33): its AI ends within seconds and it is paused; going on or closing it is a decision ("parked"). */
+/** Stop one request (PRD 1.34): its AI ends within seconds and it is paused; going on or closing it is a decision ("parked"). */
 export const AidlcStopBody = z.strictObject({ reason });
 export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
+
+/**
+ * PRD 11.1: a person's check of QA's result. `verdictSeq` is the verdict event the caller read (viewer.review), refused
+ * when QA judged again since; `blind`: the change was checked before QA's result was read (only those count in Results).
+ * "retracted" withdraws the caller's earlier check of that verdict.
+ */
+export const AidlcReviewBody = z.strictObject({
+  label: z.enum(REVIEW_LABELS), blind: z.boolean(), note: z.string().trim().max(REVIEW_NOTE_MAX).default(""), verdictSeq: z.int().min(1),
+});
+export type AidlcReviewBody = z.infer<typeof AidlcReviewBody>;
 
 /**
  * Import a recorded run: the events of an engine `events.jsonl`, one object per line, parsed by the client; the server

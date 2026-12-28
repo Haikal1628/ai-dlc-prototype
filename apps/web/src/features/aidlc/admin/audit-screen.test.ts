@@ -38,10 +38,10 @@ describe("Audit / Run decisions in the shared layout (U5, U14)", () => {
     expect(out.match(/data-card="roomy"/g)?.length).toBe(3);
     expect(out).not.toMatch(/<header class="flex min-h-11[^"]*"><svg/);
   });
-  it("every column but the request has a fixed width", () => {
+  it("every column but the request has a fixed width; the request never shrinks below a readable title", () => {
     const cols = decisionColumns(getT("en"), () => {}, () => null);
     expect(cols.filter((c) => !/(?<![\w-])w-\d+\b/.test(c.className ?? "")).map((c) => c.key)).toEqual(["request"]);
-    expect(cols.find((c) => c.key === "request")?.className ?? "").not.toMatch(/min-w-/);
+    expect(cols.find((c) => c.key === "request")?.className ?? "").toMatch(/min-w-56/);
   });
   it("a search that finds nothing offers Clear filters", () => {
     const out = render({ state: { q: "zz", kind: "", outcome: "", personId: "" } });

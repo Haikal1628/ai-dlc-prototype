@@ -2,6 +2,7 @@ import { APP_ADMIN_CAPS, APP_ADMIN_ROLE, isAppAdmin } from "@starterkit/shared/a
 import { maySendRequest, type Project, type ProjectRole, viewerCode } from "@starterkit/shared/aidlc/members";
 import { blockCode, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import { AIDLC_ROLE_PERMS, type AidlcSpaceRole } from "@starterkit/shared/aidlc/space-roles";
+import { managesMembers } from "../project-page";
 
 /**
  * People and access / Roles (F-B3): "Who can do what" for the three roles, read only. Every cell is worked out from the
@@ -54,8 +55,6 @@ function ownOr(role: MatrixRole, may: (p: Project, requester: string) => boolean
 }
 /** Space capabilities: the Admin's from APP_ADMIN_CAPS (every AI-DLC project), a project role's from AIDLC_ROLE_PERMS. */
 const capsOf = (role: MatrixRole, adminCaps: readonly string[]): readonly string[] => (role === "admin" ? adminCaps : AIDLC_ROLE_PERMS[SPACE_ROLE[role]]);
-/** Managing members: a Product Owner by member.manage, the Admin by aidlc.members (the two AI-DLC roles). */
-const MANAGE: Record<MatrixRole, readonly string[]> = { admin: ["aidlc.manage", "aidlc.members"], owner: ["aidlc.manage", "member.manage"], member: ["aidlc.manage", "member.manage"] };
 const yes = (b: boolean): MatrixCell => (b ? "yes" : "no");
 
 /** The cell of one row and role; `adminCaps` is APP_ADMIN_CAPS (a parameter for the test that takes one away). */
@@ -70,7 +69,7 @@ export function matrixCell(row: MatrixRow, role: MatrixRole, adminCaps: readonly
     case "plan": return decides(role, ["g1"], false);
     case "final": return decides(role, ["g2"], false);
     case "answer": return ownOr(role, (p, requester) => mayDecide(p, "answer", runAt("answer", requester)));
-    case "manage": return yes(holds(MANAGE[role]));
+    case "manage": return yes(holds(["aidlc.manage"]) && managesMembers(capsOf(role, adminCaps)));
     case "stopRequest": return ownOr(role, (p, requester) => !("code" in viewerCode(p, ME, "stop", { ...runAt("g1", requester), stage: "building" }, AT)));
     case "stopOne": return yes(holds(["aidlc.kill"]));
     // The organisation's switch, ground rules and AI helpers: requireAppAdmin, the global roles only.

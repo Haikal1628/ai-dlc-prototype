@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Finding } from "@starterkit/shared/aidlc/findings";
 import type { Severity } from "@starterkit/shared/aidlc/run";
+import { InfoTip } from "@starterkit/ui/ds/info-tip";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CodeIcon } from "@starterkit/ui/ui/icons";
@@ -29,7 +30,7 @@ function Level({ level }: { level: Severity }) {
 /**
  * See the work for the Security Engineer (PRD 12.11, 0.62): left its steps and why the review runs; middle the Software
  * Engineer's change with each finding above its file's diff (no line numbers: the agent's answer has none); right the
- * findings worst first and what happens with them. Text in React nodes only.
+ * findings worst first, with what happens to them behind the heading's "i" (Q48). Text in React nodes only.
  */
 export function SecurityColumns({ events, live, terminal = null }: { events: readonly RunEvent[]; live: boolean; terminal?: ReactNode }) {
   const t = useT();
@@ -93,10 +94,11 @@ export function SecurityColumns({ events, live, terminal = null }: { events: rea
       </div>
       <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
-          <h3 className="flex justify-between text-caption text-fg-3">
-            <span>{t("work.sec.findings")}</span>
+          <div className="flex items-center justify-between text-caption text-fg-3">
+            <span className="flex items-center gap-1"><h3 className="text-caption text-fg-3">{t("work.sec.findings")}</h3>
+              <InfoTip label={t("work.sec.what")}><p>{t("work.sec.what.back")}</p><p>{t("work.sec.what.low")}</p></InfoTip></span>
             {v.reviewed && <span className="tabular">{t("work.sec.found", { n: v.findings.length || (v.counts ? Object.values(v.counts).reduce((a, b) => a + b, 0) : 0) })}</span>}
-          </h3>
+          </div>
           {v.findings.length > 0 ? (
             <ul className="grid gap-2">{v.findings.map((f, i) => (
               <li key={i} className="grid gap-1 rounded-md bg-tray p-3">
@@ -113,13 +115,6 @@ export function SecurityColumns({ events, live, terminal = null }: { events: rea
               <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-primary" />{t("work.sec.checking")}
             </p>
           )}
-        </section>
-        <section className="grid gap-2">
-          <h3 className="text-caption text-fg-3">{t("work.sec.what")}</h3>
-          <div className="grid gap-1 rounded-md bg-tray p-3 text-body-sm text-fg">
-            <p>{t("work.sec.what.back")}</p>
-            <p>{t("work.sec.what.low")}</p>
-          </div>
         </section>
       </aside>
     </div>

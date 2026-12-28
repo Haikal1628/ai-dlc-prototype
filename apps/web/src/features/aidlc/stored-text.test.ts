@@ -46,7 +46,7 @@ describe("a run's log in plain words, both languages (B9)", () => {
     expect(storedText(id, "Assigned: Software Engineer (every run). Not assigned: Solution Architect (role not enabled)."))
       .toBe("Yang bekerja: Software Engineer (semua request). Yang tidak ikut: Arsitek Solusi (dimatikan).");
     expect(storedText(id, "The light-path change is set aside; the work restarts on the full path. Changed: src/a.ts (1 lines), src/b.ts (12 lines)."))
-      .toBe("Perubahan yang sudah dibuat disisihkan; pekerjaan dimulai lagi dengan rencana. Yang sempat diubah: src/a.ts (1 baris), src/b.ts (12 baris).");
+      .toBe("Perubahan yang sudah dibuat disisihkan; pekerjaan dimulai lagi dengan rencana dulu. Yang sempat diubah: src/a.ts (1 baris), src/b.ts (12 baris).");
   });
   it("an agent step names its agent by its display name, whichever the log used", () => {
     expect(storedText(id, "Planner, attempt 1.")).toBe("Analis Sistem, percobaan ke-1.");
@@ -70,7 +70,7 @@ describe("a run's log in plain words, both languages (B9)", () => {
 
 describe("the source's lines in the run's log (F-A5): said in the page's language", () => {
   it("a send's outcome and a take read back to their words, values kept", () => {
-    expect(storedText(id, pushText("sent", { source: "D:/work/app", sha: "abc1234" }))).toBe("Sudah di aplikasi dan dikirim ke D:/work/app sebagai abc1234.");
+    expect(storedText(id, pushText("sent", { source: "D:/work/app", sha: "abc1234" }))).toBe("Masuk ke aplikasi dan dikirim ke D:/work/app sebagai abc1234.");
     expect(storedText(id, takeText("took", { source: "D:/work/app", n: "3" }))).toBe("Main terbaru dari D:/work/app diambil ke project ini (commit baru: 3).");
     expect(storedText(en, pushText("moved", { source: "D:/s", app: "App", copy: "\"D:/my repos/x\"" }))).toContain("git pull \"D:/my repos/x\" main");
   });
@@ -95,7 +95,7 @@ describe("the triage rule in the page's language and plain words (design, 23 Dec
   });
   it("the Triage step's stored sentence reads the same way", () => {
     expect(storedText(id, "Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1. Next: System Analyst, then G1."))
-      .toBe("Belum jelas atau perubahan bisnis: tidak terbaca sebagai perubahan kecil. Bila ragu, rencana dulu dan seseorang menyetujuinya. Berikutnya: Analis Sistem, lalu persetujuan rencana.");
+      .toBe("Belum jelas atau perubahan bisnis, jadi bukan perubahan kecil. Bila ragu, rencana dibuat dulu dan disetujui orang. Berikutnya: Analis Sistem, lalu persetujuan rencana.");
     expect(storedText(en, "x. Next: Planner, then G1.")).toBe(`x. Next: ${en.actor("Planner")}, then plan approval.`);
   });
 });

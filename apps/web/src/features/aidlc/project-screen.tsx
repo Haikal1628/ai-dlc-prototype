@@ -20,7 +20,7 @@ import { useT } from "./i18n/lang";
 import { NewRequest } from "./top-bar";
 import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
-import { deleteBlock, projectTab, projectView, type ProjectTab } from "./project-page";
+import { deleteBlock, managesMembers, projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
 import { LazyShape } from "./components/lazy-shape";
@@ -172,7 +172,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
       {app && <ChunkBoundary><LiveAppLine app={app} always={archived} /></ChunkBoundary>}
       {care && <ChunkBoundary><ProjectCareDialog space={space} project={p} action={care} onClose={() => setCare(null)} /></ChunkBoundary>}
       {p.notLive && !archived && (
-        <NoOwnerNotice href={can.includes("member.manage") ? `${pathname}?tab=members` : null} />
+        <NoOwnerNotice href={managesMembers(can) ? `${pathname}?tab=members` : null} />
       )}
       {tabs.length > 1 && (
         <RouteTabs aria-label={t("projectPage.tabs")}>

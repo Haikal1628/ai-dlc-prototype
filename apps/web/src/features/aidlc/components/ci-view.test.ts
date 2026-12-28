@@ -46,7 +46,7 @@ describe("See the work: CI's full terminal", () => {
     expect(en).not.toContain("Replay");
     expect(en).not.toContain("Fix attempts");
     // Design review of ee0a5ab: a neutral caption (a run may record only some checks), and an icon, not initials.
-    expect(en).toContain("The project&#x27;s own checks and tests");
+    expect(en).toContain("The checks as the system ran them");
     expect(en).not.toContain("C(");
     expect(en).toMatch(/data-slot="ci-glyph"/);
   });

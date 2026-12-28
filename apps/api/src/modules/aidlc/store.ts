@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import { eventsSince, parseEvent, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import { workLog } from "@starterkit/shared/aidlc/human-review";
 import { checkSequence, StaleWrite, type RunRecord, type RunStore } from "@starterkit/shared/aidlc/store";
 import type { RunSource } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx, type Tx } from "../../kernel/db";
@@ -96,7 +97,9 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
       if (row.seq !== expectedSeq) throw new StaleWrite(rec.run.id, expectedSeq, row.seq);
       checkSequence(rec, events, expectedSeq + 1);
       if (events.length) await tx.insert(aidlcRunEvents).values(this.eventRows(row.id, events));
-      await tx.update(aidlcRuns).set({ title: rec.run.title, stage: rec.run.stage, seq: rec.seq, record: rec, updatedAt: new Date() }).where(eq(aidlcRuns.id, row.id));
+      // A person's check of QA's result does not move the run: lists, spending and "the latest run" read `updatedAt`.
+      const moved = events.length === 0 || workLog(events).length > 0;
+      await tx.update(aidlcRuns).set({ title: rec.run.title, stage: rec.run.stage, seq: rec.seq, record: rec, ...(moved ? { updatedAt: new Date() } : {}) }).where(eq(aidlcRuns.id, row.id));
       await this.mirror(tx, row.id, (row.record as RunRecord<Ci, Qa>).run, rec, events);
       await runChanged(tx, this.at.spaceId, row.id, rec.seq); // after commit only: the run stream's invalidation
     });

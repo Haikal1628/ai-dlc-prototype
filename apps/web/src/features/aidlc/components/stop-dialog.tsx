@@ -15,7 +15,7 @@ import { useAidlcActions } from "../use-aidlc";
 const REASON_MAX = 2000;
 
 /**
- * Stops this one request (PRD 1.33): whoever sent it (`own`), a Product Owner or an Admin. Said before the press: it is
+ * Stops this one request (PRD 1.34): whoever sent it (`own`), a Product Owner or an Admin. Said before the press: it is
  * paused, not closed, what becomes of the work, and who may let it go on. Loaded on first use; the route checks the rule
  * again and its refusal stays in the dialog, with the reason still typed.
  */
