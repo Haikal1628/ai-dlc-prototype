@@ -271,7 +271,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `report.download` | Report file downloaded | report_file | – | size and checksum |
 | `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path and SLA |
 | `aidlc.setup_retry` | AI-DLC project setup tried again | aidlc_project | – | retry |
-| `aidlc.run_push` | AI-DLC merge sent to its source again | aidlc_run | – | again |
+| `aidlc.run_push` | AI-DLC change sent to its source again | aidlc_run | – | again |
 | `aidlc.setup_push` | AI-DLC source folder set to take pushes to main | aidlc_project | – | source folder |
 | `aidlc.project_remove` | AI-DLC project removed after its setup failed | aidlc_project | name and where the code came from | – |
 | `aidlc.project_connect` | AI-DLC project connected to a GitHub repository | aidlc_project | – | GitHub repository |
@@ -293,6 +293,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.attachment_remove` | AI-DLC attached file removed | aidlc_attachment | name | – |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
 | `aidlc.path_full` | AI-DLC request moved to plan first | aidlc_run | – | to, role, reason |
+| `aidlc.review` | AI-DLC request's QA result checked by a person | aidlc_run | – | label, blind, verdictSeq, role, note |
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `aidlc.away_set` | AI-DLC member marked away | aidlc_away | – | period and lent roles |
 | `aidlc.away_end` | AI-DLC away period ended early | aidlc_away | period | period ended now |
@@ -523,6 +524,7 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/decisions` | `aidlc.view` in the space; the requester, or a Product Owner or Admin of the project (PRD 0.78) | [AidlcDecisionBody](schemas/AidlcDecisionBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/path` | `aidlc.view` in the space; the requester, or a Product Owner or Admin of the project, while the light run is built, checked or waiting for G2 (Q20) | [AidlcPathBody](schemas/AidlcPathBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/review` | `aidlc.view` in the space; the seat of the final approval (the requester, or a Product Owner or Admin of the project), while the run waits for a person or has ended, on QA's latest verdict (PRD 11.1) | [AidlcReviewBody](schemas/AidlcReviewBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/events` | `aidlc.view` in the space | [AidlcEventListQuery](schemas/AidlcEventListQuery.json) | [AidlcEventPage](schemas/AidlcEventPage.json) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/activity` | `aidlc.view` in the space | [AidlcActivityListQuery](schemas/AidlcActivityListQuery.json) (`after`: blocks after this seq) | [AidlcActivityPage](schemas/AidlcActivityPage.json) (what agents did while a step ran: censored in the engine, at most 4 KB a block, kept 7 days) | `bad_request`, `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/mappings/sources` | `mapping.view` in the space | [MappingSourceListQuery](schemas/MappingSourceListQuery.json) | [MappingSourcePage](schemas/MappingSourcePage.json) | `forbidden`, `not_found` |

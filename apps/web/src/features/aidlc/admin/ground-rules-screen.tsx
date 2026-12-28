@@ -222,7 +222,7 @@ function Areas({ areas, onChange }: { areas: ExtraArea[]; onChange: (a: ExtraAre
     <div className="grid gap-3 py-3.5">
       <div className="grid gap-0.5">
         <span className="text-body text-fg">{t("admin.rules.areas")}</span>
-        <span className="text-caption text-fg-3">{t("admin.rules.areasText")}</span>
+        <span className="text-caption text-fg-3">{t("admin.rules.areasText", { security: t.actor("Security") })}</span>
       </div>
       <ul className="m-0 grid list-none gap-1 p-0">
         {BUILT_IN_AREAS.map((a) => (

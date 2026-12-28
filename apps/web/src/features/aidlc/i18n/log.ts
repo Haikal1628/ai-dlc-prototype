@@ -26,7 +26,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   assigned: { en: "Working on it: {roster}. Not needed: {rosterOff}.", id: "Yang bekerja: {roster}. Tidak diperlukan: {rosterOff}." },
   demo: { id: "Data demo: biaya di run ini hanya contoh, bukan pengeluaran sungguhan." },
   // Planning, plan approval and the plan's notes.
-  planReady: { en: "A one-page plan, what changes in the spec, the steps, the tasks and the tests of what was asked.", id: "Rencana satu halaman, perubahan spesifikasi, langkah, tugas, dan tes sesuai permintaan." },
+  planReady: { en: "A one-page plan, what changes in the spec, the steps, the tasks and the tests of what was asked.", id: "Rencana satu halaman, perubahan spesifikasi, langkah, tugas, dan tes sesuai request." },
   waitingPlan: { en: "A Product Owner reads the plan and decides.", id: "Product Owner membaca rencananya, lalu memutuskan." },
   replanReady: { en: "New steps and tasks, because the reworks ran out.", id: "Langkah dan tugas baru, karena jatah rework habis." },
   replanKept: { en: "The approved plan and the locked tests are unchanged.", id: "Rencana yang disetujui dan tes yang dikunci tidak berubah." },
@@ -43,7 +43,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   alsoChanges: { id: "Rencana ini juga mengubah {files}." },
   alsoWaits: { id: "Setelah disetujui, request ini dikerjakan seperti request untuk seluruh aplikasi: sesudah request yang sedang dikerjakan." },
   shared: { en: "This change also touches code that other parts use: {files}.", id: "Perubahan ini juga menyentuh kode yang dipakai bagian lain: {files}." },
-  planAgreed: { en: "The plan is agreed; the tests of what was asked are locked next.", id: "Rencana disetujui; berikutnya tes sesuai permintaan dikunci." },
+  planAgreed: { en: "The plan is agreed; the tests of what was asked are locked next.", id: "Rencana disetujui; berikutnya tes sesuai request dikunci." },
   planRevised: { en: "The {planner} revises the plan, then plan approval is asked again.", id: "{planner} merevisi rencananya, lalu persetujuan rencana diminta lagi." },
   agentsStop: { id: "Semua agent berhenti." },
   testsLocked: { en: "Locked at commit {sha}.", id: "Dikunci di commit {sha}." },
@@ -289,7 +289,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   exited: { en: "{command} stopped with code {n}.", id: "{command} berhenti dengan kode {n}." },
   // A person's review of a finished run. What they wrote stays as written.
   reviewNone: { en: "Confirmed: no fault found.", id: "Dikonfirmasi: tidak ada cacat." },
-  reviewAc: { en: "Fault: what was asked left something out.", id: "Cacat: ada yang terlewat di daftar permintaan." },
+  reviewAc: { en: "Fault: what was asked left something out.", id: "Cacat: ada yang terlewat di daftar yang diminta." },
   reviewQa: { en: "Fault: QA missed it.", id: "Cacat: terlewat oleh QA." },
   reviewBack: { en: "Taken back: the earlier review of this verdict no longer counts.", id: "Ditarik: tinjauan sebelumnya untuk verdict ini tidak berlaku lagi." },
   blindNoNote: { en: "The reviewer had not read QA's verdict first. No note.", id: "Peninjau belum membaca verdict QA lebih dulu. Tanpa catatan." },

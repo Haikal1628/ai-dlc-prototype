@@ -1,3 +1,5 @@
+> **Sejak 28 Des 2026 baca [`serah-terima-ui.md`](serah-terima-ui.md).** Tabel di bawah adalah potret 22 Des 2026 dan tidak diperbarui lagi.
+
 > Salinan audit status 22 Des 2026 (sesi design, hanya baca kode). Sumber kerja sesi AI ada di `.superpowers/sdd/aidlc-queue/` yang tidak ikut ke git; file ini yang dibaca tim. Diperbarui design setiap item selesai digabung.
 
 # Status web AI-DLC (/aidlc), 22 Des 2026, untuk serah terima UI

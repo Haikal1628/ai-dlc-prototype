@@ -278,13 +278,13 @@ export function DecideCard({ h }: { h: Home }) {
           <EmptyState icon={SuccessIcon} title={t("home4.nothing")} description={emptyNeedsAction(t, [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[], h.projects.length > 0)} />
         </div>
       ) : (
-        <ol ref={list} className="m-0 mb-4 grid list-none gap-2 p-0">
+        <ol ref={list} className="m-0 mb-4 grid list-none grid-cols-1 gap-2 p-0">
           {items.slice(0, 6).map((c, k) => {
             const w = cardKind(c, roles(c.projectId));
             const open = k === at;
             return (
               <li key={`${c.runId}-${c.gate}`} data-open={open ? "" : undefined} onMouseEnter={() => setAt(k)}
-                className={cn("grid gap-1 rounded-lg px-4 py-3 transition-colors duration-(--dur-fast)", open ? "bg-card shadow-xs ring-1 ring-line" : "bg-tray hover:bg-inset")}>
+                className={cn("grid grid-cols-1 gap-1 rounded-lg px-4 py-3 transition-colors duration-(--dur-fast)", open ? "bg-card shadow-xs ring-1 ring-line" : "bg-tray hover:bg-inset")}>
                 <div className="flex items-center gap-2 text-caption text-fg-2">
                   <span aria-hidden="true" className={cn("size-1.5 rounded-full", w.dot === "paused" ? DOT_FILL.paused : "bg-brand-accent")} />
                   <span className="min-w-0 flex-1 truncate">{t(w.kind)}{w.tie && ` · ${t(w.tie)}`}</span>

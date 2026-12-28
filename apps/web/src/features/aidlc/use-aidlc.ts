@@ -3,7 +3,7 @@ import { bumpActivity } from "./use-live-activity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcReviewBody, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
@@ -199,9 +199,9 @@ export function useAidlcActions(space: string) {
   const t = useT();
   const qc = useQueryClient();
   const running = useRef(false);
-  const [busy, setBusy] = useState<"decide" | "submit" | "path" | null>(null);
+  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "review" | null>(null);
   const [problem, setProblem] = useState<Words | null>(null);
-  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "review", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
     if (running.current) return false;
     running.current = true;
     setBusy(kind); setProblem(null);
@@ -230,8 +230,15 @@ export function useAidlcActions(space: string) {
     return run("path", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ to: "full", reason }) }),
       (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
   }, [qc, run, space]);
+  // PRD 11.1: a person's check of QA's result; the route checks the seat and the verdict again.
+  const review = useCallback((id: string, body: AidlcReviewBody) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/review` as const;
+    return run("review", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify(body) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
   const submit = useCallback((body: SubmitAidlcRunBody) =>
     run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
-  return { decide, moveFull, submit, busy, problem, clearProblem: () => setProblem(null) };
+  return { decide, moveFull, review, submit, busy, problem, clearProblem: () => setProblem(null) };
 }

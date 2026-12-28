@@ -31,6 +31,12 @@ describe("Panel for the AI-DLC screens (PRD 1.16)", () => {
     expect(out).toContain('data-card="roomy"');
     expect(out).toContain("pb-5");
   });
+  it("beside tabs a toolbar keeps its own height and, short of room, goes under them as one row", () => {
+    const toolbar = (tabbed: boolean) => /<div class="(order-2[^"]*)"><p>find<\/p>/.exec(html(h(Panel, { title: "Decisions", ...(tabbed ? { tabs } : {}), toolbar: h("p", null, "find"), children: "x" })))![1]!.split(" ");
+    expect(toolbar(true)).toEqual(expect.arrayContaining(["basis-120", "py-1.5"]));
+    expect(toolbar(false)).toContain("basis-96");
+    expect(toolbar(false)).not.toContain("py-1.5");
+  });
   it("the legend is written out at the foot, without the info button", () => {
     const out = html(h(Panel, { title: "Runs", legendAt: "foot", legend: [{ health: toStatusTone("healthy"), label: "In the app" }], children: "x" }));
     expect(out).toMatch(/data-slot="legend-foot"[\s\S]*In the app/);

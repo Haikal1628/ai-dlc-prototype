@@ -28,6 +28,9 @@ describe("the project's Requests tab (U5, U14)", () => {
       expect(cols.filter((c) => c.key === "number" || c.key === "room").map((c) => c.align)).toEqual(["right", "right"]);
     }
   });
+  it("who it waits for is said once: Where it is now names them, so Waiting on is hidden until asked for (PRD 1.33)", () => {
+    expect(projectRequestColumns(getT("en")).filter((c) => c.defaultHidden).map((c) => c.key)).toEqual(["number", "waitingOn"]);
+  });
   it("the card is roomy", () => {
     expect(render({})).toContain('data-card="roomy"');
   });

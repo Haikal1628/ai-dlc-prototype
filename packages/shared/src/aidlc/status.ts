@@ -84,11 +84,11 @@ function line(r: RunState): string {
     case "g1": return `Waiting on a ${n("Owner")} to approve the plan.${esc}`;
     case "needsInput": return `Waiting on a ${n("Owner")} to answer the question.${esc}`;
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
-    case "ci": return "CI is running the project's checks and tests.";
+    case "ci": return "The automatic checks are running: the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return "Waiting for the final approval: whether the work goes into the app.";
-    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Merged after final approval.";
+    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Added to the app after final approval.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
     case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} for release approval: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
@@ -98,11 +98,11 @@ function line(r: RunState): string {
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;
       const who = c.by === "Admin" ? `the ${n(c.by)}` : withArticle(n(c.by));
-      return `Parked: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
+      return `Paused: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
     }
     case "rejected":
       if (!c.closed) return "Rejected at a gate.";
-      return c.afterRelease ? "Closed with the rollback unfinished: check production." : c.afterMerge ? "Closed after the merge, without a release." : "Closed without a merge.";
+      return c.afterRelease ? "Closed with the rollback unfinished: check production." : c.afterMerge ? "Closed after the change was added to the app, without a release." : "Closed without adding anything to the app.";
     case "killed": return "Stopped by the kill switch.";
   }
 }
