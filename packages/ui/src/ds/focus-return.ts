@@ -37,3 +37,10 @@ export function focusBack(origin: HTMLElement | null, doc: Document = document, 
 
 /** The element that has focus now (the control being activated), or null on the server. */
 export const activeElement = (): HTMLElement | null => (typeof document === "undefined" ? null : document.activeElement as HTMLElement | null);
+
+/** What a dialog opening now gives focus back to: the element that has focus; for an item of a (closing) menu, the button that opened the menu. */
+export function openerNow(): HTMLElement | null {
+  const e = activeElement();
+  const trigger = e?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+  return (trigger ? document.getElementById(trigger) : null) ?? e;
+}

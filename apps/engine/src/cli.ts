@@ -19,7 +19,7 @@ import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
-import { sh } from "./proc";
+import { gitRun, names } from "./git";
 import { ENGINE_ROLES, type Agents } from "./agents";
 import { CAP_RANGE_CENTS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
@@ -42,7 +42,7 @@ Commands:
   g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
                                            keep the test server, or cancel the release (the change stays in main)
   rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
-  answer <id> <option>                     answer a blocking question (an Owner); --reason adds a note for the agent
+  answer <id> <answer>                     answer a blocking question with an option or in your own words; --reason adds a note for the agent
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
@@ -88,7 +88,7 @@ export function nextCommand(r: RunState): string | null {
   if (r.stage === "g1") return `g1 ${r.id} approve|change|reject ${as("Owner")}`;
   if (r.stage === "verified") return `g2 ${r.id} approve|rework|reject ${as("Approver")}`;
   if (r.stage === "g3") return `g3 ${r.id} release|hold|cancel ${as("Owner")}`;
-  if (r.stage === "needsInput") return `answer ${r.id} <option> ${as("Owner")}`;
+  if (r.stage === "needsInput") return `answer ${r.id} <answer> ${as("Owner")}`;
   const who = r.stage === "parked" ? waitingOn(r) : null;
   return who ? `parked ${r.id} resume|replan|close ${as(who)}` : null;
 }
@@ -105,6 +105,16 @@ const id = (x: string | undefined) => { if (!x || !/^\d+$/.test(x)) throw new Us
 function oneOf<T extends string>(x: string | undefined, all: readonly T[]): T {
   if (!x || !(all as readonly string[]).includes(x)) throw new Usage(`Choose one of: ${all.join(", ")}.`);
   return x as T;
+}
+
+/**
+ * What follows the run number: an answer may be several words, quoted or not; any other choice is one word, so more of them
+ * are refused, never dropped without a word.
+ */
+export function choiceOf(cmd: string | undefined, rest: readonly string[]): string | undefined {
+  if (cmd === "answer") return rest.join(" ") || undefined;
+  if (rest.length > 1) throw new Usage(`Not understood: ${rest.slice(1).join(" ")}. Give a reason with --reason "...".`);
+  return rest[0];
 }
 
 function cardLines(r: RunState): string[] {
@@ -192,8 +202,9 @@ const withRunCap = (p: Policy, runUsd: number): Policy => ({ ...p, version: `${p
 
 export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = stdinAsk, defaults: CliDefaults = {}): Promise<number> {
   const { pos, opt } = parse(argv);
-  const [cmd, a1, a2] = pos;
+  const [cmd, a1, ...rest] = pos;
   if (cmd === "fleet") return runFleet(pos.slice(1), opt, makeAgents);
+  const a2 = choiceOf(cmd, rest);
   if (!opt.project) throw new Usage("--project is required.");
   const project = path.resolve(opt.project);
   const cap = runCapOf(opt);
@@ -227,10 +238,16 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
     case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
     case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
-    case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
+    case "answer": if (!a2) throw new Usage("answer needs the answer: one of the options, or your own words."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }
+}
+
+/** The answer typed at an agent's question: an option by its number, or the person's own words. Null: ask again, since a number no option has is more likely a slip than an answer. */
+export function pickAnswer(typed: string, options: readonly string[]): string | null {
+  const a = typed.trim();
+  return /^\d+$/.test(a) ? options[Number(a) - 1] ?? null : a || null;
 }
 
 type Pick = "setuju" | "ubah" | "tolak";
@@ -257,16 +274,15 @@ const rule = (t: string) => console.log(`\n===== ${t} ${"=".repeat(Math.max(0, 7
 /** The run's own files on its branch (requirements, spec, design...), printed whole for the person to read at G1. */
 async function showPlan(project: string, id: number) {
   const b = `aidlc/run-${id}`;
-  const ls = await sh(["git", "ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`], project);
-  for (const f of ls.exit === 0 ? ls.out.split(/\r?\n/).filter((x) => x.endsWith(".md")) : []) {
+  for (const f of (await names(project, "ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`).catch(() => [])).filter((x) => x.endsWith(".md"))) {
     rule(f);
-    console.log((await sh(["git", "show", `${b}:${f}`], project)).out.trimEnd());
+    console.log((await gitRun(["show", `${b}:${f}`], project)).out.trimEnd());
   }
 }
 /** What the run changed against main, for the person to read at G2. */
 async function showChange(project: string, id: number) {
   rule(`Perubahan aidlc/run-${id} dibanding main`);
-  console.log((await sh(["git", "diff", "--stat", `refs/heads/main...aidlc/run-${id}`], project)).out.trimEnd());
+  console.log((await gitRun(["diff", "--stat", `refs/heads/main...aidlc/run-${id}`], project)).out.trimEnd());
 }
 
 /**
@@ -317,9 +333,9 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
         const opts = r.question.options;
         console.log(`Pertanyaan agent: ${r.question.text}`);
         opts.forEach((o, i) => console.log(`  ${i + 1}. ${o}`));
-        let n = 0;
-        while (!(n >= 1 && n <= opts.length)) n = Number((await ask(`Pilih nomor 1-${opts.length}: `)).trim());
-        r = await engine.answer(r.id, as("Owner"), opts[n - 1]!);
+        let words: string | null;
+        while (!(words = pickAnswer(await ask(`Pilih nomor 1-${opts.length}, atau tulis jawabanmu sendiri: `), opts))) console.log(`Nomornya 1 sampai ${opts.length}. Kalau jawabannya memang angka, tulis lengkap, misalnya "20 baris".`);
+        r = await engine.answer(r.id, as("Owner"), words);
       } else if (r.stage === "parked") {
         const m = pickParked(await ask("Run berhenti. Lanjut / Rencana ulang / Tutup? "));
         if (!m) { console.log("Jawab lanjut, rencana ulang atau tutup."); continue; }
@@ -362,7 +378,8 @@ function pickParked(x: string): "resume" | "replan" | "close" | null {
  * Per-run commands name the project first: `fleet g2 a 1 approve --as Dimas:Approver`.
  */
 async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: MakeAgents): Promise<number> {
-  const [cmd, name, a1, a2] = pos;
+  const [cmd, name, a1, ...rest] = pos;
+  const a2 = choiceOf(cmd, rest);
   if (!opt.fleet || !opt.projects) throw new Usage("fleet needs --fleet <home> and --projects name=dir,name=dir.");
   const pairs = opt.projects.split(",").map((p) => p.split("=") as [string, string | undefined]);
   if (pairs.some(([, d]) => !d)) throw new Usage("--projects takes name=dir pairs, separated by commas.");
@@ -400,8 +417,9 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
   }
 }
 
-/** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. */
+/** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. Ctrl+C ends the project's checks at work too (`proc.ts`). */
 export function main(argv: string[], makeAgents: MakeAgents, defaults: CliDefaults = {}): void {
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(sig, () => process.exit(1));
   runCli(argv, makeAgents, stdinAsk, defaults).then(
     (code) => process.exit(code),
     (e: unknown) => {

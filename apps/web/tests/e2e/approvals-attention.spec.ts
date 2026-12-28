@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { csrfOf, signIn } from "./helpers";
+import { BUN, csrfOf, signIn } from "./helpers";
 
 /**
  * Approval attention and return to the queue (W1-8, D4/D5) on the demo seed (Super Admin's Borobudur archive waits
@@ -22,7 +22,7 @@ const made: Record<string, string> = {};
 function sql(statement: string) {
   const db = URL.parse(process.env.E2E_DB ?? "");
   if (!db?.pathname.endsWith("_e2e")) throw new Error("runs only against the E2E database (E2E_DB, name ending in _e2e)");
-  execFileSync("bun", ["-e", `const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();`], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
+  execFileSync(BUN, ["-e", `const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W18_SQL); await db.close();`], { env: { ...process.env, W18_SQL: statement }, stdio: "inherit" });
 }
 /** `n` waiting archive requests older than the demo's, asked by Super Admin, decided only by `decider`. */
 const fillers = (tag: string, n: number, decider: string, from: string) => sql(`
@@ -45,10 +45,10 @@ async function as(browser: Browser, state: string): Promise<Page> {
 const home = (page: Page) => page.getByRole("region", { name: "Waiting for me" });
 const waitingPanel = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Waiting for me" }) });
 /**
- * The visible Waiting for me panel's count badge, read through retrying assertions only: the panel filter goes by the
+ * The visible Waiting for me panel's count, read through retrying assertions only: the panel filter goes by the
  * heading's role, so a page still held hidden by the page transition (rows and count already in the DOM) never matches.
  */
-const countBadge = (page: Page) => waitingPanel(page).locator("header [data-slot=count-badge]");
+const countBadge = (page: Page) => waitingPanel(page).locator("header [data-slot=panel-count]");
 /** The row the focused element sits in (its data-key), or the focused element's tag when it is not in a row. */
 const focusedRow = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("tr[data-key]")?.dataset.key ?? document.activeElement?.tagName ?? null);
 const rowOf = (page: Page, label: string) => page.locator("tr[data-key]").filter({ hasText: label });
@@ -225,8 +225,9 @@ test("pages that are not about approvals ask nothing of the inbox, on a document
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
   const menu = page.getByRole("navigation", { name: "Menu" });
-  for (const name of ["Users", "Projects", "Activity log", "Profile"]) {
-    await menu.getByRole("link", { name, exact: true }).click();
+  for (const href of ["/users", "/projects", "/audit/activity", "/me"]) { // by address: AI-DLC has a Projects of its own
+    await menu.locator(`a[href="${href}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
   await page.waitForLoadState("networkidle");

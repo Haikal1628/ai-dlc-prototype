@@ -7,7 +7,8 @@
 // (8) every table with a space_id column has row level security forced with the one space_visible policy (or, for a
 // table GLOBAL_OR_SPACE names, the one space_or_global policy), plus only
 // the allowlisted read-only (FOR SELECT) policies, (9) every security definer function of the schema is allowlisted
-// with why it may pass row level security or the app role's grants, (10) only the aidlc worker imports the AI-DLC engine.
+// with why it may pass row level security or the app role's grants, (10) only the aidlc worker imports the AI-DLC engine,
+// (11) a test starts bun by the path of the bun it runs in.
 // Each rule has a fixture that proves it fails.
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -113,6 +114,25 @@ function rawSql(files: File[]): string[] {
 }
 
 /**
+ * (11) A test that starts `bun` or `bunx` by name: on Windows that may be npm's wrapper, whose kill leaves the real
+ * process running (a worker that then takes other tests' jobs), and which breaks code passed with `-e`.
+ */
+function bunByName(files: File[]): string[] {
+  return files.filter((f) => f.file.startsWith("test/") || f.file.includes("/tests/")).flatMap((f) => {
+    const sf = ts.createSourceFile(f.file, f.src, ts.ScriptTarget.Latest, true), hits: string[] = [];
+    const visit = (n: ts.Node) => {
+      const first = ts.isCallExpression(n) && /^Bun\.spawn(Sync)?$/.test(n.expression.getText(sf)) && n.arguments[0];
+      if (first && ts.isArrayLiteralExpression(first) && first.elements[0] && ts.isStringLiteral(first.elements[0]) && /^bunx?$/.test(first.elements[0].text)) {
+        hits.push(`${f.file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}: starts bun by name; use process.execPath`);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return hits;
+  });
+}
+
+/**
  * (6) `file` imported alone by a fresh `bun` process that then calls every exported `…Controller` factory (and
  * `createApp`): exit 0, or the error. Module indexes may import each other; one that uses another module's export at
  * load (not inside a function) fails here with a ReferenceError, whichever index loads first.
@@ -121,7 +141,7 @@ function loadsAlone(file: string, build = true): { ok: boolean; out: string } {
   const code = `const m = await import(${JSON.stringify(file)});
 ${build ? `for (const [k, v] of Object.entries(m)) if (/Controller$/.test(k) || k === "createApp") v();` : ""}
 process.exit(0);`;
-  const r = Bun.spawnSync(["bun", "-e", code], { cwd: ROOT, env: process.env, stderr: "pipe", stdout: "pipe" });
+  const r = Bun.spawnSync([process.execPath, "-e", code], { cwd: ROOT, env: process.env, stderr: "pipe", stdout: "pipe" });
   return { ok: r.exitCode === 0, out: r.stderr.toString() };
 }
 
@@ -287,6 +307,10 @@ describe("module boundaries (apps/api)", () => {
 
   it("no test file sits beside the source", () => {
     expect(misplacedTests(real)).toEqual([]);
+  });
+
+  it("no test starts bun by name", () => {
+    expect(bunByName(real)).toEqual([]);
   });
 
   it("no hand-written SQL statement in src/ outside the migration runner", () => {
@@ -469,6 +493,13 @@ describe("module boundaries: fixtures", () => {
       "src/conformance.test.ts: tests live in modules/<m>/tests/, kernel/tests/ or apps/api/test/, not beside the source",
       "src/modules/audit/service.test.ts: tests live in modules/<m>/tests/, kernel/tests/ or apps/api/test/, not beside the source",
     ]);
+  });
+
+  it("fixture: a test that starts bun or bunx by name fails; its own path, another program and src/ pass", () => {
+    expect(bunByName([
+      f("test/db/a.test.ts", 'const p = Bun.spawnSync(["bunx", "x"]);'), f("src/kernel/tests/integration/b.test.ts", '\nBun.spawn(["bun", "src/worker.ts"], {});'),
+      f("test/c.test.ts", 'Bun.spawn([process.execPath, "bun"]); Bun.spawnSync(["git", "bun"]);'), f("src/db/generate.ts", 'Bun.spawnSync(["bunx", "x"]);'),
+    ])).toEqual(["test/db/a.test.ts:1: starts bun by name; use process.execPath", "src/kernel/tests/integration/b.test.ts:2: starts bun by name; use process.execPath"]);
   });
 
   it("fixture: SELECT…FROM, INSERT INTO, UPDATE…SET and DELETE FROM in a string or template fail; expressions and prose pass", () => {

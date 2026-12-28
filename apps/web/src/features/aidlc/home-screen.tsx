@@ -17,6 +17,7 @@ import { HomeNew } from "./home-new";
 import { DecisionBell } from "./top-bar";
 import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
+import { useAidlcReadAgain } from "./use-aidlc-home";
 import { useNow } from "./store";
 import { homePart, viewOf } from "./home-v4-model";
 import { StaleNotice } from "./components/stale-notice";
@@ -47,6 +48,7 @@ export function AidlcHomeScreen() {
   const part = homePart(all.data?.projects ?? [], project, search.get("part"));
   const parts = all.data?.projects.find((p) => p.id === project)?.parts ?? [];
   const q = useAidlcHome(project ?? undefined, range, part);
+  useAidlcReadAgain(30);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && !!q.data);
   const setParam = (k: "range" | "part" | "view", v: string | null) => {

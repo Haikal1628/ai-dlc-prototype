@@ -2,10 +2,11 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import { StepCostLimit, type AgentInput, type Agents, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
+import { CallFailed, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
+import { placeDeployGuide, removeDeployGuide } from "./deploy-guide";
 import { typedBlocks } from "./typing";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
@@ -26,7 +27,7 @@ import { progressBlock, qaChecksIn } from "@starterkit/shared/aidlc/qa-progress"
  *   thing and only warns: past it the run goes on (PRD 0.64).
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
-export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
+export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
 /**
  * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
@@ -38,7 +39,7 @@ export function cliPath(found: string): string {
   return existsSync(exe) ? exe : found;
 }
 const bin = () => cliPath(Bun.which("claude") ?? "claude");
-export const claudeCli: Runner = (args, cwd, timeoutMs, onLine) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), onLine);
+export const claudeCli: Runner = (args, cwd, timeoutMs, onLine, signal) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), { onLine, signal });
 /** `claude --version`, e.g. "2.1.348". */
 export async function cliVersion(cwd: string): Promise<string> {
   const v = await sh([bin(), "--version"], cwd, 30_000);
@@ -262,7 +263,7 @@ export function agentWatcher(dir: string, qa?: { attempt: number; count: number 
     return [];
   };
 }
-interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
+interface Called { ok: boolean; meter: CallMeter; structured: unknown; message: string; effort: string }
 
 function parseOut(r: Ran): Record<string, unknown> | null {
   const text = (r.stdout ?? r.out).trim();
@@ -291,7 +292,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     // The plan check is none of the agents: its work is not shown as one of theirs.
     const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
-    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
+    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.tries ?? i.attempt);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
@@ -301,9 +302,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
     const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
     if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
-    const rules = placeSlopRules(role, i.dir, i.runDir);
+    const rules = placeSlopRules(role, i.dir, i.runDir), guide = await placeDeployGuide(role, i);
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide),
       "--append-system-prompt", SYSTEM[role],
       ...(shown ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
@@ -318,26 +319,32 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const watch = shown ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
       const progress = role === "qa" ? { attempt: i.attempt, count: shortPlan(i.run.planSummary, i.run.baselineVersion)?.criteria.length ?? 0 } : undefined;
       const see = watch ? agentWatcher(i.dir, progress) : null;
-      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined, i.signal);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
       if (rules.length) removeSlopRules(i.dir, i.runDir);
+      if (guide) removeDeployGuide(i);
     }
-    const j = parseOut(r);
+    // Cut off by a person: no answer to judge in any role (QA's would read as inconclusive).
+    if (r.stopped === "asked") throw new Error(`${ACTOR[role]} run was stopped by a person.`);
+    const j = parseOut(r), ms = num(j?.duration_ms) || r.ms;
+    // Only the CLI's own last line says what the call cost: one cut off at its time limit, or that crashed, never wrote it.
+    const meter: CallMeter = typeof j?.total_cost_usd === "number" ? { cost: num(j.total_cost_usd), ms } : { cost: 0, ms, lost: true };
     // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
-    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit({ cost: num(j.total_cost_usd), ms: num(j.duration_ms) || r.ms }, l.usd);
-    const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
-    return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
+    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit(meter, l.usd);
+    const message = typeof j?.result === "string" && j.result ? j.result
+      : r.stopped ? `it was still running after ${l.minutes} minutes` : r.out.trim().slice(-500) || `exit ${r.exit}`;
+    return { ok: r.exit === 0 && !!j && j.is_error !== true, meter, structured: j?.structured_output, message, effort };
   }
   async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
-    if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
+    if (!c.ok || !c.structured || typeof c.structured !== "object") throw new CallFailed(`${ACTOR[role]} run ended without an answer: ${c.message}`, c.meter);
     const s = c.structured as Record<string, unknown>;
     const question = asQuestion(s.question);
     const strings = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === "string" && d.trim() !== "") : []);
     const defaults = strings(s.defaults), departures = strings(s.departures);
-    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
+    return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
   const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
@@ -357,19 +364,19 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const c = await call("security", i, SECURITY_SCHEMA);
       const findings = c.ok ? parseSecurity(c.structured) : null;
       // Fail closed: an answer that is missing or off the schema is not "no finding"; the run parks for a person.
-      if (!findings) throw new Error(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`);
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, findings };
+      if (!findings) throw new CallFailed(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`, c.meter);
+      return { meter: c.meter, effort: c.effort, findings };
     },
     async planCheck(i): Promise<PlanCheckOut> {
       const c = await call("planCheck", i, PLAN_CHECK_SCHEMA);
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, check: c.ok ? planCheckOf(c.structured) : null };
+      return { meter: c.meter, effort: c.effort, check: c.ok ? planCheckOf(c.structured) : null };
     },
     async qa(i): Promise<QaOut> {
       const c = await call("qa", i, QA_SCHEMA);
       const a = c.ok ? parseQa(c.structured) : null;
-      if (a) return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...a };
+      if (a) return { meter: c.meter, effort: c.effort, ...a };
       const none: Finding[] = [{ criterion: "QA output", met: false, evidence: c.ok ? "The answer did not match the verdict schema." : `QA did not finish: ${c.message}` }];
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
+      return { meter: c.meter, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
     },
   };
 }

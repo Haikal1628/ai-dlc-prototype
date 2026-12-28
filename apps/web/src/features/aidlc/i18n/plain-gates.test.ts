@@ -5,9 +5,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EVENT_TEXTS, type EventTextKey } from "@starterkit/shared/aidlc/event-texts";
 import { describe, expect, it } from "vitest";
+import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
+import { ACTION_LABEL } from "@starterkit/shared/audit";
 import { en } from "./en";
 import { id } from "./id";
 import { LOG_WORDS, ROSTER_WORDS } from "./log";
+import { technical } from "./technical.test-util";
 
 const CODE = /\bG[123]\b|Goal Baseline/;
 // evidence.baseline: plain words first, the technical name in brackets (Alvien, 2026-12-17; components/cards.test.ts).
@@ -20,6 +23,25 @@ describe("no gate codes in what people read", () => {
   });
   it("English", () => expect(coded(en)).toEqual([]));
   it("Indonesian", () => expect(coded(id)).toEqual([]));
+});
+
+/** What the Activity tab shows of a run's log: its own words, else the recorded sentence. */
+const logShown = (lang: "en" | "id") => ({
+  ...Object.fromEntries(Object.entries(EVENT_TEXTS).map(([k, text]) => [k, LOG_WORDS[k as keyof typeof LOG_WORDS]?.[lang] ?? text])),
+  ...Object.fromEntries(Object.entries(ROSTER_WORDS).map(([k, w]) => [`roster.${k}`, w[lang]])),
+});
+
+describe("no technical words in what people read", () => {
+  it("fixture: each word is caught in both languages; a value to fill in, the name in brackets and the verb run are not", () => {
+    expect(technical({ a: "CI is running.", b: "Moved to the full path", c: "Rework 1 of 2", d: "Close this run?", e: "Merged", f: "The checks run now.", g: "Waits for #{run}.", h: "Automatic checks (CI)" }, "en")).toEqual(["a", "b", "c", "d", "e"]);
+    expect(technical({ a: "Putaran CI", b: "Jalur ringan", c: "rework 1", d: "Tutup run ini?", e: "Di-merge", f: "Pemeriksaan berjalan", g: "Menunggu #{run}.", h: "Penilaian agent QA (verdict)" }, "id")).toEqual(["a", "b", "c", "d", "e"]);
+  });
+  for (const [lang, m] of [["en", en], ["id", id]] as const) {
+    it(`the site's words (${lang})`, () => expect(technical(m, lang)).toEqual([]));
+    it(`a run's log as shown (${lang})`, () => expect(technical(logShown(lang), lang)).toEqual([]));
+    it(`the names of who works (${lang})`, () => expect(technical(Object.fromEntries(Object.entries(ACTOR_NAMES).map(([k, n]) => [k, n[lang]])), lang)).toEqual([]));
+  }
+  it("the activity log's names of AI-DLC changes", () => expect(technical(Object.fromEntries(Object.entries(ACTION_LABEL).filter(([k]) => k.startsWith("aidlc."))), "en")).toEqual([]));
 });
 
 // The two ways a request goes are said as what they mean (teks-ringkas.html part 5, PRD 12.4): a small change goes straight to

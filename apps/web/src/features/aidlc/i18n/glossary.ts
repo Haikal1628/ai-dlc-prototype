@@ -14,8 +14,11 @@ export const GLOSSARY: readonly Term[] = [
   { en: "paused", id: "diparkir", avoid: ["ditangguhkan", "dijeda"] },
   { en: "Triage", id: "Triage", avoid: ["triase"], kept: true },
   { en: "Kill switch", id: "Kill switch", avoid: ["tombol darurat", "sakelar mati"], kept: true },
-  // The project roles and the request keep their English names in id.ts (projectRole.*, "Request baru", PRD 12.4).
-  { en: "Request", id: "Request", avoid: [], kept: true },
+  // The project roles, the request, the project and the agents keep their English names in id.ts (projectRole.*, "Request
+  // baru", PRD 12.4). A request is never also called a run: one thing, one name.
+  { en: "Request", id: "Request", avoid: ["permintaan", "permintaannya", "run"], kept: true },
+  { en: "Project", id: "Project", avoid: ["proyek", "proyeknya"], kept: true },
+  { en: "Agent", id: "Agent", avoid: ["agen", "agennya"], kept: true },
   { en: "Product Owner", id: "Product Owner", avoid: [], kept: true },
   // Decision 31 (revised): the final approval seat is the Admin's (names.ts); Tech Lead no longer exists.
   { en: "Admin", id: "Admin", avoid: [], kept: true },

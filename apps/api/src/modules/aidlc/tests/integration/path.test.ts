@@ -65,7 +65,7 @@ describe("move a light run to the full path", () => {
     const full = await place(1, FULL);
     const r = await move("owen", full, { to: "full", reason: "" });
     expect(r.status).toBe(409);
-    expect((await json(r)).error.message).toBe("This run is already on the full path.");
+    expect((await json(r)).error.message).toBe("This request already gets a plan first.");
     expect(await entries()).toHaveLength(0);
   });
 

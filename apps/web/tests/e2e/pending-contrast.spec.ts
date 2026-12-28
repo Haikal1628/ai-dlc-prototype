@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
+import { hydrated } from "./helpers";
 
 /**
  * WCAG 1.4.3 while a list is pending (packages/ui/src/ds/data-table.tsx): the kept rows stay at full contrast and the
@@ -37,6 +38,7 @@ for (const scheme of ["light", "dark"] as const) test(`a pending list keeps its 
   const table = page.getByRole("table", { name: "Users", exact: true });
   await page.goto("/users");
   await expect(table.getByRole("link", { name: "Admin User", exact: true })).toBeVisible();
+  await hydrated(page);
   const rest = await ratios(page);
   let release!: () => void;
   const held = new Promise<void>((r) => { release = r; });
@@ -74,9 +76,9 @@ for (const [width, height, touch] of [[1024, 768, false], [390, 844, true]] as c
   const table = page.getByRole("table", { name: "Users", exact: true });
   await page.goto("/users");
   await expect(table.getByRole("link", { name: "Admin User", exact: true })).toBeVisible();
-  // SSR rows can be visible before the native select has its change handler. Sorting uses Next's patched
-  // history API; wait for that client setup before measuring and dispatching the change (as in audit-investigation).
-  await page.waitForFunction(() => !/\[native code\]/.test(String(history.pushState)));
+  // The rows show before React runs them, and the starter kit's page is drawn anew when its chunk arrives: a table
+  // measured before that is no longer on the page.
+  await hydrated(page);
   const row = page.locator('[data-slot="record-search"]').filter({ visible: true });
   const geometry = async () => ({ row: await row.evaluate((e) => e.getBoundingClientRect().height), table: await table.evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY)) });
   const rest = await geometry();

@@ -73,7 +73,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Case title="Network: waiting on G2, seen by someone who does not decide" network={networkOf(flow("g2"), L(1, 0, 0))} now={t("line.verified")} />
       <Case title="Network: light path, building" network={networkOf(flow("building", { light: true }), L(0, 0, 0, true))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: parked at QA, limits used, seen by the Admin who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
-        now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
+        now={t("line.parked", { what: parkedWhat, who: t("line.waitThe", { actor: a("Admin") }) })} />
       <Case title="Network: all six agents, sent back by the QA Engineer" initial="ci>qa" now={t("line.building", { actor: a("Builder") })}
         network={networkOf(flow("building"), L(0, 1, 0), { sentBackBy: "qa", ran: new Set(["security"]), rail: RAIL.map((x) => (x.state === "skipped" ? { ...x, state: "done" } : x)) })} />
     </>

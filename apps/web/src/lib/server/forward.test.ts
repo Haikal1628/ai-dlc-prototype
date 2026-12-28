@@ -91,6 +91,17 @@ describe("forward (app/api/[...path])", () => {
     expect(without!.headers.get("authorization")).toBeNull();
   });
 
+  it("a read its page made by itself says so to the API; a stream always does, a change never", async () => {
+    const seen = fakeApi(ok), own = { "x-unattended": "1" };
+    await sealCookie(jar);
+    for (const [path, init] of [
+      ["/api/users", { headers: own }], ["/api/users", {}], ["/api/users", { headers: { "x-unattended": "yes" } }],
+      ["/api/users", { method: "POST", headers: { ...own, "x-csrf-token": TEST_CSRF } }], ["/api/notifications/stream", {}],
+      ["/api/spaces/f0000000-0000-4000-8000-000000000001/aidlc/stream", {}],
+    ] as [string, RequestInit][]) await at(path, init);
+    expect(seen.map((r) => r.headers.get("x-unattended"))).toEqual(["1", null, null, null, "1", "1"]);
+  });
+
   it("SSE uses the cookie session, streams frames and disables buffering without relaying arbitrary headers", async () => {
     const seen = fakeApi(() => new Response("event: sync\ndata: {}\n\n", { headers: {
       "content-type": "text/event-stream", "cache-control": "no-cache, no-store, no-transform", "x-private": "hidden",

@@ -71,7 +71,7 @@ describe("starterConfig", () => {
 
   it("the Software Engineer may change the repository's own top-level parts (never .aidlc, .git or the locked tests)", () => {
     const c = starterConfig({ testScript: true, entries: [{ name: "src", dir: true }, { name: "package.json", dir: false }, { name: ".aidlc", dir: true }, { name: ".git", dir: true }, { name: "test", dir: true }] });
-    expect(c.builderPaths).toEqual(["src/", "package.json", "test/", "index.html", "README.md"]);
+    expect(c.builderPaths).toEqual(["src/", "package.json", "test/", "index.html", "README.md", ".gitignore"]);
     // A repository with only a README: the first request must be able to add src/ (the gate refused it).
     expect(starterConfig({ testScript: false, entries: [{ name: "README.md", dir: false }] }).builderPaths).toContain("src/");
     expect(c.lockedPaths).toEqual(["test/acceptance/"]);
@@ -79,7 +79,7 @@ describe("starterConfig", () => {
   });
 
   it("an empty repository gets the usual starting parts", () => {
-    expect(starterConfig({ testScript: false, entries: [] }).builderPaths).toEqual(["src/", "test/", "index.html", "package.json", "README.md"]);
+    expect(starterConfig({ testScript: false, entries: [] }).builderPaths).toEqual(["src/", "test/", "index.html", "package.json", "README.md", ".gitignore"]);
   });
 });
 

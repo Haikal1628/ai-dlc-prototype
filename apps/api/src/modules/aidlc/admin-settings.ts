@@ -6,7 +6,7 @@ import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { AdminAgentBody, AdminAgentsDto, AdminKillHistoryDto, AdminKillHistoryPage, AdminKillHistoryQuery, AdminPolicyBody, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError, isUniqueViolation } from "../../kernel/errors";
+import { isUniqueViolation } from "../../kernel/errors";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { activity, recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
@@ -14,6 +14,7 @@ import { withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcSpaceIds, requireAppAdmin } from "./admin-access";
 import { latestOrgPolicy, type OrgPolicy, orgVersionName } from "./org-policy";
+import { refuse } from "./refuse";
 import { aidlcPolicy, aidlcRuns as r } from "./schema";
 
 /** The activity entries `setOrgKill` writes: one per real change of the organisation's switch. */
@@ -47,7 +48,6 @@ const rulesOf = (x: OrgPolicy | null) => ({
   lightMaxFiles: x?.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x?.lightMaxLines ?? POLICY.lightMaxLines, slaHours: x?.slaHours ?? DEFAULT_SLA_HOURS,
   extraAreas: x?.extraAreas ?? [], agentsOff: x?.agentsOff ?? [],
 });
-const STALE = "Another Admin saved the ground rules meanwhile. Reload the page to see their change, then save yours again.";
 
 async function savedBy(tx: InTx, x: OrgPolicy | null): Promise<string | null> {
   if (!x?.createdBy) return null;
@@ -75,12 +75,12 @@ function saveVersion(ctx: Ctx, base: number | null, change: (now: ReturnType<typ
     const actor = await currentMutationActor(tx, ctx, null, "request");
     requireAppAdmin(actor);
     const x = await latestOrgPolicy(tx);
-    if ((x?.version ?? null) !== base) throw new ApiError("invalid_state", STALE);
+    if ((x?.version ?? null) !== base) throw refuse("invalid_state", "refusal.rulesStale");
     const before = rulesOf(x), after = change(before);
     if (JSON.stringify(after) !== JSON.stringify(before)) {
       const version = (x?.version ?? 0) + 1;
       await tx.insert(aidlcPolicy).values({ version, ...after, createdBy: actor.user.id }).catch((e: unknown) => {
-        if (isUniqueViolation(e)) throw new ApiError("invalid_state", STALE);
+        if (isUniqueViolation(e)) throw refuse("invalid_state", "refusal.rulesStale");
         throw e;
       });
       await recordActivity(tx, actor, entry(before, after));

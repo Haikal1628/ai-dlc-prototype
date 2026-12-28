@@ -18,7 +18,7 @@ Tambahan 28 Desember 2026: temuan mesin agent untuk Haikal ada di [bagian 4.1](#
 1. `git pull`, `bun install`, lalu `bun run db:migrate` (ada migrasi baru: `0056_aidlc_attachments`).
 2. `bun run dev` menyalakan web (:3000), API (:4000), dan worker sekaligus. Jangan menyalakan worker kedua. Tanpa worker, project
    baru berhenti di "Setting up" dan request tidak pernah jalan. Menyimpan berkas di `apps/api`, `apps/engine`, atau
-   `packages/shared` membuat worker mulai lagi, dan langkah AI yang sedang berjalan ikut terputus.
+   `packages/shared` membuat worker mulai lagi, sesudah langkah AI yang sedang berjalan selesai (`scripts/dev-worker.ts`).
 3. Buka `/aidlc` di lebar 1280 px ke atas.
 
 Setelan di `apps/api/.env` (penjelasan di `apps/api/.env.example`):
@@ -119,6 +119,11 @@ Dibaca dari kode di `4d020809`, belum dicoba dengan Claude sungguhan. Arahan Alv
 dianalisis sesudahnya**, jadi urutannya menurut pengaruh ke kualitas hasil. Sesi AI Alvien mengerjakan web utama dan Admin, dan
 tidak mengambil nomor T. Yang bertanda "Alvien" mengubah keputusan lama: tanyakan dulu sebelum dibangun.
 
+**Status 28 Des 2026 (Haikal, PRD 1.34 bagian 18.8):** T2, T3, T8, dan T9 selesai. T1 separuh: dokumen dan sketsa tidak lagi dihitung
+dan arahan "jauh di bawahnya" dihapus; angka batasnya menunggu Alvien. T4 belum: ini fitur sendiri, rancangannya diajukan dulu. T5
+separuh: UI/UX Designer menyala di aplikasi baru (PRD 1.33); Solution Architect dan Security Engineer menunggu Alvien. T6 menunggu
+Alvien karena memakan biaya, T7 menunggu sandbox (K3).
+
 | # | Temuan | Akibat | Mulai dari | Saran | Ukuran |
 | --- | --- | --- | --- | --- | --- |
 | T1 | Batas 400 baris per perubahan menghitung dokumen dan sketsa juga, dan agent diminta jauh di bawahnya | Hasil cenderung minimal. Di run #3 perubahan UI/UX Designer 515 baris ditolak seluruhnya | `gate.ts:119`, `prompts.ts:298`, `starterConfig` di `packages/shared/src/aidlc/new-project.ts:93` | Jangan hitung dokumen dan sketsa, naikkan batas untuk jalur penuh. Angkanya: Alvien. Nilainya tersimpan di `.aidlc/project.json` tiap project, jadi project lama perlu ikut diperbarui | S |
@@ -150,9 +155,8 @@ kualitas hasil, tetapi T9 sebaiknya masuk sebelum analisis biaya.
   | `apps/api`, modul lain | 1.028 | 61 di `reports`, 3 di `boundaries.test.ts`, 1 di `mappings`, 3 di `audit` (mengisi 200 ribu baris butuh lebih dari 5 detik di laptop ini) |
 
   Yang di `boundaries` dan `mappings` karena Bun di Windows menolak karakter tertentu pada perintah `bun.cmd`. Tes yang gagal hanya
-  saat laptop berat sudah diulang dan lulus. Dua hal yang perlu diketahui kalau tes API dibagi beberapa bagian:
-  `kernel/tests/integration/jobs.test.ts` di Windows meninggalkan dua proses, dan worker di dalamnya mengambil pekerjaan tes lain di
-  database yang sama; `approvals/tests/integration/recipient-jobs.test.ts` baru lulus sesudah ada tes lain yang menyalakan aplikasinya.
+  saat laptop berat sudah diulang dan lulus. Dua hal yang perlu diketahui kalau tes API dibagi beberapa bagian: worker di dalam
+  `kernel/tests/integration/jobs.test.ts` mengambil pekerjaan tes lain di database yang sama; `approvals/tests/integration/recipient-jobs.test.ts` baru lulus sesudah ada tes lain yang menyalakan aplikasinya.
 - Connect GitHub: yang dicoba di browser baru alamat yang ditolak. Jalur berhasilnya baru dites dengan jawaban GitHub tiruan.
 - Undangan lewat email, sumber GitHub privat, dan batas unggahan lambat belum pernah dibuktikan.
 - B1 dan B9 sudah dipakai di satu run nyata dengan Claude (project "Daftar tugas", bagian 2). B8 (foto) belum: dites dengan agent

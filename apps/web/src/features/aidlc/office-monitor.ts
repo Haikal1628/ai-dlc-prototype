@@ -10,7 +10,7 @@ import { blockFile, hiddenParts, noLinesWhy } from "./hidden-model";
 import type { T } from "./i18n";
 import type { TermBlock } from "./live-activity";
 import { liveFiles, liveText, quietBlocks, type LiveFile } from "./live-files";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import { stepStartedAt } from "./now-model";
 import type { OfficeScene, OfficeWho } from "./office-model";
 import { qaProgress, qaRound } from "./qa-progress-model";

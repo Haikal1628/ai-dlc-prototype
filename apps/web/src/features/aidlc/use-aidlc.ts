@@ -6,6 +6,7 @@ import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestP
 import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcReviewBody, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
+import { LIVE_LOOK_MS, liveMoving } from "@starterkit/shared/aidlc/live-check";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcOpenRequests, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
@@ -27,7 +28,21 @@ export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" =
 
 export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
-  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound });
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const a = x.state.data?.liveApp; return a ? liveEvery(a.off, a.check) : false; } });
+}
+/**
+ * The live version's state changes without a change of a request, which is all the stream tells of: asked soon after a person
+ * turned it off or on, and often while it waits for a deploy key, since the worker starts it seconds after that is filled in.
+ */
+export const liveEvery = (...at: Parameters<typeof liveMoving>) => (liveMoving(...at) ? LIVE_LOOK_MS / 10 : at[1]?.why === "key" ? LIVE_LOOK_MS / 3 : LIVE_LOOK_MS * 2);
+
+/** Turn the project's live app off, with a reason, or on again (PRD 8.6); every AI-DLC read is then asked again. */
+export function useLiveSwitch(space: string) {
+  const qc = useQueryClient();
+  return useCallback(async (on: boolean, reason = "") => {
+    await api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project/live`, { method: "POST", body: JSON.stringify(on ? { on } : { on, reason }) });
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+  }, [qc, space]);
 }
 
 /** Where a project lives (its space), for the project page's address (PRD 12.4). A 404 is final. */
@@ -147,7 +162,7 @@ export function useAidlcWaitingForMe() {
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);
-  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound });
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const d = x.state.data; return d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
   const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }
@@ -172,18 +187,6 @@ export function useAidlcLive(space: string) {
   return retryAt;
 }
 
-/**
- * A page whose rows come from many spaces (Decisions) has no one stream to follow: its reads, the sidebar's counts with
- * them, are asked again every `seconds` while the page is in view.
- */
-export function useAidlcReadAgain(seconds: number) {
-  const qc = useQueryClient();
-  useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") void qc.invalidateQueries({ queryKey: AIDLC_KEY }, { cancelRefetch: false }); }, seconds * 1000);
-    return () => clearInterval(id);
-  }, [qc, seconds]);
-}
-
 /** A run's events in log order, 100 a page. */
 export function useAidlcEvents(space: string, id: string, page = 1) {
   const { key, url } = aidlcEvents(space, id, page);
@@ -199,9 +202,9 @@ export function useAidlcActions(space: string) {
   const t = useT();
   const qc = useQueryClient();
   const running = useRef(false);
-  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "review" | null>(null);
+  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "stop" | "review" | null>(null);
   const [problem, setProblem] = useState<Words | null>(null);
-  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "review", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "stop" | "review", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
     if (running.current) return false;
     running.current = true;
     setBusy(kind); setProblem(null);
@@ -230,6 +233,13 @@ export function useAidlcActions(space: string) {
     return run("path", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ to: "full", reason }) }),
       (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
   }, [qc, run, space]);
+  // PRD 1.34: stops this one request, paused where it is; the route checks who may again.
+  const stop = useCallback((id: string, reason: string) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/stop` as const;
+    return run("stop", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ reason }) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
   // PRD 11.1: a person's check of QA's result; the route checks the seat and the verdict again.
   const review = useCallback((id: string, body: AidlcReviewBody) => {
     const { key } = aidlcRun(space, id);
@@ -240,5 +250,5 @@ export function useAidlcActions(space: string) {
   const submit = useCallback((body: SubmitAidlcRunBody) =>
     run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
-  return { decide, moveFull, review, submit, busy, problem, clearProblem: () => setProblem(null) };
+  return { decide, moveFull, stop, review, submit, busy, problem, clearProblem: () => setProblem(null) };
 }

@@ -1,5 +1,6 @@
 import { actorName, type Lang } from "@starterkit/shared/aidlc/names";
 import type { Actor } from "@starterkit/shared/aidlc/run";
+import type { ErrorReason } from "@starterkit/shared/contracts/common";
 import { formatDate, formatDateTime, monthsIn } from "@starterkit/ui/lib/format";
 import type { en } from "./en";
 
@@ -22,6 +23,8 @@ export const fill = (text: string, vars: Record<string, string | number> = {}) =
 export interface T {
   <K extends MessageKey>(key: K, ...vars: Vars<K>): string;
   lang: Lang;
+  /** A sentence the server kept (`ErrorReason`), said by its key; null where it gave none or a newer server's key is not here yet. */
+  reason(r: ErrorReason | null): string | null;
   /** An agent's or a person's role as a job name (decision 19), from the shared map. */
   actor(a: Actor): string;
   /** A day ("19 Dec", "19 Des") and a day with its time, through format.ts, with the month in the viewer's language. */
@@ -33,6 +36,7 @@ export interface T {
 export function makeT(lang: Lang, messages: Messages): T {
   const t = (<K extends MessageKey>(key: K, ...vars: Vars<K>) => fill(messages[key], vars[0] as Record<string, string | number> | undefined)) as T;
   t.lang = lang;
+  t.reason = (r) => { const said = r && (messages as Partial<Record<string, string>>)[r.key]; return said ? fill(said, r.values) : null; };
   t.actor = (a) => actorName(a, lang);
   t.date = (ms) => monthsIn(lang, formatDate(ms));
   t.dateTime = (ms) => monthsIn(lang, formatDateTime(ms));

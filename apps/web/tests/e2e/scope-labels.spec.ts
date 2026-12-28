@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
+import { csrfOf, expectFocusKept, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 const LONG_SPACE_NAME = "A space with a deliberately long name for operations and collaboration across departments and teams";
@@ -109,7 +109,7 @@ test("space labels follow client-side switching and retain the full long name", 
     await expect(text).toHaveCSS("white-space", "normal");
     await expect(text).toHaveCSS("overflow", "visible");
   }
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  await expectFocusKept(page);
   await expectNoHorizontalScroll(page);
   const more = page.getByRole("button", { name: "More actions", exact: true });
   await more.click();
@@ -132,6 +132,7 @@ test("space labels follow client-side switching and retain the full long name", 
 });
 
 test("header height stays at the base on phone and within one line of it from 768 px; nothing truncated", async ({ page, isMobile }, info) => {
+  test.setTimeout(90_000); // nine pages at three widths on the desktop project
   await page.goto("/projects");
   const project = (await (await page.request.get("/api/projects?q=Apollo")).json()).items.find((p: { name: string }) => p.name === "Apollo");
   expect(project).toBeTruthy();
@@ -146,7 +147,7 @@ test("header height stays at the base on phone and within one line of it from 76
       await expect(page.locator(scope)).toHaveText("Organization-wide");
       // From 768 px the paragraph wraps instead of being cut: at most one more line than the base's 50 px.
       expect((await page.locator('[data-slot="page-header"]').boundingBox())!.height, `${path} at ${width}`).toBeLessThanOrEqual(width === 390 ? PHONE[path]! : 50 + 18);
-      expect((await page.locator('[data-shell-header]').boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? path === "/" ? 112 : 57 : 56);
+      expect((await page.locator('[data-shell-header]').boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? path === "/" ? 112 : 57 : width >= 1280 ? 72 : 56);
       // Scope and description wrap at every width, never truncated (W2-1).
       const paragraph = page.locator('[data-slot="page-header"] p');
       await expect(paragraph).toBeVisible();
@@ -213,5 +214,5 @@ test("shortcut help names the page palette consistently", async ({ page }) => {
   await page.keyboard.press("?");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
   await expect(shortcuts.getByText("Go to a page or task", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
 });

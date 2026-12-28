@@ -23,12 +23,13 @@ beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "aidlc-prompt-")).repla
 afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); }); // rmSync("") empties the working folder
 
 describe("no attachments: every role's prompt is what it was, byte for byte", () => {
-  // The prompts of 23 Dec 2026 before this block, for this input with dir "D:/nowhere/w".
+  // The prompts of 23 Dec 2026 before this block, for this input with dir "D:/nowhere/w". QA's and Security's are those of
+  // 28 Dec 2026: the title over the diff no longer says "code only", since the deploy settings are in it.
   const TODAY: Record<string, string> = {
     planner: "02e8315b5f92fa7d15da4481fad2621165dc595df038574fafc0fc9d0087b5ce", builder: "e11b6a42b94cfd782bf7c43695a7709654fd4bcd14dc36f52b139f4e1f15f6be",
-    qa: "29c8b97f44a0111f586d77f59f713684e03cceb587b35c388ebd911edfe9d8c9", planCheck: "ddb6e5567f5591415fa3c66f913befbf33558aca3792f9a91ba62b860888f362",
+    qa: "27088f9c062b03dfdf57c8e9acddb1d4cca4173dc5d21235790ed89dcc3c791c", planCheck: "5a848f71842423569ebdaad62cb1f0d8bd3db3248e96aaecc184955441a1dd47",
     architect: "8590fa0fd0bc99f7f22a6edbf6cc95fa63202c696c05707c15ec9b6fa057c827", designer: "8590fa0fd0bc99f7f22a6edbf6cc95fa63202c696c05707c15ec9b6fa057c827",
-    security: "29c8b97f44a0111f586d77f59f713684e03cceb587b35c388ebd911edfe9d8c9",
+    security: "27088f9c062b03dfdf57c8e9acddb1d4cca4173dc5d21235790ed89dcc3c791c",
   };
   test.each(Object.keys(SYSTEM) as (keyof typeof SYSTEM)[])("%s", (role) => {
     const p = taskPrompt(role, { ...input(), dir: "D:/nowhere/w" }, PATHS);

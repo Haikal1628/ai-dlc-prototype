@@ -89,7 +89,7 @@ describe("the numbers", () => {
     const live = await json(await call("GET", URL, { token: admin }));
     expect(live).toMatchObject({ range: "30d", capped: false, cap: 2000 });
     expect(live).not.toHaveProperty("kind");
-    expect(live.total).toMatchObject({ runs: 3, settled: 3, delivered: 2, cost: 0.9 });
+    expect(live.total).toMatchObject({ runs: 3, settled: 3, delivered: 2, cost: 0.9, approved: { asIs: 2, oneRound: 2 }, pass3: { tasks: 0, passed: 0, triesPassed: 0 } });
     expect(live.total.cvd).toBeCloseTo(0.45, 6);
     // L4 (PRD §11.2): the live runs alone; the recorded one and the simulation are not a live pilot.
     expect(live.livePilot).toEqual({ runs: 2, settled: 2, delivered: 1 });

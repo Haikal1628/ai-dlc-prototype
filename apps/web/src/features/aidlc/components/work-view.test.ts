@@ -68,7 +68,7 @@ describe("See the work: the Software Engineer view", () => {
     // Polish against mockup B: plain headline, a solid role-coloured avatar, labelled stage pills, file tabs, "Line n".
     expect(en).toContain("Code and its own tests handed in");
     expect(en).not.toContain("(effort medium)");
-    expect(en).toMatch(/data-slot="work-avatar"[^>]*text-role-on[^>]*bg-role-se[^>]*><span data-slot="role-glyph" data-role="Builder"/);
+    expect(en).toMatch(/data-slot="work-avatar"[^>]*bg-role-se text-role-on[^>]*><span data-slot="role-glyph" data-role="Builder"/);
     expect(en.match(/data-slot="role-node"/g)).toHaveLength(8);
     expect(en).not.toContain('data-slot="work-step"');
     expect(en).not.toContain("plain-stepper");

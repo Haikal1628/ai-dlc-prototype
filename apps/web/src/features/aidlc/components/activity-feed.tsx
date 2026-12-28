@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/toolt
 import type { ActivityEntry, DocKey } from "../activity-entries";
 import type { DecisionResult } from "../detail-model";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { storedText } from "../stored-text";
 import { usdText } from "../run-page";
 import { FLOW_ICON, whoName } from "./flow-stepper";
@@ -18,13 +18,13 @@ import { agoText } from "./status-line";
 
 const BASIS_ICON: Record<RunEvent["basis"], IconData> = { evidence: ShieldIcon, narrative: CommentIcon, decision: PersonIcon };
 /** A decision's dot and title take its result; every other dot is the actor's own colour. */
-const DECISION_DOT: Record<DecisionResult, string> = { approved: "bg-healthy-mark", changes: "bg-degraded-mark", rejected: "bg-stopped-mark" };
+const DECISION_DOT: Record<DecisionResult, string> = { approved: "bg-healthy-mark text-bg", changes: "bg-degraded-mark text-bg", rejected: "bg-stopped-mark text-bg" };
 const DECISION_INK: Record<DecisionResult, string> = { approved: "text-healthy-ink", changes: "text-degraded-ink", rejected: "text-stopped-ink" };
 const DOCS: readonly DocKey[] = ["request", "baseline", "spec", "tests"];
 
-function dotFill(e: ActivityEntry): string {
+export function dotFill(e: ActivityEntry): string {
   if (e.decision) return DECISION_DOT[e.decision];
-  if (e.who.kind === "system") return "bg-fg-3";
+  if (e.who.kind === "system") return "bg-fg-3 text-bg";
   return roleFill(e.who.kind === "agent" ? e.who.actor : e.who.role);
 }
 
@@ -75,7 +75,7 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
               <span aria-hidden="true" className={cn("absolute left-5 w-0.5 -translate-x-1/2 bg-line", i === 0 ? "top-1/2" : "top-0", i === shown.length - 1 ? "bottom-1/2" : "bottom-0", shown.length === 1 && "hidden")} />
               <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => toggle(r.seq)}
                 className="relative flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left outline-none transition-colors duration-(--dur-fast) hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-                <span aria-hidden="true" className={cn("relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-role-on", dotFill(r))}>
+                <span aria-hidden="true" className={cn("relative z-10 grid size-7 shrink-0 place-items-center rounded-full", dotFill(r))}>
                   <Icon icon={FLOW_ICON[r.step]} size={15} />
                 </span>
                 <span className="min-w-0 flex-1 text-body-sm">

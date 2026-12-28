@@ -9,7 +9,7 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CodeIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { workSteps } from "../doc-model";
 import { LEVELS, securityView } from "../security-model";
 import { patchLines, plainHeadline } from "../work-model";
@@ -62,7 +62,7 @@ export function SecurityColumns({ events, live, terminal = null }: { events: rea
         </section>
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.sec.why")}</h3>
-          <p className="rounded-md bg-tray p-3 text-body-sm text-fg">{t(v.reason === "highRiskPath" ? "work.sec.why.highRiskPath" : "work.sec.why.other")}</p>
+          <p className="rounded-md bg-tray p-3 text-body-sm text-fg">{t(v.reason === "highRiskPath" || v.reason === "highRisk" ? `work.sec.why.${v.reason}` : "work.sec.why.other")}</p>
         </section>
       </aside>
       <div className={cn("grid min-h-0 gap-4", terminal && "grid-rows-[minmax(0,1fr)_minmax(0,40%)]")}>

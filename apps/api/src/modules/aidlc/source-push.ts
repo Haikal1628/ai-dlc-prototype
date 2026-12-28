@@ -12,7 +12,7 @@
  * log or a screen: each outcome is a fixed sentence.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, type PushKey, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, type PushKey, SEND_DAYS, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
 import { recordWith, StaleWrite } from "@starterkit/shared/aidlc/store";
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { existsSync, rmSync } from "node:fs";
@@ -20,7 +20,7 @@ import path from "node:path";
 import { z } from "zod";
 import { aidlcGithubPush } from "../../kernel/config";
 import { db, type Tx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
+import { notFound } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { recordActivity } from "../audit";
@@ -28,6 +28,7 @@ import type { Ctx } from "../auth";
 import { spaces as spaceTable, withSpace } from "../spaces";
 import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
 import { STARTER_MESSAGE } from "./new-project-setup";
+import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, inSpace, manager, reposRoot } from "./service";
@@ -193,7 +194,7 @@ export async function enqueuePushIfDue(spaceId: string, runId: string, log: Para
 }
 
 /** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
-export const SWEEP_DAYS = 7;
+export const SWEEP_DAYS = SEND_DAYS;
 const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
 /**
  * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that
@@ -220,13 +221,13 @@ export function pushAgain(ctx: Ctx, id: string) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const [x] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id)));
-    if (!x) throw new ApiError("not_found", "This run doesn't exist.");
+    if (!x) throw notFound("request");
     const log = (x.record as { run?: { log?: [] } }).run?.log ?? [];
-    if (!mayPushAgain(log)) throw new ApiError("invalid_state", "This run's merge has nothing to send again: it reached its source, or it was never sent.");
+    if (!mayPushAgain(log)) throw refuse("invalid_state", "refusal.pushNothing");
     await recordActivity(tx, actor, { action: "aidlc.run_push", target: { type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` }, after: { again: true } });
     // One queued send per run: a second press while one waits is refused in words, never a silent 202 (review M5).
     if (!(await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, again: true }, { key: x.id, tx }))) {
-      throw new ApiError("invalid_state", "A send of this run is already waiting. Wait for its outcome on this page.");
+      throw refuse("invalid_state", "refusal.pushWaiting");
     }
   });
 }

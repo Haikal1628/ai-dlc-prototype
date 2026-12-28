@@ -35,6 +35,8 @@ export interface Desk {
   as?: Agent;
   /** A person a stopped run waits on before the work reached them: nothing was handed to them. */
   ahead?: true;
+  /** Not on the run because nobody turned this agent on, whatever the request needs. */
+  off?: true;
 }
 export interface Network {
   columns: Desk[][];
@@ -121,7 +123,7 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOpti
     const again = state === "todo" && (o.ran ? o.ran.has(d.id) : (d.id === "ci" || d.id === "builder") && limits.ci.used + limits.rework.used + limits.replan.used > 0);
     const task = !old && onRail?.state === "now" && onRail.task != null ? { task: onRail.task, of: onRail.of! } : {};
     columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state, ...(count ? { count } : {}), ...task, ...(state === "waiting" ? { mine: o.mine === true } : {}),
-      ...(old ? { as: old.agent } : {}), ...(ahead ? { ahead } : {}), ...(again ? { again } : {}) });
+      ...(old ? { as: old.agent } : {}), ...(state === "unassigned" && onRail?.off ? { off: true } : {}), ...(ahead ? { ahead } : {}), ...(again ? { again } : {}) });
   }
   // Sent back: while the Software Engineer fixes, the check that sent the work back, with its rounds (Security's and QA's
   // both count as rework).
@@ -264,7 +266,8 @@ export function deskRole(t: T, d: Pick<Desk, "role">): string {
   return d.role === "CI" ? t("net.role.CI") : t.actor(d.role);
 }
 /** The desk's state in words; an old run's retired role at work is named, so the desk never claims its work. */
-export function deskStateText(t: T, d: Pick<Desk, "state" | "role" | "kind" | "mine" | "sentBack" | "again" | "as">): string {
+export function deskStateText(t: T, d: Pick<Desk, "state" | "role" | "kind" | "mine" | "sentBack" | "again" | "as" | "off">): string {
+  if (d.off) return t("net.state.off");
   if (d.sentBack) return d.sentBack.by ? t("net.state.passedBack", { who: t.actor(ROLE_OF[d.sentBack.by] as Agent) }) : t("net.state.sentBack");
   if (d.again) return t(d.kind === "person" ? "net.state.decidedBefore" : "net.state.ranBefore");
   const words = d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
@@ -288,7 +291,7 @@ export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => s
 }
 /** The short status line: the state, then the task at work, the counter, or what the role made ("Working · task 3 of 4"). */
 export function deskStatus(t: T, d: Desk): string {
-  if (d.state === "unassigned") return t("net.legend.unassigned");
+  if (d.state === "unassigned") return t(d.off ? "work.role.off" : "net.legend.unassigned");
   if (d.sentBack) return d.sentBack.used > 0 ? t("net.back", { used: d.sentBack.used, max: d.sentBack.max }) : upper(t("net.state.sentBack"));
   const made = d.state === "done" && (d.role === "Planner" || d.role === "Designer") ? t(`net.made.${d.role}`) : null;
   const more = NOW.includes(d.state) && d.task != null ? t("net.task", { n: d.task, of: d.of ?? d.task }) : d.count?.used ? deskCountText(t, d) : made;

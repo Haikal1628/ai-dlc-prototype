@@ -27,13 +27,13 @@ describe("what Stop AI stops (Q61, mockup stop-pilih)", () => {
   });
   it("the words follow the choice: one, two, several, every project", () => {
     const say = (x: Parameters<typeof killWords>[2], org = true, rows = three) => { const w = killWords(t, rows, x, org); return [w.title, w.impact, w.label]; };
-    expect(say(c("a"))).toEqual(["Stop AI in Tasks app?", "5 running runs pause. Nothing is lost.", "Slide to stop AI in Tasks app"]);
-    expect(say(c("a", "b"))).toEqual(["Stop AI in 2 projects?", "6 running runs pause in Tasks app and Invoice portal. Nothing is lost.", "Slide to stop AI in 2 projects"]);
-    expect(say(c("a", "b", "c"))[1]).toBe("6 running runs pause in 3 projects. Nothing is lost.");
-    expect(say(ALL, true, stopped)).toEqual(["Stop AI in every project?", "6 running runs pause. New runs wait until someone turns AI on. Nothing is lost.", "Slide to stop AI in every project"]);
+    expect(say(c("a"))).toEqual(["Stop AI in Tasks app?", "5 requests in progress pause. Finished work is kept. A step the AI is in the middle of starts over later.", "Slide to stop AI in Tasks app"]);
+    expect(say(c("a", "b"))).toEqual(["Stop AI in 2 projects?", "6 requests in progress pause in Tasks app and Invoice portal. Finished work is kept. A step the AI is in the middle of starts over later.", "Slide to stop AI in 2 projects"]);
+    expect(say(c("a", "b", "c"))[1]).toBe("6 requests in progress pause in 3 projects. Finished work is kept. A step the AI is in the middle of starts over later.");
+    expect(say(ALL, true, stopped)).toEqual(["Stop AI in every project?", "6 requests in progress pause. New requests wait until someone turns AI on. Finished work is kept. A step the AI is in the middle of starts over later.", "Slide to stop AI in every project"]);
     expect(say(c("a", "b", "c"), false)[0]).toBe("Stop AI in every project you manage?");
-    expect(say(c("c"))[1]).toBe("No run is running now. Nothing is lost.");
-    expect(say(c("b"))[1]).toBe("1 running run pauses. Nothing is lost.");
+    expect(say(c("c"))[1]).toBe("No request is in progress now. Nothing is lost.");
+    expect(say(c("b"))[1]).toBe("1 request in progress pauses. Finished work is kept. A step the AI is in the middle of starts over later.");
     expect(killWords(t, three, c(), true).any).toBe(false);
   });
   it("a sentence too long for the track stays the slider's name; the track says Slide to stop AI", () => {

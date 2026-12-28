@@ -3,6 +3,7 @@
 import { type ComponentProps, useId } from "react";
 import { cn } from "../lib/cn";
 import type { KitKey } from "../lib/kit-words";
+import { useTypedEarly } from "./use-typed-early";
 
 /** Characters left at which the counter starts being announced (and turns into a warning near the limit). */
 const ANNOUNCE_FROM = 20;
@@ -14,17 +15,18 @@ const ANNOUNCE_FROM = 20;
  * marked invalid (red border) so the user can trim it; a screen reader hears the count only from 20 characters left,
  * not on every keystroke.
  */
-export function Textarea({ className, limit, value, countValue, kit, ...props }: Omit<ComponentProps<"textarea">, "maxLength"> & {
+export function Textarea({ className, limit, value, countValue, kit, ref, ...props }: Omit<ComponentProps<"textarea">, "maxLength"> & {
   limit?: number; /** Canonical text for forms that normalize before validation. The typed value stays intact. */ countValue?: string;
   /** The page's kit words (`useKitT()` from ds) for the count; without it, the kit's English. A prop, since ui/ sits under ds/. */
   kit?: (key: KitKey, vars?: Record<string, string | number>) => string;
 }) {
   const countId = useId();
+  const typed = useTypedEarly(ref);
   const used = countValue?.length ?? (typeof value === "string" ? value.length : 0);
   const left = limit != null ? limit - used : null;
   const over = left != null && left < 0;
   const field = (
-    <textarea data-slot="textarea" value={value} rows={3} {...props} aria-invalid={over || props["aria-invalid"] || undefined}
+    <textarea ref={typed} data-slot="textarea" value={value} rows={3} {...props} aria-invalid={over || props["aria-invalid"] || undefined}
       aria-describedby={[props["aria-describedby"], limit != null ? countId : null].filter(Boolean).join(" ") || undefined}
       className={cn("min-h-20 w-full min-w-0 resize-y rounded-md border border-control-border bg-card px-2.5 py-2 text-body text-fg transition-[border-color,box-shadow] duration-(--dur-fast) outline-none placeholder:text-fg-3",
         "focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary-soft",

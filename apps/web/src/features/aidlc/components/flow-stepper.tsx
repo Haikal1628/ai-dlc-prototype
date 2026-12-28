@@ -29,7 +29,7 @@ const MEANING: Record<Exclude<Tone, "neutral">, StatusMeaning> = { ok: "done", w
 function outcomeText(t: T, o: Outcome): string {
   switch (o.code) {
     case "sent": return t("out.sent");
-    case "triage": return t("out.triage", { path: t(o.path === "light" ? "path.light" : "path.full"), risk: t(`risk.${o.risk}`) });
+    case "triage": return t("out.triage", { path: t(o.path === "light" ? "plain.size.small" : "plain.size.larger"), risk: t(`risk.${o.risk}`) });
     case "cost": return usdText(o.usd);
     case "decision": return t(`out.${o.result}`);
     case "files": return o.n === 1 ? t("out.file") : t("out.files", { n: o.n });
@@ -59,7 +59,7 @@ export function Face({ who, size = 24 }: { who: Who; size?: 24 | 28 }) {
   if (who.kind === "system") return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full bg-tray text-fg-3", box)}><Icon icon={SystemIcon} size={14} /></span>;
   const actor: Actor = who.kind === "agent" ? who.actor : who.role;
   const letters = t.actor(actor).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
-  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-caption font-semibold text-role-on", box, roleFill(actor))}>{letters}</span>;
+  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-caption font-semibold", box, roleFill(actor))}>{letters}</span>;
 }
 
 /** A live clock for the current step, "3:12", then "1:05:12" past an hour; ticks with the page's shared second. */

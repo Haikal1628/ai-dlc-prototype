@@ -47,7 +47,7 @@ async function allowed(ctx: Ctx, spaceId: string): Promise<"ok" | "session" | "a
 export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response> {
   const spaceId = ctx.space!.id;
   if (streams.size >= 2048 || [...streams.values()].filter((id) => id === ctx.user.id).length >= 8) {
-    throw new ApiError("rate_limited", "Too many live run connections. Close an unused tab and try again.");
+    throw new ApiError("rate_limited", "Too many live connections. Close an unused tab and try again.");
   }
   let stopped = false, checking = false, resync = false, okAt: number | null = null;
   const changed = new Map<string, number>(), grew = new Map<string, number>();

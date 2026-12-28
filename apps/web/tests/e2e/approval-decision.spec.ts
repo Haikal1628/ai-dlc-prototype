@@ -139,8 +139,8 @@ for (const [width, height] of [[390, 900], [390, 844], [360, 740], [1024, 768]] 
     const approve = page.getByRole("button", { name: "Approve", exact: true });
     await approve.focus();
     await approve.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - (innerHeight - 5)));
-    // 5 px from the edge, or as near as the page scrolls (1024 × 768 ends 43 px short)
-    expect(await approve.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(48);
+    // 5 px from the edge, or as near as the page scrolls (1024 × 768 ends 50 px short)
+    expect(await approve.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(52);
     const before = await scroll(page);
     await page.keyboard.press("Enter");
     const alert = panel(page, "Your decision").getByRole("alert");

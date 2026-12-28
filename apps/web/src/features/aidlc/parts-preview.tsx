@@ -143,7 +143,7 @@ function Parts() {
       </Panel>
       <Section title="Badges and labels">
         <div className="flex flex-wrap items-center gap-3"><PathBadge path="light" /><PathBadge path="full" /><RiskBadge risk="High" /><RiskBadge risk="Medium" /><RiskBadge risk="Low" /></div>
-        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
+        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><DataSourceLabel source="sample" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
         <div className="flex flex-wrap items-center gap-4"><ActorLabel actor="Builder" /><ActorLabel actor="Approver" person="Dimas Prakoso" /><ActorLabel actor="CI" /></div>
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>
@@ -210,6 +210,10 @@ function Parts() {
             release={{ title: RELEASED.title, users: "The greeting shows the signed-in person's own name.", approval: { name: "Rina", ago: "1 h ago", reason: "Tried it, the name is right." }, before: { run: 9, sha: "0123456789abcdef" } }}
             onDecide={() => {}} />
           <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}}
+            check={{ ok: true, at: NOW, since: NOW - H, why: null, detail: null, restartedAt: null }} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}} onSwitch={async () => {}}
+            check={{ ok: false, at: NOW, since: NOW, why: "off", detail: null, restartedAt: null }} off={{ at: NOW, byName: "Owen Halim", reason: "The prices on it are wrong." }} />
           <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
             fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
         </div>

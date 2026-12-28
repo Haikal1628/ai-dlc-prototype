@@ -1,7 +1,8 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { triage, type Viewer } from "@starterkit/shared/aidlc/run";
+import type { Viewer } from "@starterkit/shared/aidlc/run";
+import { triage } from "@starterkit/shared/aidlc/triage";
 import { readFileSync } from "node:fs";
 import { runCi } from "../src/ci";
 import { Engine } from "../src/engine";

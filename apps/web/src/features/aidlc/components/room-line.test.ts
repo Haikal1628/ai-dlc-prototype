@@ -20,7 +20,7 @@ describe("Room left line (PRD 0.95, Q18)", () => {
   it("a limit used up is drawn in the warning ink with its effect in words", () => {
     const out = html(h(RoomLine, { rooms: L(2, 0) }));
     expect(out).toContain("text-degraded-ink");
-    expect(out).toContain("No test fixes left: the next failed check pauses the run until a person decides.");
+    expect(out).toContain("No test fixes left: the next failed check pauses the request until a person decides.");
     expect(html(h(RoomLine, { rooms: L(0, 0) }))).not.toContain("text-degraded-ink");
   });
   it("on the decision card, under its header", () => {

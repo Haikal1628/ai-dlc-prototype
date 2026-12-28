@@ -49,7 +49,7 @@ describe("the branches of the storyboard (§12.12.4)", () => {
     expect(moves(story).at(-1)).toBe("qa>builder");
     expect(story.folder).toEqual({ at: "builder", by: "qa" });
     expect(scene.table).toBe("dim"); // never to the round table
-    expect(folderTag(t, story, net, { parked: false })).toEqual({ text: "Rework round 1 of 2", tone: "down" });
+    expect(folderTag(t, story, net, { parked: false })).toEqual({ text: "Send-back 1 of 2", tone: "down" });
   });
 
   it("failed checks: the folder comes back from the rack with its round", () => {

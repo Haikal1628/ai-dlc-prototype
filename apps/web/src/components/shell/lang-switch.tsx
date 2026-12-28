@@ -1,13 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { inProductLanguage } from "@/lib/shared/nav";
+import { inProductLanguage, pageLang } from "@/lib/shared/nav";
 import { useNavStarter } from "./nav-words";
 import type { Prefs } from "@/lib/shared/prefs";
 
@@ -48,6 +48,7 @@ export function LangSwitch({ collapsed = false }: { collapsed?: boolean }) {
   const starter = useNavStarter();
   const { lang, pick, pending } = useLangSwitch();
   const busy = useDelayedFlag(pending);
+  useEffect(() => { document.documentElement.lang = pageLang(path, starter, lang); }, [path, starter, lang]);
   if (langPlace(path, collapsed, starter) !== "footer") return null;
   return (
     <div data-slot="lang-switch" aria-busy={busy || undefined} className="relative">

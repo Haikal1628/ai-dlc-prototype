@@ -42,6 +42,12 @@ describe("Projects: its states (U14)", () => {
     expect(out).toContain("No project matches your search");
     expect(out).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Clear filters/s);
   });
+  it("more projects than the list holds: it says how many, and where to find them, also when the search here finds none", () => {
+    const left = (projectsLeftOut: number, search = "") => render({ data: { ...home([P]), projectsLeftOut }, search });
+    expect(left(7)).toContain("This list holds 1 projects. You have 7 more: find one by name with Search in the sidebar.");
+    expect(left(1, "q=zzz")).toContain("You have 1 more: find it by name with Search in the sidebar.");
+    expect(left(0)).not.toContain("This list holds");
+  });
   it("couldn't reach the server: nothing is lost, Try again, in the middle of the card", () => {
     const out = render({ error: new TypeError("Failed to fetch") });
     expect(out).toContain("Your work is safe. Nothing you did was lost.");

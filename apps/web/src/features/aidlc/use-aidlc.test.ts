@@ -5,18 +5,19 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
+import { ApiError } from "@/lib/client/api";
 import { aidlcEvents, aidlcHome, aidlcProject, aidlcRun } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
 import { LangProvider } from "./i18n/lang";
 
 /** W1 data hooks: contract-shaped answers in, the page's data and words out; decisions post, then refresh every AI-DLC read. */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-class FakeApiError extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
 const calls: { url: string; init?: RequestInit }[] = [];
 let answer: (url: string, init?: RequestInit) => unknown;
-vi.mock("@/lib/client/api", () => ({
+vi.mock("@/lib/client/api", async (own) => ({
+  ...(await own<object>()),
   api: async (url: string, init?: RequestInit) => { calls.push({ url, init }); const a = answer(url, init); if (a instanceof Error) throw a; return a; },
-  retryUnlessNotFound: () => false, isNotFound: (e: unknown) => e instanceof FakeApiError && e.status === 404,
+  retryUnlessNotFound: () => false,
 }));
 const hooks = await import("./use-aidlc");
 
@@ -26,11 +27,11 @@ const DETAIL: AidlcRunDetailDto = {
   id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "live", seq: 12,
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
   path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, rules: { ci: 2, rework: 2, replan: 1 }, run: parked as unknown as Record<string, unknown>,
-  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false, review: null },
+  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false, stop: false, review: null },
   waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
-  canCreateProject: false, projectsRoot: null, githubPush: false, orgKill: { on: false, at: null, byName: null, reason: null, canChange: false },
+  canCreateProject: false, projectsRoot: null, githubPush: false, projectsLeftOut: 0, orgKill: { on: false, at: null, byName: null, reason: null, canChange: false },
   needsAction: { items: [{ runId: R, projectId: P, projectName: "Tasks app", spaceId: S, number: 7, title: DETAIL.title, gate: "parked", role: "Approver", waitingMs: 60_000, risk: null, blocker: false, pool: ["Dimas"], yours: false }], total: 1, typicalWaitMs: null },
   runs: { range: "today", from: 0, started: 0, previous: 0, ended: 0, merged: 0, typicalMs: null, spentUsd: null, queued: 0, dots: [], attention: null },
   tiles: { projects: { active: 1, total: 1 }, runningByStage: {}, waitingOnPeople: 1, parked: 1, mergedThisWeek: 0, openRequests: 1, cost: { usd: 0.4, lowerBound: false } },
@@ -41,7 +42,7 @@ const EVENTS = { items: [{ seq: 1, at: "2026-12-17T01:00:00.000Z", event: { titl
 const ROUTES: Record<string, unknown> = { [aidlcHome().url]: HOME, [aidlcProject(S).url]: PROJECT, [aidlcRun(S, R).url]: DETAIL, [aidlcEvents(S, R).url]: EVENTS };
 
 let root: Root, qc: QueryClient, out: Record<string, unknown>;
-beforeEach(() => { calls.length = 0; answer = (url) => ROUTES[url] ?? new FakeApiError(404, "not_found", "Not found."); });
+beforeEach(() => { calls.length = 0; answer = (url) => ROUTES[url] ?? new ApiError(404, "not_found", "Not found."); });
 afterEach(() => act(() => root?.unmount()));
 async function mount(lang: "en" | "id", use: () => Record<string, unknown>) {
   document.body.innerHTML = '<div id="root"></div>';
@@ -65,8 +66,8 @@ describe("reads", () => {
   it("the run comes with its words in the viewer's language, the English kept as the original", async () => {
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R) }));
     const run = out.run as ReturnType<typeof hooks.useAidlcRun>;
-    expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal. Menunggu Admin.");
-    expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu persetujuan rencana.", original: "This run is not waiting for plan approval." });
+    expect(run.words?.line.text).toBe("Diparkir: Pengecekan otomatis project terus gagal. Menunggu Admin.");
+    expect(run.words?.blocked.g1).toEqual({ text: "Request ini tidak sedang menunggu persetujuan rencana.", original: "This request is not waiting for plan approval." });
     expect(run.words?.blocked.parked).toBeNull();
   });
 });
@@ -82,6 +83,16 @@ describe("actions", () => {
     await act(async () => { ok = await a.moveFull(R, "It touches sign-in too."); });
     expect(ok).toEqual(after);
     expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/path`, init: { method: "POST", body: JSON.stringify({ to: "full", reason: "It touches sign-in too." }) } });
+    expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
+  });
+  it("stopping one request posts its reason to the stop route, keeps the answer as the run and refreshes the run", async () => {
+    answer = (url, init) => (init?.method === "POST" ? DETAIL : ROUTES[url]);
+    await mount("en", () => ({ run: hooks.useAidlcRun(S, R), act: hooks.useAidlcActions(S) }));
+    calls.length = 0;
+    let ok: unknown;
+    await act(async () => { ok = await (out.act as ReturnType<typeof hooks.useAidlcActions>).stop(R, "Wrong page."); });
+    expect(ok).toEqual(DETAIL);
+    expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/stop`, init: { method: "POST", body: JSON.stringify({ reason: "Wrong page." }) } });
     expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
   });
   it("PRD 11.1: a check of QA's result posts to the run's review route with the verdict it read, keeps the answer as the run", async () => {
@@ -109,13 +120,13 @@ describe("actions", () => {
     expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toBeNull();
   });
   it("a refusal is worded in the viewer's language with the server's English kept, and the run is read again", async () => {
-    answer = (url, init) => (init?.method === "POST" ? new FakeApiError(409, "invalid_state", "The commit changed (now abcdef1). Read the new evidence, then decide.") : ROUTES[url]);
+    answer = (url, init) => (init?.method === "POST" ? new ApiError(409, "invalid_state", "The commit changed (now abcdef1). Read the new evidence, then decide.") : ROUTES[url]);
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R), act: hooks.useAidlcActions(S) }));
     calls.length = 0;
     let ok: unknown = "unset";
     await act(async () => { ok = await (out.act as ReturnType<typeof hooks.useAidlcActions>).decide(R, { gate: "parked", choice: "close", reason: "No longer needed." }); });
     expect(ok).toBe(false);
-    expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toEqual({ text: "Run berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: "The commit changed (now abcdef1). Read the new evidence, then decide." });
+    expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toEqual({ text: "Request berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: "The commit changed (now abcdef1). Read the new evidence, then decide." });
     expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
   });
   it("a request posts to the space's runs and answers the new run", async () => {
@@ -125,5 +136,13 @@ describe("actions", () => {
     await act(async () => { made = await (out.act as ReturnType<typeof hooks.useAidlcActions>).submit({ title: "Add a farewell message", text: "Users get a farewell message with their name." }); });
     expect(calls.find((c) => c.init?.method === "POST")).toMatchObject({ url: `/api/spaces/${S}/aidlc/runs` });
     expect(made).toEqual(DETAIL);
+  });
+});
+
+describe("how often a page asks again about the live app", () => {
+  it("soon while a switch is on its way, often while a key is missing, else once a minute", () => {
+    const off = { by: "ana", at: 1, reason: "x" };
+    expect([hooks.liveEvery(off, null), hooks.liveEvery(null, { why: "off" }), hooks.liveEvery(null, { why: "key" }), hooks.liveEvery(null, { why: "failed" }), hooks.liveEvery(null, { why: null }), hooks.liveEvery(off, { why: "off" })])
+      .toEqual([3_000, 3_000, 10_000, 60_000, 60_000, 60_000]);
   });
 });

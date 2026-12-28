@@ -1,4 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { NAV, type NavItem, isStarterPath, pagePerm } from "@/lib/shared/nav";
 import { VIEW_PAGES } from "@/lib/shared/prefs";
@@ -246,6 +248,19 @@ function shellViolations(fs: F[], root = SHELL_ROOT, off = OFF_SHELL): string[] 
   }
   return [...seen.keys()].filter((r) => off.some((o) => r === o || (o.endsWith("/") && r.startsWith(o)))).map((r) => `${r} (from ${seen.get(r)})`);
 }
+/** The lists of event titles and sentences: Activity and See the work load them when they open, never the request page itself. */
+const EVENT_LISTS = [`${SHARED}aidlc/event-titles.ts`, `${SHARED}aidlc/event-texts.ts`];
+const REQUEST_PAGE = `${WEB}features/aidlc/run-screen.tsx`;
+/** What may stand at the top of a file that does nothing when it loads. */
+const DECLARES = new Set([ts.SyntaxKind.VariableStatement, ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.EnumDeclaration, ts.SyntaxKind.ExportDeclaration, ts.SyntaxKind.ExportAssignment]);
+/** packages/shared says `sideEffects: false`, so a page leaves out each file it uses nothing from: none may do something on loading. */
+function loadEffectViolations(fs: F[]): string[] {
+  return fs.filter(({ r }) => r.startsWith(SHARED)).flatMap(({ r, src }) => {
+    const file = ts.createSourceFile(r, src, ts.ScriptTarget.Latest);
+    return file.statements.filter((s) => (ts.isImportDeclaration(s) ? !s.importClause : !DECLARES.has(s.kind))).map((s) => `${r}: ${src.slice(s.getStart(file), s.end)}`);
+  });
+}
 function lazyLibViolations(fs: F[]): string[] {
   return LAZY_LIBS.flatMap(({ lib, home, dir }) => {
     const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${dir}/[^"']*["']`);
@@ -492,8 +507,13 @@ const PASSWORD_HOME = `${UI}ui/password-input.tsx`;
 const RAW_PASSWORD = /\btype=(?:"password"|'password'|\{[^}]*["']password["'][^}]*\})/;
 const passwordFieldViolations = (fs: F[]) => fs.filter(({ r, src }) => r !== PASSWORD_HOME && r.endsWith(".tsx") && RAW_PASSWORD.test(strip(src)))
   .map(({ r }) => `${r}: a raw password input; use PasswordInput`);
+/**
+ * Fields for a key another system gave, not a person's password: nothing here sets its requirements. They say "new-password"
+ * because a browser fills the person's own saved password into a password field that says "off".
+ */
+const KEY_FIELDS = new Set([`${WEB}features/aidlc/project-deploy-keys.tsx`]);
 /** A new-password field lists its requirements while the user types (PasswordChecks + passwordChecks()). */
-const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
+const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && !KEY_FIELDS.has(r) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
   .map(({ r }) => `${r}: a new-password field without PasswordChecks`);
 
 /**
@@ -547,7 +567,22 @@ const desktopOnlyViolations = (specs: { r: string; src: string }[]) => specs.fla
   ...(/\bNAV\b/.test(src) && !/\bdesktopOnly\(/.test(src) ? [`${r}: walks NAV without dropping desktop-only pages (desktopOnly)`] : []),
 ]);
 
+/** A browser test that starts `bun` or `bunx` by name: on Windows that is npm's wrapper, which node can't start (`BUN` in tests/e2e/helpers.ts). */
+const bunByName = (specs: { r: string; src: string }[]) =>
+  specs.flatMap(({ r, src }) => [...src.matchAll(/\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*["'`]bunx?["'`]/g)].map((m) => `${r}: ${m[0]}`));
+
 describe("architecture", () => {
+  it("no browser test starts bun by name", () => {
+    const specs = readdirSync(path.join(REPO, "apps/web/tests/e2e")).filter((r) => r.endsWith(".ts")).map((r) => ({ r, src: read(path.join(REPO, "apps/web/tests/e2e", r)) }));
+    expect(specs.length).toBeGreaterThan(20);
+    expect(bunByName(specs)).toEqual([]);
+  });
+
+  it("fixture: bun or bunx by name is caught; the bun that runs the tests and another program pass", () => {
+    expect(bunByName([{ r: "a.spec.ts", src: 'execFileSync("bun", ["-e", x]); spawn(\n  "bunx", []);' }])).toHaveLength(2);
+    expect(bunByName([{ r: "b.spec.ts", src: 'execFileSync(BUN, ["-e", x]); spawn("git", ["bun"]);' }])).toEqual([]);
+  });
+
   it("the phone and tablet specs never visit a desktop-only page (/aidlc, DEC-066)", () => {
     const specs = RESPONSIVE_SPECS.map((r) => ({ r, src: read(path.join(REPO, "apps/web", r)) }));
     expect(desktopOnlyViolations(specs)).toEqual([]);
@@ -566,6 +601,8 @@ describe("architecture", () => {
   it("password fields are PasswordInput; a new-password field shows PasswordChecks", () => {
     expect(passwordFieldViolations(files)).toEqual([]);
     expect(newPasswordViolations(files)).toEqual([]);
+    // An exception that no longer has such a field goes.
+    expect([...KEY_FIELDS].filter((r) => !files.some((x) => x.r === r && x.src.includes('autoComplete="new-password"')))).toEqual([]);
   });
 
   it("apps/web writes no UTC offset or zone label (APP_UTC_OFFSET_SEC, APP_TIME_ZONE_LABEL, formatDate…)", () => {
@@ -726,6 +763,20 @@ describe("architecture", () => {
     ]);
   });
 
+  it("the request page's static imports never reach the lists of event titles and sentences: they load with the parts that word the log", () => {
+    expect(files.some((x) => x.r === REQUEST_PAGE)).toBe(true);
+    expect(shellViolations(files, REQUEST_PAGE, EVENT_LISTS)).toEqual([]);
+  });
+
+  it("no file of packages/shared does something when it loads, as its package.json says (sideEffects: false)", () => {
+    expect(JSON.parse(readFileSync(path.join(REPO, "packages/shared/package.json"), "utf8"))).toMatchObject({ sideEffects: false });
+    expect(loadEffectViolations(files)).toEqual([]);
+    expect(loadEffectViolations([
+      { r: `${SHARED}aidlc/a.ts`, src: `import { B } from "./b";\nimport "./patch";\nexport const A = [B];\nexport function f() { g(); }\nA.push(1);\nif (A) f();`, imp: [] },
+      { r: `${WEB}lib/a.ts`, src: `start();`, imp: [] },
+    ])).toEqual([`${SHARED}aidlc/a.ts: import "./patch";`, `${SHARED}aidlc/a.ts: A.push(1);`, `${SHARED}aidlc/a.ts: if (A) f();`]);
+  });
+
   it("the starter modules' layout reaches nothing of features/aidlc; it exists and every starter page sits under it", () => {
     expect(files.some((x) => x.r === STARTER_ROOT)).toBe(true);
     expect(shellViolations(files, STARTER_ROOT, [`${WEB}features/aidlc/`])).toEqual([]);
@@ -854,6 +905,13 @@ describe("architecture", () => {
     for (const g of ["(main)", "(starter)"]) expect(src(`${WEB}app/${g}/layout.tsx`)).toMatch(/<SignedInFrame\b[\s\S]*\{children\}[\s\S]*<\/SignedInFrame>/);
     expect(src(`${WEB}app/(starter)/template.tsx`)).toMatch(/export \{ default \} from "@\/app\/\(main\)\/template"/);
     expect(files.filter((f) => /<MotionLayer>/.test(strip(f.src)) && f.r.startsWith(`${WEB}app/`)).map((f) => f.r)).toEqual([`${WEB}app/_frame/signed-in-frame.tsx`]);
+  });
+
+  // Without its own, a page that fails (or that the viewer may not open) falls to the root's, which takes the sidebar away.
+  it("every part of the signed-in site keeps the shell around an error, a page not found and a page still loading", () => {
+    for (const part of ["(main)", "(starter)", "(aidlc)/aidlc"]) {
+      for (const file of ["error", "loading", "not-found", "template"]) expect(files.map((f) => f.r), `${part}/${file}.tsx`).toContain(`${WEB}app/${part}/${file}.tsx`);
+    }
   });
 
   it("no literal colour or arbitrary pixel class in .tsx", () => {

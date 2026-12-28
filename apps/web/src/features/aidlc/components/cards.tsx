@@ -1,5 +1,5 @@
 "use client";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { Translated } from "./translated";
 import Link from "next/link";
 import type { Actor } from "@starterkit/shared/aidlc/run";

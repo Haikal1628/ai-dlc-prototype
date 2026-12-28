@@ -1,11 +1,57 @@
 import { describe, expect, it } from "vitest";
 import { effectApplied, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
+import { pushEntry } from "@starterkit/shared/aidlc/source-push";
+import { nextDecision, personNext as next, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
 
+
+describe("run page: when a person is needed next (so the page can be left until then)", () => {
+  const effect = (kind: string) => ({ kind }) as RunState["applying"];
+  /** In a project whose code lives in the engine's own folder, unless a test says otherwise. */
+  const personNext = (r: RunState, source: string | null = null) => next(r, source, r.at + 1);
+  it("the next approval while the agents work, also while an approved plan is being locked", () => {
+    expect(personNext(at({ stage: "planning" }))).toBe("planApproval");
+    for (const stage of ["building", "ci", "qa"] as const) expect(personNext(at({ stage }))).toBe("finalApproval");
+    expect(personNext(at({ stage: "g1", applying: effect("lock") }))).toBe("finalApproval");
+    expect(personNext(at({ stage: "staging" }))).toBe("releaseApproval");
+    expect(personNext(at({ stage: "merged", applying: effect("staging") }))).toBe("releaseApproval");
+  });
+  it("after a sync with main an approval that still stands is not said to be needed again; one asked again is", () => {
+    const synced = (overlap: string[]) => ({ sha: "b".repeat(40), by: "Owen", overlap });
+    expect(personNext(at({ stage: "ci", synced: synced([]) }))).toBeNull();
+    expect(personNext(at({ stage: "qa", synced: synced(["a.ts"]) }))).toBe("finalApproval");
+  });
+  it("a plan rewritten after QA's failures goes back to the code without the plan's approval: the final one is next", () => {
+    expect(personNext(at({ stage: "planning", replanning: true }))).toBe("finalApproval");
+  });
+  it("nobody while an approved release runs; done once the change is in the app and nothing is left", () => {
+    expect(personNext(at({ stage: "releasing", applying: effect("release") }))).toBe("nobody");
+    expect(personNext(at({ stage: "g3", applying: effect("release") }))).toBe("nobody");
+    expect(personNext(at({ stage: "live" }))).toBe("done");
+    expect(personNext(at({ stage: "merged" }))).toBe("done");
+  });
+  it("no release is said to finish on its own while an unhealthy one is taken back or a cancelled one's test server stops", () => {
+    expect(personNext(at({ stage: "releasing", applying: effect("rollback") }))).toBeNull();
+    expect(personNext(at({ stage: "g3", applying: effect("stopStaging") }))).toBeNull();
+  });
+  it("a change still to be sent to the project's folder or GitHub is on its way, not done; nothing is said before that place is known", () => {
+    const merged = { actor: "Orchestrator" as const, title: "Merged", text: "Merged into main as abc1234.", at: 1 };
+    for (const stage of ["merged", "live"] as const) {
+      const r = (...log: RunState["log"]) => at({ stage, log: [merged, ...log] });
+      expect(personNext(r(), "D:/shop"), stage).toBe("sending");
+      expect(next(r(), undefined, 2), stage).toBeNull();
+      expect(personNext(r(pushEntry("sent", { source: "D:/shop", sha: "abc1234" }, 2)), "D:/shop"), stage).toBe("done");
+      expect(personNext(r(pushEntry("dirty", { source: "D:/shop" }, 2)), "D:/shop"), stage).toBeNull();
+    }
+  });
+  it("nothing while the decision card asks someone, before the path is known, during a rollback, or for a request that ended otherwise", () => {
+    for (const stage of ["g1", "verified", "g3", "needsInput", "parked", "intake", "triage", "rejected", "killed", "rolledBack"] as const) expect(personNext(at({ stage })), stage).toBeNull();
+    expect(personNext(at({ stage: "live", applying: effect("rollback") }))).toBeNull();
+  });
+});
 
 describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {
@@ -117,8 +163,8 @@ describe("run page: G3 and the release (PRD 8.6 step 3)", () => {
 });
 
 describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
-  it("a recorded run reads Recorded, every other run Live (decision 34: no Practice mode)", () => {
-    expect(runMode("simulation")).toBe("live");
+  it("a recorded run reads Recorded, a sample project's made-up run Sample (TR-09), every other run Live (decision 34: no Practice mode)", () => {
+    expect(runMode("simulation")).toBe("sample");
     expect(runMode("recorded")).toBe("recorded");
     expect(runMode("live")).toBe("live");
   });

@@ -60,7 +60,7 @@ describe("network lines", () => {
       expect(line(id).getAttribute("aria-pressed")).toBe("true");
     }
     // The work is past this line: nothing more will come, so no "yet".
-    expect(panel()).toContain("This run's log did not record the file handed over here.");
+    expect(panel()).toContain("This request's log did not record the file handed over here.");
     await act(async () => line("qa>approver").dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(panel()).toContain("The log has no handoff on this line yet.");
   });
@@ -83,7 +83,7 @@ describe("what a line says when the log is not here, or lacks it", () => {
     let tries = 0;
     await mount({ log: [], logState: "failed", onRetryLog: () => { tries++; } });
     await click("planner>builder");
-    expect(panel()).toContain("Couldn't load this run's events");
+    expect(panel()).toContain("Couldn't load this request's events");
     expect(panel()).not.toMatch(/did not record|no handoff/);
     await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
     expect(tries).toBe(1);
@@ -93,7 +93,7 @@ describe("what a line says when the log is not here, or lacks it", () => {
     expect(panel()).not.toContain("Nothing yet.");
     await click("planner>builder");
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-    expect(document.querySelector("[aria-busy=true]")?.textContent).toBe("Loading this run's events.");
+    expect(document.querySelector("[aria-busy=true]")?.textContent).toBe("Loading this request's events.");
     expect(panel()).not.toMatch(/did not record|no handoff/);
   });
   it("a run longer than the page reads says that", async () => {
@@ -119,14 +119,14 @@ describe("what a line says when the log is not here, or lacks it", () => {
     let tries = 0;
     await mount({ log: [], logState: "partial", wholeFrom: Infinity, onRetryLog: () => { tries++; } });
     await click("planner>builder");
-    expect(panel()).toContain("Some of this run's events aren't loaded. None of those loaded has a handoff on this line.");
+    expect(panel()).toContain("Some of this request's events aren't loaded. None of those loaded has a handoff on this line.");
     await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
     expect(tries).toBe(1);
   });
   it("an ended run never says yet", async () => {
     await mount({ log: [], network: networkOf(steps, L, { ended: true }) });
     await click("qa>approver");
-    expect(panel()).toContain("This run ended before anything was handed over here.");
+    expect(panel()).toContain("This request ended before anything was handed over here.");
     await click("planner>builder");
     expect(panel()).toContain("did not record");
     expect(panel()).not.toMatch(/\byet\b/);

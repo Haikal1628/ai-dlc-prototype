@@ -54,8 +54,6 @@ export const CATEGORIES = {
   environment: { dev: "neutral", prod: "violet" } satisfies Record<Environment, CategorySlot>,
   // The Decisions list's kinds (DECISION_KINDS); a rollback is never waited for, so it has none.
   decisionKind: { g1: "indigo", g2: "violet", g3: "teal", answer: "brown", parked: "pink" } satisfies Record<Exclude<DecisionKind, "rollback">, CategorySlot>,
-  // See the work's role avatar (mockup intip-pekerjaan B): one hue per AI-DLC agent, slate for the rest
-  aidlcActor: { Planner: "indigo", Designer: "pink", Builder: "teal", TestAutomation: "violet", Security: "brown" },
   // An attached file's kind tile (F-A7, mockup request-baru-modal): one hue per kind; the four image kinds are one, "image".
   attachmentKind: { pdf: "violet", docx: "indigo", md: "teal", image: "pink" } satisfies Record<Exclude<AttachmentKind, "png" | "jpeg" | "gif" | "webp"> | "image", CategorySlot>,
 } as const satisfies Record<string, Record<string, CategorySlot>>;

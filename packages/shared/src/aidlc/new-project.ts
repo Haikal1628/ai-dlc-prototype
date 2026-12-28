@@ -80,7 +80,7 @@ export function projectSlug(name: string): string {
 }
 
 /** What the Software Engineer may always make: a repository with only a README has no src/ yet, and still needs one. */
-const STARTER_PATHS = ["src/", "test/", "index.html", "package.json", "README.md"];
+const STARTER_PATHS = ["src/", "test/", "index.html", "package.json", "README.md", ".gitignore"];
 /** Never the Software Engineer's: the app's own settings and git's folder. */
 const NOT_BUILDER = new Set([".aidlc", ".git"]);
 

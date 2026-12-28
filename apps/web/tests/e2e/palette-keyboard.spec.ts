@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { settleAnimations, signIn } from "./helpers";
+import { hydrated, settleAnimations, signIn } from "./helpers";
 
 /**
  * Keyboard path through the page palette (cmdk) and arrival focus after a route change (components/shell/arrival-focus.tsx).
@@ -18,7 +18,8 @@ const searchButton = (page: Page) => page.getByRole("button", { name: "Go to a p
 async function load(page: Page, path: string, title: string) {
   await page.goto(path);
   await expect(h1(page, title)).toBeVisible();
-  await page.waitForLoadState("networkidle"); // hydrated: the shortcuts listen from then on
+  await page.waitForLoadState("networkidle");
+  await hydrated(page); // the shortcuts listen from then on
 }
 
 /** Focus is on the page heading, drawn (focus-visible), in the viewport and on top (no sticky layer over it, 2.4.11). */
@@ -408,7 +409,7 @@ test.describe("desktop: persistent sidebar", () => {
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved project");
     const roles = nav(page).getByRole("link", { name: "Roles", exact: true });
     await roles.focus();
-    await page.keyboard.press("g"); await page.keyboard.press("u");
+    await page.keyboard.press("g"); await page.keyboard.press("v");
     const leave = page.getByRole("dialog", { name: "Leave without saving" });
     await leave.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(leave).toHaveCount(0);
@@ -416,8 +417,8 @@ test.describe("desktop: persistent sidebar", () => {
     // A later route change to the same place, asked for by code that marks nothing, with focus on the same link.
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("");
     await roles.focus();
-    await page.evaluate(() => (window as unknown as { next: { router: { push: (h: string) => void } } }).next.router.push("/users"));
-    await expect(h1(page, "Users")).toBeVisible();
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (h: string) => void } } }).next.router.push("/approvals")); // the same route group: the sidebar, and the link, stay
+    await expect(h1(page, "Approvals")).toBeVisible();
     await page.waitForTimeout(500); // arrival looks for the heading on each frame
     await expect(roles).toBeFocused();
   });

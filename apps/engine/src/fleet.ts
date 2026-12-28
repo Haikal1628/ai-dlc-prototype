@@ -86,6 +86,7 @@ export class Fleet {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || this.engines.has(name)) throw new Error(`Project name ${name} is taken or not a lower-case slug.`);
     const engine = new Engine({
       dir, home: path.join(this.o.home, "projects", name), agents: this.o.agents(dir), killFile: this.killFile, ids: () => nextRunId(this.o.home), ciSlot: this.ciSlot,
+      ports: { dir: path.join(this.o.home, "ports"), project: name },
       ...(this.o.now ? { now: this.o.now } : {}), ...(this.o.gateSlaMs != null ? { gateSlaMs: this.o.gateSlaMs } : {}), ...(this.o.roles ? { roles: this.o.roles } : {}),
     });
     this.engines.set(name, { dir, engine, tail: Promise.resolve(), turns: 0 });

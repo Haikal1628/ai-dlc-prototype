@@ -1,7 +1,6 @@
 "use client";
 
-import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { Icon } from "../ui/icon";
 import { CheckIcon, ChevronDownIcon, CloseIcon, SpinnerIcon } from "../ui/icons";
@@ -37,7 +36,6 @@ type Single = Common & { multiple?: false; value: ComboOption | null; onChange: 
 type Multiple = Common & { multiple: true; value: readonly ComboOption[]; onChange: (v: ComboOption[]) => void };
 
 const DEBOUNCE_MS = 250;
-const noSubscribe = () => () => {};
 /** Room kept under an opening list for a sticky form footer (FormFooter, 72 px). */
 const FOOTER_ROOM = 80;
 const CREATE = "\u0000create";
@@ -89,18 +87,20 @@ export function SearchCombobox(props: Single | Multiple) {
   const [failed, setFailed] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  // the list hangs on the page's top layer (a portal), under the field's box: a parent that clips (a flush panel's
-  // rounded body, a dialog's scroll) can't cut it; it follows the field while the page or a parent scrolls or resizes
+  // the open list is on the browser's top layer (a popover), under the field's box: a parent that clips (a flush panel's
+  // rounded body, a dialog's scroll) can't cut it; it follows the field while the page or a parent scrolls or resizes.
+  // It stays a child of the field, never a portal: an open dialog hides all that is outside it from mouse and screen reader
   const boxRef = useRef<HTMLDivElement>(null);
-  // after hydration only (deferred-overlay's way): the server's HTML keeps the list in place
-  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const listRef = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    if (!open) return;
+    const ul = listRef.current;
+    if (!open || !ul) return;
+    // a browser without popovers shows the list in place
+    if ("showPopover" in ul && !ul.matches(":popover-open")) ul.showPopover();
     const at = () => {
       // written to the list's style, not state: a scroll moves it without a render
-      const r = boxRef.current?.getBoundingClientRect(), ul = listRef.current;
-      if (!r || !ul) return;
+      const r = boxRef.current?.getBoundingClientRect();
+      if (!r) return;
       // under the field, or above it when the space under it (a sticky form footer, the window's edge) is too short
       const h = Math.min(ul.scrollHeight, 256), below = window.innerHeight - r.bottom - FOOTER_ROOM, above = r.top - 8;
       const up = below < h && above > below;
@@ -110,7 +110,11 @@ export function SearchCombobox(props: Single | Multiple) {
     window.addEventListener("scroll", at, true);
     window.addEventListener("resize", at);
     return () => { window.removeEventListener("scroll", at, true); window.removeEventListener("resize", at); };
-  }, [open, mounted, text]);
+  }, [open, text]);
+  useLayoutEffect(() => {
+    const ul = listRef.current;
+    if (!open && ul && "hidePopover" in ul && ul.matches(":popover-open")) ul.hidePopover();
+  }, [open]);
   const query = typing ? text : "";
 
   // A single value chosen elsewhere: show its label while the user isn't typing.
@@ -231,7 +235,7 @@ export function SearchCombobox(props: Single | Multiple) {
               </span>
             );
         })}
-        <input ref={inputRef} id={id} role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+        <input ref={inputRef} id={id} role="combobox" data-closes-list="" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy} aria-required={props["aria-required"]}
           disabled={disabled} autoComplete="off" placeholder={multiple && chosen.length ? undefined : placeholder} value={text}
           onChange={(e) => { setText(e.target.value); setTyping(true); if (!open) show(true); else setActive(0); }}
@@ -242,16 +246,10 @@ export function SearchCombobox(props: Single | Multiple) {
               className="inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-xs text-down-mark hover:bg-down-soft hover:text-down-ink"><Icon icon={CloseIcon} className="size-3.5" /></button>
           : <Icon icon={ChevronDownIcon} className="mr-1 size-4 shrink-0 text-fg-3" />}
       </div>
-      {(() => {
-        const list = (
-          <ul ref={listRef} id={listId} role="listbox" aria-label={label} aria-multiselectable={multiple || undefined} hidden={!open}
-            className={cn("scroll-quiet z-50 max-h-64 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-overlay", !mounted && "absolute inset-x-0 top-full mt-1")}>
-            {body}
-          </ul>
-        );
-        // before hydration (the server's HTML) the list stays in place, closed; after it, on the top layer
-        return mounted ? createPortal(list, document.body) : list;
-      })()}
+      <ul ref={listRef} id={listId} role="listbox" popover="manual" aria-label={label} aria-multiselectable={multiple || undefined} hidden={!open}
+        className="scroll-quiet inset-auto z-50 m-0 max-h-64 overflow-y-auto rounded-lg border border-line bg-raised p-1 text-fg shadow-overlay">
+        {body}
+      </ul>
       <span role="status" aria-live="polite" className="sr-only">{status}</span>
     </div>
   );

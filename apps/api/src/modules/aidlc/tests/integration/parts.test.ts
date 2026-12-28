@@ -9,7 +9,7 @@ import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { writePartsJob } from "../../parts";
 import { aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
-import { aidlcFixture } from "./fixture";
+import { aidlcFixture, placeProject } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 const REPO = `aidlc-parts-${process.pid}`;
@@ -33,7 +33,7 @@ beforeEach(async () => {
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (r: Response): Promise<any> => r.json();
-const create = () => call("POST", `${f.base}/project`, { token: f.token.owen, body: { name: "Toko Online", repoPath: REPO, slaHours: 24 } });
+const create = () => placeProject(f.spaceId, { name: "Toko Online", repoPath: REPO, slaHours: 24 });
 const SHOP = { name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"] };
 const STAFF = { name: "Staff dashboard", sentence: "Where staff manage orders and stock.", paths: ["src/admin/"] };
 const save = (who: keyof typeof f.token, parts: unknown[]) => call("PUT", `${f.base}/parts`, { token: f.token[who], body: { parts } });
@@ -50,7 +50,7 @@ describe("parts", () => {
     expect((await save("owen", [SHOP])).status).toBe(404);
     await create();
     expect(await json(await call("GET", `${f.base}/parts`, { token: f.token.rina }))).toEqual({
-      parts: [], sharedPaths: ["src/lib/"], suggestsLeft: 5, write: { state: "idle", error: null, at: null, commit: null },
+      parts: [], sharedPaths: ["src/lib/"], suggestsLeft: 5, write: { state: "idle", error: null, reason: null, at: null, commit: null },
     });
   });
 
@@ -76,6 +76,12 @@ describe("parts", () => {
     expect([overlap.status, (await json(overlap)).error.message]).toEqual([400, "Two parts share a folder: src/shop/admin/"]);
     const outside = await save("owen", [{ ...SHOP, paths: ["docs/"] }]);
     expect((await json(outside)).error.message).toBe("The part Shop pages and cart has a folder outside the app's code: docs/");
+    // A folder may have any name a repository can hold, but never a way out of the app's code.
+    for (const p of ["src/../docs/", "src//", "src/a", "src/a\\b/", "src/a\nb/"]) expect([p, (await save("owen", [{ ...SHOP, paths: [p] }])).status]).toEqual([p, 400]);
+    const named = await json(await save("owen", [{ ...SHOP, paths: ["src/résumé/", "src/(shop)/toko kue/"] }]));
+    expect(named.parts[0].paths).toEqual(["src/résumé/", "src/(shop)/toko kue/"]);
+    await save("owen", []);
+    await db.delete(activity).where(eq(activity.action, "aidlc.parts_save"));
     const ok = await json(await save("owen", [SHOP, STAFF]));
     expect(ok.parts.map((x: { id: string }) => x.id)).toEqual(["shop-pages-and-cart", "staff-dashboard"]);
     expect(ok.write.state).toBe("pending");
@@ -115,7 +121,7 @@ describe("parts", () => {
     expect((await call("POST", `${f.base}/parts/write`, { token: f.token.ana })).status).toBe(409);
     await save("ana", [SHOP]);
     await writePartsJob(db, { spaceId: f.spaceId, projectId: (await projectRow()).id }, async () => ({ ok: false, error: "main changed while the parts were being written. Try again." }));
-    expect((await json(await call("GET", `${f.base}/parts`, { token: f.token.ana }))).write).toMatchObject({ state: "failed", error: "main changed while the parts were being written. Try again." });
+    expect((await json(await call("GET", `${f.base}/parts`, { token: f.token.ana }))).write).toMatchObject({ state: "failed", error: "main changed while the parts were being written. Try again.", reason: { key: "kept.mainMoved", values: {} } });
     expect((await json(await call("POST", `${f.base}/parts/write`, { token: f.token.owen }))).write.state).toBe("pending");
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.parts_write"))).length).toBe(1);
   });

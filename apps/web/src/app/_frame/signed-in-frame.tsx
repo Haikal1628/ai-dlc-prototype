@@ -56,7 +56,7 @@ export async function SignedInFrame({ aidlc, wrap, children }: { aidlc?: ShellSl
     <AuthProvider user={user} perms={perms} grantablePermissions={grantablePermissions} csrf={csrf} showcase={config().DESIGN_SYSTEM_PAGES} starter={config().STARTER_MODULES}>
       <PrefsProvider initial={prefs} secure={process.env.COOKIE_SECURE === "true"}>
         <QueryProvider>
-          <Prefetch reads={[reads.spaceOptions(), ...(product ? [reads.aidlcHome()] : !user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
+          <Prefetch reads={[reads.spaceOptions(), ...(product ? [reads.aidlcHome(), reads.aidlcWorker()] : !user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
             <MotionLayer>
               {/* The space switcher belongs to the starter modules (AI-DLC gets its project picker, PRD 12.4). */}
               {(wrap ?? ((s) => s))(

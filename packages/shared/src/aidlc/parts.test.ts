@@ -48,6 +48,29 @@ describe("parts (PRD 0.85; engine contract 0.79 §3.1)", () => {
     expect(matchPart("anything", [])).toEqual({ id: "app", word: null });
   });
 
+  it("an Indonesian request goes by its own words too, not by \"untuk\", \"dengan\" or \"halaman\"", () => {
+    const kasir: Part = { id: "kasir", name: "Kasir", sentence: "Mencatat penjualan dan mencetak struk.", paths: ["src/kasir/"] };
+    const laporan: Part = { id: "laporan", name: "Laporan", sentence: "Halaman ringkasan untuk pemilik, dengan grafik yang mudah dibaca.", paths: ["src/laporan/"] };
+    const toko = [kasir, laporan];
+    expect(matchPart("Tambahkan tombol cetak ulang untuk kasir, dengan struk yang lebih kecil", toko)).toEqual({ id: "kasir", word: "kasir" });
+    expect(matchPart("Buat halaman baru untuk kasir", toko)).toEqual({ id: "kasir", word: "kasir" });
+    // One word of each part: it could be either, so the whole app, and the sender picks.
+    expect(matchPart("Buat halaman ringkasan untuk kasir", toko)).toEqual({ id: "app", word: null });
+    expect(matchPart("Grafiknya salah warna", toko)).toEqual({ id: "laporan", word: "grafiknya" });
+    expect(matchPart("Buat halaman yang lebih bagus untuk semua", toko)).toEqual({ id: "app", word: null });
+    expect(takenFrom("Promo: potongan harga untuk pelanggan dengan struk", toko)).toBe("kasir");
+  });
+
+  it("a part suggested from an Indonesian description is named from its words, not from \"di\", \"untuk\" or \"dan\"", () => {
+    const s = stubSuggest({ description: "Toko kopi online. Untuk pelanggan: melihat menu dan memesan. Di belakang, karyawan mengelola stok untuk semua cabang.", folders: ["src/stok/"] });
+    expect(s.map((p) => p.name)).toEqual(["Pelanggan melihat menu", "Belakang karyawan mengelola"]);
+    expect(s[1]!.paths).toEqual(["src/stok/"]);
+  });
+
+  it("words every request says count for no part in English either", () => {
+    expect(matchPart("Add a page for staff", PARTS)).toEqual({ id: "staff", word: "staff" });
+  });
+
   it("a new part says which part it takes code from, by the words it shares", () => {
     expect(takenFrom("Promos and vouchers: discount codes, vouchers and their receipts", PARTS)).toBe("orders");
     expect(takenFrom("A help centre for customers", [orders, staff])).toBeNull();

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
+import { BUN } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, viewport: { width: 1440, height: 900 } });
 for (const { height, active, motion } of [
@@ -88,7 +89,7 @@ for (const { height, active, motion } of [
     sourceRevision: process.env.E2E_SOURCE_REVISION ?? null,
     probeSha256: createHash("sha256").update(readFileSync(import.meta.filename)).digest("hex"),
     buildId: readFileSync(path.resolve(import.meta.dirname, "../../", process.env.NEXT_DIST_DIR ?? ".next-e2e", "BUILD_ID"), "utf8").trim(),
-    runtime: { node: process.version, bun: execFileSync("bun", ["--version"], { encoding: "utf8" }).trim(), browser: page.context().browser()?.version(), platform: process.platform },
+    runtime: { node: process.version, bun: execFileSync(BUN, ["--version"], { encoding: "utf8" }).trim(), browser: page.context().browser()?.version(), platform: process.platform },
     conditions: { cpuThrottle: 4, cache, viewport: page.viewportSize(), active, motion, theme: active ? "dark" : "light" },
     frames: "frames.json", settledScreenshot: "settled.png", captures,
   };
@@ -107,8 +108,9 @@ for (const { height, active, motion } of [
 
 
 test("early keyboard expansion survives a delayed primitive without moving the rail or losing focus", async ({ page }) => {
+  // The panel's own chunk, by its collapse button (its words come with the page since they are in two languages).
   const directory = path.resolve(import.meta.dirname, "../../", process.env.NEXT_DIST_DIR ?? ".next-e2e", "static/chunks");
-  const chunks = new Set(readdirSync(directory).filter(file => file.endsWith(".js") && readFileSync(path.join(directory, file), "utf8").includes("Your selections are kept.")));
+  const chunks = new Set(readdirSync(directory).filter(file => file.endsWith(".js") && readFileSync(path.join(directory, file), "utf8").includes("data-filter-collapse")));
   expect(chunks.size).toBeGreaterThan(0);
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });

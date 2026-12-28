@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { axeSerious, csrfOf, expectNoHorizontalScroll, settleAnimations } from "./helpers";
+import { axeSerious, csrfOf, expectNoHorizontalScroll, hydrated, settleAnimations } from "./helpers";
 
 test.use({ storageState: AUTH_STATE });
 for (const width of [360, 390, 834, 1440, 1920]) for (const theme of ["light", "dark"] as const) {
@@ -80,6 +80,7 @@ for (const width of [360, 390, 834, 1440, 1920]) for (const theme of ["light", "
 test("desktop outside focus and clicks remain usable; search-only lists omit the filter panel", async ({ page }) => {
   for (const route of ["/users", "/projects", "/roles", "/permissions", "/audit/activity", "/audit/auth", "/ds/data"]) {
     await page.goto(route);
+    await hydrated(page);
     if (route === "/roles") {
       await expect(page.locator('[data-slot="filter-panel-trigger"]')).toHaveCount(0);
       continue;
@@ -180,10 +181,12 @@ test("late list responses cannot restore cleared or Back-adopted search and choi
 
 test("long selections clear the remembered view, preserve a named view and block overlong saves honestly", async ({ page }) => {
   await page.goto("/users?status=inactive");
+  await hydrated(page);
   await expect(page.getByRole("button", { name: "Filters, 1 applied", exact: true })).toBeVisible();
   const roles = Array.from({ length: 12 }, (_, i) => `Unknown role ${i} ${"x".repeat(28)}`);
   const query = new URLSearchParams(); roles.forEach(role => query.append("role", role));
   await page.goto(`/users?${query}`);
+  await hydrated(page);
   await expect(page.getByText(/too long to remember in navigation/)).toBeVisible();
   await expect.poll(async () => {
     const cookie = (await page.context().cookies()).find(item => item.name === "sk_prefs");
@@ -200,6 +203,7 @@ test("long selections clear the remembered view, preserve a named view and block
   expect(new URLSearchParams(view.query).getAll("role")).toEqual(roles.sort());
   await expect(dialog).toBeHidden();
   await page.goto("/users");
+  await hydrated(page);
   await page.getByRole("button", { name: "Views", exact: true }).click();
   await page.getByRole("menuitemradio", { name, exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.getAll("role")).toEqual(roles);
@@ -208,6 +212,7 @@ test("long selections clear the remembered view, preserve a named view and block
   const tooLong = new URLSearchParams();
   for (let n = 0; n < 12; n++) tooLong.append("role", `${"長".repeat(40)}${n}`);
   await page.goto(`/users?${tooLong}`);
+  await hydrated(page);
   await page.getByRole("button", { name: "Views", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Save view as…", exact: true })).toHaveAttribute("data-disabled");
   await expect(page.getByText("This view is too long to save. Remove some selections, then try again. The current URL still works.")).toBeVisible();

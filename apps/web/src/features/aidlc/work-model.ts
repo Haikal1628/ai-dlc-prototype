@@ -1,5 +1,7 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import { isQaVerdictText, VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
 
 /**
@@ -104,10 +106,11 @@ export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatu
   };
 }
 
-/** What a CI command checks, read from the command the project names (the engine runs them in order, then the browser check). */
-export type CheckKind = "lint" | "build" | "test" | "browser" | "other";
+/** What a CI command checks, read from the command the project names (the engine runs them in order, then its own: the browser check and the deploy check). */
+export type CheckKind = "lint" | "build" | "test" | "browser" | "deploy" | "other";
 export function checkKind(command: string): CheckKind {
   if (command.startsWith("browser check")) return "browser";
+  if (command.startsWith("deploy check")) return "deploy";
   if (/\blint\b/.test(command)) return "lint";
   if (/\bbuild\b/.test(command)) return "build";
   if (/\b(test|tests|vitest|jest)\b/.test(command)) return "test";
@@ -117,7 +120,8 @@ export type CiCheck = { seq: number; kind: CheckKind; command: string; exit: num
 export type CiRound = { n: number; result: "passed" | "failed" | "running"; checks: CiCheck[]; ms: number };
 /**
  * The CI full terminal (PRD 12.11): CI's commands grouped by round. A round ends at CI's result step ("CI green" or
- * "CI failed (n/max)"); commands after the last result are the round still running.
+ * "CI failed (n/max)"), or where the system stopped the run because a check could not run; commands after the last end are
+ * the round still running.
  */
 export function ciRounds(events: readonly RunEvent[]): CiRound[] {
   const rounds: CiRound[] = [];
@@ -127,6 +131,7 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
     open = [];
   };
   for (const e of events) {
+    if (e.title === EVENT_TITLES.stepFailed && open.length > 0) close("failed");
     if (e.actor !== "CI") continue;
     if (e.kind === "command" && e.command) {
       open.push({ seq: e.seq, kind: checkKind(e.command), command: e.command, exit: e.exit, ms: e.ms,
@@ -139,7 +144,6 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
   return rounds;
 }
 
-export type QaCriterion = { criterion: string; met: boolean; evidence: string };
 export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null; notChecked: string[] | null };
 /**
  * See the work for the QA Engineer (PRD 12.11, QA Evaluator): the latest "QA verdict: X" with its note (the cost

@@ -76,7 +76,8 @@ export function Panel({ title, description, actions, children, flush, className,
           toolbar, actions on one row, the description under it. */}
       {/* Beside tabs the toolbar needs 30rem for one row (search, Views, Columns); with less it takes the row under the tabs whole. */}
       {toolbar && <div className={cn("order-2 flex min-w-0 grow max-md:basis-full *:w-full md:*:justify-end", tabs ? "basis-120 py-1.5" : "basis-96")}>{toolbar}</div>}
-      {(actions || infoLegend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{infoLegend && <StatusLegend items={infoLegend} />}</div>}
+      {/* z-1: an action's 44 px touch area reaches past the header, over the first row of a flush table. */}
+      {(actions || infoLegend) && <div className={cn("relative z-1 ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{infoLegend && <StatusLegend items={infoLegend} />}</div>}
     </header>
   );
   const shownHeader = bulk ? <BulkToolbar bulk={bulk} className="rounded-t-xl bg-card">{header}</BulkToolbar> : header;

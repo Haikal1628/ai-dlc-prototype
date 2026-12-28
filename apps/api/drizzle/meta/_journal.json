@@ -393,6 +393,34 @@
       "when": 1798020719383,
       "tag": "0056_aidlc_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798423428146,
+      "tag": "0057_aidlc_live_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798424841935,
+      "tag": "0058_aidlc_live_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798426153826,
+      "tag": "0059_aidlc_deploy_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798427908459,
+      "tag": "0060_aidlc_worker_seen",
+      "breakpoints": true
     }
   ]
 }

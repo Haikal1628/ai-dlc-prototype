@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
+import { hydrated } from "./helpers";
 
 /**
  * WCAG 2.4.3 in the shared confirm dialog (packages/ui/src/ds/confirm-action-dialog.tsx), on the Users bulk action:
@@ -21,6 +22,7 @@ const active = (page: Page) => page.evaluate(() => {
 
 async function openDeactivate(page: Page, width: number) {
   await page.goto("/users");
+  await hydrated(page);
   const admin = page.getByRole("table", { name: "Users", exact: true }).getByRole("checkbox", { name: "Select Admin User", exact: true });
   if (width < 768) await admin.locator("..").tap(); else await admin.check();
   const inline = bulkOf(page).getByRole("button", { name: "Deactivate", exact: true });

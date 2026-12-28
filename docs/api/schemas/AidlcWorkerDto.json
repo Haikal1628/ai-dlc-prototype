@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcWorkerDto",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "on",
+    "at"
+  ],
+  "additionalProperties": false
+}

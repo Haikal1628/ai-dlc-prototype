@@ -2,7 +2,7 @@ import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Agent, ParkCause, RunState, Verdict } from "@starterkit/shared/aidlc/run";
 import { TOOK_OVER } from "@starterkit/shared/aidlc/desks";
 import type { T } from "./i18n";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import type { Network } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeScene, OfficeWho } from "./office-model";

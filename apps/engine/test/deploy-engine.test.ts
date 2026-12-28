@@ -1,14 +1,17 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { readText } from "@starterkit/shared/aidlc/event-texts";
 import { parseEvent } from "@starterkit/shared/aidlc/events";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
-import { alive, mask, readSlot, stopOwn, writeSlot } from "../src/deploy";
+import { mask, readSlot, stopOwn, writeSlot } from "../src/deploy";
+import { alive } from "../src/proc";
 import { runCli } from "../src/cli";
 import { Engine } from "../src/engine";
 import { git, ORCHESTRATOR } from "../src/git";
+import { disk } from "../src/live-folder";
 import { stubAgents } from "../src/stub";
-import { freshProject } from "./helpers";
+import { freshProject, stopServers } from "./helpers";
 
 /**
  * PRD 8.6 step 2, local only (owner, 18 Dec 2026): the engine starts the project's test server, checks it, releases the
@@ -20,25 +23,27 @@ const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person
 const ADMIN: Viewer = { person: "Ana", role: "Admin" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const TOKEN = "tok-3f9a1c77-secret-value";
-/** The app: answers /health with the commit it runs (AIDLC_DEPLOY_SHA), on 127.0.0.1 only; prints the key it got. */
+/**
+ * The app: answers /health with the commit it runs (AIDLC_DEPLOY_SHA), on 127.0.0.1 only; prints the key it got. It keeps
+ * the orders sent to it in a file of its own folder, as a small app without a database does.
+ */
 const SERVE = [
-  'const port = Number(process.env.PORT);',
+  'import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";',
+  'const port = Number(process.env.PORT), file = "data/orders.txt";',
   'if (process.env.DEPLOY_TOKEN) console.log(`using key ${process.env.DEPLOY_TOKEN}`);',
   'const sha = process.env.AIDLC_DEPLOY_SHA ?? "";',
-  'Bun.serve({ hostname: "127.0.0.1", port, fetch: (req) => new URL(req.url).pathname === "/health" ? new Response(sha) : new Response("app") });',
+  'Bun.serve({ hostname: "127.0.0.1", port, fetch: async (req) => {',
+  '  const at = new URL(req.url).pathname;',
+  '  if (at !== "/orders") return new Response(at === "/health" ? sha : "app");',
+  '  if (req.method === "POST") { mkdirSync("data", { recursive: true }); appendFileSync(file, `${await req.text()};`); }',
+  '  return new Response(existsSync(file) ? readFileSync(file, "utf8") : "");',
+  '} });',
   'console.log(`listening on ${port}`);',
 ].join("\n") + "\n";
+/** A command that starts a server as well and says whose it is: settings a request writes are tried before QA, so they have to work. */
+const OWN = ["bun", "-e", 'Bun.serve({ hostname: process.env.HOST, port: Number(process.env.PORT), fetch: () => new Response("command of the request") });'];
 
-const homes: string[] = [];
-/** Stops every server a test left: the engine's own processes, by the PIDs in its slots. */
-// Every server a test left is stopped by its PID, all at once: each stop reads the process's start time (PowerShell on
-// Windows, about a second), and one after another they outran the hook's time, leaving servers running.
-afterAll(async () => {
-  const slots = homes.flatMap((home) => (["staging", "production"] as const).map((t) => {
-    try { return readSlot(home, t); } catch { return null; /* a slot file a test broke on purpose names no server */ }
-  }));
-  await Promise.all(slots.map((s) => (s?.pid != null ? stopOwn(s) : null)));
-}, 120_000);
+afterAll(stopServers, 120_000);
 async function freePort(): Promise<number> {
   const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
   const port = s.port!;
@@ -52,10 +57,13 @@ async function answer(port: number): Promise<{ status: number; text: string } | 
   } catch { return null; }
 }
 
+/** The orders the app on `port` holds, after adding one when given. */
+const orders = async (port: number, add?: string) =>
+  (await fetch(`http://127.0.0.1:${port}/orders`, add ? { method: "POST", body: add } : {})).text();
+
 interface Setup { dir: string; home: string; engine: Engine; secrets: Map<string, string>; staging: number; production: number }
 async function setup(name: string, o: { rollback?: string[]; secrets?: string[]; keys?: Record<string, string> } = {}): Promise<Setup> {
   const dir = await freshProject(name), home = `${dir}-home`;
-  homes.push(home);
   const staging = await freePort(), production = await freePort();
   mkdirSync(path.join(dir, "deploy"), { recursive: true });
   writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -87,8 +95,9 @@ async function toG3(e: Engine): Promise<RunState> {
   return r;
 }
 const titles = (r: RunState) => r.log.map((x) => x.title);
-const commands = (home: string, id: number) =>
-  readFileSync(path.join(home, "runs", `${id}`, "events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l))!).filter((x) => x?.deploy);
+const events = (home: string, id: number) =>
+  readFileSync(path.join(home, "runs", `${id}`, "events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l))!);
+const commands = (home: string, id: number) => events(home, id).filter((x) => x?.deploy);
 
 describe("engine deploy: test server, G3, release and rollback on this computer (PRD 8.6 step 2)", () => {
   test("merge → readiness → healthy test server → G3 release → live; the key reaches production only, masked in the log", async () => {
@@ -123,13 +132,13 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const { dir, home, staging } = await setup("deploy-owner");
     const file = path.join(dir, ".aidlc/project.json");
     const cfg = JSON.parse(readFileSync(file, "utf8")) as { deploy: { staging: Record<string, unknown> } };
-    cfg.deploy.staging.command = ["bun", "-e", "process.exit(3)"];
+    cfg.deploy.staging.command = OWN;
     const engine = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: (n) => (n === "DEPLOY_TOKEN" ? TOKEN : undefined), deployPollMs: 100 });
     const r = await toG3(engine);
     expect(r.stage).toBe("g3");
     const merged = (await git(dir, "rev-parse", "main")).out.trim();
     // main holds the request's new command now; this run's test server still ran the one main had before.
-    expect((await git(dir, "show", `${merged}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect((await git(dir, "show", `${merged}:.aidlc/project.json`)).out).toContain("command of the request");
     expect(await answer(staging)).toEqual({ status: 200, text: merged });
   });
 
@@ -156,7 +165,6 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
 
   test("a release that went live before this rule, with its first settings in its own commit, rolls back with those settings and says plainly how it went", async () => {
     const dir = await freshProject("deploy-legacy"), home = `${dir}-home`;
-    homes.push(home);
     const production = await freePort(), staging = await freePort();
     mkdirSync(path.join(dir, "deploy"), { recursive: true });
     writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -183,7 +191,6 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
 
   test("a request that adds the deploy settings ends at its merge: they apply from the next run, and the log says so", async () => {
     const dir = await freshProject("deploy-added"), home = `${dir}-home`;
-    homes.push(home);
     const staging = await freePort(), production = await freePort();
     mkdirSync(path.join(dir, "deploy"), { recursive: true });
     writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -255,11 +262,53 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const { engine, production, home } = await setup("deploy-rollback-first");
     const r = await toG3(engine);
     await engine.decideG3(r.id, RINA, "release", "Go");
-    expect((await answer(production))?.status).toBe(200);
+    expect(await orders(production, "one")).toBe("one;");
     const back = await engine.decideRollback(r.id, RINA, "Wrong label on the page");
     expect(back.stage).toBe("rolledBack");
     expect(await answer(production)).toBeNull();
-    expect(readSlot(home, "production")).toBeNull();
+    const slot = readSlot(home, "production")!;
+    expect(slot).toMatchObject({ sha: "", pid: null, history: [] });
+    // Stopped, with what the app kept still there for the release that comes after it.
+    expect(readFileSync(path.join(slot.dir!, "data/orders.txt"), "utf8")).toBe("one;");
+  });
+
+  test("what the live app wrote in its own folder is there after a release and after a rollback; a project file it changed gives way and comes back", async () => {
+    const { dir, home, staging, production } = await setup("deploy-own-data");
+    writeFileSync(path.join(dir, ".gitignore"), "data/\n");
+    writeFileSync(path.join(dir, "src/prices.json"), "[1]\n");
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "Prices, and the app's own data ignored");
+    const agents = stubAgents(), build = agents.builder;
+    agents.builder = async (i) => { const out = await build(i); if (i.run.id === 2) writeFileSync(path.join(i.dir, "src/prices.json"), "[1, 2]\n"); return out; };
+    const engine = new Engine({ dir, home, agents, secrets: () => TOKEN, deployPollMs: 100 });
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    expect(await orders(production, "one")).toBe("one;");
+    const live = readSlot(home, "production")!.dir!;
+    writeFileSync(path.join(live, "src/prices.json"), "[1, 9]\n");
+
+    const b = await toG3(engine);
+    expect(await orders(staging)).toBe("");
+    const going = engine.decideG3(b.id, RINA, "release", "Go");
+    // Said before the new version runs: a computer that goes off during its health check cannot lose the line.
+    while (readSlot(home, "production")?.run !== b.id || readSlot(home, "production")?.pid == null) await Bun.sleep(20);
+    expect(events(home, b.id).map((x) => x.title)).toContain("Live app's own files set aside");
+    expect((await going).stage).toBe("live");
+    expect(await orders(production, "two")).toBe("one;two;");
+    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1, 2]");
+    const aside = readdirSync(path.join(home, "deploy", "kept"));
+    expect(aside).toHaveLength(1);
+    const said = (title: string) => events(home, b.id).filter((x) => x.title === title).map((x) => readText(x.text));
+    expect(said("Live app's own files set aside")).toEqual([[{ key: "filesAside", vars: { files: "src/prices.json", folder: `kept/${aside[0]}` } }]]);
+    expect(readFileSync(path.join(home, "deploy", "kept", aside[0]!, "src/prices.json"), "utf8")).toBe("[1, 9]\n");
+
+    const back = await engine.decideRollback(b.id, RINA, "Wrong prices");
+    expect(back.stage).toBe("rolledBack");
+    expect((await answer(production))?.text).toBe(readSlot(home, "production")!.sha);
+    expect(readSlot(home, "production")).toMatchObject({ run: a.id, dir: live });
+    expect(await orders(production)).toBe("one;two;");
+    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1, 9]");
+    expect(said("Live app's own files put back")).toEqual([[{ key: "filesBack", vars: { files: "src/prices.json" } }]]);
   });
 
   test("two releases: the second rolls back to the first's commit; the first can no longer roll back", async () => {
@@ -462,6 +511,82 @@ describe("engine deploy after a crash (review of step 3)", () => {
     expect(await answer(production)).toEqual({ status: 200, text: first });
     expect(readSlot(home, "production")).toMatchObject({ run: a.id, sha: first, history: [] });
   });
+
+  test("a release whose command never ran puts the version before back, never by its own rollback command, and never takes another program's answer for it", async () => {
+    const { engine, production, dir, home } = await setup("deploy-unbegun", { rollback: ["bun", "-e", "console.log('own rollback ran')"] });
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine), move = disk.move;
+    // A file of the live folder is held by another program, which takes the address of the stopped version too.
+    const others: { stop(force: boolean): Promise<void> }[] = [];
+    disk.move = () => {
+      disk.move = move;
+      others.push(Bun.serve({ hostname: "127.0.0.1", port: production, fetch: () => new Response("another program") }));
+      throw Object.assign(new Error("held"), { code: "EBUSY" });
+    };
+    try {
+      await engine.decideG3(b.id, RINA, "release", "Go");
+      const stopped = await engine.advance(b.id);
+      expect(stopped).toMatchObject({ stage: "parked" });
+      const why = (title: string) => stopped.log.find((x) => x.title === title)?.text;
+      expect(why("Release failed")).toContain("in the live app's folder could not be replaced: another program may have it open.");
+      expect(why("Rollback failed")).toContain("already answers");
+    } finally { disk.move = move; await Promise.all(others.map((x) => x.stop(true))); }
+    expect((await engine.decideParked(b.id, ADMIN, "resume", "The other program is closed")).stage).not.toBe("parked");
+    expect((await engine.advance(b.id)).stage).toBe("rolledBack");
+    expect(await answer(production)).toEqual({ status: 200, text: first });
+    expect(readSlot(home, "production")).toMatchObject({ run: a.id, sha: first, history: [] });
+    expect(JSON.stringify(commands(home, b.id))).not.toContain("own rollback ran");
+  });
+});
+
+describe("a rollback after a crash", () => {
+  test("one that was done, its save lost, is recorded as done and leaves production alone", async () => {
+    const { engine, production, dir, home } = await setup("deploy-rollback-crash");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "release", "Go");
+    expect((await engine.decideRollback(b.id, RINA, "Broke the greeting")).stage).toBe("rolledBack");
+    const back = readSlot(home, "production")!;
+    // The worker died between putting the earlier version back and saving it.
+    crashTo(home, b.id, (run) => { run.stage = "live"; run.applying = { kind: "rollback", by: "Rina" }; });
+    const again = await engine.advance(b.id);
+    expect(again.stage).toBe("rolledBack");
+    expect(again.log.at(-1)?.text).toBe(`Rolled back to ${first.slice(0, 7)}.`);
+    expect(readSlot(home, "production")).toEqual(back);
+    expect(await answer(production)).toEqual({ status: 200, text: first });
+  });
+
+  test("the same for a first release, which has no version before it", async () => {
+    const { engine, production, home } = await setup("deploy-rollback-crash-first");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    expect((await engine.decideRollback(a.id, RINA, "Broke it")).stage).toBe("rolledBack");
+    crashTo(home, a.id, (run) => { run.stage = "live"; run.applying = { kind: "rollback", by: "Rina" }; });
+    const again = await engine.advance(a.id);
+    expect(again.stage).toBe("rolledBack");
+    expect(again.log.at(-1)?.text).toContain("no version before this one");
+    expect(await answer(production)).toBeNull();
+    // Nothing is live now: said as it is, never as "run 0".
+    crashTo(home, a.id, (run) => { run.stage = "live"; run.applying = null; });
+    await expect(engine.decideRollback(a.id, RINA, "Again")).rejects.toThrow(/no record of a release/);
+  });
+
+  test("an automatic one that failed, tried again by a person, has nothing to undo when the release never reached production", async () => {
+    const { engine, production, dir, home } = await setup("deploy-rollback-again");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "cancel", "Not yet");
+    // Resume leaves the person's name on the step, as a rollback asked once live does.
+    crashTo(home, b.id, (run) => { run.stage = "releasing"; run.applying = { kind: "rollback", by: "Ana" }; });
+    expect((await engine.advance(b.id)).stage).toBe("rolledBack");
+    expect(await answer(production)).toEqual({ status: 200, text: first });
+  });
 });
 
 describe("deploy key masking", () => {
@@ -503,6 +628,14 @@ describe("deploy key masking", () => {
     expect(k.applying).toBeNull();
     expect(await answer(staging)).toBeNull();
     await expect(engine.decideG3(r.id, RINA, "release", "Go")).rejects.toThrow();
+  });
+
+  test("a person stops the work while a version goes live: the release is finished, never left half done", async () => {
+    const { engine, dir, home, secrets, production } = await setup("deploy-stopped");
+    const r = await toG3(engine);
+    const stopped = new Engine({ dir, home, agents: stubAgents(), secrets: (n) => secrets.get(n), deployPollMs: 100, signal: AbortSignal.abort() });
+    expect((await stopped.decideG3(r.id, RINA, "release", "Go")).stage).toBe("live");
+    expect((await answer(production))?.status).toBe(200);
   });
 
   test("the CLI: g3 release and rollback, with the key from the engine home's secrets.json", async () => {

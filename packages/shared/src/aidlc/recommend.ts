@@ -5,7 +5,7 @@ import { POLICY, type Policy, type RunState } from "./run";
 /**
  * The AI recommendation on a decision card, stage 1 (decision 24): a pure rule over what the run and its checks already
  * say, never a new agent call and never the word of the agent that did the work. It never recommends reject or close,
- * says nothing on a high-risk run, and has nothing to say on a question (null: no box at all). On G1 (stage 2) it is the plan
+ * says nothing on a high-risk run, and has nothing to say on a question or on a request a person stopped (null: no box at all). On G1 (stage 2) it is the plan
  * check's suggestion, made by an AI that did not write the plan (`plan-check.ts`), or null while there is none. When it holds
  * back, `because` says why, so the card can say it in words.
  */
@@ -23,7 +23,7 @@ const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit", "mergeConfli
 
 export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Partial<G2Checks> | null; /** G2: how many files the evidence says changed; 0 = nothing to approve. */ files?: number; policy?: Policy }): Recommendation | null {
   const { gate, run: r, policy = POLICY } = i;
-  if (gate === "answer") return null;
+  if (gate === "answer" || (gate === "parked" && r.parkCause === "stopped")) return null;
   if (gate === "g1") { const c = planCheckFor(r); return c && { choice: c.recommend, because: "planChecked" }; }
   if (r.triage?.risk === "High") return { choice: null, because: "highRisk" };
   if (gate === "g2") {

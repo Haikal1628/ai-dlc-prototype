@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf } from "./helpers";
+import { csrfOf, hydrated } from "./helpers";
 
 test.use({ storageState: AUTH_STATE });
 test("bulk confirmation retries a failed dependency with the same full filtered set and one successful mutation", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   const csrf = await csrfOf(page);
   const prefix = `bulk-probe-${Date.now()}`;
   const ids: string[] = [];
@@ -17,6 +18,7 @@ test("bulk confirmation retries a failed dependency with the same full filtered 
       expect(created.ok()).toBe(true); ids.push((await created.json()).id);
     }
     await page.goto(`/users?${new URLSearchParams({ q: prefix, role: "Viewer" })}&status=active&status=inactive`);
+    await hydrated(page);
     await page.route("**/api/users/bulk", async route => {
       payloads.push(route.request().postDataJSON());
       // Controlled dependency failure: the first proof must keep selection and allow retry.

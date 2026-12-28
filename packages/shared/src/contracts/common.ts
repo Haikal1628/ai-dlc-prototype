@@ -17,7 +17,11 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   password_change_required: 403, invalid_state: 409, self_approval: 409, unavailable: 503, internal: 500,
 };
 
-export const ApiErrorBody = z.object({ error: z.object({ code: z.enum(ERROR_CODES), message: z.string() }) });
+/** The key and values of a sentence the server wrote in English, by which a screen says it in the page's language. */
+export const ErrorReason = z.object({ key: z.string(), values: z.record(z.string(), z.union([z.string(), z.number()])) });
+export type ErrorReason = z.infer<typeof ErrorReason>;
+/** `reason`: of a refusal that has words of its own. */
+export const ApiErrorBody = z.object({ error: z.object({ code: z.enum(ERROR_CODES), message: z.string(), reason: ErrorReason.optional() }) });
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
 
 export { DEFAULT_PAGE_SIZE, MAX_PAGE, PAGE_SIZES, type PageSize } from "../paging";

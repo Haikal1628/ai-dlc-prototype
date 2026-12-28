@@ -26,7 +26,7 @@ describe("the log's words", () => {
   it("Indonesian is a translation and uses the glossary's forms", () => {
     expect(rows.filter((r) => r.en === r.id).map((r) => r.key)).toEqual([]);
     const avoided = GLOSSARY.flatMap((g) => g.avoid);
-    expect(rows.flatMap((r) => avoided.filter((a) => termPattern(a).test(r.id)).map((a) => `${r.key}: ${a}`))).toEqual([]);
+    expect(rows.flatMap((r) => avoided.filter((a) => termPattern(a).test(r.id.replace(/\{\w+\}/g, ""))).map((a) => `${r.key}: ${a}`))).toEqual([]);
     for (const w of Object.values(ROSTER_WORDS)) expect(w.id).not.toBe(w.en);
   });
   it("the demo's recorded run, from before several sentences were reworded, reads as words except its command output", () => {

@@ -117,3 +117,40 @@ it("keeps equivalent handles and backgrounds in separate scopes across rerenders
     host.remove();
   }
 });
+
+it("shows the tables when the frame's width arrives together with the tables' own size", async () => {
+  const observers: { notify: ResizeObserverCallback; seen: Set<Element> }[] = [];
+  class Observer {
+    seen = new Set<Element>();
+    constructor(notify: ResizeObserverCallback) { observers.push({ notify, seen: this.seen }); }
+    observe(el: Element) { this.seen.add(el); }
+    unobserve(el: Element) { this.seen.delete(el); }
+    disconnect() { this.seen.clear(); }
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(116);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const props: FieldMapProps = {
+    selected: null, onSelect: vi.fn(), onConnect: vi.fn(), onRemove: vi.fn(),
+    graph: { sources: [{ id: "staff", label: "Staff", fields: [{ key: "first", label: "First name", type: "text" }] }], targets: [], edges: [] },
+  };
+  const tables = () => [...host.querySelectorAll<HTMLElement>(".react-flow__node")].map(node => node.style.visibility);
+  try {
+    await act(async () => root.render(h(Canvas, props)));
+    // One frame of the browser: every observer hears its elements' sizes before React draws again.
+    await act(async () => {
+      for (const { notify, seen } of observers) if (seen.size) notify([...seen].map(target => ({ target, contentRect: { width: 640, height: 384 } }) as unknown as ResizeObserverEntry), null!);
+    });
+    expect(tables()).toEqual(["visible", "visible"]);
+    await act(async () => root.render(h(Canvas, { ...props, graph: { ...props.graph } })));
+    expect(tables()).toEqual(["visible", "visible"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});

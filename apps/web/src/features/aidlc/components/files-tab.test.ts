@@ -57,7 +57,7 @@ describe("Files tab (Q18)", () => {
     expect(right(tab("full", true))).not.toContain("+0");
     gap = "failed"; pick = "file=pack";
     expect(left(tab("full", true))).toContain("Not loaded");
-    expect(right(tab("full", true))).toContain("Some of this run&#x27;s events aren&#x27;t shown, and it may be among them.");
+    expect(right(tab("full", true))).toContain("Some of this request&#x27;s events aren&#x27;t shown, and it may be among them.");
     gap = null; pick = "";
   });
   it("a full run with its plan opens Goal and done-when, read as words with Download; a mark is a word with a dot", () => {

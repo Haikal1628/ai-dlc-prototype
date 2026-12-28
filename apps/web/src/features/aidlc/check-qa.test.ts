@@ -1,7 +1,7 @@
 import { buildReady, ciResult, decideG1, effectApplied, humanReview, intakeDone, newRun, planReady, qaResult, triaged, type ReviewLabel } from "@starterkit/shared/aidlc/run";
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import { storedText } from "./stored-text";
 
 // PRD 11.1: the check of QA's result in the request's Activity, in plain words in both languages.

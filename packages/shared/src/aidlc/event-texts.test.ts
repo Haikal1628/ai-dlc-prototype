@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eventFlows } from "./event-flows.test-util";
 import { EVENT_TEXTS, readText, type EventTextKey, type TextPiece } from "./event-texts";
 import { healthText, readinessText } from "./deploy";
-import { triage } from "./run";
+import { triage } from "./triage";
 import { TRIAGE_RULES } from "./triage-rules";
 
 const keys = (text: string) => readText(text).filter((p) => typeof p !== "string").map((p) => ("rule" in p ? `rule.${p.rule}` : p.key));

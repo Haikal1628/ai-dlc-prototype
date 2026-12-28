@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_org" ADD COLUMN "worker_seen_at" timestamp with time zone;

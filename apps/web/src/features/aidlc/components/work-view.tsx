@@ -21,7 +21,7 @@ import { CiTerminal } from "./ci-view";
 import { QaColumns } from "./qa-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { outputTone } from "../code-tokens";
 import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";
@@ -57,6 +57,8 @@ type Props = {
   activity?: readonly TermBlock[];
   /** Set when the last live read failed: the Terminal says so with Retry. */
   onActivityRetry?: () => void;
+  /** Nobody is at work on this request (a sample, or one still queued): the rail does not move. */
+  still?: boolean;
   /** The approved plan's goals (its short form), for QA's progress while it works; null on the light path. */
   plan?: readonly string[] | null;
 };
@@ -67,7 +69,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
   const docView = isDocRole(actor);
   // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
@@ -113,7 +115,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
           {/* A long title stays on one line, cut with an ellipsis; its full text on hover (Alvien, 21 Dec 2026). */}
           <p title={headline} className="truncate text-title-2 font-semibold text-fg">{headline}</p>
         </div>
-        {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
+        {rail.length > 0 && <RoleRail rail={rail} still={still || gate != null} />}
         {(status || (!docView && actor !== "CI")) && (
           <MetaRow className="shrink-0 flex-nowrap whitespace-nowrap">
             {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
@@ -187,7 +189,7 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
           <li key={i} data-task={state} aria-current={state === "current" ? "step" : undefined}
             className={cn("relative flex items-start gap-3 py-1.5 text-body-sm", state === "current" ? "font-medium text-fg" : state === "done" ? "text-fg-2" : "text-fg-3")}>
             <span aria-hidden="true" data-slot="task-dot" className={cn("relative z-10 mt-0.5 grid size-4 shrink-0 place-items-center rounded-full",
-              x.done ? "bg-healthy-mark text-role-on" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card inset-ring-2 inset-ring-line")}>
+              x.done ? "bg-healthy-mark text-bg" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card inset-ring-2 inset-ring-line")}>
               {x.done && <Icon icon={CheckIcon} size={10} strokeWidth={3} />}
             </span>
             <span className="min-w-0 wrap-anywhere">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>

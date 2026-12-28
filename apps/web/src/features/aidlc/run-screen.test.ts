@@ -5,7 +5,9 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toEvents } from "@starterkit/shared/aidlc/events";
-import { intakeDone, newRun, planReady, reviewReady, rosterUpdate, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { decideG1, decideParked, effectApplied, intakeDone, newRun, planReady, reviewReady, rosterUpdate, stopRun, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { pushEntry } from "@starterkit/shared/aidlc/source-push";
+import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
@@ -21,9 +23,13 @@ const urls: string[] = [];
 let query = "";
 vi.mock("next/navigation", () => ({ usePathname: () => `/aidlc/requests/${R}`, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "rina" } }) }));
-vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, description }: { title: string; description?: unknown }) => h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never) }));
+type More = { label: string; onSelect?: () => void };
+vi.mock("@/components/shell/page-header", () => ({ returnToMore: () => {}, PageHeader: ({ title, description, more = [] }: { title: string; description?: unknown; more?: More[] }) =>
+  h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never, ...more.map((m) => h("button", { key: m.label, type: "button", "data-more": "", onClick: m.onSelect }, m.label))) }));
 vi.mock("./use-back", () => ({ useBack: () => undefined }));
 vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
+// Its own tests cover New request; here only where the page offers it.
+vi.mock("./top-bar", () => ({ NewRequest: ({ fix }: { fix?: { label: string } }) => h("button", { type: "button" }, fix?.label) }));
 vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
 const { AidlcRunScreen } = await import("./run-screen");
 
@@ -32,25 +38,34 @@ const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(in
   id: 7, title: "Add a date filter", text: "New filter on the report", requester: "rina", at: T0, roles: ["Architect", "Designer", "Security"],
 }), T0 + 1), T0 + 2), "Designer", true, T0 + 3), T0 + 3, M), T0 + 4, M), "a".repeat(64));
 let shown: RunState = run;
+/** Where the project's approved changes are sent (null: nowhere), and whether the run's log can be read. */
+let sentTo: string | null = null, logHere = true, source = "live";
+/** Whether this viewer may stop the request, and the names behind the ids in its record. */
+let mayStop = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
-const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source: "live", stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false }, waitingFor: waiting, people: {} });
+/** Whether the project's main has deploy settings by now, as the server says of a request that ended without a deploy. */
+let deployReady: boolean | undefined;
+/** How the version in production is doing, as the worker last saw it. */
+let liveCheck: AidlcRunDetailDto["liveCheck"];
+const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
-  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
+  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", slaHours: 8, setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
   qc.setQueryData(aidlcRun(S, R).key, detail(shown));
-  const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
-  qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
+  const items = toEvents(shown).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
+  if (logHere) qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
   lastQc = qc;
   return qc;
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; });
-/** The server's HTML for `?…`, then hydrated in the browser. */
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; });
+/** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
+  await act(async () => root?.unmount());
   query = q; urls.length = 0;
   const server = renderToString(app());
   document.body.innerHTML = `<div id="root">${server}</div>`;
@@ -76,6 +91,166 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
   }, 60_000);
 });
 
+describe("the decision card's deadline (PRD 4.4)", () => {
+  it("counts the project's own hours from when the request came to the decision; a request a person stopped has none", async () => {
+    const H = 3_600_000;
+    shown = { ...run, at: Date.now() - 2.5 * H };
+    await open("");
+    await settle(() => expect(document.querySelector("#decision [data-slot='decision-due']")?.textContent).toBe("Due in 5 h. After that, the Admins are told too."));
+    await act(async () => root?.unmount());
+    const building = effectApplied(decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+    shown = { ...stopRun(building, { person: "rina", role: "Owner" }, "", T0 + 9)!, at: Date.now() - 2.5 * H };
+    await open("");
+    await settle(() => expect(document.querySelector("#decision [data-variant='parked']")).not.toBeNull());
+    expect(document.querySelector("[data-slot='decision-due']")).toBeNull();
+  }, 60_000);
+});
+
+describe("when a person is needed next", () => {
+  const line = () => document.querySelector("[data-slot='person-next']")?.textContent ?? null;
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  it("while the agents work the page says it may be left until the final approval; at a decision the card asks instead", async () => {
+    shown = effectApplied(approved, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+    await open("");
+    expect(line()).toBe("You can leave this page. A person is needed next for the final approval, or sooner if the AI has a question or cannot go on.");
+    await act(async () => root?.unmount());
+    shown = run;
+    await open("");
+    expect(line()).toBeNull();
+  });
+  it("a request in the app says it is done, without the tries the AI had left; one still to be sent to its source does not", async () => {
+    const merged: RunState = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    shown = merged;
+    await open("");
+    expect(line()).toBe("Done. There is nothing more to do for this request.");
+    expect(document.querySelector("[data-slot='room-left']")).toBeNull();
+    for (const [key, done] of [["dirty", false], ["githubOff", true]] as const) {
+      await act(async () => root?.unmount());
+      shown = { ...merged, log: [...merged.log, pushEntry(key, { source: "D:/shop" }, T0 + 9)] };
+      await open("");
+      expect(line() !== null, key).toBe(done);
+    }
+  });
+  it("a request whose live app is down is not said to be done: the page says what is wrong and asks again by itself", async () => {
+    shown = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    liveCheck = { ok: false, at: Date.now(), since: Date.now() - 5 * 60_000, why: "taken", detail: null, restartedAt: null };
+    await open("");
+    expect(line()).toBeNull();
+    await settle(() => expect(document.querySelector("[data-slot='in-production']")?.textContent).toContain("another program on this computer uses its address"));
+    // The API says whether the viewer may turn it off.
+    expect(document.querySelector("[data-slot='in-production']")!.textContent).toContain("Turn off the live app");
+    const every = lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!.observers[0]!.options.refetchInterval;
+    expect(typeof every === "function" && every(lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!)).toBe(60_000);
+  });
+  it("before the send was tried the page says the change is on its way, not that it is done", async () => {
+    sentTo = "D:/shop";
+    shown = { ...approved, applying: null, stage: "merged", at: Date.now(), log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    await open("");
+    expect(line()).toBe("Nobody is needed now: the change is being sent to D:/shop.");
+  });
+  it("a send that failed shows its notice with Send again at once, also while the log is still being read or could not be", async () => {
+    sentTo = "D:/shop"; logHere = false;
+    shown = { ...approved, applying: null, stage: "merged", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }, pushEntry("dirty", { source: "D:/shop" }, T0 + 9)] };
+    await open("");
+    await settle(() => expect(document.body.textContent).toContain("that folder has changes that aren't committed"));
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Send again")).toBe(true);
+    expect(line()).toBeNull();
+  }, 60_000);
+});
+
+describe("a merge with no deploy set up (kontrak G3 section 9)", () => {
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  /** As the engine ends it, its sentences included: the page tells the two cases apart by them. */
+  const merged = (o: { added?: boolean; fixed?: boolean }) => effectApplied({ ...approved, stage: "verified", applying: { kind: "merge", sha: null, by: "rina" } }, { kind: "merge", sha: "c".repeat(40) }, T0 + 8, { deploy: false, ...o });
+  const note = () => document.querySelector("[data-slot='no-deploy']")?.textContent ?? "";
+  const button = () => [...document.querySelectorAll("button")].some((b) => b.textContent === "Set up deploy");
+  it("offers Set up deploy where the project has none", async () => {
+    shown = merged({}); deployReady = false;
+    expect(shown.stage).toBe("merged");
+    await open("");
+    await settle(() => expect(note()).toContain("This change is in the app's code, but nothing is released."));
+    await settle(() => expect(button()).toBe(true));
+  }, 60_000);
+  it.each([["wrote the settings itself", { added: true }, true, "This request wrote the deploy settings."], ["repaired them", { fixed: true }, true, "This request wrote the deploy settings."],
+    ["was merged before another request wrote them", {}, true, "This request went into the app before the project had deploy settings"],
+    // Its own settings taken away again since: then there are none, and they are offered.
+    ["wrote settings that are gone again", { added: true }, false, null]] as const)("a request that %s says what comes next, in the server's HTML", async (_, o, ready, text) => {
+    shown = merged(o); deployReady = ready;
+    const { server } = await open("");
+    if (text === null) return void await settle(() => expect(button()).toBe(true));
+    expect(server.replaceAll("&#x27;", "'")).toContain(text);
+    expect(button()).toBe(false);
+  }, 60_000);
+});
+
+describe("See the work says Live only while an agent works", () => {
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  const locked = effectApplied(approved, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+  const building: RunState = { ...locked, turn: "Builder" };
+  const head = () => [...document.querySelectorAll("[data-slot='work-heading'] span")].map((x) => x.textContent);
+  it("a request being built is live; a sample one and one that waits for its turn are not", async () => {
+    const waits: RunState = { ...building, log: [...building.log, { actor: "Orchestrator", title: "Queued", text: "Waits for run 5.", at: T0 + 7 }] };
+    for (const [state, from, live] of [[building, "live", true], [building, "simulation", false], [waits, "live", false]] as const) {
+      shown = state; source = from;
+      await open("work=Builder");
+      await settle(() => expect(head()).toContain("Software Engineer"));
+      expect(head().includes("Live"), `${from}, ${state.log.at(-1)!.title}`).toBe(live);
+    }
+  }, 60_000);
+});
+
+describe("stopping one request (PRD 1.34)", () => {
+  const building: RunState = { ...effectApplied(decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!, { kind: "lock", sha: "b".repeat(40) }, T0 + 6), turn: "Builder" };
+  const named = (text: string, within: ParentNode = document) => [...within.querySelectorAll("button")].filter((b) => b.textContent === text);
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const card = () => document.querySelector('[data-slot="decision-card"]')!;
+  const stopped = (by: string, role: "Owner" | "Admin", reason = "") => stopRun(building, { person: by, role }, reason, T0 + 9)!;
+  it("while an agent works, someone who may finds it in the \u22ef menu and on the Working now card, and both ask first; anyone else finds neither", async () => {
+    shown = building; mayStop = true;
+    await open("");
+    await settle(() => expect(named("Stop this request").length).toBe(2));
+    const [menu, onCard] = [named("Stop this request")[0]!, named("Stop this request")[1]!];
+    expect([menu.hasAttribute("data-more"), onCard.closest("section")!.textContent!.includes("See the work")]).toEqual([true, true]);
+    for (const b of [menu, onCard]) {
+      await act(async () => b.click());
+      await settle(() => expect(dialog()?.textContent).toContain("Stop this request?"));
+      // This viewer sent the request, so it is theirs to let go on.
+      expect(dialog()!.textContent).toContain("You can let it go on from there, or close it.");
+      expect(urls.filter((u) => u.endsWith("/stop"))).toEqual([]);
+      await act(async () => named("Cancel", dialog()!)[0]!.click());
+      await settle(() => expect(dialog()).toBeNull());
+    }
+    await act(async () => root?.unmount());
+    mayStop = false;
+    await open("");
+    await settle(() => expect(named("See the work").length).toBe(1));
+    expect(named("Stop this request")).toEqual([]);
+  }, 60_000);
+  it("a stopped request says who stopped it and why, and goes on where it was; no way is chosen for the person, and nothing can be stopped twice", async () => {
+    shown = stopped("owen", "Owner", "Wrong page."); known = { owen: "Owen Hart" };
+    const { server } = await open("");
+    expect(card().textContent).toContain("Owen Hart stopped this request.");
+    expect(card().textContent).toContain('The work was stopped on purpose; nothing failed. Reason: "Wrong page."');
+    expect(card().textContent).toContain("Go on where it stopped");
+    expect(card().textContent).not.toMatch(/Try again|tries reset|AI suggests/);
+    expect([...card().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((x) => [x.value, x.checked])).toEqual([["replan", false], ["resume", false], ["close", false]]);
+    expect(named("Stop this request")).toEqual([]);
+    expect(server).toContain("Paused: A person stopped this request. Waiting on you or Rina.");
+    await act(async () => root?.unmount());
+    // An account that is gone: said without a name, never with its id.
+    shown = stopped("0190a0b0-0000-7000-8000-00000000000f", "Admin"); known = {};
+    await open("");
+    expect(card().textContent).toContain("A person stopped this request.");
+    expect(document.body.textContent).not.toContain("0190a0b0-0000-7000-8000-00000000000f");
+  }, 60_000);
+  it("gone on, the page shows the agent at work again", async () => {
+    shown = decideParked(stopped("rina", "Owner"), { person: "rina", role: "Owner" }, "resume", "", T0 + 12)!; mayStop = true;
+    await open("");
+    expect(card()).toBeNull();
+    await settle(() => expect(named("Stop this request").length).toBe(2));
+  }, 60_000);
+});
+
 describe("the request page as run-rapi (U4)", () => {
   it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
     const { server } = await open("");
@@ -95,6 +270,17 @@ describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
     await act(async () => { lastQc!.setQueryData(aidlcRun(S, R).key, detail({ ...shown, replans: 1, at: T0 + 20 } as RunState)); });
     await settle(() => expect(document.body.textContent).toMatch(/re-plan/i));
     expect(checked()).toEqual([]);
+  }, 60_000);
+});
+
+describe("a release that stopped for its deploy settings (kontrak G3 section 8)", () => {
+  it.each([[false, `/aidlc/projects/${P}?tab=settings#deploy-keys`], [true, undefined]] as const)("a key that is set (%s) or not decides whether the card leads to the keys", async (set, href) => {
+    const readiness = { config: true, secrets: [{ name: "SHOP_TOKEN", set }], problem: null };
+    shown = { ...run, stage: "parked", parkCause: "deployNotReady", from: "staging", at: T0 + 10,
+      log: [...run.log, { actor: "Orchestrator", title: "Deploy readiness checked", text: "x", at: T0 + 9, readiness }] } as unknown as RunState;
+    await open("");
+    await settle(() => expect(document.querySelector('[data-slot="decision-card"]')).toBeTruthy());
+    expect([...document.querySelectorAll("#decision a")].find((a) => a.textContent === "Open deploy keys")?.getAttribute("href") ?? undefined).toBe(href);
   }, 60_000);
 });
 

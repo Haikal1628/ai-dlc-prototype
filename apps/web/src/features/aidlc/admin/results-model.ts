@@ -33,6 +33,44 @@ export function resultCards(t: T, m: M): CardView[] {
   ];
 }
 
+export const GOALS = ["asIs", "oneRound", "cost", "oneTry", "allTries", "missed", "wrongFail", "wait"] as const;
+export type Goal = (typeof GOALS)[number];
+/** `early`: too few results to judge it, or a cost that is only a floor. `notSet`: the team hasn't chosen the number yet. */
+export type GoalState = "reached" | "notReached" | "early" | "notMeasured" | "notSet";
+export type GoalRow = { key: Goal; name: string; state: GoalState; text: string };
+
+/** PRD §11.1 (Alvien, 19 Dec 2026). A share is kept as "x of y" and compared by multiplying, so no rounding decides it. */
+const AT_LEAST = { asIs: [6, 10], oneRound: [8, 10], oneTry: [7, 10], allTries: [7, 20] } as const;
+const MISSED_AT_MOST = [1, 20] as const;
+const COST_AT_MOST = 13;
+/** Judged from this many results on, so that one request never decides a goal; a share of 1 in 20 needs its 20. */
+const ENOUGH = 10;
+
+/** The goals of the trial beside the range's own numbers: what the team decided, how far it is, and whether that is enough. */
+export function goalRows(t: T, m: M): GoalRow[] {
+  const row = (key: Goal, state: GoalState, now: string | null): GoalRow =>
+    ({ key, name: t(`admin.goals.${key}`), state, text: `${t(`admin.goals.${key}.goal`)}${now === null ? "" : ` ${now}`}` });
+  const soFar = (value: string | null) => (value === null ? t("admin.goals.none") : t("admin.goals.now", { value }));
+  const share = (key: keyof typeof AT_LEAST, x: number, y: number, counted: number) => {
+    const [a, b] = AT_LEAST[key];
+    return row(key, counted < ENOUGH ? "early" : x * b >= a * y ? "reached" : "notReached", soFar(y > 0 ? of(t, x, y) : null));
+  };
+  const over = m.cvd !== null && m.cvd > COST_AT_MOST;
+  const cost: GoalState = m.delivered < ENOUGH || (m.costLowerBound && !over) ? "early" : over ? "notReached" : "reached";
+  const { missed, labelled } = m.falsePass;
+  const tries = 3 * m.pass3.tasks;
+  return [
+    share("asIs", m.approved.asIs, m.settled, m.settled),
+    share("oneRound", m.approved.oneRound, m.settled, m.settled),
+    row("cost", cost, m.cvd !== null && m.costLowerBound ? t("admin.goals.nowFloor", { value: usdText(m.cvd) }) : soFar(m.cvd !== null ? usdText(m.cvd) : null)),
+    share("oneTry", m.pass3.triesPassed, tries, m.pass3.tasks),
+    share("allTries", m.pass3.passed, m.pass3.tasks, m.pass3.tasks),
+    row("missed", labelled < MISSED_AT_MOST[1] ? "early" : missed * MISSED_AT_MOST[1] <= MISSED_AT_MOST[0] * labelled ? "reached" : "notReached", soFar(labelled > 0 ? of(t, missed, labelled) : null)),
+    row("wrongFail", "notMeasured", null),
+    row("wait", "notSet", soFar(m.waitMinutes !== null ? minutes(t, m.waitMinutes) : null)),
+  ];
+}
+
 export type ProjectRow = {
   id: string; name: string; requests: string; made: string; cost: string; wait: string;
   longest: { label: string; share: number; shareText: string } | null;

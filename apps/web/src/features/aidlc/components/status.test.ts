@@ -30,9 +30,9 @@ describe("badges and labels", () => {
   });
   it("the data source label is always text, with what it means as a description", () => {
     const { en, id } = both(h(DataSourceLabel, { source: "recorded" }));
-    expect(en).toContain("Recorded run");
+    expect(en).toContain("Recorded request");
     expect(en).toContain('data-source="recorded"');
-    expect(id).toContain("Run rekaman");
+    expect(id).toContain("Request rekaman");
     expect(html(h(DataSourceLabel, { source: "live" }))).toContain("real costs");
   });
   it("the data source label is a dot and grey text, never an outlined chip (decision 33, no badges in headers)", () => {

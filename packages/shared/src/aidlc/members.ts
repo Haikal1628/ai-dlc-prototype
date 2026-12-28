@@ -46,7 +46,7 @@ export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
   const lent = member ? p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role) : [];
   return [...new Set([...own(p, person), ...lent])];
 }
-const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner", g3: "Owner", rollback: "Owner" };
+const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", stop: "Owner", request: "Owner", g3: "Owner", rollback: "Owner" };
 
 /**
  * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (escalation, already
@@ -100,6 +100,20 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     // through escalation (PRD 4.4, the Eskalasi row), so they act as the Admin there, as before.
     if (roles.includes("Admin")) return { person, role: act === "g1" && r.escalated ? "Admin" : role };
     return { code: "needsRole", act, role, escalated: r.escalated };
+  }
+  // The AI's question (PRD 4.3 and 7.3): the person who sent the request answers it, whatever their two permissions (those
+  // are about sending and approving); a Product Owner or an Admin may too. Left unanswered it parks for the same people.
+  if (act === "answer" || (act === "parked" && r.parkCause === "questionTimeout")) {
+    if (roles.includes("Owner") || person === r.requester) return { person, role: "Owner" };
+    if (roles.includes("Admin")) return { person, role: r.escalated ? "Admin" : "Owner" };
+    return { code: "needsRole", act, role, escalated: r.escalated };
+  }
+  // Stopping one request, and letting it go on (PRD 1.34): the person who sent it, whatever their two permissions, a Product
+  // Owner or an Admin. What a Product Owner or an Admin stopped is not the sender's to start again.
+  if (act === "stop" || (act === "parked" && r.parkCause === "stopped")) {
+    if (roles.includes("Owner") || (person === r.requester && (act === "stop" || r.stoppedBy === person))) return { person, role: "Owner" };
+    if (roles.includes("Admin")) return { person, role: "Admin" };
+    return { code: "needsRole", act, role, escalated: false };
   }
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in
   // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.

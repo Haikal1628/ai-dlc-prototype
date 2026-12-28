@@ -6,7 +6,7 @@ import { ruleWords } from "./triage-words";
 import { PathLine } from "./components/path-line";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
-import { triage } from "@starterkit/shared/aidlc/run";
+import { triage } from "@starterkit/shared/aidlc/triage";
 import type { SubmitAidlcRunAnswer } from "@starterkit/shared/contracts/aidlc";
 import { BlockedButton, Field, InfoTip } from "@starterkit/ui/ds";
 import { useKitT } from "@starterkit/ui/ds/kit-words";
@@ -27,6 +27,7 @@ import { useT } from "./i18n/lang";
 import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
 import { TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
+import { useGiveBack } from "./use-give-back";
 import { RequestAttachments, useRequestAttachments } from "./request-attachments";
 import { filesNote } from "./request-attachments-model";
 import { RequestPart, RequestWhen } from "./request-part";
@@ -59,6 +60,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const router = useRouter();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const giveBack = useGiveBack();
   const [step, setStep] = useState<1 | 2>(1);
   const owner = { user: user.id, start: initialText };
   // The draft this dialog opens with, read once.
@@ -181,7 +183,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   return (
     <>
       <Dialog open={!asking} onOpenChange={(o) => { if (!o) close(); }}>
-        <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-170">
+        <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-170" onCloseAutoFocus={giveBack}>
           <form noValidate className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); if (step === 1) next(); else void send(); }}>
             <DialogHeader className="shrink-0">
               <DialogTitle className="flex items-baseline gap-2">{t("req.title")}<span className="text-caption font-normal text-fg-3">{t("req.stepOf", { n: step, of: 2 })}</span></DialogTitle>
@@ -288,7 +290,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
       </Dialog>
       {asking === "discard" && (
         <LazyConfirmActionDialog {...dialogWords(t)} cancelLabel={t("req.keepEditing")} open onOpenChange={(o) => { if (!o) setAsking(null); }} auditFields={false} reasons={[]} destructive
-          title={t("req.discardTitle")} description={t("req.discardBody")} impact={[t("req.discardImpact")]} actionLabel={t("req.discardAction")}
+          title={t("req.discardTitle")} description={t("req.discardBody")} impact={[t("req.discardImpact")]} actionLabel={t("req.discardAction")} onCloseAutoFocus={giveBack}
           onConfirm={async () => { dropAll(); onClose(); }} />
       )}
       {asking && asking !== "discard" && (

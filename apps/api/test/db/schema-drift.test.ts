@@ -20,7 +20,7 @@ describe("schema.ts and the migrations agree", () => {
     try {
       await cp(join(API, "drizzle"), join(dir, "drizzle"), { recursive: true });
       const before = await readdir(join(dir, "drizzle"));
-      const kit = Bun.spawnSync(["bunx", "drizzle-kit", "generate", "--dialect=postgresql", "--schema=./src/modules/*/schema.ts", `--out=${relative(API, join(dir, "drizzle"))}`], { cwd: API });
+      const kit = Bun.spawnSync([process.execPath, "x", "drizzle-kit", "generate", "--dialect=postgresql", "--schema=./src/modules/*/schema.ts", `--out=${relative(API, join(dir, "drizzle"))}`], { cwd: API });
       const out = kit.stdout.toString() + kit.stderr.toString();
       expect(kit.exitCode).toBe(0);
       expect((await readdir(join(dir, "drizzle"))).filter((f) => !before.includes(f)), "a schema.ts change without its migration: run `bun run db:generate -- --name=<name>`").toEqual([]);

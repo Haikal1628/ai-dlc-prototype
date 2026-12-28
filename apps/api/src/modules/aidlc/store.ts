@@ -21,6 +21,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> {
   /** `source`: what a run this store creates is (simulation by default); saves never change it. */
   constructor(private readonly at: { spaceId: string; projectId: string; on?: Tx; source?: RunSource }) {}
+  /** The newest seq of each run this store read or wrote; noted before a write, so its own save never looks like another's. */
+  private readonly known = new Map<number, number>();
+  /** Whether run `id`, found at `seq` now, was changed by someone else since this store last read or wrote it. */
+  movedOn(id: number, seq: number): boolean { return seq > (this.known.get(id) ?? Infinity); }
 
   private tx<T>(fn: (tx: InTx) => Promise<T>): Promise<T> {
     return withSpace({ spaceIds: [this.at.spaceId], userId: null }, fn, this.at.on ?? db);
@@ -65,11 +69,13 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
 
   async load(id: number): Promise<RunRecord<Ci, Qa> | null> {
     const [row] = await this.tx((tx) => this.row(tx, id));
+    if (row) this.known.set(id, row.seq);
     return row ? (row.record as RunRecord<Ci, Qa>) : null;
   }
 
   async create(rec: RunRecord<Ci, Qa>, events: RunEvent[]): Promise<void> {
     checkSequence(rec, events, 1);
+    this.known.set(rec.run.id, rec.seq);
     await this.tx(async (tx) => {
       const id = Bun.randomUUIDv7();
       const made = await tx.insert(aidlcRuns).values({
@@ -84,6 +90,7 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
   }
 
   async save(rec: RunRecord<Ci, Qa>, events: RunEvent[], expectedSeq: number): Promise<void> {
+    this.known.set(rec.run.id, rec.seq);
     await this.tx(async (tx) => {
       const [row] = await this.row(tx, rec.run.id).for("update");
       if (!row) throw new Error(`Run ${rec.run.id} does not exist.`);
