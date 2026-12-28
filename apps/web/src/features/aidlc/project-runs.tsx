@@ -53,13 +53,14 @@ export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestR
       );
     } },
     ...(parts ? [{ key: "part", header: t("lanes.col.part"), mobile: "meta", className: "w-32", cell: (r) => <span className="text-body-sm text-fg-2">{r.part?.name ?? t("lanes.whole")}</span> } satisfies Column<AidlcRequestRowDto>] : []),
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "w-80", cell: (r) => (
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "w-80 min-w-56", cell: (r) => (
       <span className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT_FILL[rowDot(r)])} />{whereWords(t, r)}</span>
     ) },
     { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "w-44", cell: (r) => <PlainStepper t={t} steps={plainSteps(run(r))} /> },
     { key: "room", header: t("preq.col.room"), mobile: "hidden", align: "right", className: "w-36", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
     { key: "age", header: t("preq.col.age"), mobile: "hidden", className: "w-24", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
-    { key: "waitingOn", header: t("preq.col.waitingOn"), mobile: "meta", className: "w-36", cell: (r) => {
+    // Hidden by default (PRD 1.33): "Where it is now" already names who the request waits for.
+    { key: "waitingOn", header: t("preq.col.waitingOn"), defaultHidden: true, mobile: "meta", className: "w-36", cell: (r) => {
       const who = waitingNames(t, r.waitingFor, 3);
       return who ? <span className="text-body-sm text-fg" title={waitingNames(t, r.waitingFor)}>{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
     } },

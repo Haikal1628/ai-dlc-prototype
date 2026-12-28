@@ -70,7 +70,9 @@ describe("one thing, one word", () => {
     for (const w of [en, id]) expect(has(w, /\bCI\b/).filter((k) => k !== "evidence.ci")).toEqual([]);
     expect(Object.entries(LOG_WORDS).filter(([k, w]) => /\bCI\b/.test(`${w.en ?? EVENT_TEXTS[k as EventTextKey]} ${w.id}`)).map(([k]) => k)).toEqual([]);
   });
-  it("a finished change was added to the app, not merged", () => {
-    for (const w of [en, id]) for (const k of ["stage.merged", "title.merged", "title.mergeAfterSync", "line.merged", "home4.typicalNone"] as const) expect(w[k]).not.toMatch(/merg/i);
+  it("a finished change was added to the app, not merged (the English push.* lines are the log's own record)", () => {
+    const words = (w: Record<string, string>) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.replace(/\{\w+\}/g, "")]));
+    expect(has(words(en), /merg/i).filter((k) => !k.startsWith("push."))).toEqual([]);
+    expect(has(words(id), /merge/i)).toEqual([]);
   });
 });

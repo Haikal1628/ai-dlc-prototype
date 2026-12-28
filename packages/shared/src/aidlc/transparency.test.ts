@@ -29,7 +29,7 @@ describe("failure card: six lines on every park", () => {
       what: expect.stringMatching(/CI/),
       cause: expect.stringMatching(/failed 2 times/),
       causedBy: "agent",
-      impact: expect.stringMatching(/Nothing is merged/),
+      impact: expect.stringMatching(/Nothing was added to the app/),
       attempts: expect.stringMatching(/2 of 2.*none left/),
       next: expect.stringMatching(/Approver decides/),
     });

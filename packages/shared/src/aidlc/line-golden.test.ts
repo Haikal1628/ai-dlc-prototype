@@ -82,7 +82,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "rejected closed": {
-    "line": "Closed without a merge. Last event 3 h ago.",
+    "line": "Closed without adding anything to the app. Last event 3 h ago.",
     "card": null
   },
   "parked ciLimit": {
@@ -91,7 +91,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "CI ran 2 of 2 times; none left. 5 CI runs on this run in all.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -102,7 +102,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "CI ran 2 of 2 times; none left. 5 CI runs on this run in all.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -113,7 +113,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "CI ran 1 of 2 times; 1 left. 5 CI runs on this run in all.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -124,7 +124,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA did not pass the change within the limits.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2, replans 0 of 1; none left.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -135,7 +135,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA did not pass the change within the limits.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2, replans 0 of 1; none left.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -146,7 +146,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The Approver asked for more reworks than the limit allows.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2; none left.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -157,7 +157,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The Approver asked for more reworks than the limit allows.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2; none left.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -168,7 +168,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA could not be confirmed: not enough evidence to decide. A person decides.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -179,7 +179,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA could not be confirmed: not enough evidence to decide. A person decides.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -190,7 +190,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -201,7 +201,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -212,7 +212,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Owner decides: resume with the limits reset, or close the run."
     }
@@ -223,7 +223,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
       "causedBy": "external",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -234,7 +234,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Reworks 1 of 2 (1 left); CI 2 of 2.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -245,7 +245,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody approved the plan in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Owner decides: resume with the limits reset, or close the run."
     }
@@ -256,7 +256,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody approved the plan in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Owner decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -267,7 +267,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A gate refusal stops the run at once; there is no automatic retry.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -278,7 +278,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A gate refusal stops the run at once; there is no automatic retry.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -289,7 +289,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This step reached its cost limit.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -300,7 +300,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This step reached its cost limit.",
       "cause": "The reason the engine gave.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -311,7 +311,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave. A file outside the plan changed.",
       "causedBy": "agent",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A gate refusal stops the run at once; there is no automatic retry.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -322,7 +322,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Owner decides: resume with the limits reset, or close the run."
     }
@@ -333,7 +333,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Owner decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -344,7 +344,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody gave the final approval in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -355,7 +355,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Nobody gave the final approval in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "Escalated to the project Admin after one SLA, parked after the second.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -366,7 +366,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Budget limit reached.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.",
       "next": "The project Admin decides: resume with the limits reset, or close the run."
     }
@@ -377,7 +377,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Budget limit reached.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -388,7 +388,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Changed after the decision.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A decision that no longer matches git is never applied on its own; a person decides again.",
       "next": "An Owner decides: resume with the limits reset, or close the run."
     }
@@ -399,7 +399,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Changed after the decision.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A decision that no longer matches git is never applied on its own; a person decides again.",
       "next": "An Owner decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -410,7 +410,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Changed after the decision.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A decision that no longer matches git is never applied on its own; a person decides again.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -421,7 +421,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Repository not found.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides: resume with the limits reset, or close the run."
     }
@@ -432,7 +432,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Repository not found.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -443,7 +443,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Live mode is not available on this server. An Admin can turn on live mode.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides: resume with the limits reset, or close the run."
     }
@@ -454,7 +454,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "Live mode is not available on this server. An Admin can turn on live mode.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -465,7 +465,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The system could not finish this step.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides: resume with the limits reset, or close the run."
     }
@@ -476,7 +476,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The system could not finish this step.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -487,7 +487,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This project is not live, so no agent works on it. Send the request again in a live project.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run. It can only be closed.",
       "next": "The project Admin decides: close the run."
     }
@@ -498,7 +498,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This project is not live, so no agent works on it. Send the request again in a live project.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run. It can only be closed.",
       "next": "The project Admin decides (or, once escalated, the project Admin): close the run."
     }
@@ -509,7 +509,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The project's kill switch is on.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides: resume with the limits reset, or close the run."
     }
@@ -520,7 +520,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "The project's kill switch is on.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
@@ -531,7 +531,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This change clashes with another run that is already in the app.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A clash is never resolved on its own; main stays as it was until a person decides.",
       "next": "An Approver decides: resume with the limits reset, or close the run."
     }
@@ -542,7 +542,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "what": "This change clashes with another run that is already in the app.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
-      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A clash is never resolved on its own; main stays as it was until a person decides.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }

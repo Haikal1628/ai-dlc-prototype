@@ -102,7 +102,7 @@ function line(r: RunState): string {
     }
     case "rejected":
       if (!c.closed) return "Rejected at a gate.";
-      return c.afterRelease ? "Closed with the rollback unfinished: check production." : c.afterMerge ? "Closed after the merge, without a release." : "Closed without a merge.";
+      return c.afterRelease ? "Closed with the rollback unfinished: check production." : c.afterMerge ? "Closed after the change was added to the app, without a release." : "Closed without adding anything to the app.";
     case "killed": return "Stopped by the kill switch.";
   }
 }

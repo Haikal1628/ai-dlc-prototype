@@ -183,7 +183,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const el = await mount(g3());
     // G3's parts load on demand: wait for them as the browser would.
     const ready = await part(el, '[data-slot="g3-ready"]');
-    expect(ready.textContent).toContain("Read from main before the merge");
+    expect(ready.textContent).toContain("Read from main before the change was added");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
@@ -206,7 +206,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(cls("Put it live")).not.toBe(cls("Keep on the test server"));
     expect(cls("Put it live")).not.toBe(cls("Cancel release"));
     await act(async () => button(el, "Cancel release").click());
-    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The code stays merged.");
+    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The change stays in the app's code.");
   });
   it("release and hold send at once; cancel asks for a reason first and is sent only with one", async () => {
     const onDecide = vi.fn();

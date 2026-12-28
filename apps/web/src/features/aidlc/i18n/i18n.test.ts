@@ -50,7 +50,7 @@ describe("AI-DLC message catalogs", () => {
     // Kept on purpose: gate and stage names (G1, G2, CI, QA, Triage, Merge, Verified PR, verdict), the words the catalog keeps
     // in English (Request, Project, Live, Agent, rework, replan, Status, file, Terminal), job names, codes and pure placeholders.
     const SAME = new Set([
-      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "flow.triage", "step.verified", "step.merge",
+      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "flow.triage", "step.verified",
       "count.rework", "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
       "work.live", "work.terminal", "newProject.kind.github",

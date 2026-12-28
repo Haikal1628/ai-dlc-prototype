@@ -68,7 +68,7 @@ describe("a run's log in plain words, both languages (B9)", () => {
 
 describe("the source's lines in the run's log (F-A5): said in the page's language", () => {
   it("a send's outcome and a take read back to their words, values kept", () => {
-    expect(storedText(id, pushText("sent", { source: "D:/work/app", sha: "abc1234" }))).toBe("Di-merge dan dikirim ke D:/work/app sebagai abc1234.");
+    expect(storedText(id, pushText("sent", { source: "D:/work/app", sha: "abc1234" }))).toBe("Masuk ke aplikasi dan dikirim ke D:/work/app sebagai abc1234.");
     expect(storedText(id, takeText("took", { source: "D:/work/app", n: "3" }))).toBe("Main terbaru dari D:/work/app diambil ke project ini (commit baru: 3).");
     expect(storedText(en, pushText("moved", { source: "D:/s", app: "App", copy: "\"D:/my repos/x\"" }))).toContain("git pull \"D:/my repos/x\" main");
   });
