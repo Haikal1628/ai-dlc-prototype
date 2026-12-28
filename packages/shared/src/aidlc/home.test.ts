@@ -62,6 +62,11 @@ describe("homeSummary", () => {
     expect(owen.projects.every((x) => !("overDayCap" in x))).toBe(true);
     expect(homeSummary({ viewer: "ana", projects: [p("b")], runs, names, now: T }).runs.spentUsd).toBe(1);
     expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).runs.spentUsd).toBeNull();
+    // Drawings in Figma are in no run's log: they add to their own project only, as Insights / Spending counts them.
+    const figmaToday = [{ projectId: "a", usd: 1.136 }, { projectId: "b", usd: 0.2 }];
+    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T, figmaToday }).runs.spentUsd).toBe(3.34);
+    expect(homeSummary({ viewer: "ana", projects: [p("b")], runs, names, now: T, figmaToday }).runs.spentUsd).toBe(1.2);
+    expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T, figmaToday }).runs.spentUsd).toBeNull();
   });
 
   it("projects: your roles, running, waiting decisions, the last finished run; idle ones last; recorded runs count nowhere", () => {

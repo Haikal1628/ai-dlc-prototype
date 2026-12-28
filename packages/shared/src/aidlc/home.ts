@@ -56,7 +56,7 @@ export function decider(p: Project, person: string, r: RunState, gate: Decision,
   return typeof v === "string" || blockReason(v, r, gate) ? null : v;
 }
 
-export function homeSummary(i: { viewer: string; projects: readonly HomeProject[]; runs: readonly HomeRun[]; names: ReadonlyMap<string, string>; now: number; range?: HomeRange }): HomeSummary {
+export function homeSummary(i: { viewer: string; projects: readonly HomeProject[]; runs: readonly HomeRun[]; names: ReadonlyMap<string, string>; now: number; range?: HomeRange; figmaToday?: readonly { projectId: string; usd: number }[] }): HomeSummary {
   const byId = new Map(i.projects.map((p) => [p.id, p]));
   const live = i.runs.filter((x) => x.source !== "recorded" && byId.has(x.projectId));
   const cards: (HomeCard & { at: number })[] = [];
@@ -80,9 +80,11 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const queued = (r: RunState) => dotState(r) === "queued";
   for (const x of live) if (busy(x.run) && !queued(x.run)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
   const recent = live.filter((x) => i.now - x.updatedAt <= WEEK);
-  // Today's spend (Asia/Jakarta) of the projects this person owns or runs, null for anyone else; no cap (PRD 1.27).
+  // Today's spend (Asia/Jakarta) of the projects this person owns or runs, null for anyone else; no cap (PRD 1.27). The
+  // drawings in Figma that ended today are in no run's log, so they come beside the runs, as Insights / Spending adds them.
   const owned = new Set(i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin")).map((p) => p.id));
-  const spentToday = owned.size ? cents(spentSince(live.filter((x) => owned.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now))) : null;
+  const spentToday = owned.size ? cents(spentSince(live.filter((x) => owned.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now))
+    + (i.figmaToday ?? []).reduce((n, x) => n + (owned.has(x.projectId) ? x.usd : 0), 0)) : null;
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
     // Recorded runs are left out before any stage is read: an unknown one keeps an internal stage (design ruling on WB 4c).

@@ -107,7 +107,7 @@ export const AdminSpendingDto = z.object({
   wastedLowerBound: z.boolean(),
   /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
   days: z.array(z.object({ day: z.string(), usd: z.number() })),
-  /** What each agent (the log entry's actor) spent in the range, most first; agents that spent nothing are left out. */
+  /** What each agent (the log entry's actor) spent in the range, most first; agents that spent nothing are left out. "Figma" (`FIGMA_LINE`) is the drawings in Figma. */
   byAgent: z.array(z.object({ actor: z.string(), usd: z.number() })),
 });
 export type AdminSpendingDto = z.infer<typeof AdminSpendingDto>;
@@ -121,7 +121,7 @@ export const AdminSpendRequestQuery = ListQuery.extend({
 export type AdminSpendRequestQuery = z.infer<typeof AdminSpendRequestQuery>;
 export const AdminSpendRequestDto = z.object({
   id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string(), outcome: z.enum(SPEND_OUTCOMES),
-  /** The run's whole cost (every try). */
+  /** The run's whole cost (every try), without its drawings in Figma, which only the summary counts. */
   costUsd: z.number(), costLowerBound: z.boolean(),
   tries: z.int(), updatedAt: z.string(),
   /** The actor the whole run spent most on; null when it spent nothing. */

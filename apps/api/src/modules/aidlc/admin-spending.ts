@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, gte, inArray, ne, not, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { COUNTED_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP } from "@starterkit/shared/aidlc/admin-results";
-import { ADDED_STAGES, costBetween, costByActor, lostBetween, mostSpentOn, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
+import { ADDED_STAGES, COST_LOST, costBetween, costByActor, FIGMA_LINE, lostBetween, mostSpentOn, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import { cents, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
-import { DEPLOY_STAGES, runCost } from "@starterkit/shared/aidlc/run";
+import { type Actor, DEPLOY_STAGES, runCost, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminSpendingDto, AdminSpendingQuery, AdminSpendRequestDto, AdminSpendRequestPage, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
@@ -18,7 +18,8 @@ import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { aidlcSpaceIds, requireAppAdmin } from "./admin-access";
 import { sentLogs } from "./admin-results";
-import { aidlcProjects as p, aidlcRuns as r } from "./schema";
+import { drawnAt } from "./designs";
+import { aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
 
 const DAY = 86_400_000;
 /** The range as whole Asia/Jakarta days ending today: 30 days = today and the 29 before. */
@@ -35,7 +36,8 @@ export async function projectsOf(tx: InTx, projectId: string | undefined) {
  * Insights / Spending (Q10): spend today, in the range and the range before, the cost of each finished change (as Results
  * reads it), what went on requests rejected or stopped, and spend per day, with no limit (PRD 1.27). Costs are counted by
  * when they were spent, from the logs of the live and recorded runs that moved since the range before (the latest
- * RESULTS_RUN_CAP).
+ * RESULTS_RUN_CAP), and from the drawings in Figma, which have a line of their own (`FIGMA_LINE`) and are in every sum but
+ * the cost of each finished change.
  */
 export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.now()): Promise<AdminSpendingDto> {
   requireAppAdmin(ctx);
@@ -55,7 +57,15 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     const rows = await tx.select({ stage: r.stage, source: r.source, record: r.record }).from(r)
       .where(and(gte(r.updatedAt, new Date(before)), inProject, inArray(r.source, [...COUNTED_SOURCES])))
       .orderBy(desc(r.updatedAt), desc(r.id)).limit(RESULTS_RUN_CAP + 1);
-    const runs = rows.slice(0, RESULTS_RUN_CAP).map((x) => ({ run: (x.record as RunRecord).run, outcome: spendOutcome(x.stage, x.source, (x.record as RunRecord).run.from) }));
+    const drawings = await tx.select({ at: drawnAt, cost: g.costUsd, lost: g.costLowerBound, stage: r.stage, source: r.source, from: sql<string | null>`${r.record}->'run'->>'from'` }).from(g)
+      .innerJoin(r, and(eq(r.spaceId, g.spaceId), eq(r.id, g.runId))).where(and(gte(drawnAt, new Date(before)), q.projectId ? eq(g.projectId, q.projectId) : undefined));
+    const runs = [
+      ...rows.slice(0, RESULTS_RUN_CAP).map((x) => ({ run: (x.record as RunRecord).run as Pick<RunState, "log">, outcome: spendOutcome(x.stage, x.source, (x.record as RunRecord).run.from) })),
+      // Read like a run's log with one entry, so every sum below counts it the same way.
+      ...drawings.map((x) => ({
+        run: { log: [{ actor: FIGMA_LINE as Actor, title: x.lost ? COST_LOST : "", text: "", at: x.at.getTime(), cost: x.cost }] }, outcome: spendOutcome(x.stage, x.source, x.from),
+      })),
+    ];
     const spent = (a: number, b: number, keep: (o: SpendOutcome) => boolean = () => true) =>
       cents(runs.reduce((n, x) => n + (keep(x.outcome) ? costBetween(x.run, a, b) : 0), 0));
     // The cost of each finished change, over the runs sent in the range, as Results reads it.

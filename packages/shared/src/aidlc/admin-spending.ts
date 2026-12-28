@@ -38,6 +38,12 @@ export const triesOf = (r: Pick<RunState, "totals">): number => 1 + r.totals.rew
 
 const DAY = 86_400_000;
 
+/**
+ * The line of Insights / Spending that work in Figma has to itself (PRD Figma section): it is paid after a run may have
+ * ended, so it is no entry of a run's log and no agent's of the run. A drawing counts on the day it ended.
+ */
+export const FIGMA_LINE = "Figma";
+
 /** A run's cost between two moments, from its log entries' costs (`from` included, `to` excluded). */
 export const costBetween = (r: Pick<RunState, "log">, from: number, to: number): number =>
   r.log.reduce((n, e) => n + (e.at >= from && e.at < to ? e.cost ?? 0 : 0), 0);
@@ -75,8 +81,9 @@ export function mostSpentOn(r: Pick<RunState, "log">): string | null {
  * found the step lost (its next load), not when the step began: a step lost just before midnight may mark the next day.
  * The title is written out, not read from `event-titles.ts`, so the contract never pulls in the event words.
  */
+export const COST_LOST = "Step interrupted, cost unknown";
 export const lostBetween = (r: Pick<RunState, "log">, from: number, to: number): boolean =>
-  r.log.some((e) => e.title === "Step interrupted, cost unknown" && e.at >= from && e.at < to);
+  r.log.some((e) => e.title === COST_LOST && e.at >= from && e.at < to);
 
 /**
  * Spend per Asia/Jakarta day, from the day that holds `from` to the day that holds `now`, oldest first. `day` is the day's

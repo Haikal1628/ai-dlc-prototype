@@ -2,7 +2,7 @@
 // file, a run's newest design and its stored pictures. Nothing here calls Figma; `figma-job.ts` draws.
 import { DESIGN_LIMITS, type DesignBasis, type DesignCall, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ import { log } from "../../kernel/log";
 import type { Ctx } from "../auth";
 import { spaces as spaceTable, withSpace } from "../spaces";
 import { dbFolder } from "./attachments";
-import { aidlcDesignPictures as pic, type aidlcProjects, aidlcDesigns as g } from "./schema";
+import { aidlcDesignPictures as pic, type aidlcProjects, aidlcDesigns as g, aidlcRuns as r } from "./schema";
 import { inSpace, iso, reposRoot, runRow } from "./service";
 
 /** Where stored pictures live: beside the projects, one folder per database, space and design, never in a repository. */
@@ -30,6 +30,17 @@ export async function projectFigma(tx: InTx, x: typeof aidlcProjects.$inferSelec
     version: done?.version ?? null, screens: done ? (done.screens as DesignScreen[]).length : 0,
     last: last ? { state: last.state as DesignJobState, at: iso(last.finished ?? last.created) } : null,
   };
+}
+
+/** When a drawing's cost counts: when it ended, or began while it still draws. One that waits has no time and no cost. */
+export const drawnAt = sql<Date>`coalesce(${g.finishedAt}, ${g.startedAt})`.mapWith(g.finishedAt);
+
+/** What each project's drawings in Figma cost since a moment, of one part's requests when `part` is given. */
+export async function drawnSince(tx: InTx, projectIds: string[], since: Date, part?: string) {
+  if (!projectIds.length) return [];
+  return tx.select({ projectId: g.projectId, usd: sql<number>`sum(${g.costUsd})`.mapWith(Number) }).from(g)
+    .innerJoin(r, and(eq(r.spaceId, g.spaceId), eq(r.id, g.runId)))
+    .where(and(inArray(g.projectId, projectIds), gte(drawnAt, since), part ? eq(r.area, part) : undefined)).groupBy(g.projectId);
 }
 
 /** The engine's notes without Figma's own node ids. */

@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import type { AdminSpendingDto, AdminSpendRequestPage } from "@starterkit/shared/contracts/aidlc-admin";
 import { call, platformAdmin } from "../../../../../test/helpers/app";
+import { and, eq } from "drizzle-orm";
 import { db } from "../../../../kernel/db";
-import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcDesigns, aidlcProjects, aidlcRuns } from "../../schema";
 import { aidlcFixture } from "./fixture";
 
 const URL = "/v1/aidlc/admin/spending";
@@ -127,6 +128,43 @@ describe("cost per agent (design, 23 Dec 2026)", () => {
     const csv = await (await call("GET", `${LIST}?format=csv`, { token: admin })).text();
     expect(csv).toContain("Most spent on");
     expect(csv).toContain(",QA Engineer,");
+  });
+});
+
+describe("drawings in Figma", () => {
+  const drawing = async (o: { number: number; at: number; usd: number; project?: string; space?: string; lost?: boolean; state?: "failed" | "skipped" | "running" }) => {
+    const [x] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, o.project ?? shop), eq(aidlcRuns.number, o.number)));
+    const state = o.state ?? "failed", time = new Date(o.at);
+    await db.insert(aidlcDesigns).values({
+      id: Bun.randomUUIDv7(), spaceId: o.space ?? f.spaceId, projectId: o.project ?? shop, runId: x!.id, state, reason: state === "failed" ? "pictures" : null, screens: [],
+      startedAt: time, finishedAt: state === "running" ? null : time, costUsd: o.usd, costLowerBound: o.lost ?? false,
+    });
+  };
+  const read = async (q = "") => (await (await call("GET", `${URL}${q}`, { token: admin })).json()) as AdminSpendingDto;
+
+  it("have a line of their own and count in every sum on the day they ended, also a failed one and one still drawn", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, costs: [[t - 3 * DAY, 0.5]] });
+    await run({ projectId: tasks, spaceId: f.otherSpaceId, number: 2, stage: "killed", costs: [[t - 3 * DAY, 0.2]] });
+    const was = await read();
+    await drawing({ number: 1, at: t - DAY, usd: 1.136 });
+    await drawing({ number: 1, at: t + 1, usd: 0.1, state: "skipped" });
+    await drawing({ number: 1, at: t + 1, usd: 0.25, state: "running" });
+    await drawing({ number: 1, at: t - 40 * DAY, usd: 3 });
+    await drawing({ number: 2, at: t - 2 * DAY, usd: 0.4, project: tasks, space: f.otherSpaceId });
+    const d = await read();
+    expect([d.todayUsd, d.periodUsd, d.previousUsd, d.wastedUsd]).toEqual([0.35, 2.59, 3, 0.6]);
+    expect(d.byAgent).toEqual([{ actor: "Figma", usd: 1.89 }, { actor: "Builder", usd: 0.7 }]);
+    expect(d.days.slice(-3).map((x) => x.usd)).toEqual([0.4, 1.14, 0.35]);
+    expect([d.cvd, d.costLowerBound]).toEqual([was.cvd, false]);
+    expect((await read(`?projectId=${tasks}`)).byAgent).toEqual([{ actor: "Figma", usd: 0.4 }, { actor: "Builder", usd: 0.2 }]);
+  });
+
+  it("one cut before it said its cost makes the sums lower bounds", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, costs: [[t - 3 * DAY, 0.5]] });
+    await drawing({ number: 1, at: t - DAY, usd: 0, lost: true });
+    expect([(await read()).costLowerBound, (await read()).todayLowerBound]).toEqual([true, false]);
   });
 });
 

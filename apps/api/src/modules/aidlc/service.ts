@@ -10,6 +10,7 @@ import {
   APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
+import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
@@ -37,7 +38,7 @@ import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
-import { projectFigma } from "./designs";
+import { drawnSince, projectFigma } from "./designs";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain } from "./parts-git";
@@ -854,10 +855,11 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
     ]);
     // Parts (PRD 0.85) and their runs not ended, whatever the part filter, for the sidebar's tree.
-    const [partRows, partRuns] = await Promise.all([
+    const [partRows, partRuns, figmaToday] = await Promise.all([
       tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
       tx.select({ projectId: r.projectId, area: r.area, n: count() }).from(r)
         .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, ["merged", "rejected", "killed"]))).groupBy(r.projectId, r.area),
+      drawnSince(tx, ids, new Date(jakartaDayStart(now)), q.part),
     ]);
     const partsOf = (id: string) => partRows.filter((x) => x.projectId === id)
       .map((x) => ({ id: x.key, name: x.name, active: partRuns.find((y) => y.projectId === id && y.area === x.key)?.n ?? 0 }));
@@ -867,7 +869,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
       id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run,
     }));
-    const out = homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now, range: q.range });
+    const out = homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now, range: q.range, figmaToday });
     // The Projects list (PRD 0.37): each project's members and its gap, from the team already read (no further query).
     const team = new Map(home.map((x) => {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));

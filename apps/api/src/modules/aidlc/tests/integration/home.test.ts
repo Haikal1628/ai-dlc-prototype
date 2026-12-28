@@ -8,7 +8,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
-import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcDesigns, aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -107,6 +107,14 @@ describe("GET /v1/aidlc/home", () => {
     expect(owen.runs).not.toHaveProperty("capUsd");
     expect(owen.tiles).not.toHaveProperty("budget");
     expect(owen.projects[0]).not.toHaveProperty("overDayCap");
+  });
+
+  it("today's spend holds what was drawn in Figma today, of the part asked for", async () => {
+    const [x] = await db.select({ id: aidlcRuns.id, spaceId: aidlcRuns.spaceId }).from(aidlcRuns).where(eq(aidlcRuns.projectId, a)).limit(1);
+    const drawn = (at: Date, costUsd: number) => ({ id: Bun.randomUUIDv7(), spaceId: x!.spaceId, projectId: a, runId: x!.id, state: "failed", reason: "pictures", screens: [], startedAt: at, finishedAt: at, costUsd });
+    await db.insert(aidlcDesigns).values([drawn(new Date(), 1.13), drawn(new Date(Date.now() - 2 * 86_400_000), 5)]);
+    expect((await json(await home(f.token.owen))).runs.spentUsd).toBe(2.13);
+    expect((await json(await home(f.token.owen, `?projectId=${a}&part=nowhere`))).runs.spentUsd).toBe(0);
   });
 
   it("a Superadmin reads every space; a member with no AI-DLC role anywhere sees an empty Home; no session is 401", async () => {
