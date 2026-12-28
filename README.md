@@ -109,7 +109,7 @@ Untuk menghentikan semua agent: **Hentikan AI** di menu kiri.
 
 | Yang terlihat | Penyebab dan jalan keluarnya |
 |---|---|
-| Project baru terus "disiapkan", atau request tidak bergerak | Worker mati. Lihat baris `dev:worker` di terminal `bun run dev` |
+| Baris "Mesin yang mengerjakan request (worker) sedang mati" di atas halaman, project baru terus "disiapkan", atau request tidak bergerak | Worker mati. Lihat baris `dev:worker` di terminal `bun run dev`, lalu nyalakan ulang perintah itu |
 | "Mode live tidak tersedia di server ini" | `AIDLC_LIVE` belum dinyalakan (lihat di atas) |
 | Langkah AI terputus lalu diulang | Ada file di `apps/api`, `apps/engine`, atau `packages/shared` yang disimpan, sehingga worker mulai lagi |
 | `bun run setup` tidak mengubah setelan | File `.env` yang sudah ada tidak ditimpa. Ubah langsung isinya |

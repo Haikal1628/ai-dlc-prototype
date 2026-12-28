@@ -128,6 +128,9 @@ export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
  */
 export const AidlcOrgKillDto = z.object({ on: z.boolean(), at: z.string().nullable(), byName: z.string().nullable(), reason: z.string().nullable(), canChange: z.boolean() });
 export type AidlcOrgKillDto = z.infer<typeof AidlcOrgKillDto>;
+/** Whether the worker runs, and when it last gave a sign (null: never). While it is off nothing moves in any project. */
+export const AidlcWorkerDto = z.object({ on: z.boolean(), at: z.string().nullable() });
+export type AidlcWorkerDto = z.infer<typeof AidlcWorkerDto>;
 
 /** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
 export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-zA-Z0-9]+(,[a-zA-Z0-9]+){0,7}$/).max(160).optional() });

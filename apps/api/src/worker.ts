@@ -4,7 +4,7 @@ import { loadWorkerConfig, mailConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, DIGEST_CRON, digestHandlers, ensureReposRoot, startLiveWatch, startNoticeSweep, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, ensureReposRoot, startLiveWatch, startNoticeSweep, startWorkerSeen, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -33,6 +33,8 @@ const reports = await prepareReportWorker(workerDb);
 const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb, mail), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb, () => stopping) };
 
 const stopWorker = await startWorker(HANDLERS);
+// So the website can say that the worker is off, once these signs stop.
+const stopSeen = startWorkerSeen(workerDb);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
 await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
 // The AI-DLC daily summary: 08:00 Asia/Jakarta.
@@ -67,7 +69,7 @@ async function shutdown(signal: string) {
   stopping = true;
   log.info({ signal }, "shutting down");
   // Together: Docker gives a container 10 s, and both only finish the notice or the job they are at.
-  await Promise.all([stopNotices(), stopLiveWatch(), stopWorker()]);
+  await Promise.all([stopSeen(), stopNotices(), stopLiveWatch(), stopWorker()]);
   await server.stop(true);
   await closeJobs();
   await workerClient.close();

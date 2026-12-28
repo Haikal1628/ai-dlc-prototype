@@ -274,7 +274,8 @@ export const aidlcArtifacts = pgTable(
  */
 /**
  * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
- * set, no agent step runs in any project (a new request waits until it is off). No row = off.
+ * set, no agent step runs in any project (a new request waits until it is off). No row = off. `workerSeenAt`: the worker's
+ * last sign of life, one for the whole installation (`worker-seen.ts`).
  */
 export const aidlcOrg = pgTable(
   "aidlc_org",
@@ -283,6 +284,7 @@ export const aidlcOrg = pgTable(
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
     killReason: text("kill_reason"),
+    workerSeenAt: time("worker_seen_at"),
   },
   (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
 );

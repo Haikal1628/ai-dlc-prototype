@@ -15,6 +15,8 @@ import { useAidlcKill } from "./use-aidlc-kill";
 
 /** The dialog, its project list and the slider load on the first press, never with the shell (bundle budget, DEC-067). */
 const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog), { ssr: false });
+/** The line that says the worker is off, beside the stop line below; loaded after the page, which almost never needs it. */
+export const WorkerLine = dynamic(() => import("./components/worker-line"), { ssr: false });
 
 const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body transition-colors duration-(--dur-fast) xl:justify-start xl:px-3.5";
 

@@ -261,6 +261,8 @@ export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "t
   return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : []), ...(p ? [`part:${p}`] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
 };
 /** Q8: the AI-DLC bar's search, runs, projects and people (the palette; text already trimmed and cut). */
+/** Whether the worker runs: asked again by the line on top of every page. */
+export const aidlcWorker = () => ({ key: [...AIDLC_KEY, "worker"] as const, url: "/api/aidlc/worker" });
 export const aidlcSearch = (q: string) => ({ key: [...AIDLC_KEY, "search", q] as const, url: `/api/aidlc/search?q=${encodeURIComponent(q)}` });
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 /** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */

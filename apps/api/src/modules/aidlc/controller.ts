@@ -23,6 +23,7 @@ import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
 import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, submitRun, updateProject } from "./service";
+import { workerSeen } from "./worker-seen";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -146,6 +147,7 @@ export const aidlcController = () =>
     )
     // The organisation's kill switch (Q4): read by anyone signed in; changed by the app's Admins (a PRD role, checked in
     // the transaction, like the module's decisions).
+    .get("/v1/aidlc/worker", () => workerSeen(), { guard: null })
     .get("/v1/aidlc/kill", (c) => orgKillOf(c.ctx), { guard: null })
     .post(
       "/v1/aidlc/kill",
