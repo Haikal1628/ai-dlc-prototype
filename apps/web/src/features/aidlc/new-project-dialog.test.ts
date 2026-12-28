@@ -34,8 +34,11 @@ const REPO = "https://github.com/new-order-aidlc/shop";
 
 it("New project says which agents will work and which stay off until somebody turns them on", async () => {
   await open();
-  expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests.");
-  expect(text()).toContain("Solution Architect, UI/UX Designer, and Security Engineer stay off until you turn them on in the project's Settings.");
+  // A new app's screens are made from nothing, so its UI/UX Designer is on from the start (PRD 1.33).
+  expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests, and UI/UX Designer on larger ones with a screen.");
+  expect(text()).toContain("Solution Architect and Security Engineer stay off until you turn them on in the project's Settings.");
+  await existing();
+  expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests. Solution Architect, UI/UX Designer, and Security Engineer stay off");
 });
 
 describe("Create project", () => {
@@ -94,7 +97,7 @@ describe("a project from code that is there already", () => {
   });
 
   it.each([
-    ["the server sends", true, REPO, "Each approved request goes into main and is sent to this repository."],
+    ["the server sends", true, REPO, "Each approved request is added to main and sent to this repository."],
     ["sending is turned off", false, REPO, "sending it to GitHub is turned off on this server."],
     ["the sign-in is for another owner", true, "https://github.com/someone/shop", "this computer sends only to GitHub repositories of new-order-aidlc."],
   ])("GitHub, %s: says beforehand what will change there", async (_what, githubPush, address, words) => {

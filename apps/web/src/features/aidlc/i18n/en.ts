@@ -635,6 +635,7 @@ export const en = {
   "newProject.nextOwner": "You become the project's Product Owner.",
   "newProject.nextMembers": "Add members on the next page.",
   "newProject.nextAgents": "{on} work on its requests. {off} stay off until you turn them on in the project's Settings.",
+  "newProject.nextAgentsNew": "{on} work on its requests, and {also} on larger ones with a screen. {off} stay off until you turn them on in the project's Settings.",
   "newProject.create": "Create project",
   "newProject.created": "{name} is being set up. Add its members meanwhile.",
   "setup.pending": "Setting up this project's folder. Requests can start once it's ready.",

@@ -11,7 +11,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import path from "node:path";
 import { starterConfig } from "@starterkit/shared/aidlc/new-project";
 import { keptText } from "@starterkit/shared/aidlc/kept-problems";
-import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
+import { gitEnv, isNewApp, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
 
 export const STARTER_MESSAGE = `chore: ${BRAND.name} starter settings`;
 const MARK = path.join(".git", "aidlc-setup");
@@ -43,7 +43,7 @@ const marked = (dir: string, projectId: string) => {
 
 async function copy(source: Source, dir: string): Promise<string | null> {
   const parent = path.dirname(dir);
-  if (source.kind === "empty" || (source.kind === "github" && source.empty)) {
+  if (isNewApp(source)) {
     mkdirSync(dir);
     if (!(await git(dir, ["init", "-q", "-b", "main"])).ok) return keptText("kept.newRepo");
     if (source.kind === "github" && !(await git(dir, ["remote", "add", "origin", source.url])).ok) return keptText("kept.noLink");

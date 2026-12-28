@@ -19,6 +19,9 @@ export type Source =
   | { kind: "empty" }
   | { kind: "github"; url: string; owner: string; repo: string; empty: boolean }
   | { kind: "folder"; path: string };
+/** Begins without code: started empty, or a GitHub repository with nothing in it yet. */
+export const isNewApp = (s: Source): s is Extract<Source, { kind: "empty" }> | (Extract<Source, { kind: "github" }> & { empty: true }) =>
+  s.kind === "empty" || (s.kind === "github" && s.empty);
 export type Checked = { ok: true; source: Source } | { ok: false; code: "bad_request" | "duplicate"; problem: string };
 /** `git ls-remote` of a GitHub address; `signIn` lets the machine's credential helper answer. */
 export type LsRemote = (url: string, signIn: boolean, deadline?: number) => Promise<{ ok: boolean; out: string }>;

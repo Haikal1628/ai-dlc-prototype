@@ -1448,6 +1448,7 @@ export const id: Record<keyof typeof en, string> = {
   "newProject.nextOwner": "Anda menjadi Product Owner project ini.",
   "newProject.nextMembers": "Tambahkan anggota di halaman berikutnya.",
   "newProject.nextAgents": "{on} mengerjakan request-nya. {off} mati sampai Anda menyalakannya di Pengaturan project.",
+  "newProject.nextAgentsNew": "{on} mengerjakan request-nya, dan {also} ikut di request besar yang punya tampilan. {off} mati sampai Anda menyalakannya di Pengaturan project.",
   "newProject.create": "Buat project",
   "newProject.created": "{name} sedang disiapkan. Tambahkan anggotanya sambil menunggu.",
   "setup.pending": "Folder project ini sedang disiapkan. Request bisa dimulai setelah siap.",

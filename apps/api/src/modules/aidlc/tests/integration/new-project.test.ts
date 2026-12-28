@@ -136,6 +136,17 @@ describe("Create", () => {
     expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
   });
 
+  // PRD 1.33 (4.2): a new app's screens are made from nothing, so its first request already meets the UI/UX Designer.
+  it("an app started empty has the UI/UX Designer on, which its Product Owner can turn off; code that was there keeps the three off", async () => {
+    const roles = async (r: Response) => ((await r.json()) as { spaceId: string; project: { agentRoles: string[] } });
+    const fresh = await roles(await create(f.token.ana, unique()));
+    expect(fresh.project.agentRoles).toEqual(["Designer"]);
+    expect((await roles(await create(f.token.ana, unique(), sourceRepo()))).project.agentRoles).toEqual([]);
+    const off = await call("PATCH", `/v1/spaces/${fresh.spaceId}/aidlc/project`, { token: f.token.ana, body: { agentRoles: [] } });
+    expect(off.status).toBe(200);
+    expect((await projectIn(fresh.spaceId))?.agentRoles ?? []).toEqual([]);
+  });
+
   it("a folder on this computer: copied, and last the source takes pushes to its main, in the activity log", async () => {
     const src = sourceRepo();
     const r = await create(f.token.ana, unique(), src);
