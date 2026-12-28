@@ -1,4 +1,4 @@
-import { DESKS, FLOOR, TABLE, TABLE_ANGLE, WAIT_SHELF, tableSeat } from "./office-layout";
+import { DESKS, DESK_SCREENS, FLOOR, TABLE, TABLE_ANGLE, WAIT_SHELF, tableSeat } from "./office-layout";
 import type { OfficeWho } from "./office-model";
 import type { Pt } from "./office-walk";
 
@@ -31,7 +31,8 @@ export function tableShot(who: "owner" | "approver"): Shot {
 export function deskShot(who: Agent): Shot {
   const d = DESKS[who], s = Math.sin(d.ry), c = Math.cos(d.ry);
   const at = (z: number, y: number, x = 0): V3 => [d.x + x * c + s * z, y, d.z - x * s + c * z];
-  return { pos: at(0.98, 1.78, 0.1), look: at(-0.22, 1.2), fov: 40 };
+  // Two screens side by side are read whole from edge to edge: seen from the middle, through a wider lens.
+  return DESK_SCREENS[who] === 2 ? { pos: at(1, 1.78), look: at(-0.22, 1.31), fov: 49 } : { pos: at(0.98, 1.78, 0.1), look: at(-0.22, 1.2), fov: 40 };
 }
 /** A head nearer to the camera than this, in metres, is not drawn: it would fill the picture. */
 export const HEAD_CLEAR = 0.85;

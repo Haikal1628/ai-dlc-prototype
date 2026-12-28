@@ -21,6 +21,7 @@ import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE, type Corner } from "../office-layout";
 import { PLACES, type PlaceState } from "../office-idle";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
+import type { Screens } from "../office-monitor";
 import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
 import { bubbleOf, type Said } from "../office-walk";
 import type { Say } from "../office/crew";
@@ -49,8 +50,11 @@ const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay"
 /** One line under the title, only for what needs someone or a way back. */
 const LINE = "flex min-h-10 items-center gap-2 rounded-lg bg-card py-1 pr-1 pl-3 text-body-sm text-fg shadow-overlay";
 
+let known: boolean | null = null;
 function webgl(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
+  // Asked once: each try opens a context, and the browser keeps only so many before it drops the oldest.
+  try { known ??= !!document.createElement("canvas").getContext("webgl2"); } catch { known = false; }
+  return known;
 }
 
 /** The runs the sidebar's entry walks (PRD 0.93, §12.12.5): "Next run", the others by name, and a more urgent one to show. */
@@ -74,12 +78,16 @@ export interface OfficeRuns {
  * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
  * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, escRef, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
   told?: Told | null;
   /** Each desk's status in words with its counter (network `deskStatus`), for the card and the roster. */
   status?: Partial<Record<OfficeWho, string>>;
+  /** What the desks' screens and the checks' console show (office-monitor.ts). */
+  screens?: Screens | null;
+  /** Who works on another request now, with its name. */
+  elsewhere?: Partial<Record<OfficeWho, string>>;
   /** The run's network and what each agent has cost, for the card. */
   net?: Network; costs?: Partial<Record<OfficeWho, number>>;
   /** The run in a few words ("#3 Add a due date"). */
@@ -202,13 +210,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       latest.current?.();
       return office.current.ready.then(() => { if (on) setLoaded("scene"); });
     }).catch(() => { if (on) setLoaded("failed"); });
-    return () => { on = false; office.current?.dispose(); office.current = null; setHanding(null); setAway({}); };
+    // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
+    return () => { on = false; office.current?.dispose(); office.current = null; setLoaded("loading"); setCamera(null); setHanding(null); setAway({}); };
   }, [reduced, gl, dark]);
 
   // Draw the wall screen once the scene is up, and again whenever its words change.
   const dashRef = useRef(dash);
   useEffect(() => { dashRef.current = dash; });
   useEffect(() => { if (live) office.current?.dash(dashRef.current); }, [live, dashKey]);
+
+  useEffect(() => { if (live && screens && !pending) office.current?.screens(screens); }, [live, screens, pending]);
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
 
@@ -359,7 +370,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           e.currentTarget.querySelector<HTMLElement>(`[data-who="${to}"]`)?.focus();
         }}>
         {present.map((w) => {
-          const c = officeCard(t, scene, w, { status: statusOf(w), run });
+          const c = officeCard(t, scene, w, { status: statusOf(w), run, elsewhere: elsewhere[w] });
           return (
             <button key={w} type="button" data-who={w} tabIndex={w === at ? 0 : -1} aria-label={t("office.inspect", { who: c.title })} aria-describedby={`office-who-${w}`} aria-pressed={card === w}
               className={cn("-mx-1.5 grid rounded-sm px-1.5 py-0.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", card === w && "bg-tray")}
@@ -376,7 +387,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       </div>
 
       {card && !full && camera !== "dash" && (
-        <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: statusOf(card), net, now: narration, cost: costs?.[card] })} onClose={closeCard}
+        <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: statusOf(card), net, now: narration, cost: costs?.[card], elsewhere: elsewhere[card] })} onClose={closeCard}
           watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" && !away[card] ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
           send={idle ? {
             root, open: menu === "send", onOpen: (on) => setMenu(on ? "send" : null), away: away[idle] ?? null,

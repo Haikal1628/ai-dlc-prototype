@@ -10,6 +10,7 @@ import type { Dash } from "../office-dash";
 import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import type { Screens } from "../office-monitor";
 import type { FolderTag, Story } from "../office-story";
 import type { Pt } from "../office-walk";
 import { buildCarried } from "./carried";
@@ -64,6 +65,8 @@ export interface Office {
   letGo(): boolean;
   /** Draw today's summary on the wall screen (office-dash.ts). */
   dash(d: Dash): void;
+  /** Put this on the desks' screens and the checks' console (office-monitor.ts). */
+  screens(m: Screens): void;
   dispose(): void;
 }
 /** `auto`: the top view, or the table while people gather there; `desk`: that desk's POV; `follow`: behind the Owner walking in;
@@ -259,6 +262,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     chair: scene?.chair && crew.seated(scene.chair) ? scene.chair : null, shelved: scene?.shelved,
     gathered: !!scene && scene.table !== "dim" && OFFICE_WHO.some((w) => crew.seated(w)),
   });
+  /** From a desk or at the wall screen the picture is words to read: never fewer pixels than the page has, whatever the quality. */
+  const pixels = () => renderer.setPixelRatio(reading() ? Math.max(1, drawn.ratio) : drawn.ratio);
+  const reading = () => focus.kind === "desk" || focus.kind === "dash";
   const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(seated());
   const aimAt = (to: Shot) => {
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
@@ -267,7 +273,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
   const owner = people.get("owner")!;
   const camera = (dt: number) => {
     if (focus.kind === "follow") {
-      if (!owner.walk && (!owner.spot || owner.sit === 1)) { focus = { kind: "auto" }; aimAt(target()); o.onFollowEnd?.(); }
+      if (!owner.walk && (!owner.spot || owner.sit === 1)) { focus = { kind: "auto" }; pixels(); aimAt(target()); o.onFollowEnd?.(); }
       else {
         const g = owner.rig.g;
         shot = blend(shot, followShot({ x: g.position.x, z: g.position.z }, g.rotation.y), Math.min(1, dt / DUR.slow));
@@ -393,10 +399,10 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     anchor();
     name();
     for (const { rig } of people.values()) rig.head.visible = rig.neck.visible = rig.head.getWorldPosition(head).distanceTo(cam.position) > HEAD_CLEAR;
-    if (level === "auto") {
-      const next = autoDraw(drawn, ms);
-      if (next.ratio !== drawn.ratio) renderer.setPixelRatio(next.ratio);
+    if (level === "auto" && !reading()) {
+      const next = autoDraw(drawn, ms), fewer = next.ratio !== drawn.ratio;
       drawn = next;
+      if (fewer) pixels();
     }
     if (frames++ % drawn.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
@@ -451,6 +457,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     pin(el, to) { if (to === "folder") folderEl = el; else tabletEl = el; anchor(); },
     aim(f) {
       focus = f;
+      pixels();
       if (f.kind === "follow") { move = null; return; }
       aimAt(target());
     },
@@ -458,17 +465,18 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     quality(q) {
       if (q === level) return;
       level = q; drawn = drawOf(q, window.devicePixelRatio || 1);
-      renderer.setPixelRatio(drawn.ratio);
+      pixels();
       size();
     },
     places: (w) => (scene && crew.free(w) ? (Object.fromEntries(PLACES.map((at) => [at, crew.place(w, at)])) as Record<Corner, PlaceState>) : null),
     send: (w, to) => { letGo(); return crew.sendTo(w, to); },
     letGo,
     dash: (d) => wall.draw(d),
+    screens: (m) => room.screens(m),
     replay() {
       if (!scene || scene.who.owner.place !== "table") return;
       crew.enter();
-      focus = { kind: "follow" }; move = null;
+      focus = { kind: "follow" }; pixels(); move = null;
       o.onFollowStart?.();
     },
     dispose() {
@@ -499,6 +507,8 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
         s.environment?.dispose();
         pmrem.dispose();
         renderer.dispose();
+        // Given back at once, not when the browser gets to it: it keeps only so many of them.
+        renderer.forceContextLoss();
       };
       // Closed while still compiling: three is polling these materials, so they go once it is done.
       if (compiled) free(); else void ready.then(free, free);

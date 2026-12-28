@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DESKS, TABLE, TABLE_ANGLE, WAIT_SHELF, deskSeat, tableSeat } from "./office-layout";
+import { DESKS, DESK_SCREENS, TABLE, TABLE_ANGLE, WAIT_SHELF, deskSeat, tableSeat } from "./office-layout";
 import { DASH, GATHER, HEAD_CLEAR, SHELF, OVERVIEW, autoShot, boxOver, clearOf, dashShot, blend, deskShot, easeOf, followShot, tableShot, type Shot } from "./office-camera";
 import type { OfficeScene } from "./office-model";
 
@@ -55,6 +55,20 @@ describe("3D office camera (PRD 12.12.6, 12.12.7)", () => {
       expect(Math.hypot(dist2(s, seat.x, seat.z), s.pos[1] - 1.5)).toBeLessThan(HEAD_CLEAR);
       expect(s.pos[1]).toBeGreaterThan(1.4);
       expect(s.fov).toBeGreaterThan(OVERVIEW.fov);
+    }
+  });
+  it("shows every screen of the desk whole, from edge to edge, on a 1280 by 800 window (their text is real, §12.12.7a)", () => {
+    const norm = (v: number[]) => { const n = Math.hypot(...v); return v.map((x) => x / n); }, dot = (a: number[], b: number[]) => a.reduce((n, x, i) => n + x * b[i]!, 0);
+    for (const who of ["planner", "designer", "builder", "qa"] as const) {
+      const shot = deskShot(who), d = DESKS[who], f = norm(shot.look.map((v, i) => v - shot.pos[i]!));
+      const right = norm([-f[2]!, 0, f[0]!]), up = [right[1]! * f[2]! - right[2]! * f[1]!, right[2]! * f[0]! - right[0]! * f[2]!, right[0]! * f[1]! - right[1]! * f[0]!];
+      const half = Math.tan((shot.fov * Math.PI) / 360);
+      for (const dx of DESK_SCREENS[who] === 1 ? [0] : [-0.42, 0.42]) for (const sx of [-0.36, 0.36]) for (const y of [1.14, 1.56]) {
+        const lx = dx + sx * Math.cos(dx * 0.35), lz = -0.195 + sx * Math.sin(dx * 0.35), s = Math.sin(d.ry), c = Math.cos(d.ry);
+        const v = [d.x + lx * c + lz * s, y, d.z - lx * s + lz * c].map((x, i) => x - shot.pos[i]!), deep = dot(v, f);
+        expect(Math.abs(dot(v, right) / deep / half / 1.6), `${who} across`).toBeLessThan(0.98);
+        expect(Math.abs(dot(v, up) / deep / half), `${who} up`).toBeLessThan(0.98);
+      }
     }
   });
   it("following the Owner: behind and a little above, looking the way they walk", () => {

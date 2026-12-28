@@ -1436,6 +1436,7 @@ export const id: Record<keyof typeof en, string> = {
   "office.spot.closed": "Sedang dibersihkan",
   "office.cost": "Biaya",
   "office.free": "Belum ada request yang membutuhkannya.",
+  "office.elsewhere": "Sedang mengerjakan {run}",
   "office.noRun": "Tidak ada run aktif",
   "office.word.arrival": "Baru",
   "office.word.gather": "Triage",

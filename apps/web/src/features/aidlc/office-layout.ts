@@ -102,6 +102,8 @@ export const DESKS: Record<Agent, { x: number; z: number; ry: number }> = {
   builder: { x: 1.6, z: -3.9, ry: 0 }, qa: { x: 4.4, z: -3.9, ry: 0 }, security: { x: 6.6, z: -3.9, ry: 0 },
   designer: { x: -6.6, z: -0.6, ry: Math.PI / 2 },
 };
+/** How many screens each desk has: the QA and Security Engineers one (§12.12.2). */
+export const DESK_SCREENS: Record<Agent, 1 | 2> = { planner: 2, architect: 2, designer: 2, builder: 2, qa: 1, security: 1 };
 /** Where an agent sits at its desk: in front of it, on the side it faces from. */
 export function deskSeat(who: Agent): { x: number; z: number } {
   const d = DESKS[who];

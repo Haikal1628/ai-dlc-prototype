@@ -12,7 +12,7 @@ import { restScene } from "../office-model";
 import { useOfficeRun } from "../office-run";
 import { useT } from "../i18n/lang";
 import { useAidlcHomeData } from "../use-aidlc-home";
-import { useAidlcWorkingNow } from "../use-aidlc";
+import { useAidlcLive, useAidlcWorkingNow } from "../use-aidlc";
 import type { OfficeScreenState } from "./office-screen";
 import type { OfficeRuns } from "./office-view";
 import OfficeLayer from "./office-layer";
@@ -44,17 +44,22 @@ export default function OfficeEntry({ screen, project }: { screen: OfficeScreenS
     urgent: urgent ? { name: urgent.name, show: () => setChosen(pickTop(pick, ids)) } : null,
   } : undefined;
   const common = { screen, runs, onClose: screen.close, title: at?.title ?? "", run: at?.name ?? "" };
+  // Always beside the layer, so that a run arriving never builds the office again.
+  const live = at && <Live key={at.spaceId} space={at.spaceId} />;
   if (!at || !d || !words) {
-    return <OfficeLayer {...common} from={{ scene: restScene() }} pending={!loaded || pending} note={failed ? t("office.failed") : undefined} narration={!loaded || pending ? t("office.loading") : failed ? "" : t("office.stage.rest")} />;
+    return <>{live}<OfficeLayer {...common} from={{ scene: restScene() }} pending={!loaded || pending} note={failed ? t("office.failed") : undefined} narration={!loaded || pending ? t("office.loading") : failed ? "" : t("office.stage.rest")} /></>;
   }
   const run = d.run as unknown as RunState;
   const recorded = d.source === "recorded", policy = ruledBy(d.rules), s = steps(stood(run, recorded));
   const go = (query = "") => { screen.close(); router.push(`/aidlc/requests/${encodeURIComponent(at.runId)}${query}`); };
   return (
-    <OfficeLayer {...common} pending={pending} from={{ steps: s, limits: limits(run, policy), net: { run, log, mine: false, recorded, policy, newest: log.length > 0 }, applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
+    <>{live}<OfficeLayer {...common} place={{ space: at.spaceId, id: at.runId }} pending={pending} from={{ steps: s, limits: limits(run, policy), net: { run, log, mine: false, recorded, policy, newest: log.length > 0 }, applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
       narration={words.line.text} project={projectName} waiting={d.waitingFor}
       cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0) }}
-      onSeeWork={(who) => go(`?work=${OFFICE_ROLE[who]}`)} onOpenDecision={() => go()} />
+      onSeeWork={(who) => go(`?work=${OFFICE_ROLE[who]}`)} onOpenDecision={() => go()} /></>
   );
 }
+
+/** The space's run stream while one of its runs is on screen, as on the run page: the office moves when the run does. */
+function Live({ space }: { space: string }) { useAidlcLive(space); return null; }

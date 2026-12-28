@@ -19,6 +19,12 @@ describe("the 3D office's roster words (PRD 12.12.7)", () => {
   it("without a desk status, says where they are and what they do; a free agent is on no run", () => {
     expect(officeCard(t, scene, "qa", { run: "#3 Add a due date" })).toEqual({ title: "QA Engineer", lines: ["At their desk · free"] });
   });
+  it("an agent at work on another request says which, and nothing of the one on screen", () => {
+    const o = { status: "done", run: "#3 Add a due date", elsewhere: "#5 Add a hotel page" };
+    expect(officeCard(t, scene, "qa", o)).toEqual({ title: "QA Engineer", lines: ["Working on #5 Add a hotel page"] });
+    expect(officeDetail(t, scene, "qa", { ...o, now: "The Software Engineer is building.", cost: 2 }))
+      .toEqual({ title: "QA Engineer", status: "Working", tone: "work", doing: "Working on #5 Add a hotel page", rows: [], work: false });
+  });
   it("a person whose turn it is: the decision waits on them", () => {
     expect(officeCard(t, scene, "owner", { run: "#3 Add a due date" }).lines).toEqual(["At the round table · waiting", "#3 Add a due date", "Waiting on their decision"]);
     // Their desk in the 2D network may say "Done" (they sent the request): on their turn the office's own words win.

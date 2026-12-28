@@ -10,7 +10,8 @@ type Scene = Pick<OfficeScene, "who" | "turn">;
  * status (the desk's own words with its counter, as the 2D network says it), the run they are on, and for a person whose
  * turn it is, that the decision waits on them. On the canvas, pointing at someone shows the role alone.
  */
-export function officeCard(t: T, scene: Scene, who: OfficeWho, o: { status?: string; run: string }): { title: string; lines: string[] } {
+export function officeCard(t: T, scene: Scene, who: OfficeWho, o: { status?: string; run: string; /** The other request they work on now, in words. */ elsewhere?: string }): { title: string; lines: string[] } {
+  if (o.elsewhere) return { title: deskRole(t, { role: OFFICE_ROLE[who] }), lines: [t("office.elsewhere", { run: o.elsewhere })] };
   const it = scene.who[who], turn = scene.turn === who;
   const status = (!turn && o.status) || `${t(`office.place.${it.place}`)} · ${t(`office.doing.${it.doing}`)}`;
   const onRun = it.place !== "out" && it.doing !== "idle";
@@ -27,10 +28,13 @@ export interface OfficeDetail {
   work: boolean;
 }
 const ON: readonly DeskState[] = ["working", "asking", "waiting", "stopped"];
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const agent = (who: OfficeWho) => who !== "owner" && who !== "approver";
 
 /** The card of whoever was chosen (PRD §12.12.7, 1.06): the same desk, words and hand-overs as the 2D network's panel. `now`: the run's own sentence; `cost`: what this agent has cost on the run. */
-export function officeDetail(t: T, scene: Scene, who: OfficeWho, o: { status?: string; net?: Network; now: string; cost?: number }): OfficeDetail {
+export function officeDetail(t: T, scene: Scene, who: OfficeWho, o: { status?: string; net?: Network; now: string; cost?: number; elsewhere?: string }): OfficeDetail {
+  // On another request: nothing of this one, whose numbers and hand-overs are not of that work.
+  if (o.elsewhere) return { title: deskRole(t, { role: OFFICE_ROLE[who] }), status: upper(t("net.state.working")), tone: "work", doing: t("office.elsewhere", { run: o.elsewhere }), rows: [], work: false };
   const card = officeCard(t, scene, who, { status: o.status, run: "" }), all = o.net?.columns.flat() ?? [], desk = all.find((d) => d.id === who);
   const base = { title: card.title, status: card.lines[0]!, tone: scene.who[who].doing };
   if (!desk) return { ...base, doing: t("office.free"), rows: [], work: false };

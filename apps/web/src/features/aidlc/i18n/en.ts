@@ -732,6 +732,7 @@ export const en = {
   "office.spot.closed": "Being cleaned",
   "office.cost": "Cost",
   "office.free": "No request needs them right now.",
+  "office.elsewhere": "Working on {run}",
   "office.noRun": "No active run",
   "office.word.arrival": "New",
   "office.word.gather": "Triage",

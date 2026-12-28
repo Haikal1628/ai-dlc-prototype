@@ -1,7 +1,10 @@
 import * as THREE from "three";
-import { CABINETS, DESKS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
+import { BRAND } from "@starterkit/shared/brand";
+import { CABINETS, DESKS, DESK_SCREENS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import type { Screens } from "../office-monitor";
 import { buildCorners, type Play } from "./corners";
+import { makeScreen, type Screen } from "./monitor";
 import type { Kit } from "./outside";
 import { buildShell, type Shell } from "./shell";
 
@@ -9,16 +12,10 @@ import { buildShell, type Shell } from "./shell";
  * The room and its furniture on floor 14 (the approved mockup tower7): the shell (shell.ts), the wall cabinets, whiteboard
  * and clock on the back wall, the round table on its carpet under a pendant, the workstations with their role-coloured
  * dividers, the rack of the automatic checks with its console, the QA glass room, the waiting shelf, the archive cabinets,
- * plants, and the idle corners (corners.ts). Screens show the kind of work a desk does as plain shapes, never invented
- * words (§12.12.8).
+ * plants, and the idle corners (corners.ts). The screens show what the run's log and live activity say (`Monitor`,
+ * drawn by monitor.ts), never invented words (§12.12.8); an agent with no work has its role's wallpaper.
  */
 type Agent = keyof typeof DESKS;
-export type ScreenKind = "code" | "term" | "doc" | "check" | "sec" | "sketch";
-/** What each desk's screens show while its agent works (§12.12.2); the QA and Security desks have one screen. */
-export const DESK_SCREENS: Record<Agent, readonly ScreenKind[]> = {
-  planner: ["doc", "check"], architect: ["doc", "sketch"], designer: ["sketch", "doc"],
-  builder: ["code", "term"], qa: ["check"], security: ["sec"],
-};
 /** The mockup's divider colours, one per role (the 2D --role-* tokens are the same hues). */
 const DIVIDER: Record<Agent, number> = {
   planner: 0x8a7cf2, architect: 0x2fa3a3, designer: 0xe86fa8, builder: 0x3fae74, qa: 0x4a86e0, security: 0xd2483a,
@@ -28,9 +25,11 @@ export const TOP = 0.955;
 export const TABLET = { x: TABLE.x + 0.1, z: TABLE.z - 0.7, ry: -0.3 } as const;
 
 export interface Room {
-  /** Per frame: scrolling screens, the clock, the rack console while the checks run. */
+  /** Per frame: what appears on the screens, the clock, the rack's lamp while the checks run. */
   tick(t: number, play: Play): void;
   show(scene: OfficeScene): void;
+  /** What each desk's screens and the rack's console say (office-monitor.ts); a desk without any keeps its wallpaper. */
+  screens(m: Screens): void;
   /** The round table's chairs, by whose they are, and the ones at the desks: they roll as their sitter gets up (crew.ts). */
   tableChair: Map<OfficeWho, THREE.Group>;
   deskChair: Map<Agent, THREE.Group>;
@@ -123,55 +122,25 @@ export function buildRoom(k: Kit): Room {
     return g;
   };
 
-  // Screens: plain shapes for each kind of work, scrolled while the agent works; a role-coloured wallpaper otherwise.
-  const scroll: { t: THREE.CanvasTexture; speed: number; on: boolean }[] = [];
-  const screenTex = (kind: ScreenKind | { wall: number }) => {
-    const c = document.createElement("canvas"), tall = kind === "code" || kind === "term";
-    c.width = 512; c.height = tall ? 900 : 300;
-    const x = c.getContext("2d")!;
-    const darkScreen = kind === "code" || kind === "term" || kind === "sec";
-    const bar = (col: string, x0: number, y: number, w: number, h = 9) => { x.fillStyle = col; x.fillRect(x0, y, w, h); };
-    if (typeof kind === "object") {
-      const hex = "#" + kind.wall.toString(16).padStart(6, "0");
-      x.fillStyle = hex; x.fillRect(0, 0, 512, 300);
-      const kk = 2.3, ox = 256 - 24 * kk, oy = 150 - 24 * kk;
-      x.fillStyle = "rgba(255,255,255,0.9)"; x.beginPath(); x.roundRect(ox + 3 * kk, oy + 3 * kk, 42 * kk, 42 * kk, 13 * kk); x.fill();
-      x.strokeStyle = hex; x.fillStyle = hex; x.lineWidth = 6 * kk; x.lineCap = "round"; x.lineJoin = "round";
-      x.beginPath(); x.moveTo(ox + 15 * kk, oy + 34 * kk); x.lineTo(ox + 15 * kk, oy + 14 * kk); x.lineTo(ox + 31 * kk, oy + 32 * kk); x.stroke();
-      x.beginPath(); x.arc(ox + 33 * kk, oy + 15.5 * kk, 4.6 * kk, 0, Math.PI * 2); x.fill();
-    } else {
-      x.fillStyle = darkScreen ? "#1b1d24" : "#fbfaf7"; x.fillRect(0, 0, c.width, c.height);
-      const ink = darkScreen ? ["#c792ea", "#82aaff", "#d6dae3", "#c3e88d", "#676e95"] : ["#4a5263", "#7a8193"];
-      if (kind === "code") {
-        bar("#23262f", 0, 0, 512, 22); bar("#9aa3b5", 12, 7, 120);
-        for (let i = 0; i < 40; i++) { const y = 34 + i * 21, ind = [0, 1, 1, 2, 2, 1, 0][i % 7]! * 22; bar("#4b5263", 8, y, 16); if (i % 6 !== 5) { bar(ink[i % 2]!, 40 + ind, y, 50 + ((i * 29) % 40)); bar(ink[2 + (i % 3)]!, 100 + ind + ((i * 29) % 40), y, 80 + ((i * 53) % 200)); } }
-      } else if (kind === "term") {
-        for (let i = 0; i < 40; i++) { const y = 12 + i * 21, cmd = i % 6 === 0; bar(cmd ? "#8b93a6" : "#4cc995", 10, y, cmd ? 18 : 12); bar(cmd ? "#8b93a6" : "#d6dae3", 34, y, 90 + ((i * 47) % 260)); }
-      } else if (kind === "doc") {
-        bar("#eef0f5", 0, 0, 512, 26); bar("#4a5263", 14, 9, 160);
-        bar("#1b2030", 22, 44, 200, 13);
-        for (let i = 0; i < 7; i++) bar(i === 4 ? "#1b2030" : ink[i % 2]!, 22, 76 + i * 30, i === 4 ? 230 : 220 + ((i * 61) % 200), i === 4 ? 12 : 9);
-      } else if (kind === "check") {
-        bar("#eef0f5", 0, 0, 512, 26); bar("#4a5263", 14, 9, 130);
-        for (let i = 0; i < 7; i++) { const y = 46 + i * 34, ok = i < 5; x.fillStyle = ok ? "#16a36a" : "#c9ced8"; x.beginPath(); x.arc(30, y + 5, 8, 0, 7); x.fill(); bar(ok ? "#1b2030" : "#7a8193", 46, y, 180 + ((i * 53) % 160)); }
-      } else if (kind === "sec") {
-        const col = ["#8b93a6", "#d6dae3", "#4cc995", "#4cc995", "#e7aa4a", "#e7aa4a", "#d6dae3"];
-        col.forEach((cc, i) => bar(cc, 12, 18 + i * 34, 200 + ((i * 71) % 220)));
-      } else {
-        x.strokeStyle = "#8a8f9b"; x.lineWidth = 2;
-        bar("#e2e3e0", 20, 20, 472, 30); x.strokeRect(20, 20, 472, 30); bar("#e86fa8", 380, 27, 100, 16);
-        for (let i = 0; i < 6; i++) { x.strokeRect(20, 64 + i * 34, 472, 26); bar("#d4d6d1", 30, 72 + i * 34, 120 + ((i * 37) % 90), 10); bar("#d4d6d1", 400, 72 + i * 34, 70, 10); }
-      }
-    }
+  // The wallpaper of a desk with no work: its role's colour, the mark and the name, nothing that looks like work.
+  const wallpaper = (colour: number) => {
+    const c = document.createElement("canvas"), hex = "#" + colour.toString(16).padStart(6, "0");
+    c.width = 512; c.height = 300;
+    const x = c.getContext("2d")!, kk = 2.3, ox = 256 - 24 * kk, oy = 120 - 24 * kk;
+    x.fillStyle = hex; x.fillRect(0, 0, 512, 300);
+    x.fillStyle = "rgba(255,255,255,0.9)"; x.beginPath(); x.roundRect(ox + 3 * kk, oy + 3 * kk, 42 * kk, 42 * kk, 13 * kk); x.fill();
+    x.strokeStyle = hex; x.fillStyle = hex; x.lineWidth = 6 * kk; x.lineCap = "round"; x.lineJoin = "round";
+    x.beginPath(); x.moveTo(ox + 15 * kk, oy + 34 * kk); x.lineTo(ox + 15 * kk, oy + 14 * kk); x.lineTo(ox + 31 * kk, oy + 32 * kk); x.stroke();
+    x.beginPath(); x.arc(ox + 33 * kk, oy + 15.5 * kk, 4.6 * kk, 0, Math.PI * 2); x.fill();
+    x.font = `600 22px ${getComputedStyle(document.body).fontFamily}`; x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,0.8)"; x.fillText(BRAND.name, 256, 222);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    if (tall) { t.repeat.set(1, 300 / 900); t.offset.y = 1 - 300 / 900; scroll.push({ t, speed: kind === "code" ? 0.018 : 0.03, on: false }); }
     return t;
   };
   const screenMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, toneMapped: false });
 
   // Workstations: a white desk on metal legs, one or two monitors, the role's divider, a keyboard, a mug and a chair.
-  interface Desk { work: THREE.MeshBasicMaterial[]; idle: THREE.MeshBasicMaterial[]; screens: THREE.Mesh[]; glow: THREE.PointLight; tall: typeof scroll }
+  interface Desk { work: Screen[]; idle: THREE.MeshBasicMaterial; screens: THREE.Mesh[]; glow: THREE.PointLight; /** Something was put on them. */ full: boolean }
   const desks = new Map<Agent, Desk>();
   // A film on an idle agent's monitors: one flat picture whose colour changes scene by scene (the v2 mockup's FILM).
   const FILM = [0x2c3e6b, 0x6b3c2c, 0x2c6b4a, 0x5a2c6b, 0x8a6a2c];
@@ -179,20 +148,19 @@ export function buildRoom(k: Kit): Room {
   const filming = new Set<Agent>(), working = new Set<Agent>();
   const deskGroup = new Map<Agent, THREE.Group>(), deskChair = new Map<Agent, THREE.Group>();
   for (const who of Object.keys(DESKS) as Agent[]) {
-    const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), kinds = DESK_SCREENS[who], single = kinds.length === 1;
+    const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), count = DESK_SCREENS[who];
     put(g, rb(1.9, 0.07, 0.85, 0.02), M(P.desk, { roughness: 0.4 }), 0, 0.92, 0);
     for (const a of [-0.88, 0.88]) {
       put(g, rb(0.06, 0.88, 0.06, 0.02), M(P.metal, { metalness: 0.6, roughness: 0.4 }), a, 0.46, 0);
       put(g, rb(0.06, 0.04, 0.75, 0.02), M(P.metal, { metalness: 0.6 }), a, 0.02, 0);
     }
     put(g, rb(1.9, 0.5, 0.05, 0.02), M(DIVIDER[who], { roughness: 1 }), 0, 1.2, -0.45);
-    const before = scroll.length;
-    const work = kinds.map((kd) => screenMat(screenTex(kd))), tall = scroll.slice(before);
-    const idleTex = screenTex({ wall: new THREE.Color(DIVIDER[who]).multiplyScalar(0.72).getHex() }), idle = kinds.map(() => screenMat(idleTex));
+    const idle = screenMat(wallpaper(new THREE.Color(DIVIDER[who]).multiplyScalar(0.72).getHex())), work: Screen[] = [];
     const screens: THREE.Mesh[] = [];
-    (single ? [0] : [-0.42, 0.42]).forEach((dx, i) => {
+    (count === 1 ? [0] : [-0.42, 0.42]).forEach((dx) => {
+      work.push(makeScreen(512, 300));
       put(g, rb(0.78, 0.48, 0.04, 0.02), M(0x22232a, { roughness: 0.35 }), dx, 1.35, -0.22, 0, dx ? -dx * 0.35 : 0);
-      screens.push(put(g, new THREE.PlaneGeometry(0.72, 0.42), idle[i]!, dx, 1.35, -0.195, 0, dx ? -dx * 0.35 : 0));
+      screens.push(put(g, new THREE.PlaneGeometry(0.72, 0.42), idle, dx, 1.35, -0.195, 0, dx ? -dx * 0.35 : 0));
     });
     put(g, rb(0.08, 0.3, 0.08, 0.02), M(0x22232a), 0, 1.07, -0.24);
     put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
@@ -202,7 +170,7 @@ export function buildRoom(k: Kit): Room {
     const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
     glow.position.set(0, 1.4, 0.3); g.add(glow);
     deskChair.set(who, chair(g, 0, 0.7, 0));
-    desks.set(who, { work, idle, screens, glow, tall });
+    desks.set(who, { work, idle, screens, glow, full: false });
     deskGroup.set(who, g);
   }
 
@@ -234,24 +202,7 @@ export function buildRoom(k: Kit): Room {
   s.add(chairGlow);
 
   // The rack of the automatic checks with its console: a pulled-out keyboard tray and a screen showing the checks.
-  const rackCanvas = document.createElement("canvas");
-  rackCanvas.width = 512; rackCanvas.height = 320;
-  const rx = rackCanvas.getContext("2d")!, rackTex = new THREE.CanvasTexture(rackCanvas);
-  rackTex.colorSpace = THREE.SRGBColorSpace;
-  let rackKey = "";
-  const drawRack = (ci: OfficeScene["ci"], n: number) => {
-    const key = ci + n;
-    if (key === rackKey) return;
-    rackKey = key;
-    rx.fillStyle = "#0f1116"; rx.fillRect(0, 0, 512, 320);
-    // Three rows (lint, build, tests) as bars: done green, running amber, failed red, not reached grey.
-    for (let i = 0; i < 3; i++) {
-      const col = ci === "off" ? "#2a2e38" : ci === "pass" ? "#4cc995" : ci === "fail" ? (i < 2 ? "#4cc995" : "#ff5a4a") : i < n ? "#4cc995" : i === n ? "#ffd36b" : "#2a2e38";
-      rx.fillStyle = col; rx.beginPath(); rx.arc(44, 78 + i * 70, 12, 0, 7); rx.fill();
-      rx.fillRect(74, 70 + i * 70, 180 + i * 60, 16);
-    }
-    rackTex.needsUpdate = true;
-  };
+  const rack = makeScreen(512, 320);
   {
     const g = G(RACK.x, 0, RACK.z);
     put(g, rb(0.8, 2.0, 0.8, 0.04), M(0x2a2c34, { roughness: 0.4, metalness: 0.3 }), 0, 1.0, 0);
@@ -266,7 +217,7 @@ export function buildRoom(k: Kit): Room {
     const lid = new THREE.Group();
     lid.position.set(0, 1.068, 0.5); lid.rotation.x = -0.12; g.add(lid);
     put(lid, rb(0.62, 0.4, 0.025, 0.012), M(0x22232a, { roughness: 0.35 }), 0, 0.2, 0);
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), new THREE.MeshBasicMaterial({ map: rackTex, toneMapped: false }));
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), rack.mat);
     sc.position.set(0, 0.2, 0.014); lid.add(sc);
   }
   const ciLamp = E(0x3a3d46, 0);
@@ -340,34 +291,38 @@ export function buildRoom(k: Kit): Room {
     x.fillText(text, 512, 50, 960);
     signTex.needsUpdate = true;
   };
-  let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
+  let ci: OfficeScene["ci"] = "off";
+  /** What a desk's screens show now: its work (darker while it waits), a film, or the wallpaper. */
+  const resting = new Set<Agent>(Object.keys(DESKS) as Agent[]);
+  const light = (who: Agent) => {
+    const d = desks.get(who)!, on = d.full && !resting.has(who);
+    d.work.forEach((w, i) => { w.dim(!working.has(who)); d.screens[i]!.material = on ? w.mat : filming.has(who) ? filmMat : d.idle; });
+  };
   return {
     tableChair, deskChair, lift: shell.lift, deskGroup,
-    materials: [...[...desks.values()].flatMap((d) => [...d.work, ...d.idle]), filmMat, signMat],
+    materials: [...[...desks.values()].flatMap((d) => [...d.work.map((w) => w.mat), d.idle]), filmMat, signMat],
     film(who, on) {
       if (on === filming.has(who) || working.has(who)) return;
-      const d = desks.get(who)!;
       if (on) filming.add(who); else filming.delete(who);
-      d.screens.forEach((m, i) => { m.material = on ? filmMat : d.idle[i]!; });
+      light(who);
     },
     tick(t, play) {
-      now = t;
-      for (const sc of scroll) if (sc.on) sc.t.offset.y = (1 - sc.t.repeat.y) - ((t * sc.speed) % (1 - sc.t.repeat.y));
+      for (const [who, d] of desks) if (d.full && !resting.has(who)) for (const w of d.work) w.tick(t);
+      rack.tick(t);
       tickClock();
       corners.tick(t, play);
       if (writing !== null) { if (writing < 0) writing = t; bars.forEach((b, i) => { b.visible = page.visible && t - writing! > i * 1.6; }); }
       // The rack's lamp blinks while the checks run (§12.12.4 "Pola serah terima").
       ciLamp.emissiveIntensity = ci === "off" || (ci === "run" && Math.floor(t * 3) % 2) ? 0 : 0.7;
       if (filming.size) filmMat.color.setHex(FILM[Math.floor(t / 2.5) % FILM.length]!);
-      // While the checks run, the console counts through its rows (a loop: the real duration is not known here).
-      drawRack(ci, ci === "run" ? Math.floor((t - ciSince) / 2.5) % 3 : 0);
     },
     show(scene) {
       for (const [who, d] of desks) {
         const it = scene.who[who], busy = it.place === "desk" && it.doing === "work";
         if (busy) { working.add(who); filming.delete(who); } else working.delete(who);
-        d.screens.forEach((m, i) => { m.material = busy ? d.work[i]! : filming.has(who) ? filmMat : d.idle[i]!; });
-        for (const sc of d.tall) sc.on = busy;
+        // Waiting, paused, at the round table or at the console: the last work stays on, darker (§12.12.7a).
+        if (busy || it.doing !== "idle") resting.delete(who); else resting.add(who);
+        light(who);
         d.glow.intensity = busy ? (dark ? 2.5 : 0.8) : 0;
       }
       for (const [w, g] of tableChair) {
@@ -388,9 +343,17 @@ export function buildRoom(k: Kit): Room {
       const label = working.has("builder") && scene.builderLabel ? scene.builderLabel : null;
       if (label) drawSign(label);
       sign.visible = !!label;
-      if (scene.ci !== ci) { ci = scene.ci; ciSince = now; }
+      ci = scene.ci;
       ciLamp.color.set(LAMP[ci]); ciLamp.emissive.set(LAMP[ci]);
-      drawRack(ci, 0);
+    },
+    screens(m) {
+      for (const [who, d] of desks) {
+        const has = m.desks[who];
+        d.full = !!has?.length;
+        has?.forEach((x, i) => d.work[i]?.show(x));
+        light(who);
+      }
+      if (m.rack) rack.show(m.rack);
     },
   };
 }
