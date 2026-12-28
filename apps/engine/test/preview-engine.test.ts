@@ -25,6 +25,8 @@ const SERVE = [
   'const run = process.env.AIDLC_RUN_ID ?? "";',
   'Bun.serve({ hostname: process.env.HOST ?? "127.0.0.1", port, fetch: (req) => new URL(req.url).pathname === "/health" ? new Response(`run ${run}`) : new Response("app") });',
 ].join("\n") + "\n";
+/** A command that starts a server as well and says whose it is: settings a request writes are tried before QA, so they have to work. */
+const OWN = ["bun", "-e", 'Bun.serve({ hostname: process.env.HOST, port: Number(process.env.PORT), fetch: () => new Response("command of the request") });'];
 afterAll(stopServers, 120_000);
 
 async function project(name: string, preview: unknown) {
@@ -94,13 +96,13 @@ describe("a test server per run before the final approval", () => {
     const p = await project("pv-command", SERVER);
     await p.submit(1);
     const settings = JSON.parse(readFileSync(path.join(p.dir, ".aidlc/project.json"), "utf8")) as { deploy: { preview: Record<string, unknown> } };
-    settings.deploy.preview.command = ["bun", "-e", "process.exit(3)"];
+    settings.deploy.preview.command = OWN;
     const e = p.engine({ builds: [{ ".aidlc/project.json": `${JSON.stringify(settings, null, 2)}\n` }] });
     expect((await e.advance(1)).stage).toBe("g1");
     await e.decideG1(1, { person: "Rina", role: "Owner" }, "approve", "");
     const run = await e.advance(1);
     expect(run.stage).toBe("verified");
-    expect((await git(p.dir, "show", `${run.reviewSha!}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect((await git(p.dir, "show", `${run.reviewSha!}:.aidlc/project.json`)).out).toContain("command of the request");
     expect(run.preview?.healthy).toBe(true);
     expect(await answer(run.preview!.url)).toBe("run 1");
   });

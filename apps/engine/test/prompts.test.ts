@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { acceptanceFile, SYSTEM, taskPrompt } from "../src/prompts";
+import { acceptanceFile, SYSTEM, taskPrompt, type PromptRole } from "../src/prompts";
 import { HIDDEN, visibleText } from "../src/request-text";
 import { SCREEN_KEYS, SCREENS_MAX, screensOf } from "../src/screens";
 
@@ -98,9 +98,24 @@ describe("prompts: a person's direction reaches the agent that acts on it", () =
     for (const role of ["planner", "architect"] as const) expect(taskPrompt(role, input({ run: r }), PATHS)).toContain("- G1: changes requested. Reason: Only the footer, not the header.");
     for (const role of ["builder", "qa", "security", "designer"] as const) expect(taskPrompt(role, input({ run: r }), PATHS), role).not.toContain("What people decided");
   });
-  test("the Builder ticks a finished task's box in tasks.md and, when asked, sets the deploy key; nothing else under .aidlc/", () => {
+  test("the Builder ticks a finished task's box in tasks.md and, when asked, sets the deploy key; nothing else under .aidlc/, in both of its texts", () => {
     expect(taskPrompt("builder", input({}), PATHS)).toContain("the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file");
-    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.');
+    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,\na release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.');
+    expect(SYSTEM.builder).not.toContain("anything else under .aidlc/");
+  });
+  test("the deploy guide is named to whoever plans and builds, for a request about it only; who judges the settings is sent to its last part", () => {
+    const at = ".aidlc/runs/1/deploy-guide.md", with_ = (role: PromptRole) => taskPrompt(role, input({}), PATHS, false, [], [], at);
+    for (const role of ["planner", "planCheck", "architect", "builder"] as const) {
+      expect(with_(role), role).toContain(`${at} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it.`);
+      expect(with_(role), role).toContain("For any other request leave the deploy settings as they are and do not bring them up.");
+    }
+    for (const role of ["qa", "security"] as const) expect(with_(role), role).toContain(`This change touches the project's deploy settings. Read ${at}: its last part says what to look at.`);
+    // The planner is told that the settings file is open for this alone; without a guide nothing of it is said.
+    expect(with_("planner")).toContain("For the deploy settings alone, also .aidlc/project.json (see the deploy guide).");
+    for (const role of ["planner", "planCheck", "architect", "builder", "qa", "security", "designer"] as const) expect(taskPrompt(role, input({}), PATHS), role).not.toContain("eploy guide");
+  });
+  test("QA knows what a NOTE of the deploy check is", () => {
+    expect(SYSTEM.qa).toContain("In the CI output, a line that starts with NOTE is\nsomething the browser check or the deploy check could not settle, for you to judge");
   });
   test("tasks.md holds only what the Software Engineer can tick: running the tests is CI's work", () => {
     expect(SYSTEM.planner).toContain("tasks.md (a checklist of the changes the Software Engineer makes; never running the tests, which is CI's work)");

@@ -5,7 +5,7 @@ import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type H
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
 import { forgetWorktree, halfMade } from "./git";
 import { portAnswers } from "./ports";
-import { alive, projectEnv, replaceFile, sh, stopPid } from "./proc";
+import { alive, projectEnv, replaceFile, sh, stopPid, stopRest } from "./proc";
 
 /**
  * The deploy's machinery (kontrak G3 sections 3, 7 and 8; PRD 8.6 step 2): code, no agent. Settings come from the merge
@@ -323,13 +323,17 @@ export async function launch(o: {
   return done(failed, health(status, last, checks), pid, pid != null ? startedAt : null, pid != null ? null : exit);
 }
 
-/** A run's own server as it was started: its address, whether it is healthy and why not, and its command as the log keeps it. */
-export interface Served { url: string; healthy: boolean; why: string | null; run: DeployRun }
+/**
+ * A run's own server as it was started: its address, whether it is healthy and why not (`why`: more than a health check that
+ * did not pass), its last HTTP status, and its command as the log keeps it. `taken`: another program got its port first.
+ */
+export interface Served { url: string; healthy: boolean; why: string | null; status: number | null; taken: boolean; run: DeployRun }
 /**
  * Starts a run's own server and waits until it is healthy: from a clean checkout of `sha`, on a free port of 127.0.0.1
  * (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Its process is recorded the moment it starts, so
  * `stopRunPreview` ends it also after a crash; the caller calls that before (one server per run) and when this throws
- * (a folder, a port, git). A command that ends at once leaves nothing the engine could stop later: no server.
+ * (a folder, a port, git). A command that ends is no server: what it left running is stopped here, since nothing could find
+ * it later and it would hold the folder.
  */
 export async function serveRun(o: {
   repo: string; home: string; id: number; sha: string; command: string[]; health: string; timeoutSec: number; pollMs: number; env?: Record<string, string>; signal?: AbortSignal;
@@ -337,14 +341,19 @@ export async function serveRun(o: {
   const dir = previewFolder(o.home, o.id), url = `http://127.0.0.1:${await freePort()}${o.health}`, slot: PreviewSlot = { pid: null, startedAt: null, dir, url };
   await previewTree(o.repo, dir, o.sha);
   writePreviewSlot(o.home, o.id, slot);
+  let began: { pid: number; at: number } | null = null;
   const out = await launch({ cwd: dir, command: o.command, url, target: "staging", step: "staging", timeoutSec: o.timeoutSec,
     extraEnv: { AIDLC_RUN_ID: String(o.id), ...o.env }, secrets: [], checkFree: true, logFile: `${dir}.log`, homeDir: path.join(previewDir(o.home), "home"),
-    pollMs: o.pollMs, signal: o.signal, onStart: (pid, startedAt) => writePreviewSlot(o.home, o.id, { ...slot, pid, startedAt }) });
+    pollMs: o.pollMs, signal: o.signal, onStart: (pid, startedAt) => { began = { pid, at: startedAt }; writePreviewSlot(o.home, o.id, { ...slot, pid, startedAt }); } });
   // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
   const running = out.pid != null, healthy = running && !out.failed && out.health.ok;
   if (running) writePreviewSlot(o.home, o.id, { ...slot, pid: out.pid, startedAt: out.startedAt });
-  else await stopRunPreview(o.repo, o.home, o.id);
+  else {
+    const own = began as { pid: number; at: number } | null;
+    if (own && out.run.exit !== null) await stopRest(own.pid, own.at);
+    await stopRunPreview(o.repo, o.home, o.id);
+  }
   const taken = !running && out.failed?.startsWith("Something already answers") === true;
   const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-  return { url, healthy, why, run: out.run };
+  return { url, healthy, why, status: taken ? null : out.health.status, taken, run: out.run };
 }

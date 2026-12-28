@@ -82,8 +82,9 @@ Acceptance criteria and locked tests never fix a look (colour codes, typeface, r
   builder: `You are the Software Engineer of this team.
 ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
-Never edit the acceptance tests or anything else under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
-When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.
+Never edit the acceptance tests. CI runs the project's tests after you; you cannot run them yourself.
+When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,
+a release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
 Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: it was approved at G1, design.md came after.
 A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
@@ -116,7 +117,7 @@ When you are given screenshots of the page, look at them: a criterion about what
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
 Pictures named screen-<n>-... show the page in use, in the states of the run folder's ${SCREENS_FILE}. In the CI output, a line that starts with NOTE is
-something the browser check could not settle, for you to judge: an address it blocked is no fault by itself. When ${SCREENS_FILE} is there and no
+something the browser check or the deploy check could not settle, for you to judge: an address it blocked is no fault by itself. When ${SCREENS_FILE} is there and no
 such picture is, or the change has a page and you got no picture of it, say in notChecked that nobody saw it in a browser.
 ${SLOP}
 When the change has a screen, read core.md, ui.md and modern.md and add one finding, criterion "Design check", for the parts this change built.
@@ -317,9 +318,10 @@ export const SCREENS_DIR = "screens";
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
+ * `guide`: the deploy guide this role gets, as a file in its working copy (`deploy-guide.ts`).
  * `shots`: the browser check's screenshots as QA, or the Software Engineer on a rework, can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = []): string {
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null): string {
   const r = i.run;
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
@@ -339,6 +341,11 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   const photos = photosBlock(role, i);
   if (photos) parts.push(photos);
   if (rules.length) parts.push(block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n")));
+  if (guide) {
+    parts.push(block("Deploy guide (from the Orchestrator, removed after your answer)", role === "qa" || role === "security"
+      ? `This change touches the project's deploy settings. Read ${guide}: its last part says what to look at.`
+      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up.`));
+  }
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
   const ds = directions(r, DIRECTION_OF[role]);
@@ -370,7 +377,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "planner") {
     parts.push(block("The Software Engineer may change only", paths.builderPaths.length
-      ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.`
+      ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.${guide ? " For the deploy settings alone, also .aidlc/project.json (see the deploy guide)." : ""}`
       : "nothing: this project lets no agent change code. Ask a blocking question if the request needs code."));
     parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
   }
@@ -384,7 +391,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
   }
   if (role === "security" || role === "qa") {
-    const title = "The change on this branch (git diff from the run's start, code only)";
+    const title = "The change on this branch (git diff from the run's start, without the run's own documents)";
     if (i.diff === undefined) parts.push(block(title, "(no diff given)"));
     else if (diffInFile) parts.push(block(title, `Read ${i.runDir}${DIFF_FILE} first (${i.diff.length} characters; a note at its end says so if it was cut). It is removed after your answer.`));
     else parts.push(block(title, i.diff));

@@ -17,6 +17,8 @@ import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciCommands, runCi } from "./ci";
+import { checkDeploy, deployStopped } from "./deploy-check";
+import type { PortsFolder } from "./ports";
 import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
@@ -100,6 +102,11 @@ export interface EngineOptions {
    * after a run ends, since a release outlives its run. `home` by default; the API worker passes a project folder.
    */
   deployHome?: string;
+  /**
+   * Where this computer keeps two ports per project (`ports.ts`) and which are this one's: `<deployHome>/ports` by default.
+   * A caller with several projects gives them one folder, so no two write the same port into their deploy settings.
+   */
+  ports?: PortsFolder;
   /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person. */
   secrets?: Secrets;
   /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
@@ -174,7 +181,8 @@ export class Engine {
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000, ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000,
+      ports: { dir: path.join(o.deployHome ?? o.home, "ports"), project: path.basename(o.deployHome ?? o.home) }, ...o };
     this.deployHome = o.deployHome ?? o.home;
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
@@ -416,7 +424,7 @@ export class Engine {
     const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
     let out: PlanCheckOut;
     try {
-      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, signal: this.o.signal });
+      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, ports: this.o.ports, signal: this.o.signal });
     } catch (e) {
       if (this.stopped && !(e instanceof StepCostLimit)) {
         await undo(wd, base);
@@ -435,8 +443,11 @@ export class Engine {
     const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
     const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
       const ci = await runCi(this.wd(s.run.id), cfg, undefined, this.o.signal);
-      // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
-      return { ci, stopped: ci.pass ? await this.openPages(s, ci, cfg.browser?.entry) : null };
+      if (!ci.pass) return { ci, stopped: null };
+      // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
+      // the Software Engineer. Both in one round, so one try can repair what both found.
+      const stopped = await this.openPages(s, ci, cfg.browser?.entry);
+      return { ci, stopped: stopped ?? (await this.tryDeploy(s, ci, base)) };
     });
     // Cut off: no round, whatever it says. The checks cost nothing, so all of them run again once the run goes on.
     if (this.stopped) return undo(this.wd(s.run.id), base);
@@ -477,6 +488,20 @@ export class Engine {
     if (b.broken !== undefined && to.guessed) return null;
     ci.pass = b.pass;
     return b.broken === undefined ? null : browserStopped(b.broken);
+  }
+
+  /**
+   * New deploy settings, tried before QA and a person read them (`deploy-check.ts`). Adds its line to the round. Not null: why
+   * the run stops, when they could not be tried here.
+   */
+  private async tryDeploy(s: State, ci: CiRun, sha: string): Promise<string | null> {
+    const tried = await checkDeploy({ repo: this.o.dir, base: s.base, head: sha, id: s.run.id, home: this.deployHome, ports: this.o.ports, pollMs: this.o.deployPollMs, signal: this.o.signal });
+    if (!tried) return null;
+    ci.commands.push(tried.command);
+    ci.ms += tried.command.ms;
+    if (tried.broken !== undefined) return deployStopped(tried.broken);
+    if (tried.command.exit !== 0) ci.pass = false;
+    return null;
   }
 
   /** One agent's call, by its role. */
@@ -521,16 +546,17 @@ export class Engine {
     // The agent's id, not its display name: the web reads this line to tell which step began (detail-model.ts).
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
-    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, tries: attempt - (s.lost?.[actor] ?? 0), findings: s.findings, ci: s.lastCi, signal: this.o.signal };
+    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, tries: attempt - (s.lost?.[actor] ?? 0), findings: s.findings, ci: s.lastCi, ports: this.o.ports, signal: this.o.signal };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
     if (actor === "QA" || rework) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
-    // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
+    // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
+    // settings with it (deploy commands run on this computer), the run's own documents not.
     if (actor === "Security" || actor === "QA") {
-      const d = (await git(this.wd(s.run.id), "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
+      const d = (await git(this.wd(s.run.id), "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before

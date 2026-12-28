@@ -83,6 +83,8 @@ export const engineHome = (projectId: string, number: number) => path.join(tmpdi
 export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
+/** Which two ports of this computer each project's app has: one folder for all of them, beside the projects' own. */
+export const portsHome = (projectId: string) => ({ dir: path.join(path.dirname(deployHome(projectId)), "ports"), project: projectId });
 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
@@ -450,7 +452,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   }, on);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,

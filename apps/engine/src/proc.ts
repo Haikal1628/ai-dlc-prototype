@@ -175,6 +175,8 @@ async function stopLeft(pid: number, began: number, ended: number): Promise<bool
   const gone = await Promise.all(found.map(([id]) => stopPid(Number(id))));
   return gone.length > 0 && gone.every(Boolean);
 }
+/** Stops what a program that `launch` started, in a group of its own, left running when it ended. */
+export const stopRest = (pid: number, began: number): Promise<boolean> => (WINDOWS ? stopLeft(pid, began, Date.now()) : stopGroup(pid));
 
 /**
  * A change of a file that rides out Windows holding it for a moment (an indexer or antivirus reading it: EPERM, EBUSY,

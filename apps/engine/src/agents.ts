@@ -1,6 +1,7 @@
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { CiRun } from "./ci";
+import type { PortsFolder } from "./ports";
 
 /**
  * One function per agent role (PRD §4.2, §4.5). Each works in the target project's working copy (`dir`): the Planner writes
@@ -24,12 +25,14 @@ export interface AgentInput {
   findings: string[];
   /** The last CI round of this run, for a Builder retry and for QA's evidence. */
   ci: CiRun | null;
-  /** The run's change against main (code only, no .aidlc/), for the Security Engineer; cut at a fixed length. */
+  /** The run's change against main (without its own documents in .aidlc/runs/), for the QA and the Security Engineer; cut at a fixed length. */
   diff?: string;
   /** For QA, and for the Software Engineer on a rework: the screenshots of the last browser check (absolute paths, outside the project), when the project has one. */
   screens?: string[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
+  /** Where this computer keeps each project's two ports, for the deploy guide (`deploy-guide.ts`); without it no guide. */
+  ports?: PortsFolder;
   /**
    * Each thing the agent does while this call runs, as a screen block (pesanan A5). Set by the engine when it has a
    * listener: what is passed here is censored before it leaves the engine. An adapter that cannot show its work ignores it.

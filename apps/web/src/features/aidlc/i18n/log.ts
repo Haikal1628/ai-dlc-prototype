@@ -167,6 +167,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   stepTried: { id: "Sudah dicoba beberapa kali dan selalu gagal." },
   stepLog: { id: "Rinciannya ada di log server." },
   pageUnchecked: { id: "Halamannya tidak bisa dicek di browser di komputer ini." },
+  deployUntried: { id: "Setelan deploy tidak bisa dicoba di komputer ini." },
   checkSaid: { id: 'Pesan dari pengeceknya: "{error}".' },
   checkAgain: { id: "Itu bukan kesalahan perubahannya: setelah pengeceknya bisa jalan, lanjutkan run ini." },
   liveOff: { en: "This project is live, and this server runs simulations only.", id: "Project ini live, sedangkan server ini hanya menjalankan simulasi." },

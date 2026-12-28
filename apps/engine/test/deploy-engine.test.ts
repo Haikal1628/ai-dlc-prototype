@@ -40,6 +40,8 @@ const SERVE = [
   '} });',
   'console.log(`listening on ${port}`);',
 ].join("\n") + "\n";
+/** A command that starts a server as well and says whose it is: settings a request writes are tried before QA, so they have to work. */
+const OWN = ["bun", "-e", 'Bun.serve({ hostname: process.env.HOST, port: Number(process.env.PORT), fetch: () => new Response("command of the request") });'];
 
 afterAll(stopServers, 120_000);
 async function freePort(): Promise<number> {
@@ -130,13 +132,13 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const { dir, home, staging } = await setup("deploy-owner");
     const file = path.join(dir, ".aidlc/project.json");
     const cfg = JSON.parse(readFileSync(file, "utf8")) as { deploy: { staging: Record<string, unknown> } };
-    cfg.deploy.staging.command = ["bun", "-e", "process.exit(3)"];
+    cfg.deploy.staging.command = OWN;
     const engine = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: (n) => (n === "DEPLOY_TOKEN" ? TOKEN : undefined), deployPollMs: 100 });
     const r = await toG3(engine);
     expect(r.stage).toBe("g3");
     const merged = (await git(dir, "rev-parse", "main")).out.trim();
     // main holds the request's new command now; this run's test server still ran the one main had before.
-    expect((await git(dir, "show", `${merged}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect((await git(dir, "show", `${merged}:.aidlc/project.json`)).out).toContain("command of the request");
     expect(await answer(staging)).toEqual({ status: 200, text: merged });
   });
 

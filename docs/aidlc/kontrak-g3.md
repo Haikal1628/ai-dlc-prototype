@@ -86,6 +86,10 @@ the agents' limits stay, and there is no replan (the change is in main). Close e
 - Staging health must be http://127.0.0.1; anything else is refused when the config is read.
 - `secrets` are names only; values come from the engine's secret store, never the repo, never a log.
 - Parsed and validated in shared (`deployOf`), so the web can show "No deploy set up" with the same rules.
+- The engine starts a server on this computer with the port and address of its health URL in `PORT` and `HOST`; the app
+  listens there and nowhere else.
+- Two ports per project on this computer, between 12000 and 19999: one for its test server, the next one for its live app.
+  The engine keeps them (`apps/engine/src/ports.ts`, one folder for all projects), so two projects never name the same.
 
 ## 7. One staging per project
 A second run reaching `staging` while another waits at `g3` queues (existing `queue` event) until that one is released or cancelled.
@@ -120,6 +124,21 @@ type and not inside every run.
 - People, never agents: the server or hosting account, and putting deploy key values in the engine's secret store
   (agents never hold secrets, PRD §4).
 - The web's "This project has no deploy set up" note offers "Set up deploy", a New request with that title filled in.
+
+Built (28 Dec 2026, PRD 1.33):
+- The guide: `apps/engine/rules/deploy.md`, a file in the run folder for the length of a call, with the project's own state
+  and ports filled in (`src/deploy-guide.ts`). On the full path the System Analyst, the plan check, the Solution Architect
+  and the Software Engineer get it; the QA and Security Engineer get it when the change touches `.aidlc/project.json`, and
+  that file's change is in the diff they read.
+- The deploy check (`src/deploy-check.ts`): new settings count only from the next request on, so they are tried before
+  anybody approves them. After green CI, and only when the change writes `deploy`: the format, the ports, then each
+  different start command from a clean checkout on a free port, its health address and first page, and that it does not
+  answer on the network. It is one more line of the round, "deploy check". PROBLEM lines go back to the Software Engineer,
+  NOTE lines are for QA. When it could not run here, the run stops for a person, with the reason.
+- The start command is an agent's code and runs as CI's does: no keys, an empty home folder, a time limit
+  (`healthTimeoutSec`). The live app's own command, its keys and a rollback run for the first time at a release.
+- A request that sets up or repairs the settings ends at its own merge. The next request gets the test server and can go
+  live. The run page says so, and offers "Set up deploy" where main still has no working settings (`deployReady`).
 
 ## 10. Built (step 1, 18 Dec 2026)
 `deploy.ts` (settings, readiness, health), `stages.ts`, `run.ts` (stages, decisions, effects, transitions above),

@@ -24,7 +24,7 @@ import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
 import { aidlcActivity, aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, deployHome, engineHome, liveAgentOptions, slaSweep, stuckSweep } from "../../worker";
+import { advanceRun, deployHome, engineHome, liveAgentOptions, portsHome, slaSweep, stuckSweep } from "../../worker";
 import { claudeAgents } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
 import { aidlcFixture } from "./fixture";
@@ -81,6 +81,15 @@ describe("aidlc.advance", () => {
     expect(run.log.find((e) => e.title === "Verified PR: waiting for G2")?.evidence?.ci).toEqual({ green: true, round: 1 });
     const [line] = await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(and(eq(aidlcRunEvents.runId, id), eq(aidlcRunEvents.seq, row.seq)));
     expect(JSON.stringify(line)).not.toContain("not recorded");
+  });
+
+  it("the agents are told where the ports of every project on this server are kept, under this project's own id (kontrak G3 section 9)", async () => {
+    const id = await submit(), seen: unknown[] = [];
+    await drain(id, () => { const s = stubAgents(); return { ...s, builder: (i) => { seen.push(i.ports); return s.builder(i); } }; });
+    expect(seen).toEqual([portsHome(projectId)]);
+    expect(portsHome(projectId)).toEqual({ dir: path.join(deployHome(projectId), "..", "ports"), project: projectId });
+    // One folder for all: two projects never get the same pair, and none sees it as a project's own.
+    expect(portsHome(Bun.randomUUIDv7()).dir).toBe(portsHome(projectId).dir);
   });
 
   it("a recorded or an ended run: nothing is waiting, so the job ends without a trace", async () => {

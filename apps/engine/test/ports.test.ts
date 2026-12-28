@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { freePorts, ownPorts, portHolder } from "../src/ports";
@@ -63,6 +63,12 @@ describe("the two ports of a project", () => {
       expect(next).not.toEqual(first);
       expect(await freePorts({ dir, project: "shop" }, () => false)).toEqual(next);
     } finally { await app.stop(true); }
+  });
+
+  test("where nothing tells whether a program answers, the project keeps its pair and no other is used up", async () => {
+    const dir = folder(), first = ownPorts({ dir, project: "shop" });
+    expect(await freePorts({ dir, project: "shop" }, () => false, async () => null)).toEqual(first);
+    expect(readdirSync(dir)).toEqual([String(first.staging)]);
   });
 
   test("what else lies in the folder is left alone, and a port of nobody has no holder", () => {

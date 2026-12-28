@@ -25,7 +25,7 @@ export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" 
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area; from?: string }
 /** The UI/UX Designer also writes its rough sketch (pesanan C4 a). */
 const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
-const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
+const RESERVED = ["change.diff", "deploy-guide.md", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
  * `kept`: a refusal for size or for the area alone keeps the files this role may write, as a patch, so the next try goes on

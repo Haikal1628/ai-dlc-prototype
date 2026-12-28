@@ -41,23 +41,26 @@ export function portHolder(dir: string, port: number): string | null {
   try { return readFileSync(path.join(dir, String(port - (port % 2))), "utf8") || null; } catch { return null; }
 }
 
-/** Whether a program answers on this port of 127.0.0.1. Refused is free; anything else counts as taken (Windows takes about 2 s to refuse). */
-export function portAnswers(port: number): Promise<boolean> {
+/** Whether a program answers on this port of this computer: false when it refuses, null when nothing tells (no reply in 4 s, another error). */
+export function answersOn(port: number, host = "127.0.0.1"): Promise<boolean | null> {
   return new Promise((resolve) => {
-    const c = connect({ host: "127.0.0.1", port });
-    const done = (taken: boolean) => { c.destroy(); resolve(taken); };
-    c.setTimeout(4000, () => done(true));
+    const c = connect({ host, port });
+    const done = (says: boolean | null) => { c.destroy(); resolve(says); };
+    c.setTimeout(4000, () => done(null));
     c.once("connect", () => done(true));
-    c.once("error", (e: NodeJS.ErrnoException) => done(e.code !== "ECONNREFUSED"));
+    c.once("error", (e: NodeJS.ErrnoException) => done(e.code === "ECONNREFUSED" ? false : null));
   });
 }
+/** Refused is free; anything else counts as taken (Windows takes about 2 s to refuse). */
+export const portAnswers = async (port: number): Promise<boolean> => (await answersOn(port)) !== false;
 /**
  * The project's pair as it can use it now. One that another program answers on is given up for the next; `used` says which
- * ports the project's settings on main name already, since on those its own app answers.
+ * ports the project's settings on main name already, since on those its own app answers. Where nothing tells (a firewall that
+ * swallows the question), the pair stays: every other pair would say the same, after seconds each, until none is left.
  */
-export async function freePorts(o: PortsFolder, used: (port: number) => boolean): Promise<OwnPorts> {
+export async function freePorts(o: PortsFolder, used: (port: number) => boolean, answers: (port: number) => Promise<boolean | null> = answersOn): Promise<OwnPorts> {
   for (let own = ownPorts(o); ; own = ownPorts(o, true)) {
     const both = [own.staging, own.production];
-    if (both.some(used) || !(await Promise.all(both.map(portAnswers))).includes(true)) return own;
+    if (both.some(used) || !(await Promise.all(both.map((port) => answers(port)))).includes(true)) return own;
   }
 }

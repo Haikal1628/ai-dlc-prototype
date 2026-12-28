@@ -169,6 +169,7 @@ export const EVENT_TEXTS = {
   stepTried: "It was tried several times and failed each time.",
   stepLog: "The details are in the server log.",
   pageUnchecked: "The page could not be checked in a browser on this computer.",
+  deployUntried: "The deploy settings could not be tried on this computer.",
   checkSaid: 'The check said: "{error}".',
   checkAgain: "That is no fault of the change: once the check runs, resume the run.",
   liveOff: "This project is set to live, and this worker runs simulations only.",

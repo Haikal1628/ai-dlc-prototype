@@ -6,6 +6,7 @@ import { StepCostLimit, type AgentInput, type Agents, type Finding, type PlanChe
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
+import { placeDeployGuide, removeDeployGuide } from "./deploy-guide";
 import { typedBlocks } from "./typing";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
@@ -301,9 +302,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
     const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
     if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
-    const rules = placeSlopRules(role, i.dir, i.runDir);
+    const rules = placeSlopRules(role, i.dir, i.runDir), guide = await placeDeployGuide(role, i);
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide),
       "--append-system-prompt", SYSTEM[role],
       ...(shown ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
@@ -323,6 +324,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
       if (rules.length) removeSlopRules(i.dir, i.runDir);
+      if (guide) removeDeployGuide(i);
     }
     // Cut off by a person: no answer to judge in any role (QA's would read as inconclusive).
     if (r.stopped === "asked") throw new Error(`${ACTOR[role]} run was stopped by a person.`);
