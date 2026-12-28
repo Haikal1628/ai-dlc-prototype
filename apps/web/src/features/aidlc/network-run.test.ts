@@ -177,7 +177,7 @@ describe("5, 6 and 12. sent back", () => {
       const n = networkOfRun(run);
       expect(run.stage).toBe("building");
       expect(words(n, id)).toBe("Sent back to fix");
-      expect(n.columns.flat().map((d) => deskName(t, d) + deskStatus(t, d)).join()).not.toMatch(/ent back[^,]* · 0|CI round 0/);
+      expect(n.columns.flat().map((d) => deskName(t, d) + deskStatus(t, d)).join()).not.toMatch(/ent back[^,]* · 0|check round 0/);
     }
   });
   it("a person asked for the fix at the final approval: no check is blamed, and nothing is on its way", () => {

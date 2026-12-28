@@ -79,7 +79,7 @@ describe("the failure card", () => {
   });
   it("numbers from the code", () => {
     const r = Object.fromEntries(parked)["parked ciLimit one left"]!;
-    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("CI berjalan 1 dari 2 kali; sisa 1. Total 5 kali CI di run ini.");
+    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("Pengecekan berjalan 1 dari 2 kali; sisa 1. Total 5 kali pengecekan di run ini.");
   });
 });
 
@@ -104,8 +104,8 @@ describe("the run page's words from a run detail answer", () => {
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
-    expect(w.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
-    expect(w.failure?.card.what).toBe("Tes project terus gagal di CI.");
+    expect(w.line.text).toBe("Diparkir: Tes project terus gagal. Menunggu Admin.");
+    expect(w.failure?.card.what).toBe("Tes project terus gagal.");
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
     expect(blockWords(en, { code: "needsRole", act: "g3", role: "Owner", escalated: false }).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");

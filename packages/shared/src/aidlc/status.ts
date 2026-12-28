@@ -84,7 +84,7 @@ function line(r: RunState): string {
     case "g1": return `Waiting on a ${n("Owner")} to approve the plan.${esc}`;
     case "needsInput": return `Waiting on a ${n("Owner")} to answer the question.${esc}`;
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
-    case "ci": return "CI is running the project's checks and tests.";
+    case "ci": return "The automatic checks are running: the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return "Waiting for the final approval: whether the work goes into the app.";

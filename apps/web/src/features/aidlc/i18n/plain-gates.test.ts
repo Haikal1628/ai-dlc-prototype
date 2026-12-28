@@ -66,6 +66,10 @@ describe("one thing, one word", () => {
     expect([id["net.panel.seeWork"], id["flow.seeWork"], id["hshow.see-work.title"]]).toEqual(Array(3).fill(id["home4.seeWork"]));
   });
   it("English says paused, never parked", () => expect(has(en, /\bparked\b/i)).toEqual([]));
+  it("the automatic checks, never CI (PRD l.1158); evidence.ci keeps the technical name in brackets", () => {
+    for (const w of [en, id]) expect(has(w, /\bCI\b/).filter((k) => k !== "evidence.ci")).toEqual([]);
+    expect(Object.entries(LOG_WORDS).filter(([k, w]) => /\bCI\b/.test(`${w.en ?? EVENT_TEXTS[k as EventTextKey]} ${w.id}`)).map(([k]) => k)).toEqual([]);
+  });
   it("a finished change was added to the app, not merged", () => {
     for (const w of [en, id]) for (const k of ["stage.merged", "title.merged", "title.mergeAfterSync", "line.merged", "home4.typicalNone"] as const) expect(w[k]).not.toMatch(/merg/i);
   });

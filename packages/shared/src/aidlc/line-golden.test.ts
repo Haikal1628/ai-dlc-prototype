@@ -34,7 +34,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "ci": {
-    "line": "CI is running the project's checks and tests. Last event 3 h ago.",
+    "line": "The automatic checks are running: the project's checks and tests. Last event 3 h ago.",
     "card": null
   },
   "qa": {
