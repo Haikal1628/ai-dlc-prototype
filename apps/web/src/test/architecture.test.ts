@@ -892,6 +892,13 @@ describe("architecture", () => {
     expect(files.filter((f) => /<MotionLayer>/.test(strip(f.src)) && f.r.startsWith(`${WEB}app/`)).map((f) => f.r)).toEqual([`${WEB}app/_frame/signed-in-frame.tsx`]);
   });
 
+  // Without its own, a page that fails (or that the viewer may not open) falls to the root's, which takes the sidebar away.
+  it("every part of the signed-in site keeps the shell around an error, a page not found and a page still loading", () => {
+    for (const part of ["(main)", "(starter)", "(aidlc)/aidlc"]) {
+      for (const file of ["error", "loading", "not-found", "template"]) expect(files.map((f) => f.r), `${part}/${file}.tsx`).toContain(`${WEB}app/${part}/${file}.tsx`);
+    }
+  });
+
   it("no literal colour or arbitrary pixel class in .tsx", () => {
     expect(colourLiteralViolations(files)).toEqual([]);
   });

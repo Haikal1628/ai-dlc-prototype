@@ -5,11 +5,18 @@ import { isChunkError } from "../lib/chunk-error";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { RefreshIcon } from "../ui/icons";
+import { useKitT } from "./kit-words";
 import { ErrorState } from "./states";
 
 /** The "Reload page" action for a chunk that failed to load (retrying asks for the same missing file). */
 export function ReloadButton() {
-  return <Button size="sm" variant="secondary" onClick={() => window.location.reload()}><Icon icon={RefreshIcon} />Reload page</Button>;
+  const k = useKitT();
+  return <Button size="sm" variant="secondary" onClick={() => window.location.reload()}><Icon icon={RefreshIcon} />{k("kit.reloadPage")}</Button>;
+}
+
+function PartOld() {
+  const k = useKitT();
+  return <ErrorState title={k("kit.partOld")} cause={k("kit.partOldText")} action={<ReloadButton />} />;
 }
 
 /**
@@ -23,10 +30,6 @@ export class ChunkBoundary extends Component<{ children: ReactNode }, { error: u
     const { error } = this.state;
     if (error == null) return this.props.children;
     if (!isChunkError(error)) throw error;
-    return (
-      <ErrorState title="Couldn't load this part of the page"
-        cause="A newer version of the app was released while this page was open. Reload the page to get the new version."
-        action={<ReloadButton />} />
-    );
+    return <PartOld />;
   }
 }

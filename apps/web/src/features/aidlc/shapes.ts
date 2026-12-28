@@ -10,4 +10,4 @@ export const AIDLC_RUN_SHAPE: readonly Section[] = [{ kind: "header", h: 70 }, {
 /** /aidlc/projects: the header and the project cards. */
 export const AIDLC_PROJECTS_SHAPE: readonly Section[] = [{ kind: "header", h: 50 }, { kind: "panels", panels: [[12, 160]] }];
 /** /aidlc/projects/[id]: the header, the tabs and the runs table. */
-export const AIDLC_PROJECT_SHAPE: readonly Section[] = [{ kind: "header", h: 70 }, { kind: "panels", panels: [[12, 40]] }, { kind: "panels", panels: [[12, 420]] }];
+export const AIDLC_PROJECT_SHAPE: readonly Section[] = [{ kind: "header", h: 70 }, { kind: "bar", h: 40 }, { kind: "panels", panels: [[12, 420]] }];

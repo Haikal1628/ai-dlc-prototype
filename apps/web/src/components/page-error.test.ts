@@ -1,8 +1,11 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { KitWordsProvider } from "@starterkit/ui/ds/kit-words";
+import AidlcError from "@/app/(aidlc)/aidlc/error";
 import MainError from "@/app/(main)/error";
 import RootError from "@/app/error";
+import { kitWordsOf } from "@/features/aidlc/i18n";
 
 const chunk = Object.assign(new Error("Loading chunk 812 failed. (error: /_next/static/chunks/812.js)"), { name: "ChunkLoadError" });
 const render = (C: typeof MainError, error: Error & { digest?: string }) => renderToStaticMarkup(h(C, { error, retry: () => {} }));
@@ -23,6 +26,16 @@ describe("route error boundaries", () => {
     expect(html).toContain("Reload page");
     expect(html).not.toContain("Try again");
     expect(html).not.toContain("812.js");
+  });
+  it("/aidlc: inside the shell too, and in the language the page is read in", () => {
+    const read = (error: Error) => renderToStaticMarkup(h(KitWordsProvider, { words: kitWordsOf("id"), children: h(AidlcError, { error, retry: () => {} }) }));
+    const html = read(Object.assign(new Error("secret internals"), { digest: "abc123" }));
+    for (const said of ["Halaman tidak bisa dibuka", "Halaman ini tidak bisa ditampilkan", "Coba lagi", "Referensi abc123"]) expect(html).toContain(said);
+    expect(html).not.toContain("secret internals");
+    const old = read(chunk);
+    expect(old).toContain("Halaman ini perlu dimuat ulang");
+    expect(old).toContain("Muat ulang halaman");
+    expect(old).not.toContain("Coba lagi</button>");
   });
   it("root: the same body in a card outside the shell", () => {
     expect(render(RootError, new Error("x"))).toContain("Couldn&#x27;t show this page");
