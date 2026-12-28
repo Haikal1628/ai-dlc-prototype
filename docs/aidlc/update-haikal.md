@@ -5,6 +5,8 @@ perlu dikembangkan. Aturan produknya ada di [PRD-AI-DLC.md](PRD-AI-DLC.md) (vers
 [kontrak-agent-0.79.md](kontrak-agent-0.79.md) dan [kontrak-g3.md](kontrak-g3.md). Kalau dokumen lama berbeda dengan file ini
 soal status, pakai file ini.
 
+Tambahan 28 Desember 2026: temuan mesin agent untuk Haikal ada di [bagian 4.1](#41-temuan-mesin-agent-28-desember-2026-untuk-haikal).
+
 ## 1. Mulai dari sini
 
 | Branch | Isi | Pakai untuk |
@@ -110,6 +112,27 @@ Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi. Yang menguba
 | K5 | Kantor 3D | L | Paling akhir, sesudah semua halaman beres. Ada dua mockup, tanyakan Alvien mana acuannya |
 | K6 | Uji L2 dan target PoC | M | Menunggu keputusan 25 (target lulus) dan repository pilot |
 | K7 | Menjalankan di server, bukan laptop | L | Belum dirancang untuk `/aidlc`: tempat worker, login Claude, folder project, cadangan data |
+
+### 4.1 Temuan mesin agent, 28 Desember 2026 (untuk Haikal)
+
+Dibaca dari kode di `4d020809`, belum dicoba dengan Claude sungguhan. Arahan Alvien 28 Des: **kualitas hasil dulu, efisiensi biaya
+dianalisis sesudahnya**, jadi urutannya menurut pengaruh ke kualitas hasil. Sesi AI Alvien mengerjakan web utama dan Admin, dan
+tidak mengambil nomor T. Yang bertanda "Alvien" mengubah keputusan lama: tanyakan dulu sebelum dibangun.
+
+| # | Temuan | Akibat | Mulai dari | Saran | Ukuran |
+| --- | --- | --- | --- | --- | --- |
+| T1 | Batas 400 baris per perubahan menghitung dokumen dan sketsa juga, dan agent diminta jauh di bawahnya | Hasil cenderung minimal. Di run #3 perubahan UI/UX Designer 515 baris ditolak seluruhnya | `gate.ts:119`, `prompts.ts:298`, `starterConfig` di `packages/shared/src/aidlc/new-project.ts:93` | Jangan hitung dokumen dan sketsa, naikkan batas untuk jalur penuh. Angkanya: Alvien. Nilainya tersimpan di `.aidlc/project.json` tiap project, jadi project lama perlu ikut diperbarui | S |
+| T2 | Pemeriksaan browser dan foto layar hanya jalan kalau `.aidlc/project.json` punya `browser.entry`. Project yang dibuat dari web tidak punya, dan tidak ada layar untuk mengisinya | QA dan Software Engineer tidak pernah melihat tampilan yang dibuat | `engine.ts:417`, `browser.ts`, `tools/browser-check.ts` | Kenali halaman awal otomatis. Aplikasi yang butuh server memakai server uji yang sudah ada | M |
+| T3 | Catatan keputusan dari web terpotong di 160 karakter. `keepNote` hanya dipanggil jalur terminal, padahal web menerima 2.000 karakter | Agent menerima alasan "Ask for changes" yang putus di tengah | `notes.ts`, `engine.ts:1295`, `run.ts:1257`, `apps/api/src/modules/aidlc/service.ts:538` | API menyimpan catatan utuh di tempat yang dibaca `readNotes` | S |
+| T4 | Tes penerimaan selalu ditulis dengan `bun:test`, dan CI bawaan hanya `bun test` atau `git diff --check`. Tidak ada langkah memasang dependency, dan tiap perintah CI dibatasi 120 detik | Project selain Bun tidak benar-benar diuji. Project dengan dependency atau build belum terbukti jalan (Bun bisa mengunduh paket sendiri untuk sebagian kasus) | `prompts.ts:52`, `ci.ts:31`, `starterConfig` | Kenali jenis project, tambah langkah pasang sebelum CI, batas waktu per perintah | M sampai L |
+| T5 | Solution Architect, UI/UX Designer, dan Security Engineer mati di project baru | Perubahan besar dibangun tanpa rancangan arsitektur dan tampilan. Halaman Ground rules menulis area sensitif "always get a plan and a security check", padahal Security mati | `apps/api/src/modules/aidlc/rules.ts:31`, `packages/shared/src/aidlc/org-policy.ts` | Nyalakan ketiganya untuk project baru (Alvien) | S |
+| T6 | Percobaan pertama memakai effort `medium`, baru `high` saat mengulang | Percobaan pertama mungkin belum sebaik yang bisa dicapai | `claude.ts:72`, `packages/shared/src/aidlc/model.ts` | Bandingkan `medium` dan `high`, juga Opus 5.6, pada request yang sama sebelum mengganti. Memakan biaya (Alvien) | M |
+| T7 | Software Engineer tidak boleh menjalankan tesnya sendiri | Kesalahan kecil baru ketahuan di CI dan memakai satu putaran perbaikan | `claude.ts`, daftar alat per agent | Tunggu sandbox (K3). Jangan dibuka di laptop | L |
+| T8 | "Stop AI" berlaku di antara langkah, tidak menghentikan agent yang sedang bekerja. Tanpa batas waktu (PRD 1.27), agent yang macet memegang satu dari dua tempat kerja sampai 24 jam | Orang mengira AI sudah berhenti | `claude.ts:321`, `apps/api/src/kernel/jobs.ts:66` | Hentikan proses agent saat kill switch menyala | M |
+| T9 | Biaya panggilan agent yang gagal tidak tercatat untuk sebagian agent | Angka Spending lebih kecil dari yang sebenarnya. Dibutuhkan saat analisis biaya nanti | `engine.ts:519`, `claude.ts` | Bawa meter di error, seperti `StepCostLimit` | S |
+
+Urutan yang disarankan: T3 dan T1 dulu (kecil, langsung terasa), lalu T2 dan T4, lalu keputusan T5 dan T6. T8 dan T9 tidak mengubah
+kualitas hasil, tetapi T9 sebaiknya masuk sebelum analisis biaya.
 
 ## 5. Yang belum dites, supaya tidak dikira aman
 
