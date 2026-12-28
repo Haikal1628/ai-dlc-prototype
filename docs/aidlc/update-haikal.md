@@ -119,6 +119,11 @@ Dibaca dari kode di `4d020809`, belum dicoba dengan Claude sungguhan. Arahan Alv
 dianalisis sesudahnya**, jadi urutannya menurut pengaruh ke kualitas hasil. Sesi AI Alvien mengerjakan web utama dan Admin, dan
 tidak mengambil nomor T. Yang bertanda "Alvien" mengubah keputusan lama: tanyakan dulu sebelum dibangun.
 
+**Status 28 Des 2026 (Haikal, PRD 1.34 bagian 18.8):** T2, T3, T8, dan T9 selesai. T1 separuh: dokumen dan sketsa tidak lagi dihitung
+dan arahan "jauh di bawahnya" dihapus; angka batasnya menunggu Alvien. T4 belum: ini fitur sendiri, rancangannya diajukan dulu. T5
+separuh: UI/UX Designer menyala di aplikasi baru (PRD 1.33); Solution Architect dan Security Engineer menunggu Alvien. T6 menunggu
+Alvien karena memakan biaya, T7 menunggu sandbox (K3).
+
 | # | Temuan | Akibat | Mulai dari | Saran | Ukuran |
 | --- | --- | --- | --- | --- | --- |
 | T1 | Batas 400 baris per perubahan menghitung dokumen dan sketsa juga, dan agent diminta jauh di bawahnya | Hasil cenderung minimal. Di run #3 perubahan UI/UX Designer 515 baris ditolak seluruhnya | `gate.ts:119`, `prompts.ts:298`, `starterConfig` di `packages/shared/src/aidlc/new-project.ts:93` | Jangan hitung dokumen dan sketsa, naikkan batas untuk jalur penuh. Angkanya: Alvien. Nilainya tersimpan di `.aidlc/project.json` tiap project, jadi project lama perlu ikut diperbarui | S |
