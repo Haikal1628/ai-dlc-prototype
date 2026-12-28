@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { claudeAgents, cliModel, cliPath, effortFor, LIMITS, type Runner } from "../src/claude";
@@ -42,6 +42,17 @@ describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", 
     expect(line.length).toBeLessThan(32_767);
     expect(opt(calls[0]!.args, "-p")).toContain(".aidlc/runs/7/change.diff");
     expect(opt(calls[0]!.args, "-p")).not.toContain("+x\n+x");
+  });
+  test("the approved design's pictures are in the run folder for the call only, also when it fails", async () => {
+    const dir = track(path.join(SCRATCH, `claude-design-${process.pid}`)), at = path.join(dir, ".aidlc/runs/7/approved-design");
+    mkdirSync(path.join(dir, ".aidlc/runs/7"), { recursive: true });
+    const stored = path.join(dir, "stored.png");
+    writeFileSync(stored, "a picture");
+    const during: boolean[] = [];
+    const runner: Runner = async () => { during.push(existsSync(path.join(at, "cart-loading-dark.png"))); throw new Error("spawn failed"); };
+    const a = claudeAgents({ runner, model: "sonnet", version: "x" }), design = [{ name: "cart-loading-dark.png", file: stored }];
+    for (const call of [a.builder, a.qa]) await expect(call(input({ dir, design }))).rejects.toThrow(/spawn failed/);
+    expect([during, existsSync(at), existsSync(stored)]).toEqual([[true, true], false, true]);
   });
   test("the file is removed also when the call fails", async () => {
     const dir = track(path.join(SCRATCH, `claude-diff-fail-${process.pid}`));
