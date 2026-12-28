@@ -214,7 +214,7 @@ describe("job kernel", () => {
       const id = await enqueue(Q, { key }, { key });
       expect(id).toBeString();
       expect(await stateOf(Q, id!)).toMatchObject({ heartbeatSeconds: 10, expireInSeconds: QUEUE_OPTIONS[Q].expireInSeconds! });
-      const child = Bun.spawn(["bun", path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
+      const child = Bun.spawn([process.execPath, path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
       let out = "";
       const reader = child.stdout.getReader();
       await until(async () => {
@@ -431,7 +431,7 @@ describe("job kernel", () => {
 
   it("the worker process answers /healthz 200 while its loop runs and exits 0 on SIGTERM", async () => {
     const port = 4190 + Math.floor(Math.random() * 9);
-    const child = Bun.spawn(["bun", "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
+    const child = Bun.spawn([process.execPath, "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
     try {
       await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.status === 200, 15_000);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);

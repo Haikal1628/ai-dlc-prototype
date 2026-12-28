@@ -72,7 +72,7 @@ describe("migrate", () => {
   it("the CLI needs only a database URL, not the app secrets", async () => {
     const dir = await mkdtemp(join(tmpdir(), "no-env-")); // a cwd without .env, so Bun loads nothing
     try {
-      const p = Bun.spawn(["bun", join(import.meta.dir, "../../src/db/migrate.ts")], {
+      const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/db/migrate.ts")], {
         cwd: dir, env: { PATH: process.env.PATH, DATABASE_URL: url, LOG_LEVEL: "silent" }, stderr: "pipe",
       });
       expect(await p.exited).toBe(0);
