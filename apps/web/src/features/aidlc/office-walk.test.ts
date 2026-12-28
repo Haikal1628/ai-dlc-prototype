@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOOR, GLASS, TABLE, deskSeat, tableSeat } from "./office-layout";
+import { CORNERS, DESKS, GLASS, LIFTS, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, frontZ, onFloor, tableSeat } from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 import { along, bubbleOf, pathLength, route, spotOf, type Pt, type Spot } from "./office-walk";
 
@@ -8,7 +8,7 @@ const AGENTS = OFFICE_WHO.filter((w) => w !== "owner" && w !== "approver") as Ex
 const SPOTS: Spot[] = [
   ...AGENTS.map((who) => ({ kind: "desk", who }) as const),
   ...OFFICE_WHO.map((who) => ({ kind: "table", who }) as const),
-  { kind: "console" }, { kind: "door" },
+  { kind: "console" }, { kind: "lift" },
 ];
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
 /** The closest a segment comes to a point. */
@@ -53,15 +53,26 @@ describe("office routes (PRD §12.12.4)", () => {
     }
   });
 
-  it("the door is outside the left wall: a person comes in through its gap and leaves the same way", () => {
-    const door = spotOf({ kind: "door" });
-    expect(door.x).toBeLessThan(-8);
-    expect(door.z).toBeGreaterThan(DOOR.z0);
-    expect(door.z).toBeLessThan(DOOR.z1);
-    const p = route({ kind: "door" }, { kind: "table", who: "owner" });
-    // The first leg goes straight in through the doorway, not along the wall.
-    expect(p[1]!.z).toBeCloseTo(door.z);
-    expect(p[1]!.x).toBeGreaterThan(-8);
+  it("the lift is the only way in: out of the car, along the corridor in front of the glass room, then into the room", () => {
+    const lift = spotOf({ kind: "lift" });
+    expect(lift.x).toBe(LIFTS[0]);
+    const p = route({ kind: "lift" }, { kind: "table", who: "owner" });
+    // Straight out of the car first, then west along the corridor.
+    expect(p[1]!.x).toBeCloseTo(lift.x);
+    expect(p[1]!.z).toBeGreaterThan(lift.z);
+    expect(p[2]!.x).toBeLessThan(p[1]!.x);
+    const back = route({ kind: "table", who: "owner" }, { kind: "lift" });
+    const r6 = (q: Pt) => [+q.x.toFixed(6), +q.z.toFixed(6)];
+    expect(back.map(r6)).toEqual(p.slice().reverse().map(r6));
+  });
+
+  it("from the lift to a back-row desk west of the glass room, a walker goes past the glass room's front corner", () => {
+    const p = route({ kind: "lift" }, { kind: "desk", who: "planner" });
+    expect(p.some((q) => near(q, { x: 2.6, z: -0.7 }))).toBe(true);
+  });
+
+  it("every leg stays on the floor of level 14", () => {
+    for (const a of SPOTS) for (const b of SPOTS) for (const q of route(a, b)) expect(onFloor(q, 0.3), `${JSON.stringify(a)} -> ${JSON.stringify(b)} at ${q.x},${q.z}`).toBe(true);
   });
 
   it("from a desk a walker first steps back from it, and reaches a desk from the front", () => {
@@ -74,6 +85,42 @@ describe("office routes (PRD §12.12.4)", () => {
 
   it("the same place is no walk", () => {
     expect(route({ kind: "desk", who: "qa" }, { kind: "desk", who: "qa" })).toHaveLength(1);
+  });
+});
+
+describe("floor 14 (PRD §12.12.7a, mockup tower7)", () => {
+  it("a half-circle at the west end, a front that bulges past the table, a straight lobby front at the east end", () => {
+    expect(frontZ(-6)).toBeCloseTo(5.4);
+    expect(frontZ(-11.4)).toBeCloseTo(0);
+    expect(frontZ(4)).toBeGreaterThan(6);
+    expect(frontZ(14)).toBeCloseTo(1.5);
+    expect(frontZ(20)).toBe(1.5);
+    const o = floorOutline();
+    expect(o[0]).toMatchObject({ x: expect.closeTo(-6, 5), z: expect.closeTo(5.4, 5) });
+    expect(o.at(-1)).toMatchObject({ x: expect.closeTo(-6, 5), z: expect.closeTo(5.4, 5) });
+  });
+
+  it("every desk, chair, corner, the rack, the waiting shelf and the lifts stand on the floor", () => {
+    const things = [
+      ...Object.values(DESKS), ...SPOTS.filter((s) => s.kind !== "lift").map(spotOf), RACK, WAIT_SHELF, TABLE,
+      ...Object.values(CORNERS).flatMap((c) => [c, ...c.spots]), ...LIFTS.map((x) => ({ x, z: -1.5 })),
+    ];
+    for (const t of things) expect(onFloor(t, 0.25), `${t.x},${t.z}`).toBe(true);
+  });
+
+  it("no corner's furniture sits on a desk, the round table or another corner", () => {
+    const corners = Object.entries(CORNERS);
+    for (const [k, c] of corners) {
+      for (const d of Object.values(DESKS)) expect(Math.hypot(c.x - d.x, c.z - d.z), k).toBeGreaterThan(1.6);
+      expect(Math.hypot(c.x - TABLE.x, c.z - TABLE.z), k).toBeGreaterThan(TABLE.r + 2);
+      for (const [k2, c2] of corners) if (k2 !== k) expect(Math.hypot(c.x - c2.x, c.z - c2.z), `${k}/${k2}`).toBeGreaterThan(1.8);
+    }
+  });
+
+  it("the System Analyst and Solution Architect desks moved west with the arcade beside them (mockup gr −5.4, Qy −3.3)", () => {
+    expect(DESKS.planner.x).toBe(-5.4);
+    expect(DESKS.architect.x).toBe(-3.3);
+    expect(CORNERS.arcade.x).toBeLessThan(DESKS.planner.x - 1.5);
   });
 });
 

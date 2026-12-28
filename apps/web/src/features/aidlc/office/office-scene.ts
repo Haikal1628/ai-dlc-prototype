@@ -158,7 +158,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
    * may get there at the earliest (seconds from now), so it sets off late enough not to beat the Owner to the table. */
   const send = (b: Body, to: Spot | null, arrive: number, carry: boolean) => {
     const from = b.walk ? b.walk.to : b.spot;
-    const path = route(from ?? { kind: "door" }, to ?? { kind: "door" });
+    const path = route(from ?? { kind: "lift" }, to ?? { kind: "lift" });
     if (b.walk) path[0] = { x: b.rig.g.position.x, z: b.rig.g.position.z };
     const len = pathLength(path);
     b.walk = { path, len, d: 0, wait: b.walk ? 0 : Math.max(0, arrive - len / PACE), to, carry };

@@ -1,33 +1,37 @@
-import { CONSOLE, DESKS, DOOR, GLASS, TABLE, TABLE_ANGLE, deskSeat, tableSeat } from "./office-layout";
+import { CONSOLE, CORRIDOR, DESKS, GLASS, TABLE, TABLE_ANGLE, deskSeat, liftSpot, tableSeat } from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 
 /**
  * Walking in the 3D office (PRD §12.12.3, 12.12.4): where a place is on the floor and the way between two places, as pure
  * functions the scene follows and the tests check (never through a desk, the round table or the QA room's glass). A route
- * leaves a place by its own way out (back from the desk, out of the chair, through the glass room's gap or the door), crosses
- * the floor, going round the table when the straight line would pass it, and comes in by the other place's way in.
+ * leaves a place by its own way out (back from the desk, out of the chair, through the glass room's gap, or out of the lift
+ * and along the corridor), crosses the floor, going round the table when the straight line would pass it and past the glass
+ * room's front corner when it would cut through the glass, and comes in by the other place's way in.
  */
 export interface Pt { x: number; z: number }
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
-export type Spot = { kind: "desk"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" } | { kind: "door" };
+/** `lift`: in the car of the west lift, the only way in and out of floor 14 (§12.12.7a). */
+export type Spot = { kind: "desk"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" } | { kind: "lift" };
 
 /** The aisle in front of the back row of desks, the front of the left column, the ring walked round the table. */
 const AISLE_Z = -2.2, LEFT_X = -4.9, RING = 2.4, CLEAR = 2.15;
 /** The glass room's gap (its front wall starts 0.9 m right of its left side), walked through on its middle. */
 const GAP_X = GLASS.x0 + 0.45;
-const DOOR_Z = (DOOR.z0 + DOOR.z1) / 2;
+/** In front of the glass room's front-left corner (the mockup's h1): a walk that would cut the glass goes by here. */
+const CORNER: Pt = { x: 2.6, z: -0.7 };
+const LIFT = liftSpot(0);
 
 export function spotOf(s: Spot): Pt {
   if (s.kind === "desk") return deskSeat(s.who);
   if (s.kind === "table") return tableSeat(s.who);
   if (s.kind === "console") return { x: CONSOLE.x, z: CONSOLE.z };
-  return { x: -8.9, z: DOOR_Z };
+  return LIFT.inside;
 }
 
 /** From a place outward to the open floor: the way out of it, the reverse of the way in. */
 function wayOut(s: Spot): Pt[] {
   const at = spotOf(s);
-  if (s.kind === "door") return [at, { x: -7.2, z: DOOR_Z }];
+  if (s.kind === "lift") return [at, LIFT.out, ...CORRIDOR];
   if (s.kind === "console") return [at, { x: CONSOLE.x, z: AISLE_Z }];
   if (s.kind === "table") {
     const a = TABLE_ANGLE[s.who];
@@ -40,6 +44,8 @@ function wayOut(s: Spot): Pt[] {
   return out;
 }
 
+const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
+
 function segDist(a: Pt, b: Pt, p: Pt): number {
   const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
   const u = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
@@ -48,15 +54,30 @@ function segDist(a: Pt, b: Pt, p: Pt): number {
 const angleOf = (p: Pt) => Math.atan2(p.z - TABLE.z, p.x - TABLE.x);
 const onRing = (a: number): Pt => ({ x: TABLE.x + Math.cos(a) * RING, z: TABLE.z + Math.sin(a) * RING });
 
-/** Across the floor from a to b: straight, or round the table the shorter way when the line would pass it. */
+/** Whether a straight walk would pass through the glass room's front (right of its gap) or its left side. */
+export function crossesGlass(a: Pt, b: Pt): boolean {
+  if ((a.z - GLASS.z1) * (b.z - GLASS.z1) < 0) {
+    const x = a.x + ((GLASS.z1 - a.z) / (b.z - a.z)) * (b.x - a.x);
+    if (x > GLASS.x0 + 0.9 && x < GLASS.x1) return true;
+  }
+  if ((a.x - GLASS.x0) * (b.x - GLASS.x0) < 0) {
+    const z = a.z + ((GLASS.x0 - a.x) / (b.x - a.x)) * (b.z - a.z);
+    if (z > GLASS.z0 && z < GLASS.z1) return true;
+  }
+  return false;
+}
+
+/**
+ * Across the floor from a to b: straight; past the glass room's front corner when the line would cut its glass; round the
+ * table the shorter way when the line would pass it.
+ */
 function across(a: Pt, b: Pt): Pt[] {
+  if (crossesGlass(a, b) && !same(a, CORNER) && !same(b, CORNER)) return [...across(a, CORNER), CORNER, ...across(CORNER, b)];
   if (segDist(a, b, TABLE) >= CLEAR) return [];
   const a0 = angleOf(a), d = Math.atan2(Math.sin(angleOf(b) - a0), Math.cos(angleOf(b) - a0));
   const n = Math.max(1, Math.ceil(Math.abs(d) / 0.5));
   return Array.from({ length: n + 1 }, (_, i) => onRing(a0 + (d * i) / n));
 }
-
-const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
 
 export function route(from: Spot, to: Spot): Pt[] {
   const start = spotOf(from), end = spotOf(to);
