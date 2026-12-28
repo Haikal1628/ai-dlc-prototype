@@ -170,8 +170,10 @@ describe("ciRounds: the checks as CI ran them, round by round (PRD 12.11, CI ful
     // A stop outside a round makes none.
     expect(rounds([stop])).toEqual([]);
   });
-  it("names a check by its command: lint, build, tests, the browser check, else the command itself", () => {
-    expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "other"]);
+  it("names a check by its command: lint, build, tests, the browser check, the deploy check, else the command itself", () => {
+    expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "deploy check (bun src/serve.ts)", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "deploy", "other"]);
+    // The engine's own two checks name the project's command: that never makes them a build or a test.
+    expect(["deploy check (bun run build)", "browser check (test/index.html)"].map(checkKind)).toEqual(["deploy", "browser"]);
   });
 });
 

@@ -105,10 +105,11 @@ export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatu
   };
 }
 
-/** What a CI command checks, read from the command the project names (the engine runs them in order, then the browser check). */
-export type CheckKind = "lint" | "build" | "test" | "browser" | "other";
+/** What a CI command checks, read from the command the project names (the engine runs them in order, then its own: the browser check and the deploy check). */
+export type CheckKind = "lint" | "build" | "test" | "browser" | "deploy" | "other";
 export function checkKind(command: string): CheckKind {
   if (command.startsWith("browser check")) return "browser";
+  if (command.startsWith("deploy check")) return "deploy";
   if (/\blint\b/.test(command)) return "lint";
   if (/\bbuild\b/.test(command)) return "build";
   if (/\b(test|tests|vitest|jest)\b/.test(command)) return "test";

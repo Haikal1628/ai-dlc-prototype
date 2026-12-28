@@ -162,6 +162,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
   /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */
   alsoChanges: z.array(z.object({ part: z.string(), run: z.int() })).optional(),
+  /** Merged where no deploy was set up only: whether main has working deploy settings by now, so nobody sets them up twice. */
+  deployReady: z.boolean().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /**

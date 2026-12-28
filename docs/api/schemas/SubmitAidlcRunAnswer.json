@@ -862,6 +862,9 @@
         "additionalProperties": false
       }
     },
+    "deployReady": {
+      "type": "boolean"
+    },
     "aiStopped": {
       "anyOf": [
         {

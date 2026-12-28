@@ -27,6 +27,8 @@ vi.mock("@/components/shell/page-header", () => ({ returnToMore: () => {}, PageH
   h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never, ...more.map((m) => h("button", { key: m.label, type: "button", "data-more": "", onClick: m.onSelect }, m.label))) }));
 vi.mock("./use-back", () => ({ useBack: () => undefined }));
 vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
+// Its own tests cover New request; here only where the page offers it.
+vi.mock("./top-bar", () => ({ NewRequest: ({ fix }: { fix?: { label: string } }) => h("button", { type: "button" }, fix?.label) }));
 vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
 const { AidlcRunScreen } = await import("./run-screen");
 
@@ -40,7 +42,9 @@ let sentTo: string | null = null, logHere = true, source = "live";
 /** Whether this viewer may stop the request, and the names behind the ids in its record. */
 let mayStop = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
-const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+/** Whether the project's main has deploy settings by now, as the server says of a request that ended without a deploy. */
+let deployReady: boolean | undefined;
+const detail = (r: RunState) => ({ ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
@@ -55,7 +59,7 @@ const client = () => {
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
   await act(async () => root?.unmount());
@@ -122,6 +126,31 @@ describe("when a person is needed next", () => {
     await settle(() => expect(document.body.textContent).toContain("that folder has changes that aren't committed"));
     expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Send again")).toBe(true);
     expect(line()).toBeNull();
+  }, 60_000);
+});
+
+describe("a merge with no deploy set up (kontrak G3 section 9)", () => {
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  /** As the engine ends it, its sentences included: the page tells the two cases apart by them. */
+  const merged = (o: { added?: boolean; fixed?: boolean }) => effectApplied({ ...approved, stage: "verified", applying: { kind: "merge", sha: null, by: "rina" } }, { kind: "merge", sha: "c".repeat(40) }, T0 + 8, { deploy: false, ...o });
+  const note = () => document.querySelector("[data-slot='no-deploy']")?.textContent ?? "";
+  const button = () => [...document.querySelectorAll("button")].some((b) => b.textContent === "Set up deploy");
+  it("offers Set up deploy where the project has none", async () => {
+    shown = merged({}); deployReady = false;
+    expect(shown.stage).toBe("merged");
+    await open("");
+    await settle(() => expect(note()).toContain("This change is in the app's code, but nothing is released."));
+    await settle(() => expect(button()).toBe(true));
+  }, 60_000);
+  it.each([["wrote the settings itself", { added: true }, true, "This request wrote the deploy settings."], ["repaired them", { fixed: true }, true, "This request wrote the deploy settings."],
+    ["was merged before another request wrote them", {}, true, "This request was merged before the project had deploy settings"],
+    // Its own settings taken away again since: then there are none, and they are offered.
+    ["wrote settings that are gone again", { added: true }, false, null]] as const)("a request that %s says what comes next, in the server's HTML", async (_, o, ready, text) => {
+    shown = merged(o); deployReady = ready;
+    const { server } = await open("");
+    if (text === null) return void await settle(() => expect(button()).toBe(true));
+    expect(server.replaceAll("&#x27;", "'")).toContain(text);
+    expect(button()).toBe(false);
   }, 60_000);
 });
 

@@ -14,6 +14,8 @@ import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
+import { deployOf } from "@starterkit/shared/aidlc/deploy";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -38,7 +40,7 @@ import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidl
 import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
-import { lastRunOnMain } from "./parts-git";
+import { lastRunOnMain, readSettings } from "./parts-git";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
@@ -256,11 +258,19 @@ async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
   return x;
 }
 
-export function runDetail(ctx: Ctx, id: string) {
-  return inSpace(ctx, async (tx) => {
+export async function runDetail(ctx: Ctx, id: string) {
+  const [out, repo] = await inSpace(ctx, async (tx) => {
     const x = await runRow(tx, ctx.space!.id, id);
-    return detailFor(tx, ctx, x);
+    const noDeploy = x.stage === "merged" && (x.record as RunRecord).run.log.some((e) => e.title === EVENT_TITLES.noDeploy);
+    return [await detailFor(tx, ctx, x), noDeploy ? (await projectRow(tx, ctx.space!.id)).repoPath : null] as const;
   });
+  // Read from git after the transaction, so a slow disk holds no connection of the pool.
+  return repo === null ? out : { ...out, deployReady: await hasDeploy(repo) };
+}
+/** Whether the project's main holds deploy settings the engine can use; no when its folder can't be read. */
+async function hasDeploy(repoPath: string): Promise<boolean> {
+  const repo = resolveRepo(repoPath, reposRoot(), APP_ROOT);
+  return !("problem" in repo) && deployOf((await readSettings(repo.path))?.raw.deploy)?.ok === true;
 }
 
 export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {

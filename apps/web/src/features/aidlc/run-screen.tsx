@@ -108,6 +108,8 @@ const InProduction = dynamic(() => import("./components/in-production").then((m)
 /** Only a rolled back run has these two: why it went back, and its fix request. */
 const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
+/** Only a request merged where no deploy is set up offers to set it up. */
+const NoDeploy = dynamic(() => import("./components/no-deploy").then((m) => m.NoDeploy), { ssr: false, loading: () => <LazyShape h={180} /> });
 /** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
@@ -179,6 +181,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const g2 = gate === "g2" ? g2View(run) : null;
 
   const undone = rolledBack(run);
+  const noDeploy = run.log.find((e) => e.title === "No deploy set up");
   const approval = gate === "g3" ? finalApproval(run) : null;
 
   const decide = async (choice: string, reason: string) => {
@@ -365,7 +368,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           }) }} />
         )} /></ChunkBoundary>
       )}
-      {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
+      {run.stage === "merged" && noDeploy && (d.deployReady
+        ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t(noDeploy.text.startsWith("This request ") ? "run.deployOwn" : "run.deployReady")}</p>
+        : <ChunkBoundary><NoDeploy project={project.data?.id ?? null} /></ChunkBoundary>)}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
       {tab === "flow" && (!placeKnown(run, recorded)

@@ -861,6 +861,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "deployReady": {
+      "type": "boolean"
     }
   },
   "required": [

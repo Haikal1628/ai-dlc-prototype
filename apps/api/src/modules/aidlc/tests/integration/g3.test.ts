@@ -1,7 +1,11 @@
 // PRD 8.6 step 3, kontrak G3: G3 (release, hold, cancel) and a rollback through the decision route, in the §12 order. The
 // route stores the decision and queues the worker, which applies the deploy step (the engine's own tests cover that part).
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { and, eq } from "drizzle-orm";
+import { createFixture } from "@starterkit/engine/src/fixture";
+import { git } from "@starterkit/engine/src/git";
 import {
   buildReady, ciResult, rollbackFailed, decideG1, decideG2, decideG3, decideRollback, deployReadiness, effectApplied, intakeDone, planReady, productionChecked, qaResult, stagingChecked, triaged,
   withBaseline, withReviewSha, type RunState,
@@ -207,4 +211,42 @@ describe("a rollback through the decision route", () => {
     expect((await stored(b)).stage).toBe("rolledBack");
     expect((await decide("owen", a, { gate: "rollback", reason: "Back to before both" })).status).toBe(200);
   });
+});
+
+describe("a request merged where no deploy was set up (kontrak G3 section 9)", () => {
+  const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch"), REPO = `aidlc-g3-tests/${process.pid}`, dir = path.join(SCRATCH, REPO);
+  const gone = () => rmSync(dir, { recursive: true, force: true });
+  afterAll(gone);
+  /** Merged by the final approval; the engine found no deploy settings on main. */
+  const merged = (r: RunState) => {
+    const x = decideG2(withReviewSha(qaResult(ciResult(buildReady(effectApplied(decideG1(withBaseline(planReady(triaged(intakeDone(r, T), T), T, M), BASELINE), { person: f.ids.owen, role: "Owner" }, "approve", "", T)!,
+      { kind: "lock", sha: HEAD }, T), T, M), true, T, 500), "PASS", T, M), SHA), { person: f.ids.dimas, role: "Approver" }, "approve", "", T, undefined, SHA)!;
+    return effectApplied(x, { kind: "merge", sha: "e".repeat(40) }, T, { deploy: false });
+  };
+  const page = async (id: string) => json(await call("GET", `${f.base}/runs/${id}`, { token: f.token.rina }));
+  /** The project's main with these deploy settings, whatever branch its folder shows. */
+  const settings = async (deploy: unknown) => {
+    const file = path.join(dir, ".aidlc/project.json"), { deploy: _, ...rest } = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify(deploy === undefined ? rest : { ...rest, deploy }));
+    await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "Deploy settings");
+  };
+  const target = (port: number) => ({ command: ["bun", "src/serve.ts"], health: `http://127.0.0.1:${port}/health` });
+
+  it("its page says whether main has working deploy settings by now, so nobody sets them up twice; no other request's page does", async () => {
+    gone();
+    await createFixture(dir);
+    await db.update(aidlcProjects).set({ repoPath: REPO }).where(eq(aidlcProjects.id, projectId));
+    const id = await place(1, merged);
+    expect(await page(id)).toMatchObject({ stage: "merged", deployReady: false });
+    await settings({ staging: target(4801), production: target(4802) });
+    expect((await page(id)).deployReady).toBe(true);
+    // Settings the engine can't use, or a test server per request alone, set up no deploy.
+    await settings({ staging: target(4801) });
+    expect((await page(id)).deployReady).toBe(false);
+    await settings({ preview: { command: ["bun", "src/serve.ts"], health: "/health" } });
+    expect((await page(id)).deployReady).toBe(false);
+    gone();
+    expect((await page(id)).deployReady).toBe(false);
+    expect(await page(await place(2, atG3("e".repeat(40))))).not.toHaveProperty("deployReady");
+  }, 60_000);
 });
