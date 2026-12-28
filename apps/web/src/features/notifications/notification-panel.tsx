@@ -19,6 +19,7 @@ import { notificationInbox } from "@/lib/shared/queries";
 
 import { NotificationList } from "./notification-list";
 import { NotificationSettings } from "./notification-settings";
+import { useSavePreferences } from "./save-preferences";
 
 /**
  * The open inbox, loaded with the bell's first hover, focus or press (AGENTS §9: only for a closed popover). It renders the
@@ -33,6 +34,7 @@ export function NotificationPanel({ open, onClose, enabled, summary, preferences
   const [page, setPage] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
+  const settings = useSavePreferences(preferences.data);
   const [busy, setBusy] = useState<string | null>(null);
   const read = notificationInbox(state, page);
   const inbox = useQuery({ queryKey: read.key, queryFn: () => api<Page<NotificationDto>>(read.url), enabled: enabled && open,
@@ -89,8 +91,7 @@ export function NotificationPanel({ open, onClose, enabled, summary, preferences
         <Icon icon={ChevronRightIcon} className={settingsOpen ? "ml-auto size-4 rotate-90" : "ml-auto size-4"} />
       </Button>
       <div id={settingsId} hidden={!settingsOpen}>
-        <NotificationSettings value={preferences.data} busy={busy}
-          onSave={(key, set) => void act(key, () => api("/api/notifications/preferences", { method: "PUT", body: JSON.stringify({ ...preferences.data, ...set }) }))} />
+        <NotificationSettings value={preferences.data} busy={settings.busy} onSave={(key, set) => void settings.save(key, set)} />
       </div>
     </div>
   </PopoverContent>;
