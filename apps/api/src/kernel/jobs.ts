@@ -235,6 +235,11 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
   };
 }
 
+/** Takes no new job of `queue` in this process and waits for its running ones, however long they take. The other queues go on. */
+export async function finishQueue(queue: QueueName): Promise<void> {
+  await Promise.all([...running].map((b) => b.offWork(queue, { wait: true })));
+}
+
 /**
  * True while a worker runs and each of its queue loops has fetched within 60 s or holds a job (the worker's /healthz).
  * A worker with no handlers counts as alive while started.

@@ -1,7 +1,7 @@
 // The worker process: same image as the API, `bun src/worker.ts`. Runs the job handlers and the cron on pg-boss
 // (kernel/jobs.ts); its only port is the probe (GET /healthz on API_HOST:WORKER_HEALTH_PORT).
 import { loadWorkerConfig, mailConfig } from "./kernel/config";
-import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
+import { closeJobs, finishQueue, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
 import { aidlcHandlers, DIGEST_CRON, digestHandlers, ensureReposRoot, startLiveWatch, startNoticeSweep, startWorkerSeen, stuckSweep } from "./modules/aidlc";
@@ -77,3 +77,9 @@ async function shutdown(signal: string) {
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+// Under `bun run dev` (scripts/dev-worker.ts): new code waits for the AI steps at work, which have no time limit.
+if (process.send) {
+  process.on("message", (m) => void (m === "reload" ? finishQueue(QUEUES.aidlcAdvance) : Promise.resolve()).then(() => shutdown(String(m))));
+  process.on("disconnect", () => void shutdown("disconnect"));
+  process.send("running");
+}

@@ -111,7 +111,8 @@ Untuk menghentikan semua agent: **Hentikan AI** di menu kiri.
 |---|---|
 | Baris "Mesin yang mengerjakan request (worker) sedang mati" di atas halaman, project baru terus "disiapkan", atau request tidak bergerak | Worker mati. Lihat baris `dev:worker` di terminal `bun run dev`, lalu nyalakan ulang perintah itu |
 | "Mode live tidak tersedia di server ini" | `AIDLC_LIVE` belum dinyalakan (lihat di atas) |
-| Langkah AI terputus lalu diulang | Ada file di `apps/api`, `apps/engine`, atau `packages/shared` yang disimpan, sehingga worker mulai lagi |
+| Langkah AI terputus lalu diulang | Worker mati di tengah langkah: `bun run dev` dihentikan, atau laptopnya mati |
+| Kode worker sudah diubah tapi belum terasa | Worker mulai lagi sendiri begitu langkah AI yang sedang jalan selesai. Kalau tidak mau menunggu, hentikan `bun run dev` lalu nyalakan lagi; langkah itu diulang dari awal |
 | `bun run setup` tidak mengubah setelan | File `.env` yang sudah ada tidak ditimpa. Ubah langsung isinya |
 | Port 3000 atau 4000 terpakai | Hentikan `bun run dev` yang lain, termasuk yang di Docker |
 
@@ -286,8 +287,9 @@ works too, but `bun run` echoes the command line, password included. With `NODE_
 ### Quick start in Docker (hot reload)
 
 Needs Docker only. `docker-compose.dev.yml` runs PostgreSQL and one container with `bun run dev` on the mounted
-checkout: a saved file reloads the web (Fast Refresh) or restarts the API (`bun --watch`), no image rebuild. One host
-port, http://localhost:3000; the API and the database stay inside. The first `up` installs, migrates and runs both
+checkout: a saved file reloads the web (Fast Refresh) or restarts the API (`bun --watch`) and, once the
+AI step it is at has ended, the worker (`scripts/dev-worker.ts`), no image rebuild. One host port,
+http://localhost:3000; the API and the database stay inside. The first `up` installs, migrates and runs both
 seeds (`scripts/docker-dev.sh`); secrets are generated once into a volume. Database roles match production: the
 servers connect as `starterkit_app` (SELECT/INSERT/UPDATE/DELETE only), migrations and seeds run as the owner.
 

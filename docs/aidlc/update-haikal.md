@@ -16,7 +16,7 @@ soal status, pakai file ini.
 1. `git pull`, `bun install`, lalu `bun run db:migrate` (ada migrasi baru: `0056_aidlc_attachments`).
 2. `bun run dev` menyalakan web (:3000), API (:4000), dan worker sekaligus. Jangan menyalakan worker kedua. Tanpa worker, project
    baru berhenti di "Setting up" dan request tidak pernah jalan. Menyimpan berkas di `apps/api`, `apps/engine`, atau
-   `packages/shared` membuat worker mulai lagi, dan langkah AI yang sedang berjalan ikut terputus.
+   `packages/shared` membuat worker mulai lagi, sesudah langkah AI yang sedang berjalan selesai (`scripts/dev-worker.ts`).
 3. Buka `/aidlc` di lebar 1280 px ke atas.
 
 Setelan di `apps/api/.env` (penjelasan di `apps/api/.env.example`):
