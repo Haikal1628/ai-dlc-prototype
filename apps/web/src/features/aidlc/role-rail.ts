@@ -29,7 +29,8 @@ export function roleRail(run: RunState, tasks: { done: number; total: number } |
     if (i < pos) return [{ agent, state: "done" }];
     if (i === pos && cur === agent) {
       if (asking || halted) return [{ agent, state: asking ? "asking" : "stopped" }];
-      return [tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: "now" }];
+      // The task list is the code's: only the Software Engineer works through it.
+      return [agent === "Builder" && tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: "now" }];
     }
     if (!nextGiven) { nextGiven = true; return [{ agent, state: "next" }]; }
     return [{ agent, state: "later" }];

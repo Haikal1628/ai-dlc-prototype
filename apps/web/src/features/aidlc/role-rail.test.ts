@@ -36,6 +36,12 @@ describe("roleRail", () => {
     // Parked because nobody answered: at the agent that asked, not at the start.
     expect(states(base({ stage: "parked", from: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:stopped"]));
   });
+  it("the task count is the Software Engineer's: another agent at work shows none", () => {
+    for (const [stage, turn] of [["planning", "Planner"], ["building", "Designer"], ["qa", "QA"]] as const) {
+      const now = roleRail(base({ stage, turn }), { done: 1, total: 3 }).find((x) => x.state === "now");
+      expect(now, turn).toEqual({ agent: turn, state: "now" });
+    }
+  });
   it("from the merge on every role that worked is done: test server, G3, release, live, rolled back", () => {
     for (const stage of ["staging", "g3", "releasing", "live", "rolledBack"] as const)
       expect(states(base({ stage })).filter((s) => !s.endsWith("skipped")).every((s) => s.endsWith(":done")), stage).toBe(true);

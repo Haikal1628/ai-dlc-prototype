@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/client/api";
-import { areaRefused, areaResolved, BLOCK_CODES, blockText, failureCard, failureCode, intakeDone, newRun, POLICY, triaged, type BlockCode, type RunState } from "@starterkit/shared/aidlc/run";
+import { areaRefused, areaResolved, BLOCK_CODES, blockText, CONDITIONAL_AGENTS, failureCard, failureCode, intakeDone, newRun, POLICY, triaged, type BlockCode, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
@@ -50,6 +50,17 @@ describe("block reasons", () => {
 describe("the L1 line", () => {
   it("every stage and park cause has words in both languages", () => {
     for (const [name, r] of lineCases()) for (const t of [en, id]) expect(lineWords(t, r).text, `${t.lang} ${name}`).not.toMatch(/\{\w+\}|undefined/);
+  });
+  it("names the agent whose turn it is, in both languages, never the stage's core role", () => {
+    const turns = { BusinessAnalyst: "planning", Architect: "planning", Designer: "building", TestAutomation: "building", Security: "qa" } as const;
+    const some = Object.values(Object.fromEntries(lineCases()))[0]!;
+    for (const turn of CONDITIONAL_AGENTS) for (const extra of [{}, { reworks: 1, replanning: true }]) {
+      const r = { ...some, applying: null, ...extra, stage: turns[turn], turn } as RunState;
+      expect(lineCode(r), turn).toMatchObject({ turn });
+      expect(lineWords(id, r).text, turn).toBe(id(`line.turn.${turn}`, { actor: id.actor(turn) }));
+      expect(lineWords(id, r).text.startsWith(`${id.actor(turn)} sedang `), turn).toBe(true);
+      expect(en(`line.turn.${turn}`, { actor: en.actor(turn) }), turn).toBe(statusLine(r));
+    }
   });
   it("Indonesian with the English line as the original", () => {
     const r = Object.fromEntries(lineCases())["verified escalated"]!;

@@ -59,6 +59,7 @@ export function lineWords(t: T, r: RunState): Words {
   const c = lineCode(r), a = t.actor;
   const esc = "escalated" in c && c.escalated ? ` ${t("line.escalated", { actor: a("Admin") })}` : "";
   const text = ((): string => {
+    if ("turn" in c && c.turn) return t(`line.turn.${c.turn}`, { actor: a(c.turn) });
     switch (c.stage) {
       case "applying": return t(`line.applying.${c.effect}`);
       case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
