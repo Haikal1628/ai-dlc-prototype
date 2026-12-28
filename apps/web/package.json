@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:changed": "vitest run --changed --passWithNoTests",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:aidlc": "playwright test -c playwright.aidlc.config.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

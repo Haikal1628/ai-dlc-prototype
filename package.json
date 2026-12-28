@@ -21,6 +21,7 @@
     "audit:production": "bun audit --production",
     "check": "bun run typecheck && bun run lint && bun run test",
     "e2e": "bun run --filter @starterkit/web e2e",
+    "e2e:aidlc": "bun run --filter @starterkit/web e2e:aidlc",
     "budget": "node apps/web/scripts/bundle-budget.mjs",
     "api:schemas": "bun apps/web/scripts/emit-api-schemas.ts"
   },
