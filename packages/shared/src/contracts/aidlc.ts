@@ -22,6 +22,10 @@ const repoPath = z.string().trim().max(200)
   .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
 const slaHours = z.int().min(SLA_RANGE.min).max(SLA_RANGE.max);
 
+/** How the version in production is doing, as the worker last saw it; `why` when it is not all right. */
+const LiveCheckDto = z.object({ ok: z.boolean(), at: z.number(), since: z.number(), why: z.enum(LIVE_WHY).nullable(), detail: z.string().nullable(), restartedAt: z.number().nullable() });
+/** A person turned it off: the worker stops it, and starts it again once it is turned on. */
+const LiveOffDto = z.object({ at: z.number(), byName: z.string().nullable(), reason: z.string() });
 export const AidlcProjectDto = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -42,6 +46,11 @@ export const AidlcProjectDto = z.object({
   setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
+  /**
+   * The version in production (PRD 8.6); null: none. `run`: the request that released it. `ours`: the engine started it, so
+   * it can be turned off here; one a deploy script put live runs where that script put it.
+   */
+  liveApp: z.object({ run: z.int(), runId: z.uuid(), ours: z.boolean(), check: LiveCheckDto.nullable(), off: LiveOffDto.nullable() }).nullable(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -55,6 +64,12 @@ export type ConnectAidlcProjectBody = z.infer<typeof ConnectAidlcProjectBody>;
 /** Archive project (true) or restore it (false), PRD 1.31. */
 export const ArchiveAidlcProjectBody = z.strictObject({ archived: z.boolean() });
 export type ArchiveAidlcProjectBody = z.infer<typeof ArchiveAidlcProjectBody>;
+/** Turn the live app off, with a reason, or on again (PRD 8.6). */
+export const LiveAppBody = z.discriminatedUnion("on", [
+  z.strictObject({ on: z.literal(false), reason: z.string().trim().min(1, "Say why the live app is turned off.").max(500) }),
+  z.strictObject({ on: z.literal(true) }),
+]);
+export type LiveAppBody = z.infer<typeof LiveAppBody>;
 /** Delete project (PRD 1.31): the project's name, typed, so it is never deleted by a slip. */
 export const DeleteAidlcProjectBody = z.strictObject({ name: z.string().max(200) });
 export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
@@ -167,7 +182,9 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
    * The version in production only: how it is doing, as the worker last saw it at `at`, and since when; null: not looked at
    * yet. `detail`: the HTTP status, the start command's failure (keys masked) or the names of the missing keys.
    */
-  liveCheck: z.object({ ok: z.boolean(), at: z.number(), since: z.number(), why: z.enum(LIVE_WHY).nullable(), detail: z.string().nullable(), restartedAt: z.number().nullable() }).nullable().optional(),
+  liveCheck: LiveCheckDto.nullable().optional(),
+  /** Beside `liveCheck`: who turned that version off, and whether the caller may turn it off or on now (`POST …/project/live` checks again). */
+  liveOff: LiveOffDto.nullable().optional(), liveSwitch: z.boolean().optional(),
   /** Merged where no deploy was set up only: whether main has working deploy settings by now, so nobody sets them up twice. */
   deployReady: z.boolean().optional(),
 });

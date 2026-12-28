@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
+import type { LiveCheck, LiveOff } from "@starterkit/shared/aidlc/live-check";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
 import { users } from "../users/schema";
@@ -68,6 +68,8 @@ export const aidlcProjects = pgTable(
     setupSource: jsonb("setup_source"),
     /** How the version in production is doing, as the worker last saw it (`live-watch.ts`); null: nothing live, or not looked at yet. */
     liveCheck: jsonb("live_check").$type<LiveCheck>(),
+    /** A person turned the version in production off (`live-watch.ts` `switchLive`); null: it is to run. */
+    liveOff: jsonb("live_off").$type<LiveOff>(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [

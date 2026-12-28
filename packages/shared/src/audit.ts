@@ -71,6 +71,7 @@ export const ACTION_LABEL = {
   "aidlc.project_remove": "AI-DLC project removed after its setup failed",
   "aidlc.project_connect": "AI-DLC project connected to a GitHub repository",
   "aidlc.project_archive": "AI-DLC project archived or restored",
+  "aidlc.project_live": "AI-DLC live app turned off or on",
   "aidlc.project_delete": "AI-DLC project deleted with its history",
   "aidlc.project_update": "AI-DLC project settings changed",
   "aidlc.kill": "AI-DLC kill switch turned on",

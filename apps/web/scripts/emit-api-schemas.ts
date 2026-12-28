@@ -145,6 +145,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.project_remove": ["aidlc_project", "name and where the code came from", "–"],
   "aidlc.project_connect": ["aidlc_project", "–", "GitHub repository"],
   "aidlc.project_archive": ["aidlc_project", "archived", "archived"],
+  "aidlc.project_live": ["aidlc_project", "on", "on; turned off: reason"],
   "aidlc.project_delete": ["aidlc_project", "name, repository path, number of requests and where the code came from", "–"],
   "aidlc.project_update": ["aidlc_project", "changed settings", "changed settings"],
   "aidlc.kill": ["aidlc_project", "–", "reason"],

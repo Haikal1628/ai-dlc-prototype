@@ -103,6 +103,8 @@ const DOWN_BODY: Record<LiveWhy, (p: z.infer<typeof LiveDown>) => string> = {
   failed: (p) => `${p.project} stopped, and starting it again did not work. The worker keeps trying.`,
   taken: (p) => `Another program on the computer uses the address of ${p.project}. Close that program and the app starts by itself.`,
   key: (p) => `${p.project} stopped and needs a deploy key that is not set: ${p.keys ?? "see its deploy settings"}. Once the key is set, the app starts by itself.`,
+  // Never told: whoever turned it off knows (`liveDown`).
+  off: (p) => `${p.project} was turned off.`,
 };
 /** The parks for time (Q2) and the gate that waited too long. */
 export const OVERDUE: Partial<Record<string, "g1" | "needsInput" | "verified">> = { g1Timeout: "g1", questionTimeout: "needsInput", g2Timeout: "verified" };

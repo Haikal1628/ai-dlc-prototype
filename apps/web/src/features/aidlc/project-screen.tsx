@@ -20,7 +20,7 @@ import { useT } from "./i18n/lang";
 import { NewRequest } from "./top-bar";
 import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
-import { projectTab, projectView, type ProjectTab } from "./project-page";
+import { deleteBlock, projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
 import { LazyShape } from "./components/lazy-shape";
@@ -30,9 +30,10 @@ const ProjectMembers = dynamic(() => import("./project-members").then((m) => m.P
 const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.ProjectParts), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectCode = dynamic(() => import("./project-care").then((m) => m.ProjectCode), { ssr: false, loading: () => <LazyShape h={220} /> });
+const LiveAppLine = dynamic(() => import("./components/live-app-line").then((m) => m.LiveAppLine), { ssr: false });
 const ProjectCareDialog = dynamic(() => import("./project-care").then((m) => m.ProjectCareDialog), { ssr: false });
 import type { CareAction } from "./project-care";
-import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
+import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace, useLiveSwitch } from "./use-aidlc";
 import { SetupNotice } from "./setup-notice";
 import { stateArt } from "./components/state-art";
 import { NoOwnerNotice } from "./components/no-owner-notice";
@@ -93,6 +94,8 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
   const qc = useQueryClient();
   const [care, setCare] = useState<CareAction | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const switchLive = useLiveSwitch(space);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const manage = can.includes("aidlc.manage");
   // An archived project is read only (PRD 1.31): its Settings go, its members and parts show without their actions.
@@ -123,11 +126,20 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
       setRestoring(false);
     }
   }
+  async function turnOn() {
+    setStarting(true);
+    try { await switchLive(true); }
+    catch (e) { toast.error(errorText(e)); }
+    finally { setStarting(false); }
+  }
+  const app = p.liveApp, noDelete = deleteBlock(admin, app);
   // PRD 1.31: whoever manages the project archives and restores it; deleting is the Admin's. A setup under way or failed has its own notice.
   const more: HeaderAction[] = !manage || p.setup.state !== "ready" ? [] : [
+    ...(app?.off ? [{ label: t("liveSwitch.on"), menuOnly: true, busy: starting, reason: archived ? t("liveSwitch.archived") : null, onSelect: () => void turnOn() }]
+      : app?.ours ? [{ label: t("liveSwitch.off"), destructive: true as const, onSelect: () => setCare("liveOff") }] : []),
     archived ? { label: t("projectManage.restore"), menuOnly: true, busy: restoring, onSelect: () => void restore() }
       : { label: t("projectManage.archive"), destructive: true, onSelect: () => setCare("archive") },
-    { label: t("projectManage.delete"), destructive: true, reason: admin ? null : t("projectManage.deleteAdmin"), onSelect: () => setCare("delete") },
+    { label: t("projectManage.delete"), destructive: true, reason: noDelete && t(noDelete), onSelect: () => setCare("delete") },
   ];
   const tabs: ProjectTab[] = manage && !archived ? ["runs", "members", "parts", "settings"] : ["runs", "members", "parts"];
 
@@ -156,6 +168,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
         </>} />
       <SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} />
       {archived && <Notice>{t("projectManage.archivedNotice")}</Notice>}
+      {app && <ChunkBoundary><LiveAppLine app={app} always={archived} /></ChunkBoundary>}
       {care && <ChunkBoundary><ProjectCareDialog space={space} project={p} action={care} onClose={() => setCare(null)} /></ChunkBoundary>}
       {p.notLive && !archived && (
         <NoOwnerNotice href={can.includes("member.manage") ? `${pathname}?tab=members` : null} />

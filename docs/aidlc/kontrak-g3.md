@@ -189,8 +189,8 @@ the worker starts, then every 30 seconds (`apps/engine/src/live-watch.ts` `check
 - Its own process is gone (PID and start time): the same commit is started again in production's folder, with its release's
   command, settings and keys, and its health is checked. Its data is still there. When that fails, it is tried again after
   1, 2, 5, 10, then every 30 minutes; 10 minutes up count as well again.
-- Its process runs and does not answer as healthy: said from the second look in a row on, and left alone. The engine never
-  stops a live app by itself.
+- Its process runs and does not answer as healthy: said from the second look in a row on, and left alone. The engine
+  stops a live app only for a release, a rollback, or a person who turns it off.
 - Another program has its address, or one of its deploy keys is gone: said as that, and it starts by itself once that is put
   right.
 - What a deploy script put live is only asked, never started: the engine has no process of it.
@@ -199,6 +199,13 @@ the worker starts, then every 30 seconds (`apps/engine/src/live-watch.ts` `check
 - What it saw is `aidlc_projects.live_check` (`packages/shared/src/aidlc/live-check.ts`). "In production" on the request's
   page says it, also when nobody has looked for 3 minutes (the worker is off). Down for 3 minutes: the project's Product
   Owners and the Admins are told once (`aidlc.live_down`), in the app and by email.
+- Whoever manages the project turns the live app off, with a reason, and on again: in "In production", or in the ⋯ menu of the
+  project's page (`POST …/aidlc/project/live`, `aidlc_projects.live_off`). The API only keeps what is wanted; the worker stops or
+  starts the app within seconds (queue `aidlc.live`). Off holds, also after the computer restarts, until a person turns it on or
+  decides a release or a rollback. Nobody is told that it is down. What a deploy script put live can't be turned off here.
+- Archiving a project leaves its live app running and looked at; it can be turned off there, and on again once the project is
+  restored. Deleting a project waits until its live app is turned off and has stopped, and says that the app's files and what it
+  saved on this computer go too.
 
 ## Who builds
 - Shared contract (this file, as code + tests): Haikal, reviewed by design, before anything else.

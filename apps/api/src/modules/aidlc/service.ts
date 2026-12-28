@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
@@ -77,6 +78,7 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
     archived: await isSpaceArchived(tx, x.spaceId),
+    liveApp: await liveAppOf(tx, x),
     createdAt: iso(x.createdAt),
   };
 }
@@ -428,6 +430,33 @@ async function busyParts(tx: InTx, x: Run) {
     return by && by.id !== x.id ? [{ part: a.name, run: by.number }] : [];
   });
 }
+/**
+ * What the engine's record on this computer says is live (`Slot`, apps/engine/src/deploy.ts): the run that released it and
+ * the process the engine started for it, null when a deploy script put it live. Null: nothing is live, or it can't be read.
+ */
+export function liveSlot(projectId: string): { run: number; pid: number | null } | null {
+  try {
+    const s = JSON.parse(readFileSync(path.join(deployHome(projectId), "deploy", "production.json"), "utf8")) as { run?: unknown; sha?: unknown; pid?: unknown };
+    return typeof s.run === "number" && s.sha ? { run: s.run, pid: typeof s.pid === "number" ? s.pid : null } : null;
+  } catch {
+    return null;
+  }
+}
+async function liveAppOf(tx: InTx, x: Project): Promise<AidlcProjectDto["liveApp"]> {
+  const slot = liveSlot(x.id);
+  const [run] = slot ? await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), eq(r.number, slot.run))) : [];
+  return slot && run ? { run: slot.run, runId: run.id, ours: slot.pid !== null, check: seenLive(x.liveCheck, slot.run), off: await liveOffOf(tx, x) } : null;
+}
+async function liveOffOf(tx: InTx, x: Project) {
+  return x.liveOff ? { at: x.liveOff.at, byName: (await namesOf(tx, [x.liveOff.by])).get(x.liveOff.by) ?? null, reason: x.liveOff.reason } : null;
+}
+/** The live run's own part of its page: how its version is doing, who turned it off, and whether the caller may switch it. */
+async function liveNow(tx: InTx, ctx: Ctx, x: Project, run: number) {
+  const slot = liveSlot(x.id), off = await liveOffOf(tx, x);
+  // Turning it on starts something, so never in an archived project (`switchLive`).
+  const liveSwitch = slot?.run === run && (off !== null || slot.pid !== null) && ctx.space!.can.has("aidlc.manage") && !(off && (await isSpaceArchived(tx, x.spaceId)));
+  return { liveCheck: seenLive(x.liveCheck, run), liveOff: off, liveSwitch };
+}
 /** How this run's version is doing now; null when the worker has not looked at it yet. */
 function seenLive(c: LiveCheck | null, run: number) {
   return c?.run === run ? { ok: c.ok, at: c.at, since: c.since, why: c.why, detail: c.detail, restartedAt: c.restartedAt } : null;
@@ -448,7 +477,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
-    ...(x.stage === "live" && live === x.number ? { liveCheck: seenLive(own.liveCheck, x.number) } : {}),
+    ...(x.stage === "live" && live === x.number ? await liveNow(tx, ctx, own, x.number) : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
@@ -623,6 +652,9 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    // What is released or put back is to run, also when a person had turned the live app off before (`switchLive`).
+    if (x.liveOff && ((b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close" && rec.run.parkCause === "rollbackFailed")))
+      await tx.update(p).set({ liveOff: null }).where(eq(p.id, x.id));
     await recordDecision(tx, {
       spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
       role: v.role, boundTo: bound ?? acted ?? null, reason, recommended, ...(followed !== undefined ? { followed } : {}),

@@ -13,7 +13,7 @@ const project: AidlcProjectDto = {
   killed: null, notLive: null, agentRoles: [], orgAgentsOff: [], setup: { state: "ready", error: null, source: null, sentTo: null }, archived: false,
   settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null },
   defaults: { policyVersion: "1.0", highRiskPaths: ["src/payments/**"], lightMaxFiles: 3, lightMaxLines: 80 },
-  createdAt: "2026-12-01T00:00:00Z",
+  liveApp: null, createdAt: "2026-12-01T00:00:00Z",
 } as AidlcProjectDto;
 const render = () => html(h(ProjectSettings, { space: "s", project }));
 

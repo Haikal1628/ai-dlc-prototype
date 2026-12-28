@@ -45,7 +45,7 @@ async function setup(name: string, o: { command?: string[]; secrets?: string[]; 
   await gone.exited;
   writeSlot(home, "production", { run: 1, sha, pid: gone.pid, startedAt: Date.now(), dir: null, at: Date.now(), ...o.slot });
   let was: LiveCheck | null = null, now = Date.now();
-  const look = async (signal?: AbortSignal) => (was = await checkLive({ repo: dir, home, secrets: (n) => keys.get(n), was, now: () => now, pollMs: 100, signal }));
+  const look = async (signal?: AbortSignal, off = false) => (was = await checkLive({ repo: dir, home, secrets: (n) => keys.get(n), off, was, now: () => now, pollMs: 100, signal }));
   return { dir, home, sha, at, keys, look, slot: () => readSlot(home, "production")!, later: (min: number) => { now += min * 60_000; }, get: async (p = "/health") => (await fetch(`http://127.0.0.1:${port}${p}`)).text() };
 }
 
@@ -109,6 +109,32 @@ describe("the live app after its process is gone", () => {
     expect(await t.look()).toMatchObject({ ok: false, why: "key", detail: "APP_KEY", tries: 0 });
     t.keys.set("APP_KEY", "key-value");
     expect(await t.look()).toMatchObject({ ok: true, why: null, detail: null });
+  });
+});
+
+describe("a live app a person turned off", () => {
+  test("it stops, stays off however often it is looked at, and starts again with what it had written once it is turned on", async () => {
+    const t = await setup("live-off");
+    await t.look();
+    await fetch(`${t.at}/notes`, { method: "POST", body: "first note" });
+    const own = t.slot(), off = await t.look(undefined, true);
+    expect(off).toMatchObject({ ok: false, why: "off", detail: null, tries: 0, next: null, restartedAt: null });
+    expect(alive(own.pid!)).toBe(false);
+    t.later(30);
+    expect(await t.look(undefined, true)).toMatchObject({ why: "off", since: off!.since });
+    expect(t.slot()).toEqual(own);
+    // Turned on: it did not stop by itself, so nothing says it had.
+    expect(await t.look()).toMatchObject({ ok: true, why: null, tries: 0, next: null, restartedAt: null });
+    expect(await t.get("/notes")).toBe("first note");
+  });
+
+  test("turned on, it cannot start: down since then, not since a person turned it off", async () => {
+    const t = await setup("live-off-key"), off = await t.look(undefined, true);
+    t.keys.delete("APP_KEY");
+    t.later(60);
+    const c = (await t.look())!;
+    expect(c).toMatchObject({ ok: false, why: "key" });
+    expect(c.since).toBe(off!.since + 60 * 60_000);
   });
 });
 

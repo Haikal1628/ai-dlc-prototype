@@ -50,7 +50,7 @@ import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
 import { useRunEvents } from "./use-run-events";
-import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
+import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe, useLiveSwitch } from "./use-aidlc";
 
 const HOME = "/aidlc";
 const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", g3: "g3", answer: "question", parked: "parked" };
@@ -133,6 +133,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const q = useAidlcRun(space, id);
   const retryAt = useAidlcLive(space);
   const project = useAidlcProject(space);
+  const switchLive = useLiveSwitch(space);
   const actions = useAidlcActions(space);
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
@@ -353,7 +354,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <ChunkBoundary><InProduction run={run} check={d.liveCheck} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {

@@ -212,6 +212,8 @@ function Parts() {
           <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
           <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}}
             check={{ ok: true, at: NOW, since: NOW - H, why: null, detail: null, restartedAt: null }} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}} onSwitch={async () => {}}
+            check={{ ok: false, at: NOW, since: NOW, why: "off", detail: null, restartedAt: null }} off={{ at: NOW, byName: "Owen Halim", reason: "The prices on it are wrong." }} />
           <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
             fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
         </div>

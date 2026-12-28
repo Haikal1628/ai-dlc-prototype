@@ -6,7 +6,7 @@ import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestP
 import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
-import { LIVE_LOOK_MS } from "@starterkit/shared/aidlc/live-check";
+import { LIVE_LOOK_MS, liveMoving } from "@starterkit/shared/aidlc/live-check";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcOpenRequests, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
@@ -28,7 +28,18 @@ export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" =
 
 export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
-  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound });
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const a = x.state.data?.liveApp; return a ? liveEvery(a.off, a.check) : false; } });
+}
+/** The live version's state changes without a change of a request, which is all the stream tells of; soon after a person turned it off or on. */
+const liveEvery = (...at: Parameters<typeof liveMoving>) => (liveMoving(...at) ? LIVE_LOOK_MS / 10 : LIVE_LOOK_MS * 2);
+
+/** Turn the project's live app off, with a reason, or on again (PRD 8.6); every AI-DLC read is then asked again. */
+export function useLiveSwitch(space: string) {
+  const qc = useQueryClient();
+  return useCallback(async (on: boolean, reason = "") => {
+    await api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project/live`, { method: "POST", body: JSON.stringify(on ? { on } : { on, reason }) });
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+  }, [qc, space]);
 }
 
 /** Where a project lives (its space), for the project page's address (PRD 12.4). A 404 is final. */
@@ -148,8 +159,7 @@ export function useAidlcWaitingForMe() {
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);
-  // The live version's state changes without a change of the run, which is all the stream tells of.
-  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => (x.state.data?.liveCheck !== undefined ? LIVE_LOOK_MS * 2 : false) });
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const d = x.state.data; return d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
   const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }

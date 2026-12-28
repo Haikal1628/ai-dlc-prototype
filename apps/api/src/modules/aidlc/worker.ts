@@ -31,7 +31,7 @@ import { conditionalAgents } from "./rules";
 import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { watchFor } from "./watch";
-import { liveWatch } from "./live-watch";
+import { liveHandlers, liveWatch, type Look } from "./live-watch";
 import { activitySink } from "./activity";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
@@ -88,7 +88,7 @@ export const workHome = (projectId: string) => path.join(deployHome(projectId), 
 /** Which two ports of this computer each project's app has: one folder for all of them, beside the projects' own. */
 export const portsHome = (projectId: string) => ({ dir: path.join(path.dirname(deployHome(projectId)), "ports"), project: projectId });
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
@@ -104,6 +104,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   },
   ...setupHandlers(on),
   ...pushHandlers(on),
+  ...liveHandlers(on, look),
 });
 
 /**
@@ -505,7 +506,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
 }
 
 /** The worker's loop over the live apps (`live-watch.ts`), with the engine's look; returns stop. */
-export const startLiveWatch = (on: typeof db) => liveWatch(on, (x) => checkLive({ ...x, secrets: homeSecrets(x.home), now: Date.now }));
+const look: Look = (x) => checkLive({ ...x, secrets: homeSecrets(x.home), now: Date.now });
+export const startLiveWatch = (on: typeof db) => liveWatch(on, look);
 
 /** The minute's sweep (`aidlc.start`): the runs sent while AI was stopped start once both switches are off (`wakeWaiting`). */
 export const startSweep = (on: typeof db): Promise<string[]> => wakeWaiting(on);

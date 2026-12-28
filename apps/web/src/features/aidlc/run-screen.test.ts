@@ -47,7 +47,7 @@ let lastQc: QueryClient | undefined;
 let deployReady: boolean | undefined;
 /** How the version in production is doing, as the worker last saw it. */
 let liveCheck: AidlcRunDetailDto["liveCheck"];
-const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
@@ -122,6 +122,8 @@ describe("when a person is needed next", () => {
     await open("");
     expect(line()).toBeNull();
     await settle(() => expect(document.querySelector("[data-slot='in-production']")?.textContent).toContain("another program on this computer uses its address"));
+    // The API says whether the viewer may turn it off.
+    expect(document.querySelector("[data-slot='in-production']")!.textContent).toContain("Turn off the live app");
     const every = lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!.observers[0]!.options.refetchInterval;
     expect(typeof every === "function" && every(lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!)).toBe(60_000);
   });

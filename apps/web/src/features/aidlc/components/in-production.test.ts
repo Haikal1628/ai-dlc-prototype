@@ -3,6 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunState } from "@starterkit/shared/aidlc/run";
+import { ApiError } from "@/lib/client/api";
 import { InProduction } from "./in-production";
 import { inApp } from "./render.test-util";
 
@@ -84,6 +85,47 @@ describe("In production (kontrak G3 section 3)", () => {
     const all = await says({ at: AGO });
     expect(all).toContain("nobody knows whether it still answers: the worker last looked 5 min ago.");
     expect(all).not.toContain("answered healthy");
+  });
+
+  const OFF = { at: AGO, byName: "Owen Halim", reason: "Wrong prices." };
+  it("whoever may turns it off, with a reason; the one who may not sees no button", async () => {
+    await mount({ check: seen({}) });
+    expect(button("Turn off the live app")).toBeUndefined();
+    await act(async () => root!.unmount());
+    document.body.innerHTML = "";
+    const onSwitch = vi.fn().mockRejectedValueOnce(new Error("A release is under way.")).mockResolvedValue(undefined);
+    await mount({ check: seen({}), onSwitch });
+    await act(async () => button("Turn off the live app")!.click());
+    await vi.waitFor(() => expect(document.querySelector("textarea")).toBeTruthy());
+    const confirm = () => [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.trim() === "Turn off the live app") as HTMLButtonElement;
+    await act(async () => confirm().click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Write a reason to turn it off."));
+    expect(onSwitch).not.toHaveBeenCalled();
+    await typeReason(" Wrong prices. ");
+    await act(async () => confirm().click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("A release is under way."));
+    expect(document.querySelector("textarea")!.value).toBe(" Wrong prices. ");
+    await act(async () => confirm().click());
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    expect(onSwitch).toHaveBeenLastCalledWith(false, "Wrong prices.");
+    // The same button turns it on again, so whoever works by keyboard is still on it.
+    const same = button("Turn off the live app")!;
+    await act(async () => root!.render(inApp(h(InProduction, { run: live, blocked: null, busy: false, problem: null, onRollback: async () => true, check: seen({}), off: OFF, onSwitch }), "en")));
+    expect(button("Turn on the live app")).toBe(same);
+  });
+
+  it("one that is off says who and why, has no link that leads nowhere, and is turned on at once; a refusal is said beside the button", async () => {
+    const onSwitch = vi.fn().mockRejectedValueOnce(new ApiError(409, "space_archived", "Restore the project first.")).mockResolvedValue(undefined);
+    const el = await mount({ check: seen({ ok: false, why: "off" }), off: OFF, onSwitch });
+    expect(el.textContent).toContain("Owen Halim turned the live app off 5 min ago.");
+    expect(el.querySelector('[data-slot="live-reason"]')!.textContent).toBe("Reason: Wrong prices.");
+    expect(el.querySelector("a")).toBeNull();
+    expect(button("Turn off the live app")).toBeUndefined();
+    await act(async () => button("Turn on the live app")!.click());
+    expect(el.querySelector('[role="alert"]')!.textContent).toBe("Restore the project first.");
+    await act(async () => button("Turn on the live app")!.click());
+    expect(onSwitch).toHaveBeenLastCalledWith(true, "");
+    expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("the dialog refuses without a reason and keeps a refused request open with the reason typed", async () => {

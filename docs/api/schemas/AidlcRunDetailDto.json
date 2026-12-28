@@ -884,7 +884,8 @@
                     "unhealthy",
                     "failed",
                     "taken",
-                    "key"
+                    "key",
+                    "off"
                   ]
                 },
                 {
@@ -919,6 +920,39 @@
           "type": "null"
         }
       ]
+    },
+    "liveOff": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number"
+            },
+            "byName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "byName",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "liveSwitch": {
+      "type": "boolean"
     },
     "deployReady": {
       "type": "boolean"

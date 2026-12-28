@@ -10,19 +10,21 @@ import { git, ORCHESTRATOR } from "@starterkit/engine/src/git";
 import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
-import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcProjectDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
+import { boss } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
+import { activity } from "../../../audit";
 import { fanoutNotification, notificationEvents, notificationItems, registerNotifications } from "../../../notifications";
 import { spaces } from "../../../spaces";
 import { recordDecision } from "../../decisions";
-import { liveWatch, lookAtLive, type Look } from "../../live-watch";
+import { liveHandlers, liveWatch, lookAtLive, type Look } from "../../live-watch";
 import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { deployHome, reposRoot } from "../../service";
-import { startLiveWatch } from "../../worker";
+import { aidlcHandlers, startLiveWatch } from "../../worker";
 import { PgRunStore } from "../../store";
 import { aidlcFixture, onlyAnaIsAdmin, type Person } from "./fixture";
 
@@ -51,6 +53,7 @@ async function round(c: LiveCheck | null, signal = new AbortController().signal)
   return asked;
 }
 const kept = async () => (await db.select({ c: aidlcProjects.liveCheck }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.c;
+const turn = (body: object, who: Person = "owen") => call("POST", `${f.base}/project/live`, { token: f.token[who], body });
 /** A request as it stands, released by Owen when `released`. */
 async function request(n: number, set: Partial<RunState> & { stage: RunState["stage"] }, released = false) {
   const base = requestRecord({ id: n, title: "Add a due date", text: "Show when a task is due.", requester: f.ids.rina, at: NOW });
@@ -90,9 +93,9 @@ describe("the worker's look at a live app", () => {
     expect(await round(check())).toHaveLength(1);
   });
 
-  it("a project that never released, or is archived, is not looked at; one that fails does not keep the others", async () => {
+  it("an archived project's app is looked at like any other; a project that never released is not; one that fails does not keep the others", async () => {
     await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
-    expect(await round(check())).toHaveLength(0);
+    expect(await round(null)).toHaveLength(1);
     await db.update(spaces).set({ status: "active" }).where(eq(spaces.id, f.spaceId));
     await lookAtLive(db, async () => { throw new Error("git is gone"); }, new AbortController().signal);
     expect(await kept()).toBeNull();
@@ -126,6 +129,17 @@ describe("the worker's look at a live app", () => {
       // The worker goes, the app stays.
       await stop();
       expect((await fetch(url)).status).toBe(200);
+      // A person turns it off, and on again: the job the page's button sends does it, not the next round.
+      await request(1, { stage: "live" }, true);
+      const job = () => aidlcHandlers(db)["aidlc.live"]({ id: "j", data: { spaceId: f.spaceId, projectId } });
+      expect((await turn({ on: false, reason: "Wrong prices on the page." })).status).toBe(200);
+      await job();
+      expect(await kept()).toMatchObject({ ok: false, why: "off" });
+      expect(await fetch(url).then(() => "answers", () => "gone")).toBe("gone");
+      expect((await turn({ on: true })).status).toBe(200);
+      await job();
+      expect(await kept()).toMatchObject({ ok: true, why: null, restartedAt: null });
+      expect(await (await fetch(url)).text()).toBe(`${sha} key-value`);
     } finally {
       await stop();
       await stopOwn(readSlot(home, "production")!);
@@ -139,6 +153,81 @@ describe("the worker's look at a live app", () => {
     await stop();
     expect(signal.aborted).toBe(true);
     expect(await kept()).toBeNull();
+  });
+});
+
+describe("turning the live app off and on", () => {
+  /** The engine's record of the version in production: its own process, or one a deploy script put live (no process). */
+  const slot = (pid: number | null) => writeSlot(deployHome(projectId), "production", { run: 1, sha: SHA, pid, startedAt: null, dir: null, at: NOW });
+  const row = async () => (await db.select().from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!;
+  const said = async (r: Response) => [r.status, ((await r.json()) as { error: { message: string } }).error.message];
+  const page = async (id: string, who: Person) => (await (await call("GET", `${f.base}/runs/${id}`, { token: f.token[who] })).json()) as AidlcRunDetailDto;
+
+  it("the Product Owner turns it off with a reason: the next look is told so, the pages say who and why, and it is in the activity log once", async () => {
+    const id = await request(1, { stage: "live" }, true);
+    slot(4_000_000);
+    expect((await call("GET", `${f.base}/project`, { token: f.token.rina })).status).toBe(200);
+    const out = (await (await turn({ on: false, reason: "Wrong prices on the page." })).json()) as AidlcProjectDto;
+    expect(out.liveApp).toMatchObject({ run: 1, runId: id, ours: true, check: null, off: { byName: expect.stringContaining("Owen"), reason: "Wrong prices on the page.", at: expect.any(Number) } });
+    expect((await turn({ on: false, reason: "Again." })).status).toBe(200);
+    expect((await row()).liveOff).toMatchObject({ by: f.ids.owen, reason: "Wrong prices on the page." });
+    expect((await round(check({ ok: false, why: "off" })))[0]).toMatchObject({ off: true });
+    expect(await page(id, "owen")).toMatchObject({ liveCheck: { ok: false, why: "off" }, liveOff: { reason: "Wrong prices on the page." }, liveSwitch: true });
+    expect((await page(id, "rina")).liveSwitch).toBe(false);
+    // The Admin turns it on.
+    expect(((await (await turn({ on: true }, "ana")).json()) as AidlcProjectDto).liveApp).toMatchObject({ off: null, check: { why: "off" } });
+    expect((await round(check()))[0]).toMatchObject({ off: false });
+    const log = (await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.project_live")).orderBy(activity.id));
+    expect(log).toEqual([{ before: { on: true }, after: { on: false, reason: "Wrong prices on the page." } }, { before: { on: false }, after: { on: true } }]);
+  });
+
+  it("not without a session, by a Member or without a reason; not when nothing is live, when a script put it live, or during a release", async () => {
+    const off = { on: false, reason: "Wrong prices on the page." };
+    expect((await call("POST", `${f.base}/project/live`, { body: off })).status).toBe(401);
+    expect((await turn(off, "rina")).status).toBe(403);
+    expect((await turn({ on: false })).status).toBe(400);
+    expect((await turn({ on: false, reason: "  " })).status).toBe(400);
+    expect(await said(await turn(off))).toEqual([409, "No version of this project is live, so there is nothing to turn off."]);
+    slot(null);
+    expect((await said(await turn(off)))[1]).toContain("own deploy script put the app live");
+    slot(4_000_000);
+    await request(1, { stage: "releasing", applying: { kind: "release", by: "x", sha: SHA } } as never);
+    expect(await said(await turn(off))).toEqual([409, "A release or a rollback of this project is under way. Try again once it is done."]);
+    expect((await row()).liveOff).toBeNull();
+  });
+
+  it("an archived project's app can be turned off, and on again only once the project is restored", async () => {
+    const id = await request(1, { stage: "live" }, true);
+    slot(4_000_000);
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    expect((await page(id, "owen")).liveSwitch).toBe(true);
+    expect((await turn({ on: false, reason: "Nobody uses it." })).status).toBe(200);
+    expect((await page(id, "owen")).liveSwitch).toBe(false);
+    expect((await turn({ on: true })).status).toBe(409);
+    expect((await row()).liveOff).not.toBeNull();
+    await db.update(spaces).set({ status: "active" }).where(eq(spaces.id, f.spaceId));
+    expect((await turn({ on: true })).status).toBe(200);
+  });
+
+  it("a rollback decided while it is off turns it on: the version before is to run", async () => {
+    await request(1, { stage: "live" }, true);
+    const id = await request(2, { stage: "live" }, true);
+    slot(4_000_000);
+    expect((await turn({ on: false, reason: "Wrong prices on the page." })).status).toBe(200);
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "rollback", reason: "Wrong prices." } })).status).toBe(200);
+    expect((await row()).liveOff).toBeNull();
+  });
+
+  it("while something else has production, the job comes back soon instead of being lost", async () => {
+    const asked: boolean[] = [], job = liveHandlers(db, async (x) => { asked.push(x.off); return null; })["aidlc.live"], data = { spaceId: f.spaceId, projectId };
+    const waiting = async () => (await (await boss()).findJobs("aidlc.live", { key: projectId, queued: true })).length;
+    const had = await waiting();
+    await trySessionLock(db.$client, "aidlcProduction", projectId, () => job({ id: "j", data }));
+    expect([asked.length, (await waiting()) - had]).toEqual([0, 1]);
+    await job({ id: "j", data });
+    expect(asked).toEqual([false]);
+    // Deleted meanwhile: nothing to do, and no error.
+    await job({ id: "j", data: { ...data, projectId: Bun.randomUUIDv7() } });
   });
 });
 
@@ -172,9 +261,18 @@ describe("what people see of it", () => {
     const inbox = (await (await call("GET", "/v1/notifications", { token: f.token.owen })).json()) as { items: { title: string; body: string; href: string }[] };
     expect(inbox.items[0]).toMatchObject({ title: "The live app is down", body: "Tasks app stopped, and starting it again did not work. The worker keeps trying.", href: `/aidlc/requests/${id}` });
 
+    // People still use the app of an archived project.
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    await round(check({ ok: false, why: "taken", at: Date.now(), since: since - 1_000 }));
+    expect(await told()).toHaveLength(2);
+    await db.update(spaces).set({ status: "active" }).where(eq(spaces.id, f.spaceId));
+    // Turned off by a person: nobody is told.
+    await round(check({ ok: false, why: "off", at: Date.now(), since: since - 2_000 }));
+    expect(await told()).toHaveLength(2);
+
     const later = Date.now() - 200_000;
     await round(check({ ok: false, why: "unhealthy", at: Date.now(), since: later }));
-    const again = (await told()).find((x) => x.id !== e!.id)!;
+    const again = (await told()).find((x) => x.eventKey === `${projectId}:${later}`)!;
     await round(check({ at: Date.now() }));
     await fanoutNotification(db, { eventId: again.id, spaceId: again.spaceId });
     expect(await db.select().from(notificationItems).where(eq(notificationItems.eventId, again.id))).toHaveLength(0);
