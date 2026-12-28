@@ -73,6 +73,26 @@
             "null"
           ]
         },
+        "approved": {
+          "type": "object",
+          "properties": {
+            "asIs": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "oneRound": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "asIs",
+            "oneRound"
+          ],
+          "additionalProperties": false
+        },
         "pass3": {
           "type": "object",
           "properties": {
@@ -85,11 +105,17 @@
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
+            },
+            "triesPassed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
             }
           },
           "required": [
             "tasks",
-            "passed"
+            "passed",
+            "triesPassed"
           ],
           "additionalProperties": false
         },
@@ -127,6 +153,7 @@
         "cost",
         "costLowerBound",
         "cvd",
+        "approved",
         "pass3",
         "falsePass",
         "waitMinutes"
@@ -165,6 +192,26 @@
               "null"
             ]
           },
+          "approved": {
+            "type": "object",
+            "properties": {
+              "asIs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "oneRound": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "asIs",
+              "oneRound"
+            ],
+            "additionalProperties": false
+          },
           "pass3": {
             "type": "object",
             "properties": {
@@ -177,11 +224,17 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "triesPassed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "tasks",
-              "passed"
+              "passed",
+              "triesPassed"
             ],
             "additionalProperties": false
           },
@@ -264,6 +317,7 @@
           "cost",
           "costLowerBound",
           "cvd",
+          "approved",
           "pass3",
           "falsePass",
           "waitMinutes",

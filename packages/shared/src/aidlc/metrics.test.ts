@@ -42,6 +42,20 @@ describe("metrics from event logs (PRD 11.1)", () => {
     expect(b.costLowerBound).toBe(true);
     expect(computeMetrics([log(parked(2))]).total.cvd).toBeNull();
   });
+  // PRD §11.1's goals: 6 of 10 approved without a revision, 8 of 10 with one at most.
+  it("a delivered run counts by how often a person sent its checked work back: never, or once at most", () => {
+    const again = (r: RunState) => qaResult(ciResult(buildReady(decideG2(r, DIMAS, "rework", "Use a longer label", T + 5 * MIN)!, T + 6 * MIN, M(0.1)), true, T + 7 * MIN, 500), "PASS", T + 8 * MIN, M(0.1));
+    const approve = (r: RunState) => effectApplied(decideG2(r, DIMAS, "approve", "ok", T + 13 * MIN)!, { kind: "merge", sha: "f".repeat(40) }, T + 13 * MIN);
+    const m = computeMetrics([log(merged(1)), log(approve(again(verified(2)))), log(approve(again(again(verified(3))))), log(again(verified(4))), log(parked(5))]).total;
+    expect(m).toMatchObject({ settled: 4, delivered: 3, approved: { asIs: 1, oneRound: 2 } });
+  });
+  it("a rework QA asked for itself is no revision by a person", () => {
+    let r = triaged(intakeDone(newRun({ id: 8, ...LIGHT, requester: "Rina", at: T }), T), T);
+    r = qaResult(ciResult(buildReady(r, T, M(0.1)), true, T, 10), "FAIL", T, M(0.1));
+    r = qaResult(ciResult(buildReady(r, T, M(0.1)), true, T, 10), "PASS", T, M(0.1));
+    r = effectApplied(decideG2(r, DIMAS, "approve", "ok", T)!, { kind: "merge", sha: "f".repeat(40) }, T);
+    expect(computeMetrics([log(r)]).total.approved).toEqual({ asIs: 1, oneRound: 1 });
+  });
   const review = (r: RunState, label: ReviewLabel, blind = true, note = "") => humanReview(r, EKO, { label, blind, note }, T + 20 * MIN)!;
   it("False PASS QA: blind reviews only, QA's judged verdict against the label; only 'QA missed' is a QA defect", () => {
     const runs = [review(merged(1), "qaMissed"), review(merged(2), "confirmed"), review(parked(3), "confirmed"), review(merged(4), "qaMissed", false), review(merged(5), "acGap"), merged(6)];
@@ -97,7 +111,8 @@ describe("metrics from event logs (PRD 11.1)", () => {
     const runs = [1, 2, 3].map((id) => log(verified(id), "a", "T1"));
     const failing = [log(verified(4), "a", "T2"), log(verified(5), "a", "T2"), log(parked(6), "a", "T2")];
     const m = computeMetrics([...runs, ...failing, log(verified(7), "a", "T3")]).total;
-    expect(m.pass3).toEqual({ tasks: 2, passed: 1, rate: 0.5 });
+    // Six runs compared, one of them parked: a single try passed 5 of 6 times (pass^1).
+    expect(m.pass3).toEqual({ tasks: 2, passed: 1, triesPassed: 5, rate: 0.5 });
   });
   it("per project and in total", () => {
     const out = computeMetrics([log(merged(1), "a"), log(parked(2), "b")]);
