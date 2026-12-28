@@ -1,264 +1,533 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@starterkit/ui/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
+  DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
-import { usePrefersReducedMotion } from "@starterkit/ui/motion";
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
+import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { deskRole } from "../network";
-import { boxOver, stepDesk } from "../office-camera";
-import { officeCard } from "../office-card";
+import { deskRole, type Network } from "../network";
+import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
 import { dashOf } from "../office-dash";
+import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
 import { useAidlcHomeData } from "../use-aidlc-home";
-import { OFFICE_ROLE } from "../office-layout";
+import { OFFICE_ROLE, type Corner } from "../office-layout";
+import { PLACES, type PlaceState } from "../office-idle";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
+import type { Screens } from "../office-monitor";
+import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
 import { bubbleOf, type Said } from "../office-walk";
+import type { Say } from "../office/crew";
 import type { Office, Pickable } from "../office/office-scene";
+import type { WaitingFor } from "../who-words";
+import { introDue, introSeen } from "../office-intro";
+import { LOAD, NEAR, OfficeLoader, type LoadStep } from "./office-loader";
 import { OfficeStill } from "./office-still";
 
-/** What the stage area shows: the scene, or the still picture with why (reduced motion, no WebGL, a failed load). */
+/** What the stage area shows: the scene, or the still picture with why (reduced motion or chosen, no WebGL, a failed load). */
 type Mode = "loading" | "scene" | "still" | "noWebgl" | "failed";
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 const isAgent = (w: OfficeWho): w is Agent => w !== "owner" && w !== "approver";
 
 const DOT: Record<OfficeDoing, string> = { work: "bg-progress-mark", wait: "bg-degraded-mark", idle: "bg-unknown-mark" };
+const TONE: Record<StageTone, string> = { work: "bg-progress-mark", wait: "bg-degraded-mark", done: "bg-healthy-mark", off: "bg-unknown-mark" };
 /** The speaker's dot in the bubble: an agent's role colour, a person neutral (as the still picture's figures). */
 const ROLE_DOT: Record<OfficeWho, string> = {
   owner: "bg-fg-3", approver: "bg-fg-3", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
   builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
 };
+/** The folder's label: why the run is paused, the round it was sent back in, or what the QA Engineer found. */
+const TAG: Record<FolderTag["tone"], string> = { wait: "bg-degraded-mark", down: "bg-down-mark", ok: "bg-healthy-mark" };
+/** The checks' rack and the release lamp, when a line of theirs is shown. */
+const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark" };
+const LAMP: Record<OfficeScene["release"], string> = { off: "bg-unknown-mark", live: "bg-healthy-mark", back: "bg-down-mark", down: "bg-down-mark" };
+/** Both bars: 40 px high, the same corners, one flat surface. */
+const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay";
+/** One line under the title, only for what needs someone or a way back. */
+const LINE = "flex min-h-10 items-center gap-2 rounded-lg bg-card py-1 pr-1 pl-3 text-body-sm text-fg shadow-overlay";
 
+const session = () => window.sessionStorage;
+const seconds = (n: number) => new Promise<void>((done) => { setTimeout(done, n * 1000); });
+/** Once the browser has drawn what React put on the page. */
+const painted = () => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); });
+/** The loader: how far the office is, whether it takes long, and whether the clouds have parted. */
+const START = { step: 0 as LoadStep, slow: false, gone: false };
+
+let known: boolean | null = null;
 function webgl(): boolean {
-  try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
+  // Asked once: each try opens a context, and the browser keeps only so many before it drops the oldest.
+  try { known ??= !!document.createElement("canvas").getContext("webgl2"); } catch { known = false; }
+  return known;
 }
+
+/** The runs the sidebar's entry walks (PRD 0.93, §12.12.5): "Next run", the others by name, and a more urgent one to show. */
+export interface OfficeRuns {
+  at: number; total: number; next: () => void;
+  others: readonly { runId: string; name: string }[]; pick: (runId: string) => void;
+  /** Back to the most urgent run; null while the office is on it. */
+  auto: (() => void) | null;
+  urgent: { name: string; show: () => void } | null;
+}
+
+/** The replay of the whole request (§12.12.9): which scene it is at, the next one (none after the last), and the way out. */
+export interface OfficeReplay { at: number; total: number; next: (() => void) | null; leave: () => void }
+/** How many times as fast as it happens a replay can go. */
+const SPEEDS = [1, 2, 4] as const;
 
 /**
  * The 3D office (PRD §12.12), opened only by "View in 3D" (this file reaches the page through next/dynamic, ssr: false,
- * and the scene's three.js only through import() once it mounts). The scene, or its still picture, in a card; the stage,
- * the "Now" sentence, who is where and the way back are HTML outside the canvas (keyboard, screen readers, 400% zoom).
- * The one speech bubble (§12.12.3) is HTML too, kept over the speaker's head by the scene: a line of the run's log
- * (`said`, the desks' latest lines), typed word by word once (§12.12.7, `typed-text`); the same line beside the
- * roster as "Last said" for the still view and screen readers.
+ * and the scene's three.js only through import() once it mounts). Over the scene, or its still picture, sits the clean
+ * navigation (§12.12.7, 1.06, Q49): two 40 px bars (back, the run and its state in one word; "Next run", Full view and the
+ * ⋯ menu), one line under the title only when a person is needed or there is a way back to offer, and the card of whoever
+ * was chosen. The loader stands over all of it until the first picture is drawn, then parts like clouds; once a session the
+ * drone then comes down to the office from over the tower (§12.12.7a). Everything is HTML outside the canvas; screen readers get the stage, the "Now" sentence and who is where, which the
+ * still view also shows, since nobody can be pointed at there.
  *
- * Cameras (§12.12.6, §12.12.7): the top view, down to the table on a person's turn; a desk's POV from a click on it or
- * its agent, the roster, or Previous / Next desk, with a small panel (never a full-screen one) and "Open full view"; a
- * click on the Owner walking in follows them to the table, with Skip. Esc or "Back to top view" returns. Pointing at
- * someone or a desk, or focusing them in the roster, shows the hover card: role, status, run (`officeCard`).
+ * Tab reaches the people in the room, the arrow keys go round them, Enter opens the card; "Watch from the desk" takes the camera to
+ * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
+ * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, gap, replay, onReplay, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
-  /** Before the desk buttons: the sidebar's entry shows the run on screen and "Next run" there (PRD 0.93). */
-  extra?: ReactNode;
-  /** Each desk's status in words with its counter (network `deskStatus`), for the hover card and the roster. */
+  /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
+  told?: Told | null;
+  /** Each desk's status in words with its counter (network `deskStatus`), for the card and the roster. */
   status?: Partial<Record<OfficeWho, string>>;
+  /** What the desks' screens and the checks' console show (office-monitor.ts). */
+  screens?: Screens | null;
+  /** Who works on another request now, with its name. */
+  elsewhere?: Partial<Record<OfficeWho, string>>;
+  /** The run's network and what each agent has cost, for the card. */
+  net?: Network; costs?: Partial<Record<OfficeWho, number>>;
   /** The run in a few words ("#3 Add a due date"). */
   run?: string;
-  /** The request's title, its project and what it has cost (no cap, PRD 1.27), for the wall screen (§12.12.7a). */
+  /** The request's title, its project and what it has cost (no cap, PRD 1.27), for the bar and the wall screen (§12.12.7a). */
   title?: string; project?: string; cost?: { spentUsd: number };
+  /** Who decides now, by name, where the page knows. */
+  waiting?: WaitingFor;
+  runs?: OfficeRuns;
+  /** The run on its way: the bar names it, the scene keeps what it shows until it is here. */
+  pending?: boolean;
+  /** Why the scene is not the run asked for. */
+  note?: ReactNode;
+  /** Some of the run's events could not be read. */
+  gap?: { text: string; retry?: () => void };
+  /** The replay under way, or how to start one where the request can be replayed. */
+  replay?: OfficeReplay; onReplay?: () => void;
+  /** Esc, taken back one step; false when nothing was open and the office may close. */
+  escRef?: RefObject<(() => boolean) | null>;
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
 }) {
   const t = useT();
   const reduced = usePrefersReducedMotion();
   const dark = useTheme().resolvedTheme === "dark";
-  const host = useRef<HTMLDivElement>(null);
-  const office = useRef<Office | null>(null);
-  const bubbleEl = useRef<HTMLDivElement>(null);
-  const bubble = bubbleOf(scene, said);
-  const speaker = bubble?.who ?? null;
-  const latest = useRef({ scene, speaker });
-  useEffect(() => { latest.current = { scene, speaker }; office.current?.show(scene, speaker); }, [scene, speaker]);
-  // This view only ever renders in the browser (next/dynamic, ssr: false), so WebGL can be asked once, at the first render.
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const host = useRef<HTMLDivElement>(null), office = useRef<Office | null>(null);
+  const bubbleEl = useRef<HTMLDivElement>(null), tagEl = useRef<HTMLDivElement>(null), folderEl = useRef<HTMLDivElement>(null), tabletEl = useRef<HTMLDivElement>(null);
+  /** Whoever says a line while the folder changes hands: it goes before what is said at the table. */
+  const [handing, setHanding] = useState<Say | null>(null);
+  const talk = bubbleOf(scene, said), speaker = talk?.who ?? null;
+  const line = handing && told?.lines[handing.seq], bubble: Spoken | null = line ? { who: handing.who, text: line, key: `say:${handing.seq}` }
+    : handing ? null : talk ?? (told?.release ? { who: "release", text: told.release.text, key: `release:${told.release.key}` } : null);
+  /** While nobody speaks at the table: the last line said while the folder changed hands, for whoever reads the roster. */
+  const handed = told?.story.beats.findLast((b) => b.kind === "carry" && b.line !== null && !!told.lines[b.line]);
+  const last = talk ?? (handed?.kind === "carry" ? { who: handed.by, text: told!.lines[handed.line!]! } : null);
+  const past = !!replay;
+  const latest = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    latest.current = pending ? null : () => office.current?.show(scene, { run: past ? `${run} replay` : run, speaker, story: told?.story, tag: told?.tag });
+    latest.current?.();
+  }, [scene, told, speaker, run, past, pending]);
+  // The first run is here: from then on another one on its way leaves the office on screen.
+  const [begun, setBegun] = useState(!pending);
+  if (!begun && !pending) setBegun(true);
+  // This view only ever renders in the browser (next/dynamic, ssr: false), so WebGL and the device's choice can be asked once, at the first render.
   const [gl] = useState(webgl);
+  const [quality, setQuality] = useState(() => readQuality(() => window.localStorage));
   const [loaded, setLoaded] = useState<"loading" | "scene" | "failed">("loading");
-  const mode: Mode = reduced ? "still" : !gl ? "noWebgl" : loaded;
+  const flat = reduced || quality === "still", mode: Mode = flat ? "still" : !gl ? "noWebgl" : loaded === "scene" && !begun ? "loading" : loaded;
+  const live = mode === "scene", still = mode !== "scene" && mode !== "loading";
+  const [load, setLoad] = useState(START);
+  /** The scene stands, perhaps still under the loader: what its screens say is drawn there, where it holds nothing up. */
+  const up = load.step === 3;
 
-  const [hover, setHover] = useState<{ who: Pickable; at: { x: number; y: number } } | null>(null);
-  /** The camera is in front of the wall screen. */
-  const [atDash, setAtDash] = useState(false);
+  const [hover, setHover] = useState<Pickable | null>(null);
+  /** Whoever the keyboard is on in the roster. */
+  const [keyed, setKeyed] = useState<OfficeWho | "pile" | null>(null);
+  const [card, setCard] = useState<OfficeWho | null>(null);
+  /** Where the camera was sent: the chosen one's desk, the wall screen, behind the Owner walking in, or the drone's way in. */
+  const [camera, setCamera] = useState<"desk" | "dash" | "follow" | "intro" | null>(null);
+  const [full, setFull] = useState(false);
+  /** Which menu is open: the bar's, or the card's "Send to". */
+  const [menu, setMenu] = useState<"more" | "send" | null>(null);
+  /** The bar's menu holds only the other requests: a click on their papers opened it. */
+  const [listing, setListing] = useState(false);
+  /** Which idle agents are at a corner or on a stroll now, and whoever was dragged although they have work: said for a moment. */
+  const [away, setAway] = useState<Partial<Record<Agent, Corner | "stroll">>>({});
+  const [busy, setBusy] = useState<Agent | null>(null);
+  /** What came of the last "Send to", for a screen reader: the walk itself is only seen. */
+  const [sentTo, setSentTo] = useState("");
+  useEffect(() => {
+    if (!busy) return;
+    const id = setTimeout(() => setBusy(null), DUR.flash * 1000);
+    return () => clearTimeout(id);
+  }, [busy]);
+  const opener = useRef<HTMLElement | null>(null), fullBtn = useRef<HTMLButtonElement>(null);
   // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
   const home = useAidlcHomeData();
-  const dash = dashOf(t, home.data ?? null, { title, project, stage: scene.stage, cost });
+  const dash = dashOf(t, home.data ?? null, { ...scene, title, project, cost });
   const dashKey = JSON.stringify(dash);
-  /** The desk whose POV the camera shows, or the person whose panel is open. */
-  const [panel, setPanel] = useState<OfficeWho | null>(null);
-  const [following, setFollowing] = useState(false);
-  const roster = useRef(new Map<OfficeWho, HTMLButtonElement>());
-  const opener = useRef<HTMLElement | null>(null);
 
-  const inspect = (w: Pickable) => {
-    if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
-    if (w === "dash") { setPanel(null); setAtDash(true); office.current?.aim({ kind: "dash" }); return; }
-    setAtDash(false);
-    setPanel(w);
-    office.current?.aim(isAgent(w) ? { kind: "desk", who: w } : { kind: "auto" });
-  };
-  const back = () => {
-    office.current?.aim({ kind: "auto" });
-    setPanel(null);
-    setFollowing(false);
-    setAtDash(false);
+  const toOffice = () => { office.current?.aim({ kind: "auto" }); setCamera(null); };
+  const refocus = () => {
     const to = opener.current;
     opener.current = null;
     if (to?.isConnected) to.focus();
   };
-  const pick = useRef(inspect);
-  useEffect(() => { pick.current = inspect; });
+  const closeCard = () => { if (camera) toOffice(); setCard(null); setSentTo(""); refocus(); };
+  const choose = (w: Pickable | null) => {
+    if (full || camera === "intro") return;
+    if (!w) { if (card && !camera) closeCard(); return; }
+    if (w === "pile") { setListing(true); setMenu("more"); return; }
+    if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
+    if (w === "dash") { setCard(null); setCamera("dash"); office.current?.aim({ kind: "dash" }); return; }
+    if (w !== card && camera) toOffice();
+    setCard(w);
+  };
+  const watch = (w: Agent) => { setCamera("desk"); office.current?.aim({ kind: "desk", who: w }); };
+  const leaveFull = () => { setFull(false); requestAnimationFrame(() => fullBtn.current?.focus()); };
+  // The replay (§12.12.9): it starts with the Owner bringing the request in, and goes on by itself once a scene is played.
+  const [paused, setPaused] = useState(false), [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const opening = replay?.at === 1, rest = useRef<(() => void) | null>(null);
+  useEffect(() => { rest.current = replay?.next ?? null; });
+  useEffect(() => { if (live) office.current?.tour(past); }, [live, past]);
+  useEffect(() => { if (live) office.current?.pace(!past ? 1 : paused ? 0 : speed); }, [live, past, paused, speed]);
+  useEffect(() => { if (live && opening) office.current?.replay(); }, [live, opening]);
+  /** Another run on screen: nothing of the one before stays open. */
+  const change = (go: () => void) => { toOffice(); setCard(null); go(); };
+  const leaveReplay = () => { change(replay!.leave); root?.parentElement?.focus(); };
+  const back = (): boolean => {
+    // Whoever is held up goes back first.
+    if (office.current?.letGo()) return true;
+    // Under the loader there is nothing to take back yet: Esc leaves.
+    const step = escStep({ menu: menu !== null, full, camera: camera !== null && (camera !== "intro" || load.gone), card: card !== null });
+    if (step === "menu") setMenu(null);
+    else if (step === "full") leaveFull();
+    else if (step === "camera") { const from = camera; toOffice(); if (from !== "desk") refocus(); }
+    else if (step === "card") closeCard();
+    else if (replay) { leaveReplay(); return true; }
+    return step !== "leave";
+  };
+  useEffect(() => { if (!escRef) return; escRef.current = back; return () => { escRef.current = null; }; });
+  const pick = useRef(choose), drags = useRef(!full);
+  useEffect(() => { pick.current = choose; drags.current = !full; });
 
+  const firstQuality = useRef(quality);
+  useEffect(() => { firstQuality.current = quality; office.current?.quality(quality); }, [quality]);
   useEffect(() => {
-    if (reduced || !gl) return;
-    let live = true;
-    import("../office/office-scene").then((m) => {
-      if (!live || !host.current) return;
-      office.current = m.createOffice(host.current, {
-        dark,
-        onHover: (who, at) => setHover(who && at ? { who, at } : null),
+    if (flat || !gl) return;
+    let on = true;
+    const shown = performance.now(), late = setTimeout(() => setLoad((l) => ({ ...l, slow: true })), LOAD.slow * 1000);
+    const at = (step: LoadStep) => setLoad((l) => ({ ...l, step }));
+    const build = async () => {
+      const [m] = await Promise.all([import("../office/office-scene"), seconds(LOAD.logo)]);
+      if (!on) return;
+      at(1);
+      await painted();
+      if (!on || !host.current) return;
+      const intro = introDue(session);
+      const made = await m.createOffice(host.current, {
+        dark, quality: firstQuality.current, intro, closed: () => !on,
+        onHover: setHover,
         onPick: (who) => pick.current(who),
-        onFollowStart: () => { setPanel(null); setFollowing(true); },
-        onFollowEnd: () => setFollowing(false),
+        onFollowStart: () => { setCard(null); setCamera("follow"); },
+        onFollowEnd: () => setCamera(null),
+        onRest: () => rest.current?.(),
+        onSay: setHanding,
+        onAway: (who, place) => setAway((a) => ({ ...a, [who]: place ?? undefined })),
+        onBusy: setBusy,
+        mayDrag: () => drags.current,
       });
-      office.current.show(latest.current.scene, latest.current.speaker);
-      setLoaded("scene");
-    }).catch(() => { if (live) setLoaded("failed"); });
-    return () => { live = false; office.current?.dispose(); office.current = null; };
-  }, [reduced, gl, dark]);
+      if (!made) return;
+      office.current = made;
+      // Chosen while it was being made.
+      made.quality(firstQuality.current);
+      if (intro) setCamera("intro");
+      latest.current?.();
+      at(2);
+      await made.ready;
+      if (!on) return;
+      at(3);
+      await seconds(Math.max(0, LOAD.least - (performance.now() - shown) / 1000) + LOAD.last);
+      if (on) setLoaded("scene");
+    };
+    build().catch(() => { if (on) setLoaded("failed"); });
+    // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
+    return () => { on = false; clearTimeout(late); office.current?.dispose(); office.current = null; setLoaded("loading"); setLoad(START); setCamera(null); setHanding(null); setAway({}); };
+  }, [flat, gl, dark]);
+  const parted = () => {
+    setLoad((l) => ({ ...l, gone: true }));
+    if (camera !== "intro") return;
+    office.current?.fly();
+    introSeen(session);
+  };
+  // "Skip intro" goes away with the intro: whoever was on it stays in the office, so Esc still reaches it.
+  useEffect(() => {
+    if (camera !== "intro") return;
+    return () => { if (document.activeElement === document.body) root?.parentElement?.focus(); };
+  }, [camera, root]);
 
   // Draw the wall screen once the scene is up, and again whenever its words change.
   const dashRef = useRef(dash);
   useEffect(() => { dashRef.current = dash; });
-  useEffect(() => { if (mode === "scene") office.current?.dash(dashRef.current); }, [mode, dashKey]);
+  useEffect(() => { if (up) office.current?.dash(dashRef.current); }, [up, dashKey]);
 
+  const piled = runs?.others.length ?? 0;
+  useEffect(() => { if (up) office.current?.pile(piled); }, [up, piled]);
+  useEffect(() => { if (up && screens && !pending) office.current?.screens(screens); }, [up, screens, pending]);
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
-  useEffect(() => { if (mode === "scene") office.current?.follow(bubbleEl.current); }, [mode]);
+  useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
 
-  // Esc belongs to the office's screen (PRD 0.90): it closes the office back to 2D. A desk's POV, a panel, the cinematic
-  // and the wall screen each return to the top view by their own button.
-
-  const note = mode === "still" ? t("office.still") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
+  /** Whom the card can send to a corner: an agent this run has nothing for. Work takes the open menu away with it. */
+  const idle = live && !full && camera !== "dash" && card && isAgent(card) && scene.who[card].place === "desk" && scene.who[card].doing === "idle" ? card : null;
+  if (menu === "send" && !idle) setMenu(null);
+  /** What they do on the run, in the network's words; away from the desk, where they are taking a break. */
+  const statusOf = (w: OfficeWho) => { const at = isAgent(w) ? away[w] : undefined; return at ? t(at === "stroll" ? "office.stroll" : "office.break", { place: at === "stroll" ? "" : t(`office.spot.${at}`).toLowerCase() }) : status[w]; };
+  const others = runs?.others ?? [];
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
-  const card = (w: OfficeWho) => officeCard(t, scene, w, { status: status[w], run });
-  const live = mode === "scene";
-  const step = (by: 1 | -1) => inspect(stepDesk(panel && isAgent(panel) ? panel : null, by));
-  const shown = hover && !panel && !following && !atDash ? hover : null;
-  // The hover card is placed like the bubble (boxOver): over the head, kept inside the canvas.
-  const hoverEl = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = hoverEl.current, box = host.current;
-    if (!el || !box || !shown) return;
-    const at = boxOver({ ...shown.at, behind: false }, { w: el.offsetWidth, h: el.offsetHeight }, { w: box.clientWidth, h: box.clientHeight });
-    if (at) el.style.transform = `translate(${at.x}px, ${at.y}px)`;
-  });
+  const named: Pickable | null = live && !full && !camera ? busy ?? keyed ?? hover : null;
+  useEffect(() => { office.current?.tag(tagEl.current, named); }, [named]);
+  const [stop, setStop] = useState<OfficeWho | "pile" | null>(null);
+  /** The keyboard's stops: everyone in the room, then the other requests' papers on the table. */
+  const stops: (OfficeWho | "pile")[] = others.length ? [...present, "pile"] : present;
+  const at = stop && stops.includes(stop) ? stop : present[0]!;
+
+  const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
+  const need = needOf(t, scene, waiting), tone = stageTone(scene);
+  const opens = mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
+  const hidden = full && "invisible";
+  /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
+  const tunable = !reduced && gl && loaded !== "failed";
+  const items = tunable || !!onReplay || others.length > 0 || !!runs?.auto;
+  const otherItems = runs && others.map((r) => <DropdownMenuItem key={r.runId} onSelect={() => change(() => runs.pick(r.runId))}><span className="truncate">{r.name}</span></DropdownMenuItem>);
+  const otherWords = t(others.length === 1 ? "office.otherRun" : "office.otherRuns", { n: others.length });
   return (
-    <section data-slot="office" data-mode={mode} aria-labelledby="office-stage" className="relative size-full overflow-hidden bg-tray">
-      <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-3 p-4">
-        <h3 id="office-stage" className="m-0 rounded-md border border-line bg-card px-3 py-1.5 text-title-3 text-fg shadow-overlay">{t(`office.stage.${scene.stage}`)}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          {extra}
-          {live && <>
-            <Button type="button" variant="secondary" onClick={() => step(-1)} data-slot="office-desk-prev"><Icon icon={ChevronLeftIcon} />{t("office.deskPrev")}</Button>
-            <Button type="button" variant="secondary" onClick={() => step(1)} data-slot="office-desk-next">{t("office.deskNext")}<Icon icon={ChevronRightIcon} /></Button>
+    <section ref={setRoot} data-slot="office" data-mode={mode} data-full={full || undefined} aria-labelledby="office-stage" className="relative size-full overflow-hidden bg-tray">
+      <div className="sr-only">
+        <h3 id="office-stage">{stageText(t, scene)}</h3>
+        <p aria-live="polite">{t("net.now")} · {narration}</p>
+        <p aria-live="polite" data-slot="office-handing">{line ? `${nameOf(t, handing.who)} · ${line}` : ""}</p>
+      </div>
+      <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
+
+      <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", load.slow && !live && "z-30", hidden)}>
+        <div data-slot="office-title" className={cn(BAR, "max-w-full pr-3")}>
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} data-slot="office-close" aria-label={t("office.close")} title={t("office.close")}><Icon icon={ArrowLeftIcon} /></Button>
+          <span aria-hidden="true" className="h-5 w-px bg-line" />
+          <span aria-hidden="true" className={cn("ml-2 size-2 shrink-0 rounded-full", TONE[tone])} />
+          <span className="min-w-0 truncate text-label text-fg" title={run || undefined}>{title || t(scene.stage === "rest" && !opens ? "office.noRun" : "office.title")}</span>
+          <span className="shrink-0 text-body-sm text-fg-3">{opens ? t("office.loading") : stageWord(t, scene)}</span>
+        </div>
+        {live && camera === "follow" ? (
+          <div data-slot="office-following" className={LINE}>{t("office.following")}<Button type="button" size="sm" variant="secondary" onClick={toOffice}>{t("office.skip")}</Button></div>
+        ) : live && camera === "dash" ? (
+          <div data-slot="office-dash-back" className={LINE}>{t("office.dash.title")}<BackButton onBack={back} label={t("office.back")} /></div>
+        ) : need && !opens && !replay ? (
+          <div data-slot="office-need" className={LINE}>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-degraded-mark" />
+            <span className={onOpenDecision ? undefined : "pr-2"}>{need}</span>
+            {onOpenDecision && <Button type="button" size="sm" onClick={() => onOpenDecision(scene.turn!)}>{t("office.openDecision")}</Button>}
+          </div>
+        ) : null}
+        {runs?.urgent && (
+          <div role="status" data-slot="office-urgent" className={LINE}>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-degraded-mark" />{t("office.urgent", { run: runs.urgent.name })}
+            <Button type="button" size="sm" variant="secondary" onClick={() => change(runs.urgent!.show)}>{t("office.showIt")}</Button>
+          </div>
+        )}
+        {(note ?? why) && <p data-slot="office-note" className={cn(LINE, "m-0 pr-3 text-fg-2")}>{note ?? why}</p>}
+        {gap && !opens && (
+          <div role="alert" data-slot="office-gap" className={LINE}><span className={gap.retry ? undefined : "pr-2"}>{gap.text}</span>
+            {gap.retry && <Button type="button" size="sm" variant="secondary" onClick={gap.retry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
+          </div>
+        )}
+      </div>
+
+      {(items || (runs && runs.total > 1)) && (
+        <div data-slot="office-tools" className={cn(BAR, "absolute top-5 right-5 z-10", hidden)}>
+          {runs && runs.total > 1 && <>
+            <Button type="button" variant="ghost" onClick={() => change(runs.next)} data-slot="office-next-run">
+              {t("office.nextRun")}<span className="font-normal text-fg-3">{t("office.runOf", { n: runs.at, total: runs.total })}</span><Icon icon={ChevronRightIcon} />
+            </Button>
+            {items && <span aria-hidden="true" className="h-5 w-px bg-line" />}
           </>}
-          <Button type="button" variant="secondary" onClick={onClose} data-slot="office-close" className="shadow-overlay">
-            <Icon icon={ArrowLeftIcon} />{t("office.close")}
-          </Button>
+          {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
+          {items && (
+            <DropdownMenu open={menu === "more"} onOpenChange={(on) => { if (on) setListing(false); setMenu(on ? "more" : null); }}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" data-slot="office-more" aria-label={t("office.more")} title={t("office.more")}><Icon icon={MoreIcon} /></Button>
+              </DropdownMenuTrigger>
+              {/* Inside the office: a full-screen element shows nothing that sits in <body>. */}
+              {listing && others.length > 0 ? <DropdownMenuContent container={root} align="end" data-slot="office-others" className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">{otherItems}</DropdownMenuContent> : <DropdownMenuContent container={root} align="end" className="w-56">
+                {canReplay && <DropdownMenuItem onSelect={() => office.current?.replay()}><Icon icon={RefreshIcon} />{t("office.replay")}</DropdownMenuItem>}
+                {onReplay && <DropdownMenuItem onSelect={() => { setPaused(false); setSpeed(1); change(onReplay); }}>{t("office.film.start")}</DropdownMenuItem>}
+                {tunable && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>{t("office.quality")}<span className="text-fg-3">{t(`office.quality.${quality}`)}</span></DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup value={quality} onValueChange={(q) => { setQuality(q as Quality); writeQuality(() => window.localStorage, q as Quality); }}>
+                        {QUALITIES.map((q) => <DropdownMenuRadioItem key={q} value={q}>{t(`office.quality.${q}`)}</DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                {runs && others.length > 0 && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>{otherWords}</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">
+                      {otherItems}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                {runs?.auto && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => change(runs.auto!)}>{t("office.backAuto")}</DropdownMenuItem></>}
+              </DropdownMenuContent>}
+            </DropdownMenu>
+          )}
         </div>
-      </div>
-      <div className="absolute inset-0">
-        <div className="absolute inset-0">
-          <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("size-full", mode !== "scene" && mode !== "loading" && "hidden")} />
-          {live && (
-            <div ref={bubbleEl} data-slot="office-bubble" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
-              {bubble && <SpeechBubble key={bubble.key} who={bubble.who} name={deskRole(t, { role: OFFICE_ROLE[bubble.who] })} text={bubble.text} />}
-            </div>
-          )}
-          {live && shown && (
-            <div ref={hoverEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none absolute top-0 left-0 pb-2">
-              {shown.who === "dash" ? <HoverCard who={null} title={t("office.dash.hover")} lines={[]} /> : <HoverCard who={shown.who} {...card(shown.who)} />}
-            </div>
-          )}
-          {live && following && (
-            <div data-slot="office-following" className="absolute top-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-card py-1 pr-1 pl-3 shadow-overlay">
-              <span className="text-body-sm text-fg">{t("office.following")}</span>
-              <Button type="button" size="sm" variant="secondary" onClick={back}>{t("office.skip")}<Icon icon={ArrowRightIcon} /></Button>
-            </div>
-          )}
-          {live && atDash && (
-            <div data-slot="office-dash-back" className="absolute top-20 left-4">
-              <DashBack onBack={back} />
-            </div>
-          )}
-          {live && panel && (
-            <DeskPanel who={panel} {...card(panel)} said={said[panel]?.recent?.[0]?.text ?? null}
-              turn={scene.chair === panel}
-              onBack={back}
-              onSeeWork={isAgent(panel) && onSeeWork ? () => onSeeWork(panel) : undefined}
-              onOpenDecision={scene.chair === panel && onOpenDecision ? () => onOpenDecision(panel) : undefined}
-              onReplay={panel === "owner" && scene.who.owner.place === "table" ? () => office.current?.replay() : undefined} />
-          )}
-          {mode !== "scene" && (
-            <div className="absolute inset-0 grid place-items-center px-80 py-24">
-              <OfficeStill scene={scene} className={mode === "loading" ? "opacity-60" : undefined} />
-            </div>
-          )}
-          {mode === "loading" && <p role="status" className="absolute top-20 left-4 m-0 rounded-md bg-card px-3 py-1.5 text-caption text-fg-3 shadow-overlay">{t("office.loading")}</p>}
+      )}
+      {full && (
+        <div className={cn(BAR, "absolute top-5 right-5 z-10")}>
+          <BackButton onBack={leaveFull} label={t("office.full.exit")} icon={<Icon icon={ExitFullViewIcon} />} slot="office-full-exit" />
         </div>
-        <div className="pointer-events-none absolute top-20 right-4 bottom-20 z-10 flex items-start">
-        <aside aria-labelledby="office-roster" className="scroll-quiet pointer-events-auto grid max-h-full w-72 content-start gap-2 overflow-y-auto rounded-lg border border-line bg-card p-3 shadow-overlay">
-          <h4 id="office-roster" className="m-0 text-label text-fg">{t("office.roster")}</h4>
-          <ul className="m-0 grid list-none gap-1.5 p-0">
-            {present.map((w) => {
-              const c = card(w);
-              const lines = <>
-                <span className="flex items-center gap-2 text-fg"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT[scene.who[w].doing])} />{c.title}</span>
-                <span className="pl-4 text-caption text-fg-3">{c.lines.join(" · ")}</span>
-              </>;
-              return (
-                <li key={w} data-who={w} className="grid text-body-sm">
-                  {live ? (
-                    <button type="button" ref={(el) => { if (el) roster.current.set(w, el); else roster.current.delete(w); }}
-                      aria-label={t("office.inspect", { who: c.title })} aria-describedby={`office-card-${w}`}
-                      aria-pressed={panel === w}
-                      className={cn("-mx-1.5 grid rounded-sm px-1.5 py-0.5 text-left hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", panel === w && "bg-tray")}
-                      onFocus={() => { const at = office.current?.where(w); if (at) setHover({ who: w, at }); }}
-                      onBlur={() => setHover(null)}
-                      onClick={() => inspect(w)}>
-                      {lines}
-                      <span id={`office-card-${w}`} className="sr-only">{c.lines.join(". ")}</span>
-                    </button>
-                  ) : lines}
-                </li>
-              );
-            })}
-          </ul>
-          {bubble && (
-            <p className="m-0 grid gap-0.5 text-body-sm" data-slot="office-said">
-              <span className="text-caption text-fg-3">{t("office.said")}</span>
-              <span className="text-fg"><span className="font-medium">{deskRole(t, { role: OFFICE_ROLE[bubble.who] })}</span> · {bubble.text}</span>
-            </p>
-          )}
-          <p className="m-0 flex items-center gap-2 text-body-sm text-fg-2" data-slot="office-ci-text">
-            <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", scene.ci === "pass" ? "bg-healthy-mark" : scene.ci === "fail" ? "bg-down-mark" : scene.ci === "run" ? "bg-progress-mark" : "bg-unknown-mark")} />
-            {t(`office.ci.${scene.ci}`)}
-          </p>
-        </aside>
+      )}
+
+      <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible", live && !load.gone && NEAR)} />
+      {!still && !load.gone && <OfficeLoader step={load.step} slow={load.slow} leaving={live} onGone={parted} />}
+      {replay && !opens && (
+        <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 w-max -translate-x-1/2 pl-3", hidden)}>
+          <span className="max-w-md truncate text-label text-fg" title={narration}>{narration}</span>
+          <span className="mr-1 shrink-0 text-body-sm text-fg-3">{t("office.runOf", { n: replay.at, total: replay.total })}</span>
+          {live && <>
+            <Button type="button" variant="ghost" onClick={() => setPaused(!paused)} data-slot="office-replay-pause">{t(paused ? "office.film.play" : "office.film.pause")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} data-slot="office-replay-speed" aria-label={t("office.film.speed", { n: speed })} title={t("office.film.speed", { n: speed })}>{speed}×</Button>
+          </>}
+          {replay.next && <Button type="button" variant="ghost" onClick={(e) => {
+            // The last scene has no next one: the keyboard goes on to the way out.
+            if (replay.at + 1 === replay.total) e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-slot="office-replay-leave"]')?.focus();
+            office.current?.settle(); setPaused(false); replay.next!();
+          }} data-slot="office-replay-next">{t("office.film.next")}<Icon icon={ChevronRightIcon} /></Button>}
+          <Button type="button" variant="ghost" size="icon" onClick={leaveReplay} data-slot="office-replay-leave" aria-label={t("office.film.leave")} title={t("office.film.leave")}><Icon icon={CloseIcon} /></Button>
         </div>
+      )}
+      {live && load.gone && camera === "intro" && !full && (
+        <Button type="button" variant="secondary" onClick={toOffice} data-slot="office-intro-skip" className="absolute right-5 bottom-5 z-10 animate-fade">{t("office.intro.skip")}</Button>
+      )}
+      {live && (
+        <div ref={bubbleEl} data-slot="office-bubble" data-who={bubble?.who} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
+          {bubble && !camera && <SpeechBubble key={bubble.key} dot={dotOf(bubble.who, scene)} name={nameOf(t, bubble.who)} text={bubble.text} />}
+        </div>
+      )}
+      {live && (
+        <div ref={tabletEl} data-slot="office-tablet" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-1">
+          {told?.table && !camera && !full && (
+            <div className="grid max-w-64 gap-0.5 rounded-md bg-card px-3 py-2 shadow-overlay"><span className="text-label text-fg">{told.table.title}</span><span className="line-clamp-4 text-body-sm text-fg-2">{told.table.text}</span></div>
+          )}
+        </div>
+      )}
+      {live && (
+        <div ref={folderEl} data-slot="office-folder" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-1">
+          {told?.tag && !camera && !full && !handing && (
+            <span className="flex max-w-64 items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label text-fg shadow-overlay"><span className={cn("size-2 shrink-0 rounded-full", TAG[told.tag.tone])} />{told.tag.text}</span>
+          )}
+        </div>
+      )}
+      {live && (
+        <div ref={tagEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
+          {named && (
+            <span className={cn("flex items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label whitespace-nowrap text-fg shadow-overlay", keyed === named && "outline-2 outline-primary")}>
+              {named !== "dash" && named !== "pile" && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
+              {named === "dash" ? t("office.dash.hover") : named === "pile" ? otherWords : deskRole(t, { role: OFFICE_ROLE[named] })}
+              {busy === named && <span className="font-normal text-fg-3">{t("office.busy")}</span>}
+            </span>
+          )}
+        </div>
+      )}
+      {still && (
+        <div className="absolute inset-0 grid place-items-center py-24 pr-88 pl-16">
+          <OfficeStill scene={scene} folder={told?.story.folder?.at} others={others.length} />
+        </div>
+      )}
+
+      {/* Who is where: for screen readers and the keyboard; in view only over the still picture, where nobody can be pointed at. */}
+      <div role="toolbar" aria-orientation="vertical" aria-label={t("office.roster")} data-slot="office-roster"
+        className={cn(still ? "scroll-quiet absolute top-20 right-5 bottom-5 z-10 grid h-fit max-h-full w-72 content-start gap-1.5 overflow-y-auto rounded-lg bg-card p-3 shadow-overlay" : "sr-only", full && "invisible")}
+        onKeyDown={(e) => {
+          const to = arrowTo(stops, at, e.key);
+          if (!to) return;
+          e.preventDefault();
+          e.currentTarget.querySelector<HTMLElement>(`[data-who="${to}"]`)?.focus();
+        }}>
+        {present.map((w) => {
+          const c = officeCard(t, scene, w, { status: statusOf(w), run, elsewhere: elsewhere[w] });
+          return (
+            <button key={w} type="button" data-who={w} tabIndex={w === at ? 0 : -1} aria-label={t("office.inspect", { who: c.title })} aria-describedby={`office-who-${w}`} aria-pressed={card === w}
+              className={cn("-mx-1.5 grid rounded-sm px-1.5 py-0.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", card === w && "bg-tray")}
+              onFocus={() => { setStop(w); setKeyed(w); }} onBlur={() => setKeyed(null)} onClick={() => choose(w)}>
+              <span className="flex items-center gap-2 text-fg"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT[scene.who[w].doing])} />{c.title}</span>
+              <span id={`office-who-${w}`} className="pl-4 text-caption text-fg-3">{c.lines.join(" · ")}</span>
+            </button>
+          );
+        })}
+        {told?.table && <p className="m-0 text-body-sm text-fg" data-slot="office-table-words"><span className="font-medium">{told.table.title}</span> · {told.table.text}</p>}
+        {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
+        {last && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, last.who)} · {last.text}</p>}
+        {others.length > 0 && (
+          <button type="button" data-who="pile" data-slot="office-others-text" tabIndex={at === "pile" ? 0 : -1} aria-haspopup="menu"
+            className="-mx-1.5 rounded-sm px-1.5 py-0.5 text-left text-body-sm text-fg-2 hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+            onFocus={() => { setStop("pile"); setKeyed("pile"); }} onBlur={() => setKeyed(null)} onClick={() => choose("pile")}>{otherWords}</button>
+        )}
+        <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
+        {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>
-      <div className="absolute right-80 bottom-4 left-4 z-10 grid justify-items-start gap-2">
-        {note && <p className="m-0 rounded-md bg-card px-3 py-1.5 text-body-sm text-fg-3 shadow-overlay" data-slot="office-note">{note}</p>}
-        <p className="m-0 rounded-md border-l-2 border-progress-ink bg-card px-3 py-2 text-body text-fg shadow-overlay" aria-live="polite"><span className="font-medium">{t("net.now")}</span> · {narration}</p>
-      </div>
+
+      {card && !full && camera !== "dash" && (
+        <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: statusOf(card), net, now: narration, cost: costs?.[card], elsewhere: elsewhere[card] })} onClose={closeCard}
+          watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" && !away[card] ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
+          send={idle ? {
+            root, open: menu === "send", onOpen: (on) => setMenu(on ? "send" : null), away: away[idle] ?? null,
+            places: () => office.current?.places(idle) ?? null, to: (place) => {
+              const went = office.current?.send(idle, place);
+              if (!went) setBusy(idle);
+              setSentTo(`${nameOf(t, idle)}: ${!went ? t("office.busy") : place ? t("office.break", { place: t(`office.spot.${place}`).toLowerCase() }) : t("office.spot.desk")}`);
+            },
+          } : undefined}
+          onSeeWork={onSeeWork ? () => onSeeWork(card) : undefined}
+          onOpenDecision={scene.turn === card && onOpenDecision ? () => onOpenDecision(card) : undefined} />
+      )}
     </section>
   );
 }
 
+/** Whoever a bubble belongs to: someone in the room, the checks' rack or the release lamp. */
+type Speaker = OfficeWho | "rack" | "release";
+interface Spoken { who: Speaker; text: string; key: string }
+const nameOf = (t: T, who: Speaker): string => who === "rack" ? t("net.role.CI") : who === "release" ? t("office.release") : deskRole(t, { role: OFFICE_ROLE[who] });
+const dotOf = (who: Speaker, scene: OfficeScene): string => who === "rack" ? CI[scene.ci] : who === "release" ? LAMP[scene.release] : ROLE_DOT[who];
+const folderPlace = (t: T, at: FolderAt): string => isDesk(at) ? t("office.folder.desk", { who: deskRole(t, { role: OFFICE_ROLE[at] }) }) : t(`office.folder.${at}`);
+
 /** The bubble over a speaker's head: their role with its dot, then the line, typed one word after another (CSS only). */
-function SpeechBubble({ who, name, text }: { who: OfficeWho; name: string; text: string }) {
+function SpeechBubble({ dot, name, text }: { dot: string; name: string; text: string }) {
   const words = text.split(/\s+/).filter(Boolean);
   return (
     <div className="grid max-w-64 gap-0.5 rounded-md border border-line bg-card px-3 py-2 shadow-overlay">
-      <span className="flex items-center gap-1.5 text-caption text-fg-2"><span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />{name}</span>
+      <span className="flex items-center gap-1.5 text-caption text-fg-2"><span className={cn("size-2 shrink-0 rounded-full", dot)} />{name}</span>
       <span className="typed-text text-body-sm text-fg">
         {words.map((w, i) => <Fragment key={i}>{i > 0 && " "}<span data-word style={{ "--i": i } as CSSProperties}>{w}</span></Fragment>)}
       </span>
@@ -266,52 +535,70 @@ function SpeechBubble({ who, name, text }: { who: OfficeWho; name: string; text:
   );
 }
 
-/** The hover card over someone's head (§12.12.7): role with its dot, then status, run, and a turn. Mirrors the roster. */
-function HoverCard({ who, title, lines }: { who: OfficeWho | null; title: string; lines: string[] }) {
-  return (
-    <div className="grid max-w-64 gap-0.5 rounded-md border border-line bg-card px-3 py-2 shadow-overlay">
-      <span className="flex items-center gap-1.5 text-label text-fg">{who && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />}{title}</span>
-      {lines.map((l, i) => <span key={i} className="text-caption text-fg-2">{l}</span>)}
-    </div>
-  );
-}
-
-/**
- * The small panel of a desk's POV, or of a person (§12.12.6, §12.12.7): the card's words, the desk's latest line, and the
- * ways on: the full 2D view, the decision, the Owner's arrival again, and back to the top view (also Esc).
- */
-function DeskPanel({ who, title, lines, said, turn, onBack, onSeeWork, onOpenDecision, onReplay }: {
-  who: OfficeWho; title: string; lines: string[]; said: string | null; turn: boolean;
-  onBack: () => void; onSeeWork?: () => void; onOpenDecision?: () => void; onReplay?: () => void;
+/** The card of whoever was chosen (§12.12.7, 1.06), bottom left: who, what they do, whose work reached them and who gets theirs, the cost, and the two ways on. */
+function WhoCard({ who, detail: d, watching, send, onClose, onWatch, onSeeWork, onOpenDecision }: {
+  who: OfficeWho; detail: OfficeDetail; watching: boolean; send?: SendTo; onClose: () => void; onWatch?: () => void; onSeeWork?: () => void; onOpenDecision?: () => void;
 }) {
   const t = useT();
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus(); }, [who]);
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => { close.current?.focus(); }, []);
   return (
-    <div role="region" aria-labelledby="office-panel-title" data-slot="office-panel" data-who={who}
-      className="absolute bottom-20 left-4 grid w-80 gap-2 rounded-lg border border-line bg-card p-3 shadow-overlay">
-      <div className="flex items-start justify-between gap-2">
-        <h4 id="office-panel-title" className="m-0 flex items-center gap-1.5 text-label text-fg"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />{title}</h4>
-        <Button ref={first} type="button" size="sm" variant="ghost" onClick={onBack} aria-label={t("office.back")}><Icon icon={CloseIcon} /></Button>
+    <div role="region" aria-labelledby="office-card-title" data-slot="office-card" data-who={who} className="absolute bottom-5 left-5 z-10 grid w-80 animate-fade gap-2 rounded-lg bg-card p-4 shadow-overlay">
+      <div className="flex items-center justify-between gap-2">
+        <h4 id="office-card-title" className="m-0 text-title-3 text-fg">{d.title}</h4>
+        <Button ref={close} type="button" size="icon-sm" variant="ghost" onClick={onClose} aria-label={t("office.close.card")} title={t("office.close.card")}><Icon icon={CloseIcon} /></Button>
       </div>
-      <ul className="m-0 grid list-none gap-0.5 p-0">
-        {lines.map((l, i) => <li key={i} className="text-body-sm text-fg-2">{l}</li>)}
-      </ul>
-      {said && <p className="m-0 grid gap-0.5 text-body-sm"><span className="text-caption text-fg-3">{t("office.said")}</span><span className="text-fg">{said}</span></p>}
-      <div className="flex flex-wrap gap-2">
-        {turn && onOpenDecision && <Button type="button" size="sm" variant="link" onClick={onOpenDecision}>{t("office.openDecision")}<Icon icon={ArrowRightIcon} /></Button>}
-        {onSeeWork && <Button type="button" size="sm" variant="link" onClick={onSeeWork}>{t("office.fullView")}<Icon icon={ArrowRightIcon} /></Button>}
-        {onReplay && <Button type="button" size="sm" variant="secondary" onClick={onReplay}><Icon icon={RefreshIcon} />{t("office.replay")}</Button>}
-        <Button type="button" size="sm" variant="secondary" onClick={onBack}><Icon icon={ArrowLeftIcon} />{t("office.back")}</Button>
-      </div>
+      <p className="m-0 flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", DOT[d.tone])} />{d.status}</p>
+      <p className="m-0 text-body-sm text-fg-2">{d.doing}</p>
+      {d.rows.length > 0 && (
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-tray px-3 py-2 text-body-sm">
+          {d.rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 text-fg">{v}</dd></div>)}
+        </dl>
+      )}
+      {(onOpenDecision || onWatch || send || (d.work && onSeeWork)) && (
+        <div className="mt-1 flex flex-wrap gap-2">
+          {onOpenDecision && <Button type="button" onClick={onOpenDecision}>{t("office.openDecision")}</Button>}
+          {onWatch && <Button type="button" onClick={onWatch} data-slot="office-watch">{t(watching ? "office.back" : "office.watch")}</Button>}
+          {send && !watching && <SendMenu {...send} />}
+          {d.work && onSeeWork && <Button type="button" variant="secondary" onClick={onSeeWork}>{t("net.panel.seeWork")}<Icon icon={ArrowRightIcon} /></Button>}
+        </div>
+      )}
     </div>
   );
 }
 
-/** In front of the wall screen (§12.12.7a): one way back to the office, focused so Enter or Esc returns. */
-function DashBack({ onBack }: { onBack: () => void }) {
+interface SendTo {
+  root: HTMLElement | null; open: boolean; onOpen: (on: boolean) => void;
+  /** The corner or stroll they are at or on the way to: "Back to their desk" is one of the ways then. */
+  away: Corner | "stroll" | null;
+  /** Which corners are free, asked as the menu opens; null: they have work after all. */
+  places: () => Record<Corner, PlaceState> | null;
+  to: (place: Corner | null) => void;
+}
+/**
+ * The same as dragging them there, and the only way without a mouse (§12.12.7a). A place that is taken stays in the arrow
+ * keys' round, so its reason is read out; choosing it does nothing.
+ */
+function SendMenu({ root, open, onOpen, away, places, to }: SendTo) {
   const t = useT();
+  const [at, setAt] = useState<Record<Corner, PlaceState> | null>(null);
+  return (
+    <DropdownMenu open={open} onOpenChange={(on) => { if (on) setAt(places()); onOpen(on); }}>
+      <DropdownMenuTrigger asChild><Button type="button" variant="secondary" data-slot="office-send">{t("office.send")}<Icon icon={ChevronDownIcon} /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent container={root} align="start" side="top" className="w-56">
+        {PLACES.map((p) => {
+          const why = !at ? t("office.busy") : p === away ? t("office.spot.here") : at[p] === "open" ? null : t(`office.spot.${at[p]}`);
+          return <DropdownMenuItem key={p} aria-disabled={!!why || undefined} className={why ? "text-fg-3" : undefined} onSelect={(e) => { if (why) e.preventDefault(); else to(p); }}>{t(`office.spot.${p}`)}{why && <span className="ml-auto text-fg-3">{why}</span>}</DropdownMenuItem>;
+        })}
+        {away && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => to(null)}>{t("office.spot.desk")}</DropdownMenuItem></>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The one way back from where the camera or the view went, focused so Enter or Esc returns. */
+function BackButton({ onBack, label, icon, slot }: { onBack: () => void; label: string; icon?: ReactNode; slot?: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
-  return <Button ref={ref} type="button" size="sm" variant="secondary" onClick={onBack} className="shadow-overlay"><Icon icon={ArrowLeftIcon} />{t("office.dash.back")}</Button>;
+  return <Button ref={ref} type="button" size={icon ? "default" : "sm"} variant={icon ? "ghost" : "secondary"} onClick={onBack} data-slot={slot}>{icon}{label}</Button>;
 }

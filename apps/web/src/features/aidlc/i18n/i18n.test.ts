@@ -63,11 +63,13 @@ describe("AI-DLC message catalogs", () => {
       "work.live", "work.terminal", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage",
       "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
-      "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
+      "members.col.status", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "out.triage", "out.file", "act.doc.request",
       "act.doc.spec", "hstep.request.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
       "step.live", "title.live", "stage.live", "flow.live", "out.live",
+      // The 3D office's one-word state: Triage and Live, as above.
+      "office.word.gather", "office.word.done",
       // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
       "admin.audit.title", "admin.audit.col.request", "admin.audit.quoted",
       // Settings (Q36): the AI coding tool's product name and version.

@@ -1,11 +1,13 @@
 import type { HomeSummary } from "@starterkit/shared/aidlc/home";
+import type { PlainStepKey } from "@starterkit/shared/aidlc/plain";
 import type { T } from "./i18n";
 import type { OfficeScene } from "./office-model";
+import { asksLine, heldWord } from "./office-nav";
 import { usdText } from "./run-page";
 
 /**
  * The big screen on the office wall (PRD §12.12.7a "Dashboard dinding"): today's summary with the same numbers as Home
- * (working now, waiting for a person, finished today, spent today), and the focused request's stage on six steps with
+ * (working now, waiting for a person, finished today, spent today), and the focused request's stage on the request page's own six steps with
  * what it has cost (v2 mockup; no cap since PRD 1.27). Words only; office/dash.ts draws them.
  */
 export interface Dash {
@@ -15,11 +17,14 @@ export interface Dash {
   note: string | null;
   request: string; project: string;
   steps: string[];
-  /** The step the request is on (0 to 5), 6 once live, null while parked or once stopped for good. */
+  /** The step the request is on (0 to 5), 6 once added to the app, null while parked or once stopped for good. */
   step: number | null;
   line: string;
   cost: string;
 }
+
+/** PLAIN_STEPS, held equal by the test: importing the list would pull the page's plain words into the office's own file (bundle budget). */
+export const DASH_STEPS = ["request", "plan", "planApproval", "build", "finalApproval", "added"] as const satisfies readonly PlainStepKey[];
 
 type Stage = OfficeScene["stage"];
 const STEP: Record<Stage, number | null> = {
@@ -33,7 +38,7 @@ const LINE: Record<Stage, string> = {
 /** What the screen reads of Home (the summary or its DTO, the same shape). */
 export type DashHome = { tiles: Pick<HomeSummary["tiles"], "runningByStage" | "waitingOnPeople">; runs: Pick<HomeSummary["runs"], "ended" | "spentUsd"> };
 
-export function dashOf(t: T, home: DashHome | null, run: { title: string; project: string; stage: Stage; cost: { spentUsd: number } }): Dash {
+export function dashOf(t: T, home: DashHome | null, run: Pick<OfficeScene, "stage" | "held" | "asks" | "added"> & { turn?: OfficeScene["turn"]; title: string; project: string; cost: { spentUsd: number } }): Dash {
   const tiles: Dash["tiles"] = [];
   if (home) {
     const working = Object.values(home.tiles.runningByStage).reduce((n, x) => n + (x ?? 0), 0);
@@ -48,8 +53,8 @@ export function dashOf(t: T, home: DashHome | null, run: { title: string; projec
   return {
     title: t("office.dash.title"), sub: run.project, tiles, note: home ? null : t("office.dash.none"),
     request: run.title, project: run.project,
-    steps: [0, 1, 2, 3, 4, 5].map((i) => t(`office.dash.step.${i as 0}`)),
-    step: STEP[run.stage], line: t(`office.dash.line.${LINE[run.stage] as "working"}`),
+    steps: DASH_STEPS.map((s) => t(`plain.step.${s}`)),
+    step: run.added ? DASH_STEPS.length : STEP[run.stage], line: run.held ? heldWord(t, run.held) : asksLine(t, run) ?? t(`office.dash.line.${LINE[run.stage] as "working"}`),
     cost: t("office.dash.cost", { cost: usdText(run.cost.spentUsd) }),
   };
 }

@@ -79,7 +79,7 @@ describe("the triage rule reaches the screen in the page's words", () => {
 // One thing, one word (browser check, 28 Dec 2026): Indonesian keeps "Request" (glossary), the first step is Triage, the
 // button to an agent's work reads the same everywhere, and a stopped request is "paused" in English.
 describe("one thing, one word", () => {
-  const OTHER = /^office\.|^action\.approval\.|^error\.|^side\.kill\.onRefused/; // another kind of request, or another session's block
+  const OTHER = /^action\.approval\.|^error\.|^side\.kill\.onRefused/; // another kind of request, or another session's block
   const has = (w: Record<string, string>, re: RegExp) => Object.keys(w).filter((k) => !OTHER.test(k) && re.test(w[k]!));
   it("Indonesian says request, never permintaan", () => expect(has(id, /permintaan/i)).toEqual([]));
   it("the log's sentences say request too", () => expect(Object.entries(LOG_WORDS).filter(([, w]) => /permintaan/i.test(w.id)).map(([k]) => k)).toEqual([]));

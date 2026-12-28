@@ -324,7 +324,7 @@ describe("the office says what the network says", () => {
     const closed = decideParked(systemStop(building(), "killSwitch", "On.", 20), BOSS, "close", "", 21)!;
     for (const r of [kill(building(), BOSS, "", 20)!, kill(atG1(), BOSS, "", 20)!, decideG1(atG1(), PO, "reject", "No", 5)!, decideG2(verified(), ADMIN, "reject", "No", 12)!, closed, back]) {
       const s = office(r);
-      expect([r.stage, s.stage, s.chair, s.table, s.live]).toEqual([r.stage, "ended", null, "dim", false]);
+      expect([r.stage, s.stage, s.chair, s.table, s.release]).toEqual([r.stage, "ended", null, "dim", "off"]);
       expect(Object.values(s.who).filter((w) => w.doing !== "idle" || w.place === "table")).toEqual([]);
     }
     const rec = stood(verified(), true);
@@ -336,8 +336,8 @@ describe("the office says what the network says", () => {
     expect([office(qaFail()).ci, office(sec).ci, office(ciResult(atCi(), false, 9, 1)).ci, office(atCi()).ci, office(building()).ci, office(atQa()).ci]).toEqual(["pass", "pass", "fail", "run", "off", "pass"]);
   });
   it("8. releasing is not live yet; live is", () => {
-    expect(office(releasing())).toMatchObject({ stage: "merge", live: false });
-    expect(office(live())).toMatchObject({ stage: "done", live: true });
+    expect(office(releasing())).toMatchObject({ stage: "merge", release: "off" });
+    expect(office(live())).toMatchObject({ stage: "done", release: "live" });
   });
 });
 

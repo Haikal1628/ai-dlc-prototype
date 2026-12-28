@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
+import { askQuestion, type Limit, type RunState, type Step, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { networkOf } from "./network";
 import { officeOf, type OfficeScene } from "./office-model";
+import { atG3, building, live, tell } from "./office-story.test-util";
 import type { RailRole } from "./role-rail";
 
 /** The 3D office's state (PRD §12.12.3 to 12.12.4): a pure function of the run's steps and its network, never made up. */
@@ -77,8 +78,28 @@ describe("officeOf: the storyboard stage from the run's step", () => {
     expect(p.chair).toBe("approver");
     expect(placeOf(p)).toMatchObject({ approver: "table", owner: "out", builder: "table" });
     expect(office("ci", { stopped: true }).chair).toBe("owner");
-    expect(office(null).live).toBe(true);
-    expect(office("g2").live).toBe(false);
+    expect(office(null).release).toBe("live");
+    expect(office("g2").release).toBe("off");
+  });
+});
+
+describe("nobody works on the request: it waits for its turn, or the worker is off", () => {
+  const held = (at: StepKey | null, why: "queued" | "workerOff", o: { stopped?: boolean } = {}) => { const steps = flow(at, o); return officeOf(steps, networkOf(steps, L()), { held: why }); };
+  const all = (s: OfficeScene) => Object.values(s.who);
+  it("no one is at work, at the console or gathered, and the checks' lamp doesn't blink", () => {
+    for (const why of ["queued", "workerOff"] as const) for (const at of ["triage", "planning", "building", "ci", "qa", "merge"] as const) {
+      const s = held(at, why);
+      expect(s.held, at).toBe(why);
+      expect(all(s).filter((w) => w.doing === "work" || w.place === "console" || w.place === "table"), `${why} ${at}`).toEqual([]);
+      expect([s.ci === "run", s.table], at).toEqual([false, "dim"]);
+    }
+  });
+  it("whoever had the step is free while the request queues, and waits at their desk while the worker is off", () => {
+    expect(held("building", "queued").who.builder).toEqual({ place: "desk", doing: "idle" });
+    expect(held("building", "workerOff").who.builder).toEqual({ place: "desk", doing: "wait" });
+  });
+  it("a person's turn, a pause and an end need no one at work: they stay as they are", () => {
+    for (const [at, o] of [["g1", {}], ["g2", {}], ["ci", { stopped: true }], [null, {}]] as const) expect(held(at, "workerOff", o)).toEqual({ ...office(at, o), held: null });
   });
 });
 
@@ -96,10 +117,28 @@ describe("office layout: one seat each, none on another", () => {
     expect(officeOf(steps, net, { applying: null }).chair).toBe("approver");
   });
 
+  it("paused while a merge or a test lock still waits: the person's turn is back, their chair lit (Haikal, 28 Dec)", () => {
+    for (const applying of ["merge", "lock"] as const) {
+      const steps = flow("g2", { stopped: true }), s = officeOf(steps, networkOf(steps, L()), { applying });
+      expect([s.stage, s.table, s.turn !== null, s.chair]).toEqual(["parked", "turn", true, s.turn]);
+      expect(s.who[s.turn!]).toEqual({ place: "table", doing: "wait" });
+    }
+  });
+
   it("desk seats and table chairs are each at least 0.5 m apart", async () => {
     const { deskSeat, tableSeat, DESKS } = await import("./office-layout");
     const { OFFICE_WHO } = await import("./office-model");
     const spots = [...Object.keys(DESKS).map((k) => deskSeat(k as keyof typeof DESKS)), ...OFFICE_WHO.map(tableSeat)];
     for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("a person asked something in the middle of a stage", () => {
+  const asks = (r: RunState) => { const s = tell(r).scene; return [s.stage, s.turn, s.asks, s.added]; };
+  it("an open question, the release approval, and neither while the agents work or once live", () => {
+    expect(asks(askQuestion(building(), "Builder", { text: "Which date?", options: ["Sent", "Paid"], blocking: true }, 8))).toEqual(["build", "owner", "question", false]);
+    expect(asks(atG3())).toEqual(["merge", "owner", "release", true]);
+    expect(asks(building()).slice(1)).toEqual([null, null, false]);
+    expect(asks(live()).slice(1)).toEqual([null, null, false]);
   });
 });

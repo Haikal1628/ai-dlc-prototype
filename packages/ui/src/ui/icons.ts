@@ -138,6 +138,8 @@ export {
   SecurityCheckIcon as RoleSecurityIcon, // Security Engineer: a shield
   CheckListIcon as RoleQaIcon, // QA Engineer: a checklist
   PowerIcon as StopAiIcon, // the AI-DLC kill switch row in the sidebar (PRD 0.84): stop AI, AI stopped
+  ArrowExpand01Icon as FullViewIcon, // the 3D office with nothing over it (Full view)
+  ArrowShrink01Icon as ExitFullViewIcon,
   CubeIcon as OfficeIcon, // the AI-DLC sidebar row into the 3D office (PRD 0.93): View in 3D
   Settings02Icon as SettingsIcon, // the Admin group's Settings menu (Q12, PRD "Area admin"): ground rules, AI helpers, kill switch
 } from "@hugeicons/core-free-icons";
