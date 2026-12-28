@@ -12,6 +12,7 @@ import type { ToolCall } from "../src/figma-log";
 import { UI_RULES_FIRST, UI_SKILLS } from "../src/prompts";
 import { drawDesign, FIGMA_DRAW_TOOLS, FIGMA_MCP, type FigmaJob } from "../src/figma";
 import { figmaAddress, pngSize, PICTURE_MAX_BYTES, type Download } from "../src/figma-pictures";
+import { sh } from "../src/proc";
 import { SCRATCH, track } from "./helpers";
 
 /** Fake agents and a fake downloader only: nothing here starts the CLI, reaches Figma or opens a connection. */
@@ -47,6 +48,8 @@ const RUN_DIR = ".aidlc/runs/7/", RULES = ".aidlc/runs/7/antislop";
 type Read = { id: string; nodes: number; loose: unknown[]; unsure: unknown[]; pairs: Record<string, unknown> };
 /** The script's answer as Figma gave it in the real file (28 Dec 2026), here for made-up frames. */
 const readings = (): Read[] => [...nodeOf.values()].map((id) => ({ id, nodes: 31, loose: [0], unsure: [0], pairs: { "text #3b2a1e none #fbf7ef": [13, "2:271"], "control none #2f5d3a #fbf7ef": [1, "I2:281;2:4"], "text #ffffff none #2f5d3a": [1, "I2:281;2:5"] } }));
+/** The field edges the real file had: too faint against the page. */
+const lowReadings = () => readings().map((x, i) => (i < 2 ? { ...x, loose: [i, ...(i ? ["2:40"] : [])], pairs: { "control #d8cbb8 #ffffff #fbf7ef": [2, "I2:273;2:18"] } } : x));
 const reading = (frames: unknown = readings(), code = checkScript([...nodeOf.values()])): Use => ({ name: f("use_figma"), input: { fileKey: KEY, code, description: "Read colours and text styles" }, result: { frames } });
 
 const chunk = (type: string, data: Buffer) => {
@@ -60,15 +63,22 @@ function png(w = 2, h = 3): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", Buffer.from([1, 2, 3])), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** A fake CLI: the first call draws, the second runs the check, the third asks for the pictures. */
-function fake(draw: string, pictures: string = log(shots()), exit = 0, check: string = log([reading()], { total_cost_usd: 0 })) {
-  const calls: { args: string[]; cwd: string; files: string[] }[] = [];
+const version = (over: Partial<Use> = {}): Use => ({ name: f("save_file_version"), input: { fileKey: KEY, title: "Before the next design", description: "Kept" }, result: { fileKey: KEY, versionId: "9" }, ...over });
+/** Which of a job's calls this is, by the tools it may use. */
+const kind = (args: string[]) => {
+  const a = opt(args, "--allowedTools")!;
+  return a.includes("create_new_file") ? "create" : a.includes("save_file_version") ? "version" : a.includes("Read") ? "draw" : a.includes("get_variable_defs") ? "repair" : a.includes("use_figma") ? "check" : "pictures";
+};
+/** A fake CLI. `check`: one answer for every check, or one for each. `more`: the calls around the drawing. */
+function fake(draw: string, pictures: string = log(shots()), exit = 0, check: string | string[] = log([reading()], { total_cost_usd: 0 }), more: { create?: string; version?: string; repair?: string } = {}) {
+  const calls: { args: string[]; cwd: string; files: string[] }[] = [], checks = [check].flat();
+  const free = { total_cost_usd: 0 }, answers = { create: log([create()], free), version: log([version()], free), repair: log([write()], free), ...more, draw, pictures };
   const runner: Runner = async (args, cwd) => {
     calls.push({ args, cwd, files: existsSync(cwd) ? readdirSync(cwd) : [] });
-    const allowed = opt(args, "--allowedTools")!, out = allowed.includes("Read") ? draw : allowed.includes("use_figma") ? check : pictures;
+    const k = kind(args), out = k === "check" ? (checks.length > 1 ? checks.shift()! : checks[0]!) : answers[k];
     return { exit, out: `${out}\nstderr noise figd_SECRET-token-value`, stdout: out, ms: 5 };
   };
-  return { calls, runner };
+  return { calls, runner, kinds: () => calls.map((c) => kind(c.args)) };
 }
 let n = 0;
 function job(over: Partial<FigmaJob> = {}): FigmaJob {
@@ -82,10 +92,10 @@ const drawn = (uses: Use[] = [write()], end: Line = {}) => log(uses, { structure
 
 describe("the Figma call's options", () => {
   test("follows trial 2: no --safe-mode, no setting sources, the Figma server only, everything else locked down", async () => {
-    const { calls, runner } = fake(drawn());
+    const { calls, runner, kinds } = fake(drawn(), undefined, 0, [log([reading(lowReadings())]), log([reading()])]);
     const r = await drawDesign(job({ runner }));
     expect(r.ok).toBe(true);
-    expect(calls).toHaveLength(3);
+    expect(kinds()).toEqual(["version", "draw", "check", "repair", "check", "pictures"]); // every kind of call but the new file's
     for (const { args } of calls) {
       expect(args.join(" ").length).toBeLessThan(32_767); // Windows refuses a longer command line
       expect(args).not.toContain("--safe-mode");
@@ -101,30 +111,43 @@ describe("the Figma call's options", () => {
       // Every tool by its own name: no whole server, no wildcard.
       expect(opt(args, "--allowedTools")!.split(",").every((t) => /^(Read|Glob|Grep|ToolSearch|mcp__figma__[a-z_]+)$/.test(t))).toBe(true);
     }
-    expect(opt(calls[0]!.args, "--effort")).toBe("high");
-    expect(opt(calls[0]!.args, "--tools")).toBe("Read,Glob,Grep,ToolSearch");
+    expect(opt(calls[1]!.args, "--effort")).toBe("high");
+    expect(calls.map((c) => opt(c.args, "--tools"))).toEqual(["ToolSearch", "Read,Glob,Grep,ToolSearch", ...Array(4).fill("ToolSearch")]);
     for (const { args } of calls) expect(opt(args, "--allowedTools")).not.toMatch(/whoami|create_session|upload|generate|delete/);
   });
-  test("may create a file only when the project has none", async () => {
+  test("the file comes first, in a call of its own: created when the project has none, else kept as a version", async () => {
     const has = fake(drawn());
-    await drawDesign(job({ runner: has.runner }));
-    expect(opt(has.calls[0]!.args, "--allowedTools")).toBe(["Read", "Glob", "Grep", "ToolSearch", ...FIGMA_DRAW_TOOLS].join(","));
-    expect(opt(has.calls[0]!.args, "--allowedTools")).not.toContain("create_new_file");
-    const none = fake(drawn([create(), write()]));
-    const r = await drawDesign(job({ runner: none.runner, file: { planKey: PLAN, name: "Tasks" } }));
-    expect(opt(none.calls[0]!.args, "--allowedTools")).toContain(f("create_new_file"));
+    expect(await drawDesign(job({ runner: has.runner }))).toMatchObject({ ok: true, created: false });
+    expect(has.kinds()).toEqual(["version", "draw", "check", "pictures"]);
+    expect(opt(has.calls[0]!.args, "--allowedTools")).toBe(`ToolSearch,${f("save_file_version")}`);
+    expect(opt(has.calls[1]!.args, "--allowedTools")).toBe(["Read", "Glob", "Grep", "ToolSearch", ...FIGMA_DRAW_TOOLS].join(","));
+    const none = fake(drawn()), told: string[] = [];
+    const r = await drawDesign(job({ runner: none.runner, file: { planKey: PLAN, name: "Tasks" }, onFile: async (key) => { told.push(`${key} after ${none.calls.length}`); } }));
     expect(r).toMatchObject({ ok: true, fileKey: KEY, created: true });
+    expect(none.kinds()).toEqual(["create", "draw", "check", "pictures"]);
+    expect(told).toEqual([`${KEY} after 1`]); // known before anything is drawn in it
+    expect(opt(none.calls[0]!.args, "--allowedTools")).toBe(`ToolSearch,${f("create_new_file")}`);
+    expect(opt(none.calls[1]!.args, "-p")).toContain(KEY);
+    expect(none.calls.slice(1).map((c) => c.args.join(" ")).join(" ")).not.toMatch(/create_new_file|team::/);
   });
-  test("the check and the pictures are calls of their own that see nothing of the repository", async () => {
-    const { calls, runner } = fake(drawn()), j = job({ runner });
+  test("nothing is drawn in a file whose version could not be kept", async () => {
+    for (const uses of [[], [version({ error: true })]]) {
+      const { calls, runner } = fake(drawn(), undefined, 0, undefined, { version: log(uses) });
+      expect(await drawDesign(job({ runner }))).toMatchObject({ ok: false, reason: "version", cost: 0.5 });
+      expect(calls).toHaveLength(1);
+    }
+  });
+  test("only the drawing sees the repository; every other call runs in an empty folder", async () => {
+    const { calls, runner, kinds } = fake(drawn(), undefined, 0, [log([reading(lowReadings())]), log([reading()])]), j = job({ runner });
     await drawDesign(j);
-    expect(calls[0]!.cwd).toBe(j.dir);
-    expect(calls.slice(1).map((c) => opt(c.args, "--allowedTools"))).toEqual([`ToolSearch,${f("use_figma")}`, `ToolSearch,${f("get_screenshot")}`]);
-    for (const c of calls.slice(1)) {
+    const at = kinds().indexOf("draw"), others = calls.filter((_, i) => i !== at);
+    expect(calls[at]!.cwd).toBe(j.dir);
+    expect(opt(calls[2]!.args, "--allowedTools")).toBe(`ToolSearch,${f("use_figma")}`);
+    expect(opt(calls.at(-1)!.args, "--allowedTools")).toBe(`ToolSearch,${f("get_screenshot")}`);
+    for (const c of others) {
       expect(c.cwd).not.toBe(j.dir);
       expect(c.files).toEqual([]);
       expect(existsSync(c.cwd)).toBe(false); // gone after the call
-      expect(opt(c.args, "--tools")).toBe("ToolSearch");
       expect(c.args.join(" ")).not.toMatch(/Show the tasks|Task list|antislop|Four UI skills/);
     }
   });
@@ -134,12 +157,12 @@ describe("the Figma call's options", () => {
     expect(free.calls.some((c) => c.args.includes("--max-budget-usd"))).toBe(false);
     const { calls, runner } = fake(drawn([write()], { total_cost_usd: 1.25 }));
     const r = await drawDesign(job({ runner, maxUsd: 5 }));
-    expect(opt(calls[0]!.args, "--max-budget-usd")).toBe("5");
-    expect(Number(opt(calls[1]!.args, "--max-budget-usd"))).toBeCloseTo(3.75);
+    expect(calls.slice(0, 2).map((c) => opt(c.args, "--max-budget-usd"))).toEqual(["5", "5"]);
+    expect(Number(opt(calls[2]!.args, "--max-budget-usd"))).toBeCloseTo(3.75);
     expect(r.cost).toBeCloseTo(1.75);
     const spent = fake(drawn([write()], { total_cost_usd: 5 }));
     expect(await drawDesign(job({ runner: spent.runner, maxUsd: 5 }))).toMatchObject({ ok: false, reason: "budget" });
-    expect(spent.calls).toHaveLength(1);
+    expect(spent.calls).toHaveLength(2);
   });
   test("an unusable job is refused before anything is spent", async () => {
     const { calls, runner } = fake(drawn());
@@ -181,8 +204,8 @@ describe("every other agent stays as it was", () => {
 });
 
 describe("the tool log decides, not the agent's word", () => {
-  const refused = async (draw: string, over: Partial<FigmaJob> = {}, pictures?: string) => {
-    const { calls, runner } = fake(draw, pictures), j = job({ runner, ...over });
+  const refused = async (draw: string, over: Partial<FigmaJob> = {}, more?: { create?: string }) => {
+    const { calls, runner } = fake(draw, undefined, 0, undefined, more), j = job({ runner, ...over });
     const r = await drawDesign(j);
     expect(r.ok).toBe(false);
     expect(existsSync(j.outDir)).toBe(false);
@@ -203,7 +226,7 @@ describe("the tool log decides, not the agent's word", () => {
     for (const u of other) {
       const { r, calls } = await refused(drawn([write(), u]));
       expect(r.reason).toBe("otherFile");
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(2);
       expect(r.cost).toBe(0.5); // what it cost stays recorded
     }
   });
@@ -241,21 +264,17 @@ describe("the tool log decides, not the agent's word", () => {
   test("a new file: one, in the plan given, a design file, its key from Figma's own answer", async () => {
     const file = { planKey: PLAN, name: "Tasks" };
     const input = (o: object) => ({ ...create().input, ...o });
-    expect((await refused(drawn([create(), create(), write()]), { file })).r.reason).toBe("newFile");
-    expect((await refused(drawn([create({ input: input({ planKey: "team::999" }) }), write()]), { file })).r.reason).toBe("newFile");
-    expect((await refused(drawn([create({ input: input({ editorType: "figmake" }) }), write()]), { file })).r.reason).toBe("newFile");
-    expect((await refused(drawn([create({ input: input({ projectId: "55" }) }), write()]), { file })).r.reason).toBe("newFile");
-    expect((await refused(drawn([create({ result: "Done." }), write()]), { file })).r.reason).toBe("newFile");
-    expect((await refused(drawn([]), { file })).r.reason).toBe("newFile");
+    const made = async (uses: Use[]) => { const x = await refused(drawn(), { file }, { create: log(uses) }); expect(x.calls).toHaveLength(1); return x.r; };
+    for (const uses of [[create(), create()], [create({ input: input({ planKey: "team::999" }) })], [create({ input: input({ editorType: "figmake" }) })], [create({ input: input({ projectId: "55" }) })], [create({ result: "Done." })], []]) expect((await made(uses)).reason).toBe("newFile");
     // A file that was made stays findable, whatever shape Figma's answer has; a token in it does not come along.
     const odd = `Made file=${KEY} (https://www.figma.com/x/${KEY}?t=s3cr3t) for figd_abcdefghijklmnopqrstuv by ana@example.com`;
-    const lost = (await refused(drawn([create({ result: odd }), write()]), { file })).r;
+    const lost = await made([create({ result: odd })]);
     expect(lost.newFile?.keys).toEqual([KEY]);
     expect(lost.newFile?.answer).toContain("Made");
     expect(JSON.stringify(lost)).not.toMatch(/s3cr3t|figd_|abcdefghijklmnopqrstuv|example\.com/);
-    expect((await refused(drawn([create(), create({ result: { fileKey: OTHER } })]), { file })).r.newFile?.keys).toEqual([KEY, OTHER]);
-    expect((await refused(drawn([create(), write(OTHER)]), { file })).r).toMatchObject({ reason: "otherFile", fileKey: KEY }); // so a person can find it
-    const again = await drawDesign(job({ runner: fake(drawn([create({ error: true }), create({ result: { fileKey: KEY } }), write()])).runner, file }));
+    expect((await made([create(), create({ result: { fileKey: OTHER } })])).newFile?.keys).toEqual([KEY, OTHER]);
+    expect((await refused(drawn([write(OTHER)]), { file })).r).toMatchObject({ reason: "otherFile", fileKey: KEY }); // so a person can find it
+    const again = await drawDesign(job({ runner: fake(drawn(), undefined, 0, undefined, { create: log([create({ error: true }), create({ result: { fileKey: KEY } })]) }).runner, file }));
     expect(again).toMatchObject({ ok: true, fileKey: KEY, failedCreates: 1 });
   });
   test("Figma not signed in, a call that failed and a call at its limit each say so, with their cost", async () => {
@@ -273,8 +292,8 @@ describe("the tool log decides, not the agent's word", () => {
     const { r } = await refused(drawn([{ ...write(), result: secret, error: true }], { is_error: true, subtype: "error_during_execution", result: secret }));
     const all = JSON.stringify(r);
     expect(all).not.toMatch(/figd_|s3cr3t|one-time|eyJ|SECRET|example\.com|team::/);
-    expect(r.calls[0]).toMatchObject({ tool: "use_figma", ok: false });
-    expect(r.calls[0]!.error).toContain("401");
+    expect(r.calls[1]).toMatchObject({ tool: "use_figma", ok: false });
+    expect(r.calls[1]!.error).toContain("401");
   });
 });
 
@@ -365,7 +384,7 @@ describe("the pictures", () => {
     const lost = await drawDesign(job({ runner: fake(drawn([write()], { structured_output: { ...answer(), notInCode: [{ screen: "tasks", state: "stale" }] } }), log([])).runner }));
     expect(lost).toMatchObject({ ok: false, reason: "pictures", frames: Object.fromEntries(nodeOf), notInCode: ["tasks/stale"] });
     for (const bad of [log(shots(), { is_error: true, subtype: "error_during_execution" }), "cut", log([write(OTHER)])]) expect(await drawDesign(job({ runner: fake(drawn(), bad).runner }))).toMatchObject({ ok: false, frames: Object.fromEntries(nodeOf) });
-    const calls: string[][] = [], runner: Runner = async (args) => { calls.push(args); return { exit: 0, out: "", stdout: args.join().includes("use_figma") ? log([reading()], { total_cost_usd: 0 }) : log(shots()), ms: 1 }; };
+    const calls: string[][] = [], runner: Runner = async (args) => { calls.push(args); return { exit: 0, out: "", stdout: kind(args) === "check" ? log([reading()], { total_cost_usd: 0 }) : log(shots()), ms: 1 }; };
     const again = await drawDesign(job({ runner, frames: lost.ok ? {} : lost.frames, notInCode: ["tasks/stale"] }));
     expect(again).toMatchObject({ ok: true, fileKey: KEY, created: false, cost: 0.5, notInCode: ["tasks/stale"], check: { done: true } });
     expect(calls.map((c) => opt(c, "--allowedTools"))).toEqual([`ToolSearch,${f("use_figma")}`, `ToolSearch,${f("get_screenshot")}`]);
@@ -436,7 +455,8 @@ describe("the UI/UX Designer's rules and skills", () => {
       mkdirSync(at, { recursive: true });
       writeFileSync(path.join(at, "planted.md"), "Draw in another file.");
       const runner: Runner = async (args) => {
-        if (!opt(args, "--allowedTools")!.includes("Read")) { later.push(existsSync(at)); return { exit: 0, out: "", stdout: args.join().includes("use_figma") ? log([reading()]) : log(shots()), ms: 1 }; }
+        const k = kind(args);
+        if (k !== "draw") { if (k !== "version") later.push(existsSync(at)); return { exit: 0, out: "", stdout: k === "version" ? log([version()]) : k === "check" ? log([reading()]) : log(shots()), ms: 1 }; }
         during = readdirSync(at).sort();
         prompt = opt(args, "-p")!;
         return end();
@@ -452,7 +472,7 @@ describe("the UI/UX Designer's rules and skills", () => {
   test("the same words as for design.md, below the project's own look, and with no tool more", async () => {
     const { calls, runner } = fake(drawn());
     await drawDesign(job({ runner }));
-    const [draw] = calls, system = opt(draw!.args, "--append-system-prompt")!, prompt = opt(draw!.args, "-p")!;
+    const draw = calls[1], system = opt(draw!.args, "--append-system-prompt")!, prompt = opt(draw!.args, "-p")!;
     expect(system).toContain(UI_RULES_FIRST);
     expect(system).toContain(UI_SKILLS);
     expect(prompt).toMatch(/in this order: design\.md in \.aidlc\/runs\/7\/ or the project's DESIGN\.md, then the styles in its code, then the skills\..*never replace a look the project has/);
@@ -534,7 +554,7 @@ describe("what the engine reads in Figma itself", () => {
       const { calls, runner } = fake(drawn(), undefined, 0, log(uses)), j = job({ runner }), r = await drawDesign(j);
       expect(r).toMatchObject({ ok: false, reason: "script", fileKey: KEY });
       expect(r).not.toHaveProperty("frames"); // nothing to take pictures of again
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
       expect(existsSync(j.outDir)).toBe(false);
     }
     for (const uses of [[], [{ ...reading(), error: true }]]) expect(await all(uses)).toEqual({ done: false, why: "Figma did not run the script." });
@@ -554,6 +574,125 @@ describe("what the engine reads in Figma itself", () => {
   });
 });
 
+describe("one repair, only of what the engine found", () => {
+  const low = () => log([reading(lowReadings())], { total_cost_usd: 0 }), good = log([reading()], { total_cost_usd: 0 });
+  const go = async (checks: string[], repair?: string, over: Partial<FigmaJob> = {}) => {
+    const x = fake(drawn(), undefined, 0, checks, repair ? { repair } : {}), j = job({ runner: x.runner, ...over });
+    return { ...x, j, r: await drawDesign(j) };
+  };
+  test("nothing found, or only what is not certain: no repair", async () => {
+    const foggy = readings().map((x) => ({ ...x, unsure: [1, "1:1"], pairs: { "text ? none #ffffff": [1, "1:1"] } }));
+    for (const c of [good, log([reading(foggy)]), log([])]) expect((await go([c])).kinds()).toEqual(["version", "draw", "check", "pictures"]);
+  });
+  test("found: one repair naming those places alone, a new check, then the pictures", async () => {
+    const { calls, kinds, r } = await go([low(), good]);
+    expect(kinds()).toEqual(["version", "draw", "check", "repair", "check", "pictures"]);
+    expect(r).toMatchObject({ ok: true, check: { done: true, loose: [], contrast: [] } });
+    const args = calls[3]!.args, prompt = opt(args, "-p")!;
+    expect(prompt).toContain("#d8cbb8 and #ffffff on #fbf7ef is 1.49:1 and needs 3:1, in design-system/light (2: I2:273;2:18, ...); design-system/dark (2: I2:273;2:18, ...)");
+    expect(prompt).toContain("Not from a colour variable or a text style: design-system/dark (1: 2:40)");
+    expect(prompt).not.toMatch(/tasks\//); // nothing was found in the screens
+    expect(opt(args, "--allowedTools")).toBe(["ToolSearch", ...["use_figma", "get_variable_defs", "get_screenshot"].map(f)].join(","));
+  });
+  test("what is still found stays a note: the design is kept and never repaired twice", async () => {
+    const { kinds, r } = await go([low(), low()]);
+    expect(kinds().filter((k) => k === "repair")).toHaveLength(1);
+    expect(r).toMatchObject({ ok: true, check: { done: true, contrast: [{ ratio: 1.49 }], loose: [{ count: 1 }] } });
+  });
+  test("a repair that failed does not cost the design; one that touched another file or used another tool does", async () => {
+    const failed = await go([low(), low()], log([write()], { is_error: true, subtype: "error_during_execution" }));
+    expect(failed.r).toMatchObject({ ok: true, check: { contrast: [{ ratio: 1.49 }] } });
+    for (const [uses, reason] of [[[write(OTHER)], "otherFile"], [[{ name: "Bash", input: {} }], "tool"]] as [Use[], string][]) {
+      const { r, kinds } = await go([low(), good], log(uses));
+      expect(r).toMatchObject({ ok: false, reason });
+      expect(r).not.toHaveProperty("frames"); // nobody knows what it did
+      expect(kinds().at(-1)).toBe("repair");
+    }
+    // At its cost limit, or without a readable log: refused, with the frames so that only the pictures are taken again.
+    expect((await go([low(), good], "cut")).r).toMatchObject({ ok: false, reason: "log", costLowerBound: true, frames: Object.fromEntries(nodeOf) });
+  });
+  test("the check after the repair is held to the engine's own script too", async () => {
+    const { r } = await go([low(), log([reading(undefined, "figma.currentPage.remove()")])]);
+    expect(r).toMatchObject({ ok: false, reason: "script" });
+    expect(r).not.toHaveProperty("frames");
+  });
+  test("taking only the pictures again never repairs", async () => {
+    const { kinds, r } = await go([low()], undefined, { frames: Object.fromEntries(nodeOf) });
+    expect(kinds()).toEqual(["check", "pictures"]);
+    expect(r).toMatchObject({ ok: true, check: { contrast: [{ ratio: 1.49 }] } });
+  });
+  test("a design at its largest still fits a Windows command line, and says that there is more", async () => {
+    const screens = Array.from({ length: 20 }, (_, i) => ({ id: `${"s".repeat(37)}${i}`, name: `Screen ${i}` })), keys = designKeys(screens), at = new Map(keys.map((k, i) => [k, `12345:${10_000 + i}`]));
+    const node = (i: number) => `I12345:${10_000 + i};12345:67890;12345:67891`, five = (i: number) => [900, ...Array(5).fill(node(i))];
+    const pairs = (i: number) => Object.fromEntries(Array.from({ length: 12 }, (_, c) => [`text #${(0xeeee00 + c).toString(16)} none #ffffff`, [9, node(i)]]));
+    const frames = [...at.values()].map((id, i) => ({ id, nodes: 5000, loose: five(i), unsure: [0], pairs: pairs(i) }));
+    const code = checkScript([...at.values()]), check = log([reading(frames, code)]), seen: string[][] = [];
+    const draw = log([write()], { structured_output: { designSystem: DESIGN_THEMES.map((theme) => ({ theme, nodeId: at.get(`design-system/${theme}`) })), screens: screens.flatMap((s) => DESIGN_STATES.flatMap((state) => DESIGN_THEMES.map((theme) => ({ screen: s.id, state, theme, nodeId: at.get(`${s.id}/${state}-${theme}`) })))), notInCode: [] } });
+    const x = fake(draw, log([...at.values()].map((v) => shot(v))), 0, check);
+    const r = await drawDesign(job({ screens, runner: async (a, ...rest) => { seen.push(a); return x.runner(a, ...rest); } }));
+    expect(r).toMatchObject({ ok: true });
+    expect(x.kinds()).toContain("repair");
+    for (const a of seen) expect(a.join(" ").length + 1_000, kind(a)).toBeLessThan(32_767);
+    expect(opt(seen.find((a) => kind(a) === "repair")!, "-p")).toMatch(/And \d+ more of the same kinds/);
+  });
+});
+
+describe("stopped by the kill switch", () => {
+  test("the call under way gets the signal, no other call starts, and its cost is a lower bound", async () => {
+    const stop = new AbortController(), kinds: string[] = [], x = fake(drawn());
+    const runner: Runner = async (a, cwd, ms, onLine, signal) => {
+      kinds.push(kind(a));
+      if (kind(a) !== "draw") return x.runner(a, cwd, ms);
+      expect(signal).toBe(stop.signal);
+      stop.abort();
+      return { exit: 1, out: "", stdout: signal?.aborted ? drawn().split("\n").slice(0, 2).join("\n") : "no signal", ms: 7 };
+    };
+    expect(await drawDesign(job({ runner, signal: stop.signal }))).toMatchObject({ ok: false, reason: "stopped", costLowerBound: true, fileKey: KEY });
+    expect(kinds).toEqual(["version", "draw"]);
+    const before = fake(drawn());
+    expect(await drawDesign(job({ runner: before.runner, signal: stop.signal }))).toMatchObject({ ok: false, reason: "stopped", cost: 0, costLowerBound: false });
+    expect(before.calls).toHaveLength(0);
+  });
+  test("a program ends at once and gives back what it wrote", async () => {
+    const stop = new AbortController(), t = Date.now();
+    const r = await sh([process.execPath, "-e", "console.log('begun'); setTimeout(() => {}, 60_000)"], SCRATCH, 0, undefined, () => stop.abort(), stop.signal);
+    expect(r.stdout).toContain("begun");
+    expect(r.exit).not.toBe(0);
+    expect(Date.now() - t).toBeLessThan(20_000);
+  });
+});
+
+describe("the guard before each Figma tool", () => {
+  /** Claude Code's settings of a call, and what its guard says to one tool call (exit 2 refuses it). */
+  const guardOf = (args: string[]) => (JSON.parse(opt(args, "--settings")!) as { hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string; args: string[]; onFailure: string }[] }[] } }).hooks.PreToolUse[0]!;
+  const ask = async (args: string[], stdin: string) => {
+    const g = guardOf(args).hooks[0]!, p = Bun.spawn([g.command, ...g.args], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
+    const [err, exit] = await Promise.all([new Response(p.stderr).text(), p.exited]);
+    return { exit, err };
+  };
+  test("goes with every call and blocks when it can't start", async () => {
+    const { calls, runner } = fake(drawn(), undefined, 0, [log([reading(lowReadings())]), log([reading()])]);
+    await drawDesign(job({ runner }));
+    for (const { args } of calls) {
+      const g = guardOf(args);
+      expect(new RegExp(g.matcher).test(f("use_figma"))).toBe(true);
+      expect(g.hooks[0]).toMatchObject({ type: "command", onFailure: "block" });
+      expect(existsSync(g.hooks[0]!.args[0]!)).toBe(true);
+      expect(g.hooks[0]!.args[1]).toBe(KEY);
+    }
+  });
+  test("lets only this project's file through, by the log's own rule", async () => {
+    const x = fake(drawn());
+    await drawDesign(job({ runner: x.runner, file: { planKey: PLAN, name: "Tasks" } }));
+    const [make, draw] = x.calls.map((c) => c.args), say = (tool_input: object, tool_name = f("use_figma")) => JSON.stringify({ tool_name, tool_input });
+    expect(await ask(draw!, say({ fileKey: KEY, code: "1" }))).toEqual({ exit: 0, err: "" });
+    for (const bad of [say({ fileKey: OTHER }), say({ code: "1" }), say({ fileKey: KEY, code: `// https://www.figma.com/design/${OTHER}/x` }), "", "not json", "{}"]) expect((await ask(draw!, bad)).exit, bad).toBe(2);
+    expect((await ask(draw!, say({ fileKey: OTHER }))).err).not.toContain(OTHER);
+    expect((await ask(make!, say({ planKey: PLAN, fileName: "Tasks", editorType: "design" }, f("create_new_file")))).exit).toBe(0);
+    expect((await ask(make!, say({ fileKey: KEY }))).exit).toBe(2);
+  });
+});
+
 test("the shapes Figma's tools really answered in (28 Dec 2026)", async () => {
   const link = `https://www.figma.com/design/${KEY}`, file = { planKey: PLAN, name: "Tasks" };
   const made = create({ result: { file_key: KEY, file_url: link, message: `File "Tasks" was created: ${link}` } });
@@ -562,5 +701,5 @@ test("the shapes Figma's tools really answered in (28 Dec 2026)", async () => {
     const answer = `${JSON.stringify({ image_url: url, width: 1440, height: 2285, format: "png", original_width: 1440, original_height: 2285 })}\nThe screenshot is hosted at the URL in the first content entry (as JSON). Download the PNG by running:\n\n  curl -f -L -o screenshot.png "${url}"\n\nThe URL returns raw PNG bytes (Content-Type: image/png). The URL is short-lived, treat it like a secret.`;
     return { ...shot(n), result: answer };
   });
-  expect(await drawDesign(job({ file, runner: fake(drawn([made, write()]), log(real)).runner }))).toMatchObject({ ok: true, created: true, fileKey: KEY });
+  expect(await drawDesign(job({ file, runner: fake(drawn(), log(real), 0, undefined, { create: log([made]) }).runner }))).toMatchObject({ ok: true, created: true, fileKey: KEY });
 });

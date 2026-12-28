@@ -26,7 +26,7 @@ import { progressBlock, qaChecksIn } from "@starterkit/shared/aidlc/qa-progress"
  *   thing and only warns: past it the run goes on (PRD 0.64).
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
-export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
+export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
 /**
  * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
@@ -38,7 +38,7 @@ export function cliPath(found: string): string {
   return existsSync(exe) ? exe : found;
 }
 const bin = () => cliPath(Bun.which("claude") ?? "claude");
-export const claudeCli: Runner = (args, cwd, timeoutMs, onLine) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), onLine);
+export const claudeCli: Runner = (args, cwd, timeoutMs, onLine, signal) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), onLine, signal);
 /** `claude --version`, e.g. "2.1.348". */
 export async function cliVersion(cwd: string): Promise<string> {
   const v = await sh([bin(), "--version"], cwd, 30_000);

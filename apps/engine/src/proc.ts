@@ -13,11 +13,12 @@ export function scrubbedEnv(): Record<string, string> {
 export interface Ran { exit: number; out: string; ms: number; stdout?: string }
 /**
  * Runs `cmd` in `cwd` with the scrubbed environment; stdout and stderr together; killed after `timeoutMs` (0: never).
+ * `signal` kills it early: what it wrote until then comes back.
  * `onLine` gets each stdout line as the process writes it (a watcher on screen); the result still holds all of it.
  */
-export async function sh(cmd: string[], cwd: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv(), onLine?: (line: string) => void): Promise<Ran> {
+export async function sh(cmd: string[], cwd: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv(), onLine?: (line: string) => void, signal?: AbortSignal): Promise<Ran> {
   const t0 = performance.now();
-  const p = Bun.spawn(cmd, { cwd, env, stdout: "pipe", stderr: "pipe", stdin: "ignore", ...(timeoutMs > 0 ? { timeout: timeoutMs } : {}) });
+  const p = Bun.spawn(cmd, { cwd, env, stdout: "pipe", stderr: "pipe", stdin: "ignore", ...(timeoutMs > 0 ? { timeout: timeoutMs } : {}), ...(signal ? { signal } : {}) });
   const [out, err, exit] = await Promise.all([onLine ? readLines(p.stdout, onLine) : new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { exit, out: out + err, stdout: out, ms: Math.max(1, Math.round(performance.now() - t0)) };
 }
