@@ -104,7 +104,11 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The release lamp beside the wall dashboard, and the checks' lamp on the rack: a line of theirs sits over it. */
 const LAMPS: Record<"release" | "rack", [number, number, number]> = { release: [-2.45, 3.5, -4.88], rack: [-0.4, 2.3, -3.95] };
 
-export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality; /** Start with the drone over the tower (§12.12.7a). */ intro?: boolean } & OfficeEvents): Office {
+/**
+ * Makes the office in `host`, a part at a time with the page's turn in between, so what stands over it meanwhile keeps moving.
+ * `closed` is asked at each turn: once it says so, what was made goes back and there is no office.
+ */
+export async function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality; /** Start with the drone over the tower (§12.12.7a). */ intro?: boolean; closed?: () => boolean } & OfficeEvents): Promise<Office | null> {
   const dark = o.dark;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   let level = o.quality, drawn = drawOf(level, window.devicePixelRatio || 1);
@@ -159,10 +163,43 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     },
     G: (x = 0, y = 0, z = 0, ry = 0, p = s) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g); return g; },
   };
+  /** Gives back everything in the scene and the graphics card's context; `kept` are materials that may be on nothing just now. */
+  const free = (kept: Iterable<THREE.Material> = []) => {
+    const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(kept);
+    s.traverse((x) => {
+      if (!(x instanceof THREE.Mesh)) return;
+      x.geometry.dispose();
+      if (x instanceof THREE.InstancedMesh) x.dispose();
+      for (const m of Array.isArray(x.material) ? x.material : [x.material]) materials.add(m);
+    });
+    for (const m of materials) {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+      m.dispose();
+    }
+    for (const t of textures) t.dispose();
+    s.environment?.dispose();
+    pmrem.dispose();
+    renderer.dispose();
+    // Given back at once, not when the browser gets to it: it keeps only so many of them.
+    renderer.forceContextLoss();
+  };
+  /** The page's turn; true when nobody waits for the office any more, and then nothing of it is left. */
+  const left = async (kept?: Iterable<THREE.Material>) => {
+    await new Promise((turn) => setTimeout(turn));
+    if (!o.closed?.()) return false;
+    renderer.domElement.remove();
+    free(kept);
+    return true;
+  };
+
+  if (await left()) return null;
   const outside = buildOutside(kit, o.intro);
+  if (await left()) return null;
   let top: TowerTop | null = null;
   if (o.intro) { renderer.localClippingEnabled = true; top = buildTowerTop(kit, outside.skins); }
+  if (await left()) return null;
   const room = buildRoom(kit);
+  if (await left(room.materials)) return null;
   const wall = buildDash(kit);
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
@@ -182,6 +219,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     away: (w, place) => o.onAway?.(w, place),
   });
   const people = crew.people;
+  if (await left(room.materials)) return null;
 
   let scene: OfficeScene | null = null, shownRun = "", bubble: HTMLElement | null = null, folderEl: HTMLElement | null = null, tabletEl: HTMLElement | null = null;
   // A lift opens while someone steps out of it or comes near it, and closes behind them (DUR.tween).
@@ -516,27 +554,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
       renderer.domElement.removeEventListener("click", onClick);
       document.removeEventListener("visibilitychange", sync);
       renderer.domElement.remove();
-      const free = () => {
-        const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(room.materials);
-        s.traverse((x) => {
-          if (!(x instanceof THREE.Mesh)) return;
-          x.geometry.dispose();
-          if (x instanceof THREE.InstancedMesh) x.dispose();
-          for (const m of Array.isArray(x.material) ? x.material : [x.material]) materials.add(m);
-        });
-        for (const m of materials) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
-          m.dispose();
-        }
-        for (const t of textures) t.dispose();
-        s.environment?.dispose();
-        pmrem.dispose();
-        renderer.dispose();
-        // Given back at once, not when the browser gets to it: it keeps only so many of them.
-        renderer.forceContextLoss();
-      };
       // Closed while still compiling: three is polling these materials, so they go once it is done.
-      if (compiled) free(); else void ready.then(free, free);
+      const all = () => free(room.materials);
+      if (compiled) all(); else void ready.then(all, all);
     },
   };
 }

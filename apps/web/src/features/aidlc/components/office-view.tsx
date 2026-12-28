@@ -217,8 +217,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       await painted();
       if (!on || !host.current) return;
       const intro = introDue(session);
-      office.current = m.createOffice(host.current, {
-        dark, quality: firstQuality.current, intro,
+      const made = await m.createOffice(host.current, {
+        dark, quality: firstQuality.current, intro, closed: () => !on,
         onHover: setHover,
         onPick: (who) => pick.current(who),
         onFollowStart: () => { setCard(null); setCamera("follow"); },
@@ -228,10 +228,14 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         onBusy: setBusy,
         mayDrag: () => drags.current,
       });
+      if (!made) return;
+      office.current = made;
+      // Chosen while it was being made.
+      made.quality(firstQuality.current);
       if (intro) setCamera("intro");
       latest.current?.();
       at(2);
-      await office.current.ready;
+      await made.ready;
       if (!on) return;
       at(3);
       await seconds(Math.max(0, LOAD.least - (performance.now() - shown) / 1000) + LOAD.last);

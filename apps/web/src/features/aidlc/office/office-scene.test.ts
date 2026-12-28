@@ -34,12 +34,12 @@ beforeAll(() => {
 afterAll(() => { HTMLCanvasElement.prototype.getContext = had; });
 beforeEach(() => { Object.assign(card, { calls: [], ratio: 0, compiled: [] }); });
 afterEach(() => { office?.dispose(); office = null; document.body.innerHTML = ""; });
-const open = (o: { quality?: Quality; intro?: boolean } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = createOffice(host, { dark: false, quality: "auto", ...o }); return { office, host }; };
+const open = async (o: { quality?: Quality; intro?: boolean } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = (await createOffice(host, { dark: false, quality: "auto", ...o }))!; return { office, host }; };
 const settled = async () => { for (const done of card.compiled.splice(0)) done(); await office!.ready; await Promise.resolve(); };
 
 describe("the office gives its graphics context back when it closes", () => {
   it("at once, after everything on it is let go, and takes its canvas along", async () => {
-    const { office: o, host } = open();
+    const { office: o, host } = await open();
     await settled();
     expect(host.querySelectorAll("canvas")).toHaveLength(1);
     o.dispose(); office = null;
@@ -48,7 +48,7 @@ describe("the office gives its graphics context back when it closes", () => {
     expect(host.querySelectorAll("canvas")).toHaveLength(0);
   });
   it("closed while still compiling: only once that is done", async () => {
-    const { office: o } = open();
+    const { office: o } = await open();
     o.dispose(); office = null;
     expect(card.calls).toEqual(["made"]);
     for (const done of card.compiled.splice(0)) done();
@@ -57,9 +57,27 @@ describe("the office gives its graphics context back when it closes", () => {
   });
 });
 
+describe("the office is made a part at a time, so the loader over it keeps moving", () => {
+  it("the page gets its turn between the parts", async () => {
+    let turns = 0, on = true;
+    const turn = () => { turns++; if (on) setTimeout(turn); };
+    setTimeout(turn);
+    await open({ intro: true }); on = false;
+    expect(turns).toBeGreaterThanOrEqual(4);
+  });
+  it("closed before it is whole: the rest is never made, and what was made is given back", async () => {
+    const host = document.createElement("div");
+    let asked = 0;
+    document.body.append(host);
+    expect(await createOffice(host, { dark: false, quality: "auto", closed: () => ++asked === 2 })).toBeNull();
+    expect(card.calls).toEqual(["made", "disposed", "given back"]);
+    expect([asked, host.querySelectorAll("canvas").length]).toEqual([2, 0]);
+  });
+});
+
 describe("words to read are drawn sharp (§12.12.7a)", () => {
   it("at a desk and at the wall screen, never fewer pixels than the page has, whatever the quality; back in the room, as chosen", async () => {
-    const { office: o } = open({ quality: "low" });
+    const { office: o } = await open({ quality: "low" });
     await settled();
     const room = card.ratio;
     expect(room).toBeLessThan(1);
@@ -72,7 +90,7 @@ describe("words to read are drawn sharp (§12.12.7a)", () => {
 
 describe("what a desk's screens say can be read from its chair", () => {
   it("nothing on the desk stands in front of them", async () => {
-    open(); await settled();
+    await open(); await settled();
     const scene = card.scene as Scene, screens: Mesh[] = [];
     scene.updateMatrixWorld(true);
     scene.traverse((x) => { if (x instanceof Mesh && x.geometry instanceof PlaneGeometry && x.geometry.parameters.width === 0.72) screens.push(x); });
@@ -99,7 +117,7 @@ describe("the drone's way in (§12.12.7a)", () => {
   const signs = () => { let n = 0; (card.scene as Scene).traverse((x) => { if (x instanceof Mesh && Array.isArray(x.material) && (x.material as MeshBasicMaterial[])[0]!.color?.getHex() === 0xf37022) n++; }); return n; };
 
   it("stands over the whole tower until it is let go, then comes down to the office, which keeps nothing of the floors above", async () => {
-    const landed = vi.fn(), { office: o } = open({ intro: true, onFollowEnd: landed });
+    const landed = vi.fn(), { office: o } = await open({ intro: true, onFollowEnd: landed });
     await settled(); run(3);
     expect([signs(), eye()[1]! > TOWER.roof, landed.mock.calls.length]).toEqual([2, true, 0]);
     o.fly(); run(INTRO_SECONDS - 0.3);
@@ -108,13 +126,13 @@ describe("the drone's way in (§12.12.7a)", () => {
     expect([signs(), over(), landed.mock.calls.length]).toEqual([0, true, 1]);
   });
   it("ends at once when it is skipped", async () => {
-    const { office: o } = open({ intro: true });
+    const { office: o } = await open({ intro: true });
     await settled(); o.fly(); run(1);
     o.aim({ kind: "auto" }); run(0.1);
     expect([signs(), over()]).toEqual([0, true]);
   });
   it("without it, the floors above are never made", async () => {
-    open(); await settled(); run(0.2);
+    await open(); await settled(); run(0.2);
     expect([signs(), over()]).toEqual([0, true]);
   });
 });

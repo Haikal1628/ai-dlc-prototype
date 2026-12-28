@@ -19,7 +19,7 @@ import { inApp } from "./render.test-util";
 interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void }
 const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, running: undefined as unknown, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
-  createOffice: (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void }) => {
+  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void }) => {
     const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
     at.built.push(one);
     return {
