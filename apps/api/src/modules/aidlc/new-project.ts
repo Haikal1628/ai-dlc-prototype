@@ -24,7 +24,7 @@ import { type Ctx, currentMutationActor } from "../auth";
 import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
 import { isProjectCreator } from "./admin-creators";
-import { checkFolder, checkLocation, type Source } from "./new-project-check";
+import { checkFolder, checkLocation, newAppSettings, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
 import { aidlcProjects as p } from "./schema";
@@ -81,7 +81,7 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
       // Decision 34: every project made here runs live.
       // The setup job's id beside the source, so the sweep can tell a job that is gone (`setupSweep`).
       const job = Bun.randomUUIDv7();
-      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job } }).returning();
+      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source) }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
       await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
       return projectDto(s, row!);

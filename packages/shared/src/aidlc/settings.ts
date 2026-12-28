@@ -7,7 +7,8 @@ import type { ConditionalAgent } from "./run";
 export const DEFAULT_SLA_HOURS = 24;
 /**
  * The agents a project turns on for its new runs (owner, 22 Dec 2026; the terminal's `--roles`), in this order; the
- * database's check (`aidlc_projects_agent_roles`) allows the same three. Off until the project Admin turns one on.
+ * database's check (`aidlc_projects_agent_roles`) allows the same three. Off until someone who manages the project turns
+ * one on, but for the Designer of a new app's project, on from the start (Alvien, 28 Dec 2026; the API's `newAppSettings`).
  */
 export const PROJECT_AGENTS = ["Architect", "Designer", "Security"] as const satisfies readonly ConditionalAgent[];
 export type ProjectAgent = (typeof PROJECT_AGENTS)[number];

@@ -117,7 +117,8 @@ describe("Create", () => {
     const r = await create(f.token.ana, name);
     expect(r.status).toBe(201);
     const out = (await r.json()) as { spaceId: string; project: { id: string; live: boolean; setup: { state: string; error: string | null; source: string | null } } };
-    expect(out.project).toMatchObject({ live: true, setup: { state: "pending", error: null, source: "empty" } });
+    // A new app starts with the UI/UX Designer on, the other two off (Alvien, 28 Dec 2026).
+    expect(out.project).toMatchObject({ live: true, agentRoles: ["Designer"], setup: { state: "pending", error: null, source: "empty" } });
     expect(await spaceCalled(slugOf(name))).toMatchObject({ id: out.spaceId, name });
     expect((await db.select({ role: spaceMembers.role }).from(spaceMembers).where(and(eq(spaceMembers.spaceId, out.spaceId), eq(spaceMembers.userId, f.ids.ana)))).map((x) => x.role)).toEqual(["aidlc_owner"]);
     const actions = (await db.select({ action: activity.action }).from(activity).where(eq(activity.actorId, f.ids.ana))).map((x) => x.action);
@@ -131,17 +132,20 @@ describe("Create", () => {
     await job(out.spaceId, out.project.id);
     expect(await projectIn(out.spaceId)).toMatchObject({ setup: "ready", setupError: null });
     expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
-    // A second run of the job (a retry after a crash) changes nothing.
+    // Turned off meanwhile, it stays off: a second run of the job (a retry after a crash) changes nothing.
+    expect(await (await call("PATCH", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana, body: { agentRoles: [] } })).json()).toMatchObject({ agentRoles: [] });
     await job(out.spaceId, out.project.id);
     expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
+    expect((await projectIn(out.spaceId))!.agentRoles).toEqual([]);
   });
 
   it("a folder on this computer: copied, and last the source takes pushes to its main, in the activity log", async () => {
     const src = sourceRepo();
     const r = await create(f.token.ana, unique(), src);
     expect(r.status).toBe(201);
-    const out = (await r.json()) as { spaceId: string; project: { id: string; setup: { source: string } } };
+    const out = (await r.json()) as { spaceId: string; project: { id: string; agentRoles: string[]; setup: { source: string } } };
     expect(out.project.setup.source).toBe("folder");
+    expect(out.project.agentRoles).toEqual([]);
     await job(out.spaceId, out.project.id);
     expect(git(src, "config", "receive.denyCurrentBranch")).toBe("updateInstead");
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.setup_push"))).length).toBe(1);

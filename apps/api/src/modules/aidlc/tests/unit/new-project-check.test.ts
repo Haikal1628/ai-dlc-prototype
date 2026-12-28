@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readLocation, type Location } from "@starterkit/shared/aidlc/new-project";
-import { checkLocation, type LsRemote } from "../../new-project-check";
+import { checkLocation, isNewApp, newAppSettings, type LsRemote, type Source } from "../../new-project-check";
 
 // F-A5 (PRD 0.74 "Project baru", design option C): the quick check before anything is made. A problem is a 400 under the
 // field, a taken name a 409; nothing on disk changes.
@@ -135,5 +135,13 @@ describe("a GitHub address", () => {
   it("a taken name is checked before GitHub is asked", async () => {
     mkdirSync(path.join(root, "shop"));
     expect(await check(at("https://github.com/someone/shop"))).toMatchObject({ ok: false, code: "duplicate" });
+  });
+});
+
+describe("a new app (Alvien, 28 Dec 2026)", () => {
+  const gh = (empty: boolean): Source => ({ kind: "github", url: "https://github.com/new-order-aidlc/shop", owner: "new-order-aidlc", repo: "shop", empty });
+  it("starting empty or from an empty GitHub repository is one, and starts with the UI/UX Designer only; code that exists is not", () => {
+    for (const s of [{ kind: "empty" } as const, gh(true)]) expect([isNewApp(s), newAppSettings(s)]).toEqual([true, { agentRoles: ["Designer"] }]);
+    for (const s of [{ kind: "folder", path: "C:/shop" } as const, gh(false)]) expect([isNewApp(s), newAppSettings(s)]).toEqual([false, {}]);
   });
 });

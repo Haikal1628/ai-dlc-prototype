@@ -3,7 +3,7 @@ import { makeEvent, parseEvent, toEvents } from "./events";
 import { lineCode, statusLine } from "./status";
 import {
   CONDITIONAL_AGENTS, POLICY, answerQuestion, buildReady, decideG2, directions, qaResult, upgradeToFull, askQuestion, ciResult, decideG1, decideParked, gateFailed, hasScreenTask, intakeDone, newRun, planReady,
-  requirementsReady, reviewReady, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
+  requirementsReady, reviewReady, rosterUpdate, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
 } from "./run";
 
 /** The eight agents of PRD 0.36 section 4.5, as pure transitions. */
@@ -43,6 +43,14 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(r.roster).toBeUndefined();
     expect(turnOf(r)).toBe("Planner");
     expect(planReady(r, 3, M).stage).toBe("g1");
+  });
+
+  it("a light request never calls the UI/UX Designer, also in a project that has it on (a new app's, 28 Dec 2026)", () => {
+    const small = { title: "Fix typo in a label", text: "The label says Recieve." };
+    const r = triaged(intakeDone(newRun({ id: 1, ...small, requester: "Rina", at: 0, roles: ["Designer"] }), 1), 2);
+    expect([r.triage?.path, turnOf(r)]).toEqual(["light", "Builder"]);
+    expect(r.roster!.find((e) => e.agent === "Designer")).toEqual({ agent: "Designer", assigned: false, reason: "lightPath" });
+    expect(rosterUpdate(r, "Designer", true, 3)).toBe(r);
   });
 
   it("a question keeps the agent whose turn it was; a replan from a park goes to the System Analyst", () => {
