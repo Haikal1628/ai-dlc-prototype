@@ -108,8 +108,9 @@ describe("a project copied from a folder on this computer", () => {
     expect(git(src, "rev-parse", "main")).toBe(before);
     const e = await lastEntry(m.store);
     expect(e.title).toBe(EVENT_TITLES.pushFailed);
-    // What the person at the source can do: pull from this project's copy, by its full path.
-    expect(e.text).toContain(`run git pull ${x.dir.replaceAll("\\", "/")} main`);
+    // What the person at the source can do: pull from this project's copy, by its full path, in quotes where it has a space.
+    const copy = x.dir.replaceAll("\\", "/");
+    expect(e.text).toContain(`run git pull ${copy.includes(" ") ? `"${copy}"` : copy} main`);
   });
 
   it("a folder with uncommitted changes: nothing is sent and the changes stay", async () => {

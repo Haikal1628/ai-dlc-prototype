@@ -6,7 +6,7 @@ import { AFFECT_PAGE, DS_PAGES, type DsPageId, SECTION_PAGE, sectionHref } from 
 
 const HERE = import.meta.dirname;
 const APP = path.resolve(HERE, "../../app/(starter)/ds");
-const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : ""); // a Windows checkout ends its lines with CRLF
 /** A page's own source: its screen and, when it has one, its body. */
 const source = (id: DsPageId) => read(path.join(HERE, "pages", `${id}.tsx`)) + read(path.join(HERE, "pages", `${id}-body.tsx`));
 const routeDir = (href: string) => path.join(APP, href.slice("/ds".length));

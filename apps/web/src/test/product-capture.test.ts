@@ -1,9 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import reference from "../../tests/e2e/capture/reference.json" with { type: "json" };
 
-const clock = path.resolve(import.meta.dirname, "../../tests/e2e/capture/clock.mjs");
+/** A module to preload is named by its URL: node takes a Windows path's "C:" for a scheme. */
+const clock = pathToFileURL(path.resolve(import.meta.dirname, "../../tests/e2e/capture/clock.mjs")).href;
+/** The bun that runs these tests (`bun run test`): the name `bun` may be npm's wrapper on Windows, which node can't start. */
+const BUN = /bun(\.exe)?$/i.test(process.env.npm_execpath ?? "") ? process.env.npm_execpath! : "bun";
 describe("test-only product capture clock", () => {
   it("refuses the seed in production or on an ordinary database before opening a connection", () => {
     const seed = path.resolve(import.meta.dirname, "../../../api/test/fixtures/product-capture.ts");
@@ -11,7 +15,7 @@ describe("test-only product capture clock", () => {
       { NODE_ENV: "production", DATABASE_URL: "postgresql://localhost/product_capture_e2e" },
       { NODE_ENV: "test", DATABASE_URL: "postgresql://localhost/product_e2e" },
     ] as const) {
-      const result = spawnSync("bun", [seed], { env: { ...process.env, ...env, E2E_PRODUCT_CAPTURE: "1" }, encoding: "utf8" });
+      const result = spawnSync(BUN, [seed], { env: { ...process.env, ...env, E2E_PRODUCT_CAPTURE: "1" }, encoding: "utf8" });
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain("Product capture seed requires test mode and a dedicated _capture_e2e database.");
     }
@@ -32,9 +36,9 @@ describe("test-only product capture clock", () => {
   });
   it("defaults empty build directories safely and refuses the dev directory, including normalized paths", () => {
     const config = path.resolve(import.meta.dirname, "../../playwright.config.ts");
-    const script = `const {default: c} = await import(${JSON.stringify(config)}); console.log(c.webServer[1].env.NEXT_DIST_DIR)`;
+    const script = `const {default: c} = await import(${JSON.stringify(pathToFileURL(config).href)}); console.log(c.webServer[1].env.NEXT_DIST_DIR)`;
     for (const value of ["", "   ", ".next", "./.next/", ".next/cache", ".next-e2e/../.next", ".next-e2e/capture"]) {
-      const result = spawnSync("bun", ["-e", script], { encoding: "utf8", env: {
+      const result = spawnSync(BUN, ["-e", script], { encoding: "utf8", env: {
         ...process.env, NEXT_DIST_DIR: value, E2E_DATABASE_URL: "postgresql://localhost/capture_e2e",
       } });
       if (!value.trim() || value === ".next-e2e/capture") {
