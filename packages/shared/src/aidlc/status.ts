@@ -79,7 +79,7 @@ function line(r: RunState): string {
   switch (c.stage) {
     case "applying": return `Applying the decision: ${APPLYING[c.effect]}.`;
     case "intake": return "The Orchestrator is reading the request.";
-    case "triage": return "The Orchestrator is choosing the path with the triage rubric.";
+    case "triage": return "The Orchestrator is deciding if this is a small change, by written rules.";
     case "planning": return c.replanning ? `The ${n("Planner")} is rewriting the plan.` : `The ${n("Planner")} is writing the plan and the acceptance tests.`;
     case "g1": return `Waiting on a ${n("Owner")} to approve the plan.${esc}`;
     case "needsInput": return `Waiting on a ${n("Owner")} to answer the question.${esc}`;

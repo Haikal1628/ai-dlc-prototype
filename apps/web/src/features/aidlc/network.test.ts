@@ -270,8 +270,8 @@ describe("deskName: the accessible name says who, the state and the counter in w
     expect(deskName(getT("en"), at(networkOf(flow("building"), L(1)), "builder"))).toBe("Software Engineer, working, Rework round 0 of 2");
     expect(deskName(getT("en"), at(networkOf(flow("ci"), L(1)), "ci"))).toBe("Automatic checks, working, CI round 1 of 2");
     const light = at(networkOf(flow("building", { light: true }), L()), "planner");
-    expect(deskName(getT("en"), light)).toBe("System Analyst, skipped (light path)");
-    expect(deskName(getT("id"), light)).toBe("Analis Sistem, dilewati (jalur ringan)");
+    expect(deskName(getT("en"), light)).toBe("System Analyst, skipped (small change)");
+    expect(deskName(getT("id"), light)).toBe("Analis Sistem, dilewati (perubahan kecil)");
     expect(deskName(getT("en"), at(networkOf(flow("building"), L()), "security"))).toBe("Security Engineer, not assigned, no cost");
     const g2 = at(networkOf(flow("g2"), L(), { mine: true }), "approver");
     expect(deskName(getT("en"), g2)).toBe("Admin, your turn");

@@ -14,7 +14,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "triage": {
-    "line": "The Orchestrator is choosing the path with the triage rubric. Last event 3 h ago.",
+    "line": "The Orchestrator is deciding if this is a small change, by written rules. Last event 3 h ago.",
     "card": null
   },
   "planning": {

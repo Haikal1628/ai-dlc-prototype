@@ -25,7 +25,7 @@ describe("run status chip and legend", () => {
 
 describe("badges and labels", () => {
   it("path and risk say their value in words", () => {
-    expect(both(h(PathBadge, { path: "light" })).id).toContain("Jalur ringan");
+    expect(both(h(PathBadge, { path: "light" })).id).toContain("Perubahan kecil");
     expect(html(h(RiskBadge, { risk: "High" }))).toContain("High risk");
   });
   it("the data source label is always text, with what it means as a description", () => {

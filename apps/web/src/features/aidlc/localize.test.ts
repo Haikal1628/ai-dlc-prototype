@@ -137,7 +137,7 @@ describe("event titles", () => {
     }
   });
   it("parameters are worded too; a command or a file stays as written", () => {
-    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: jalur ringan, risiko sedang");
+    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: perubahan kecil, risiko sedang");
     expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan: menunggu terlalu lama");
     expect(titleWords(id, "CI failed (1/2)").text).toBe("Pemeriksaan otomatis gagal (1 dari 2)");
     expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");

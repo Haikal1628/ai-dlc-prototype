@@ -21,7 +21,7 @@ describe("Files tab (Q18)", () => {
       ev(2, { actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2", evidence: { ci: { green: true, round: 1 }, qa: null, lockedUnchanged: true, configUnchanged: true,
         safety: { killSwitchOff: true, security: "passed" }, files: [{ path: "ui/labels.ts", added: 1, removed: 1 }], risk: "Low" } })];
     const out = tab("light");
-    expect(out).toContain("Skipped on the light path");
+    expect(out).toContain("Skipped for a small change");
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">What changed');
     expect(out).toContain("What Rina asked for");
   });
@@ -66,7 +66,7 @@ describe("Files tab (Q18)", () => {
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">Goal and done-when');
     expect(out).toContain("Users see the due date.");
     expect(out).toContain("Download");
-    expect(out).not.toContain("Skipped on the light path");
+    expect(out).not.toContain("Skipped for a small change");
   });
 
   it("the request lists the files the requester attached, each a download through the app, never shown inline (F-A7)", () => {

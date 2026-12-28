@@ -53,10 +53,10 @@ describe("run stepper", () => {
   it("every step, the skipped ones said as skipped, counters as meters, labels in the viewer's language", () => {
     const { en, id } = both(h(RunStepper, { steps, limits }));
     expect((en.match(/<li/g) ?? []).length).toBe(10);
-    expect(en).toContain("Skipped (light path)");
+    expect(en).toContain("Skipped (small change)");
     // Design review of less text: a used round is plain grey text ("CI 1 of 2"), no pips and no meter that reads as a badge.
     expect(en).not.toContain('role="meter"');
-    expect(id).toContain("Dilewati (jalur ringan)");
+    expect(id).toContain("Dilewati (perubahan kecil)");
     expect(id).toContain("Analis Sistem");
     expect(id).toContain("Verified PR");
     expect(en).toContain(">CI 1 of 2<");

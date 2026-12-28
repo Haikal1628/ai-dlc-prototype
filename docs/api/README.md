@@ -292,8 +292,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.attachment_add` | AI-DLC file attached | aidlc_attachment | – | name, kind, size |
 | `aidlc.attachment_remove` | AI-DLC attached file removed | aidlc_attachment | name | – |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
-| `aidlc.path_full` | AI-DLC run moved to the full path | aidlc_run | – | to, role, reason |
-| `aidlc.review` | AI-DLC run's QA result checked by a person | aidlc_run | – | label, blind, verdictSeq, role, note |
+| `aidlc.path_full` | AI-DLC request moved to plan first | aidlc_run | – | to, role, reason |
+| `aidlc.review` | AI-DLC request's QA result checked by a person | aidlc_run | – | label, blind, verdictSeq, role, note |
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `aidlc.away_set` | AI-DLC member marked away | aidlc_away | – | period and lent roles |
 | `aidlc.away_end` | AI-DLC away period ended early | aidlc_away | period | period ended now |
