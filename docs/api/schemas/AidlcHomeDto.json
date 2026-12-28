@@ -322,6 +322,11 @@
       ],
       "additionalProperties": false
     },
+    "projectsLeftOut": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
     "tiles": {
       "type": "object",
       "properties": {
@@ -689,6 +694,7 @@
     "orgKill",
     "needsAction",
     "runs",
+    "projectsLeftOut",
     "tiles",
     "projects"
   ],

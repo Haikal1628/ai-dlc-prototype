@@ -562,6 +562,8 @@ export const en = {
   "projects.setup.failed": "Setup failed",
   "projects.new": "New project",
   "projects.newBlocked": "Ask an Admin for access to create projects.",
+  "projects.leftOut": "This list holds {max} projects. You have {n} more: find one by name with Search in the sidebar.",
+  "projects.leftOutOne": "This list holds {max} projects. You have 1 more: find it by name with Search in the sidebar.",
   "newProject.title": "New project",
   "newProject.description": "A project is a repository the AI works in.",
   "newProject.name": "Project name",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
 import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcStopBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
@@ -750,7 +750,9 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
   });
 }
 
-const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
+/** The projects one answer of Home lists. More is rare, and never silent: `projectsLeftOut` says how many, and Search finds them. */
+export const HOME_PROJECTS_MAX = 200;
+const HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
 /** Home v4 (PRD 0.83): ended rows as far back as the Runs card reads (the window and the one before; 31 days for the typical run time). */
 const homeLookback = (range: AidlcHomeQuery["range"]) => (range === "30d" ? 60 : 31) * DAY_MS;
 
@@ -857,16 +859,29 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
   return { ...out, orgKill, projects: out.projects.map((x) => (kill && !x.kill ? { ...x, killed: true, kill } : x)) };
 }
 
+/**
+ * The projects Home reads: with a request under way first, an archived one last, then by name, so that what the bound
+ * leaves out is what has the least to say. An archived project stays in the list (Projects shows it under Archived), but
+ * its requests count nowhere (PRD 1.31).
+ */
+async function homeProjects(tx: InTx, spaceIds: string[], projectId?: string) {
+  const mine = and(inArray(p.spaceId, spaceIds), projectId ? eq(p.id, projectId) : undefined);
+  const archived = sql<boolean>`${spaceTable.status} = 'archived'`;
+  const underWay = exists(tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, p.id), notInArray(r.stage, [...ENDED_STAGES]))));
+  const rows = await tx.select({ project: p, archived }).from(p).innerJoin(spaceTable, eq(spaceTable.id, p.spaceId)).where(mine)
+    .orderBy(archived, desc(underWay), p.name, p.id).limit(HOME_PROJECTS_MAX);
+  const all = rows.length < HOME_PROJECTS_MAX ? rows.length : (await tx.select({ n: count() }).from(p).where(mine))[0]!.n;
+  return { projects: rows.map((x) => x.project), archived: new Set(rows.filter((x) => x.archived).map((x) => x.project.spaceId)), leftOut: all - rows.length };
+}
+
 async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
   const spaceIds = await aidlcSpaces(ctx.user);
   const now = Date.now();
-  if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
+  const none = () => ({ ...homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range }), projectsLeftOut: 0 });
+  if (!spaceIds.length) return none();
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
-    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
-    if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
-    // An archived project stays in the list (Projects shows it under Archived), but its requests count nowhere (PRD 1.31).
-    const spaceRows = await tx.select({ id: spaceTable.id, status: spaceTable.status }).from(spaceTable).where(inArray(spaceTable.id, [...new Set(projects.map((x) => x.spaceId))]));
-    const archived = new Set(spaceRows.filter((x) => x.status === "archived").map((x) => x.id));
+    const { projects, archived, leftOut } = await homeProjects(tx, spaceIds, q.projectId);
+    if (!projects.length) return none();
     const ids = projects.filter((x) => !archived.has(x.spaceId) || x.id === q.projectId).map((x) => x.id);
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
@@ -897,7 +912,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));
       return [x.id, { members: { names: people.slice(0, 5), total: people.length }, notLive: projectGap(x.project) }] as const;
     }));
-    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id), archived: archived.has(x.spaceId) })) };
+    return { ...out, projectsLeftOut: leftOut, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id), archived: archived.has(x.spaceId) })) };
   });
 }
 
@@ -1073,7 +1088,7 @@ const waitDto = (w: DecisionWait) => ({
 /**
  * The Decisions page (PRD 12.4, decision 0.31) across the caller's spaces. The waiting tabs need each person's role on
  * each run, so they are worked out in memory by the shared rules (`decisionWaits`, the same as Home and the bell) over at
- * most DECISION_RUNS_MAX open runs at a gate and paged there; Decided by me (the four person gates only) pages in SQL. A
+ * most DECISION_RUNS_MAX open runs at a gate, whatever the number of projects, and paged there; Decided by me (the four person gates only) pages in SQL. A
  * fixed number of queries whatever the number of runs, as approvals reads "Waiting for me".
  */
 export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise<AidlcDecisionPage> {
@@ -1081,16 +1096,15 @@ export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise
   if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
   const now = Date.now();
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
-    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
-    if (!projects.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
-    const ids = projects.map((x) => x.id);
+    const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
     const kinds = q.kind?.length ? q.kind : null;
-    const decided = and(eq(d.personId, ctx.user.id), inArray(d.gate, [...DECISION_KINDS]), inArray(r.projectId, ids));
-    const [open, members, decidedByGate] = await Promise.all([
-      tx.select().from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, GATE_STAGES), ne(r.source, "recorded"))).orderBy(r.updatedAt).limit(DECISION_RUNS_MAX),
-      teamRows(tx, projects),
+    const decided = and(eq(d.personId, ctx.user.id), inArray(d.gate, [...DECISION_KINDS]), scope);
+    const [rows, decidedByGate] = await Promise.all([
+      tx.select({ run: r, project: p }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(and(scope, inArray(r.stage, GATE_STAGES), ne(r.source, "recorded"))).orderBy(r.updatedAt).limit(DECISION_RUNS_MAX),
       tx.select({ gate: d.gate, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId)).where(decided).groupBy(d.gate),
     ]);
+    const open = rows.map((x) => x.run), projects = [...new Map(rows.map((x) => [x.project.id, x.project])).values()];
+    const members = await teamRows(tx, projects);
     const names = new Map(teamNames(members));
     const waits = decisionWaits({
       viewer: ctx.user.id, projects: listProjects(projects, members), names, now,

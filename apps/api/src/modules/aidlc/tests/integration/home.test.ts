@@ -9,7 +9,7 @@ import { db } from "../../../../kernel/db";
 import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
 import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
-import { slotRuns } from "../../service";
+import { HOME_PROJECTS_MAX, slotRuns } from "../../service";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -83,6 +83,24 @@ describe("GET /v1/aidlc/home", () => {
     // The lender keeps the decision and sees who else may take it; nobody else gets it.
     expect((await json(await home(f.token.owen))).needsAction.items[0].pool).toEqual(["Rina", "Dimas"]);
     expect((await json(await home(f.token.eko))).needsAction.total).toBe(0);
+  });
+
+  it("more projects than Home lists: the one with a request under way is listed, the rest are counted, and no decision is lost", async () => {
+    const many = Array.from({ length: HOME_PROJECTS_MAX + 5 }, (_, i) => ({ spaceId: Bun.randomUUIDv7(), id: Bun.randomUUIDv7(), n: String(i).padStart(3, "0") }));
+    await db.insert(spaces).values(many.map((x) => ({ id: x.spaceId, code: `many-${x.n}`, name: `Many ${x.n}`, status: x.n === "000" ? ("archived" as const) : ("active" as const) })));
+    await db.insert(aidlcProjects).values(many.map((x) => ({ id: x.id, spaceId: x.spaceId, name: `A project ${x.n}`, repoPath: `many-${x.n}` })));
+    // By name both projects with a request come last: "Other app" and "Tasks app".
+    const s = await json(await home(f.token.ana));
+    const listed = s.projects.map((x: { name: string }) => x.name) as string[];
+    expect([listed.length, s.projectsLeftOut]).toEqual([HOME_PROJECTS_MAX, 7]);
+    expect(listed.slice(0, 2)).toEqual(["Other app", "Tasks app"]);
+    // An archived one is the first to be left out.
+    expect(listed).not.toContain("A project 000");
+    expect(s.needsAction.total).toBe(2);
+    const decisions = await json(await call("GET", "/v1/aidlc/decisions", { token: f.token.ana }));
+    expect(decisions.items.map((x: { projectName: string }) => x.projectName).sort()).toEqual(["Other app", "Tasks app"]);
+    // Everything fits: nothing is said to be left out.
+    expect((await json(await home(f.token.owen))).projectsLeftOut).toBe(0);
   });
 
   it("each project says whether its space is archived (a field only: Home still lists it)", async () => {

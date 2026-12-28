@@ -55,7 +55,7 @@ export type ProjectFilter = "all" | "working" | "idle" | "archived";
 type Listed = { name: string; idle: boolean; archived: boolean };
 /**
  * The Projects list (PRD 0.37): the filter and a name search, projects with nothing running last (dimmed on the page),
- * the rest in the order the API gave (by name). At most 50 projects, Home's bound, so it is filtered here.
+ * the rest in the order the API gave (by name). At most 200 projects, Home's bound, so it is filtered here.
  */
 export function projectList<P extends Listed>(projects: readonly P[], filter: ProjectFilter, q: string): P[] {
   const needle = q.trim().toLowerCase();

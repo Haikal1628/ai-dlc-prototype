@@ -1268,6 +1268,8 @@ export const id: Record<keyof typeof en, string> = {
   "projects.setup.failed": "Persiapan gagal",
   "projects.new": "Project baru",
   "projects.newBlocked": "Minta akses ke Admin untuk membuat project.",
+  "projects.leftOut": "Daftar ini memuat {max} project. Masih ada {n} lagi: cari namanya lewat Cari di sidebar.",
+  "projects.leftOutOne": "Daftar ini memuat {max} project. Masih ada 1 lagi: cari namanya lewat Cari di sidebar.",
   "newProject.title": "Project baru",
   "newProject.description": "Project adalah repository tempat AI bekerja.",
   "newProject.name": "Nama project",

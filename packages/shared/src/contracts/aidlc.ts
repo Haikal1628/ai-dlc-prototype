@@ -316,6 +316,8 @@ export const AidlcHomeDto = z.object({
     dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
     attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
   }),
+  /** Projects of the caller that `projects` leaves out: it lists at most 200, those with a request under way first. Search finds the others. */
+  projectsLeftOut: z.int(),
   tiles: z.object({
     projects: z.object({ active: z.int(), total: z.int() }),
     runningByStage: z.record(z.string(), z.int()),
