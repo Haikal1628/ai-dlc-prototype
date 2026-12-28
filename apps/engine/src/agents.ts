@@ -28,7 +28,10 @@ export interface AgentInput {
   ci: CiRun | null;
   /** The run's change against main (without its own documents in .aidlc/runs/), for the QA and the Security Engineer; cut at a fixed length. */
   diff?: string;
-  /** For QA, and for the Software Engineer on a rework: the screenshots of the last browser check (absolute paths, outside the project), when the project has one. */
+  /**
+   * For QA, and for the Software Engineer on a rework: the screenshots of the last browser check; for the UI/UX Designer: of
+   * the page as it is before the change (absolute paths, outside the project). When the project has a page to open.
+   */
   screens?: string[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];

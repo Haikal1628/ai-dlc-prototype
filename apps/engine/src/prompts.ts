@@ -315,14 +315,14 @@ const NO_TEST_DIR = "This project has no locked test folder: write no test file.
 
 /** Where the Claude adapter puts the diff for the reviewers, in the run folder, for the length of one call. */
 export const DIFF_FILE = "change.diff";
-/** Where the Claude adapter puts the browser check's screenshots for QA and a rework, in the run folder, for the length of one call. */
+/** Where the Claude adapter puts the browser's screenshots (QA, a rework, the UI/UX Designer), in the run folder, for the length of one call. */
 export const SCREENS_DIR = "screens";
 
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
  * `guide`: the deploy guide this role gets, as a file in its working copy (`deploy-guide.ts`).
- * `shots`: the browser check's screenshots as QA, or the Software Engineer on a rework, can open them (paths in its working copy), when there are any.
+ * `shots`: the browser's screenshots as QA, the Software Engineer on a rework or the UI/UX Designer can open them (paths in its working copy), when there are any.
  */
 export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null): string {
   const r = i.run;
@@ -418,6 +418,14 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
       "Open these with Read and look at them as the person who asked for this would. First the page in use (screen-<n>-<state>-...),",
       "then desktop light and phone dark of every page; the others when something looks off. Names: <page or state>-<desktop|phone>-<light|dark>.png.",
+      ...shots.map((f) => `- ${f}`),
+    ].join("\n")));
+  }
+  if (role === "designer" && shots.length) {
+    parts.push(block("The page as it is now (screenshots taken before your design, removed after your answer)", [
+      "Open desktop light and phone dark of each page with Read before you design, the others when you need them. This is what people",
+      "use today: say in design.md what of it stays, what changes and where the new part goes, and leave alone what the tasks do not",
+      "touch. Names: <page>-<desktop|phone>-<light|dark>.png.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }

@@ -49,11 +49,12 @@ export async function staticPageOf(repo: string, base: string, sha: string): Pro
  * What the browser check opens for a change: the page the project's settings name, else the one the change is tried on;
  * `also`: the other whole pages the change wrote. `guessed`: nobody named the entry. `lost`: the settings name a page that is
  * not there; with no `entry` nothing can be opened, and `removed` says that this change took it away.
+ * `about`: the files the change is about, when git cannot say them yet: the ones a plan names, before anything is built.
  */
 export interface PagesToOpen { entry: string | null; also: string[]; guessed: boolean; lost?: string; removed?: boolean }
 const ALSO_MAX = 5;
-export async function pagesToOpen(dir: string, base: string, named?: string): Promise<PagesToOpen | null> {
-  const tracked = await trackedAt(dir, "HEAD"), changed = await changedIn(dir, base, "HEAD"), own: string[] = [];
+export async function pagesToOpen(dir: string, base: string, named?: string, about?: readonly string[]): Promise<PagesToOpen | null> {
+  const tracked = await trackedAt(dir, "HEAD"), changed = about ?? (await changedIn(dir, base, "HEAD")), own: string[] = [];
   for (const f of tracked.filter((x) => isPage(x) && !/[?#]/.test(x) && changed.includes(x)).sort(indexFirst)) {
     if (own.length > ALSO_MAX) break;
     const text = await textAt(dir, "HEAD", f);

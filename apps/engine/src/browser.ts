@@ -65,3 +65,5 @@ export const browserStopped = (why: string) =>
 export const screensDir = (home: string, id: number) => path.join(home, "runs", String(id), "screens");
 /** The screenshots of the last browser check of a run, or none. */
 export const lastShots = (home: string, id: number): string[] => pictures(screensDir(home, id));
+/** Where the pictures of the page as the UI/UX Designer finds it are kept, beside those of the checks. */
+export const pageNowDir = (home: string, id: number) => path.join(home, "runs", String(id), "page-now");

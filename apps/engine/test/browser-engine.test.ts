@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { readText } from "@starterkit/shared/aidlc/event-texts";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
-import type { AgentInput } from "../src/agents";
-import { browserStopped, realBrowserCheck, screensDir, type BrowserRun } from "../src/browser";
+import { ENGINE_ROLES, type AgentInput } from "../src/agents";
+import { browserStopped, pageNowDir, realBrowserCheck, screensDir, type BrowserRun } from "../src/browser";
 import { Engine } from "../src/engine";
 import { git, head } from "../src/git";
 import { stubAgents, type StubScript } from "../src/stub";
@@ -22,8 +22,8 @@ const PAGE = "<!doctype html><title>Kasir</title><h1>Kasir</h1>\n";
 const state = (name: string) => ({ name, steps: [{ fill: "Nama barang", with: "Kopi" }, { click: "Tambah" }], see: ["Kopi"] });
 const NO_BROWSER = "browserType.launch: Executable doesn't exist at C:\\x\\chrome.exe (install the browser once: bunx playwright install chromium)";
 
-/** `real`: the tool itself, in Chromium. */
-interface Setup { script?: StubScript; screens?: (i: AgentInput) => unknown; answers?: Partial<BrowserRun>[]; named?: string; files?: Record<string, string>; real?: boolean }
+/** `real`: the tool itself, in Chromium. `all`: with the conditional agents, the UI/UX Designer among them. */
+interface Setup { all?: boolean; script?: StubScript; screens?: (i: AgentInput) => unknown; answers?: Partial<BrowserRun>[]; named?: string; files?: Record<string, string>; real?: boolean }
 async function setup(name: string, o: Setup = {}) {
   const dir = await freshProject(name), home = `${dir}-home`;
   const write = (files: Record<string, string>) => { for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); } };
@@ -33,10 +33,10 @@ async function setup(name: string, o: Setup = {}) {
     writeFileSync(cfg, JSON.stringify({ ...JSON.parse(readFileSync(cfg, "utf8")), browser: { entry: o.named } }, null, 2));
   }
   if (o.named || o.files) { await git(dir, "add", "-A"); await git(dir, "commit", "-q", "-m", "settings"); }
-  const calls: { entry: string; more?: With }[] = [], planned: boolean[] = [], qa: AgentInput[] = [], answers = [...(o.answers ?? [])];
+  const calls: { entry: string; more?: With }[] = [], planned: boolean[] = [], qa: AgentInput[] = [], outs: string[] = [], designed: AgentInput[] = [], built: AgentInput[] = [], answers = [...(o.answers ?? [])];
   const stub = stubAgents(o.script), base = await head(dir);
   const engine = new Engine({
-    dir, home, now: () => 1_800_000_000_000,
+    dir, home, now: () => 1_800_000_000_000, ...(o.all ? { roles: ENGINE_ROLES } : {}),
     agents: {
       ...stub,
       planner: async (i) => {
@@ -47,9 +47,12 @@ async function setup(name: string, o: Setup = {}) {
         return out;
       },
       qa: (i) => { qa.push(i); return stub.qa(i); },
+      designer: (i) => { designed.push({ ...i }); return stub.designer!(i); },
+      builder: (i) => { built.push({ ...i }); return stub.builder(i); },
     },
     browserCheck: async (at, entry, out, more) => {
       calls.push({ entry, ...(more ? { more } : {}) });
+      outs.push(out);
       if (o.real) return realBrowserCheck(at, entry, out, more);
       const a = answers.shift() ?? {}, pass = a.broken === undefined && (a.pass ?? true), shot = path.join(out, "home-desktop-light.png");
       rmSync(out, { recursive: true, force: true });
@@ -68,7 +71,7 @@ async function setup(name: string, o: Setup = {}) {
   };
   const send = async (q: { title: string; text: string }) => (await engine.submit(RINA, q.title, q.text)).id;
   const ran = async (id: number) => (await engine.since(id, { seq: 0 })).events.filter((e) => e.command?.startsWith("browser check"));
-  return { dir, home, base, engine, calls, planned, qa, until, send, ran };
+  return { dir, home, base, engine, calls, outs, planned, designed, built, qa, until, send, ran };
 }
 
 describe("which pages the engine has checked, and in which states", () => {
@@ -113,6 +116,41 @@ describe("which pages the engine has checked, and in which states", () => {
     const other = await setup("other", { named: "index.html", script: { builds: [{ "src/page/index.html": PAGE }] } });
     await other.until(await other.send(LIGHT), ["verified", "parked"]);
     expect(other.calls.map((c) => [c.entry, c.more?.guessed, c.more?.notes])).toEqual([["src/page/index.html", true, ["The project's settings name index.html for the browser check, and the project has no such page: src/page/index.html was opened instead."]]]);
+  });
+});
+
+describe("the UI/UX Designer sees the page there is before designing for it", () => {
+  const files = { "src/page/index.html": PAGE, "src/page/app.js": "" }, script: StubScript = { ui: true, plannedFiles: ["src/page/app.js"], builds: [{ "src/page/app.js": "1;\n" }] };
+
+  test("the page the plan's files are about, opened as it is before the change, in pictures of their own", async () => {
+    const t = await setup("page-now", { all: true, files, script }), id = await t.send(FULL);
+    expect((await t.until(id, ["verified", "parked"])).stage).toBe("verified");
+    expect(t.calls[0]).toEqual({ entry: "src/page/index.html", more: { also: [], guessed: true } });
+    expect(t.outs).toEqual([pageNowDir(t.home, id), screensDir(t.home, id)]);
+    expect(t.designed.map((i) => i.screens)).toEqual([[path.join(pageNowDir(t.home, id), "home-desktop-light.png")]]);
+    // The Software Engineer's first try gets none, and QA the pictures of the change.
+    expect(t.built.map((i) => i.screens)).toEqual([undefined]);
+    expect(t.qa[0]!.screens).toEqual([path.join(screensDir(t.home, id), "home-desktop-light.png")]);
+    // It is no check of the change: the log has the one after the build only.
+    expect(await t.ran(id)).toHaveLength(1);
+  });
+
+  test("a new page in a site that has one: the pictures are of the page above it; a project without a page has none", async () => {
+    const t = await setup("page-new", { all: true, files, script: { ...script, plannedFiles: ["src/page/toko/index.html"] } });
+    await t.until(await t.send(FULL), ["verified", "parked"]);
+    expect([t.calls[0]!.entry, t.designed[0]!.screens?.length]).toEqual(["src/page/index.html", 1]);
+    const none = await setup("page-none", { all: true, script: { ui: true } });
+    expect((await none.until(await none.send(FULL), ["verified", "parked"])).stage).toBe("verified");
+    expect([none.calls, none.designed.map((i) => i.screens)]).toEqual([[], [undefined]]);
+  });
+
+  test("a page with faults is still shown; without a browser the design goes on, also where the settings ask for the check", async () => {
+    const faults = await setup("page-faults", { all: true, files, script, answers: [{ pass: false }] });
+    expect((await faults.until(await faults.send(FULL), ["verified", "parked"]))).toMatchObject({ stage: "verified", totals: { ci: 0 } });
+    expect(faults.designed[0]!.screens?.length).toBe(1);
+    const t = await setup("page-broken", { all: true, files, script, named: "src/page/index.html", answers: [{ broken: NO_BROWSER }] });
+    expect((await t.until(await t.send(FULL), ["verified", "parked"])).stage).toBe("verified");
+    expect([t.calls.map((c) => c.entry), t.designed.map((i) => i.screens)]).toEqual([["src/page/index.html", "src/page/index.html"], [undefined]]);
   });
 });
 

@@ -87,6 +87,14 @@ describe("prompts: a page is judged in use, not only opened (screens.json)", () 
     expect(taskPrompt("qa", input(), PATHS, false, [".aidlc/runs/7/screens/screen-1-keranjang-desktop-light.png"])).toContain("First the page in use (screen-<n>-<state>-...)");
     expect(SYSTEM.qa).toMatch(/say in notChecked that nobody saw it in a browser/);
   });
+
+  test("the UI/UX Designer reads the pictures of the page there is, and is told what they are for; without any, nothing is said of them", () => {
+    const p = taskPrompt("designer", input(), PATHS, false, [".aidlc/runs/7/screens/home-desktop-light.png"]);
+    expect(p).toContain("The page as it is now");
+    expect(p).toContain("- .aidlc/runs/7/screens/home-desktop-light.png");
+    expect(p).not.toContain("Your last version in a browser");
+    expect(taskPrompt("designer", input(), PATHS)).not.toContain("The page as it is now");
+  });
 });
 
 describe("prompts: a person's direction reaches the agent that acts on it", () => {

@@ -15,7 +15,7 @@ import {
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
-import { BROWSER_COMMAND, browserStopped, lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
+import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciCommands, runCi } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import type { PortsFolder } from "./ports";
@@ -506,6 +506,18 @@ export class Engine {
   }
 
   /**
+   * Pictures of the page as the project has it now, for the UI/UX Designer, who designs before any check of the run: the page
+   * the settings name, else the one the plan's files are about. None when there is no page to open, or no browser: they
+   * only help the design, so nothing here stops the run or counts against it.
+   */
+  private async pageNow(id: number, named?: string): Promise<string[]> {
+    const wd = this.wd(id), to = await pagesToOpen(wd, "HEAD", named, plannedFiles(this.planHere(id)));
+    if (!to?.entry) return [];
+    const b = await this.o.browserCheck(wd, to.entry, pageNowDir(this.o.home, id), { also: to.also, guessed: to.guessed }, this.o.signal);
+    return b.broken === undefined ? b.shots : [];
+  }
+
+  /**
    * New deploy settings, tried before QA and a person read them (`deploy-check.ts`). Adds its line to the round. Not null: why
    * the run stops, when they could not be tried here.
    */
@@ -567,6 +579,8 @@ export class Engine {
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
     if (actor === "QA" || rework) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    // The UI/UX Designer designs for the page there is, so it sees that page first.
+    if (actor === "Designer") { const shots = await this.pageNow(r.id, cfg.browser?.entry); if (shots.length) input.screens = shots; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
     // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
