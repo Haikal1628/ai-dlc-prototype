@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { PreviewRead } from "@starterkit/shared/aidlc/deploy";
-import { git } from "./git";
-import { sh } from "./proc";
+import { git, gitRun } from "./git";
 
 /**
  * A run that made or changed a plain HTML page can be tried before the final approval without any settings (first real web
@@ -65,7 +64,7 @@ export async function pagesToOpen(dir: string, base: string, named?: string): Pr
   // On disk, not in git: a page the project's own checks have just built is one too.
   if (named && existsSync(path.join(dir, named))) return { entry: named, also: also(named), guessed: false };
   const lost = named ? { lost: named } : {};
-  if (named && (await sh(["git", "cat-file", "-e", `${base}:${named}`], dir)).exit === 0) return { entry: null, also: [], guessed: false, ...lost, removed: true };
+  if (named && (await gitRun(["cat-file", "-e", `${base}:${named}`], dir)).exit === 0) return { entry: null, also: [], guessed: false, ...lost, removed: true };
   const above = own.length ? null : indexAbove(tracked, changed.filter((f) => FOR_PAGES.test(f) && !SETTINGS.test(f)));
   const entry = own[0] ?? (above && !NEEDS_BUILD.test(await textAt(dir, "HEAD", above)) ? above : null);
   return entry || named ? { entry, also: entry ? also(entry) : [], guessed: true, ...lost } : null;

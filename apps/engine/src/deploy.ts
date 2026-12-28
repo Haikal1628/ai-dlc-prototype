@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
-import { forgetWorktree, halfMade } from "./git";
+import { forgetWorktree, gitRun, halfMade } from "./git";
 import { portAnswers } from "./ports";
 import { alive, projectEnv, replaceFile, sh, stopPid, stopRest } from "./proc";
 
@@ -40,7 +40,7 @@ const slotFile = (home: string, target: HealthTarget) => path.join(deployDir(hom
 
 /** What a commit's `.aidlc/project.json` holds under `deploy`, not judged yet: null when the file is missing there. */
 export async function deployAt(repo: string, sha: string): Promise<{ raw: unknown } | { ok: false; problem: string } | null> {
-  const r = await sh(["git", "show", `${sha}:.aidlc/project.json`], repo);
+  const r = await gitRun(["show", `${sha}:.aidlc/project.json`], repo);
   if (r.exit !== 0) return null;
   let all: unknown;
   try { all = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
@@ -58,7 +58,7 @@ export async function readDeploy(repo: string, sha: string): Promise<DeployRead 
  * merge (none of a run's) is read as it is. Not a sandbox: the commands still run that commit's code.
  */
 export async function readOwnerDeploy(repo: string, sha: string): Promise<DeployRead | null> {
-  const parents = (await sh(["git", "rev-list", "--parents", "-n", "1", sha], repo)).out.trim().split(/\s+/);
+  const parents = (await gitRun(["rev-list", "--parents", "-n", "1", sha], repo)).out.trim().split(/\s+/);
   return readDeploy(repo, parents.length >= 3 ? parents[1]! : sha);
 }
 
@@ -130,7 +130,7 @@ export async function stopRunPreview(repo: string | null, home: string, id: numb
 async function previewTree(repo: string, dir: string, sha: string): Promise<void> {
   rmSync(dir, { recursive: true, force: true });
   await forgetWorktree(repo, dir);
-  const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+  const r = await gitRun(["worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
 }
 
@@ -194,14 +194,14 @@ export async function worktree(repo: string, home: string, target: HealthTarget,
   mkdirSync(deployDir(home), { recursive: true });
   rmSync(dir, { recursive: true, force: true });
   await forgetWorktree(repo, dir);
-  const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+  const r = await gitRun(["worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   return dir;
 }
 /** Removes a target's checkout; a folder a process still holds open (Windows) is left for the next prune, never an error. */
 export async function dropWorktree(repo: string, dir: string | null): Promise<void> {
   if (!dir || !existsSync(dir)) return;
-  const r = await sh(["git", "worktree", "remove", "--force", dir], repo);
+  const r = await gitRun(["worktree", "remove", "--force", dir], repo);
   if (r.exit !== 0) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held open: pruned later */ } }
   await forgetWorktree(repo, dir);
 }

@@ -47,6 +47,14 @@ describe("parts in the target repository (PRD 0.85, contract 0.79 §3.1)", () =>
     expect(await writeAreas(dir, AREAS, "Parts: Shop")).toEqual({ ok: true, commit: w.commit, changed: false });
   });
 
+  it("a project whose commit hooks refuse everything, and whose owner signs every commit: the parts are written all the same", async () => {
+    mkdirSync(path.join(dir, "hooks"));
+    for (const h of ["reference-transaction", "post-checkout", "post-index-change"]) writeFileSync(path.join(dir, "hooks", h), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    for (const [k, v] of [["commit.gpgSign", "true"], ["gpg.program", "false"], ["core.hooksPath", path.join(dir, "hooks").replaceAll("\\", "/")]]) g("config", k!, v!);
+    expect(() => g("branch", "mine")).toThrow();
+    expect(await writeAreas(dir, AREAS, "Parts: Shop")).toMatchObject({ ok: true, changed: true });
+  });
+
   it("leaves a working copy on a run branch as it was", async () => {
     g("checkout", "-q", "-b", "aidlc/run-1");
     writeFileSync(path.join(dir, "src/shop/b.ts"), "work in progress");

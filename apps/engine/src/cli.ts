@@ -19,7 +19,7 @@ import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
-import { sh } from "./proc";
+import { gitRun } from "./git";
 import { ENGINE_ROLES, type Agents } from "./agents";
 import { CAP_RANGE_CENTS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
@@ -274,16 +274,16 @@ const rule = (t: string) => console.log(`\n===== ${t} ${"=".repeat(Math.max(0, 7
 /** The run's own files on its branch (requirements, spec, design...), printed whole for the person to read at G1. */
 async function showPlan(project: string, id: number) {
   const b = `aidlc/run-${id}`;
-  const ls = await sh(["git", "ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`], project);
+  const ls = await gitRun(["ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`], project);
   for (const f of ls.exit === 0 ? ls.out.split(/\r?\n/).filter((x) => x.endsWith(".md")) : []) {
     rule(f);
-    console.log((await sh(["git", "show", `${b}:${f}`], project)).out.trimEnd());
+    console.log((await gitRun(["show", `${b}:${f}`], project)).out.trimEnd());
   }
 }
 /** What the run changed against main, for the person to read at G2. */
 async function showChange(project: string, id: number) {
   rule(`Perubahan aidlc/run-${id} dibanding main`);
-  console.log((await sh(["git", "diff", "--stat", `refs/heads/main...aidlc/run-${id}`], project)).out.trimEnd());
+  console.log((await gitRun(["diff", "--stat", `refs/heads/main...aidlc/run-${id}`], project)).out.trimEnd());
 }
 
 /**

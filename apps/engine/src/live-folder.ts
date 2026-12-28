@@ -4,8 +4,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { deployDir } from "./deploy";
-import { forgetWorktree, git, halfMade, stateDir } from "./git";
-import { replaceFile, retried, scrubbedEnv, sh } from "./proc";
+import { forgetWorktree, git, gitRun, halfMade, stateDir } from "./git";
+import { replaceFile, retried, scrubbedEnv } from "./proc";
 
 /**
  * Production's folder: one for every release and rollback, so what the app wrote in it (a database file, uploads) is still
@@ -81,10 +81,10 @@ export function liveTold(home: string): void {
 async function atBefore(dir: string): Promise<string> {
   // Without its own `.git`, git would look upwards and find another repository.
   if (!existsSync(path.join(dir, ".git")) || halfMade(dir)) return "";
-  const r = await sh(["git", "rev-parse", "-q", "--verify", "HEAD^{commit}"], dir);
+  const r = await gitRun(["rev-parse", "-q", "--verify", "HEAD^{commit}"], dir);
   return r.exit === 0 ? r.out.trim() : "";
 }
-const inRepo = async (repo: string, v: string) => v !== "" && (await sh(["git", "cat-file", "-e", `${v}^{commit}`], repo)).exit === 0;
+const inRepo = async (repo: string, v: string) => v !== "" && (await gitRun(["cat-file", "-e", `${v}^{commit}`], repo)).exit === 0;
 
 /** The folder at `sha`, with what gave way and what came back noted; as it was when that fails. */
 async function brought(repo: string, home: string, dir: string, f: Folder, sha: string, name: string): Promise<Folder> {
@@ -175,7 +175,7 @@ async function copies(repo: string, v: string, files: readonly string[], into: s
   for (const x of [index, `${index}.lock`]) rmSync(x, { force: true });
   const env = { ...scrubbedEnv(), GIT_DIR: (await git(repo, "rev-parse", "--absolute-git-dir")).out.trim(), GIT_WORK_TREE: into, GIT_INDEX_FILE: index };
   const run = async (args: string[], input?: string) => {
-    const r = await sh(["git", ...args], into, 120_000, env, { input });
+    const r = await gitRun(args, into, 120_000, env, { input });
     if (r.exit !== 0) throw new Error(`git ${args[0]} for ${v.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   };
   await run(["read-tree", v]);
@@ -303,9 +303,9 @@ async function gitAt(repo: string, dir: string, v: string): Promise<void> {
     if (!state || !existsSync(state) || realpathSync.native(path.join(state, "..", "..")) !== realpathSync.native(common)) return false;
     for (const x of ["index", "index.lock", "HEAD.lock"]) rmSync(path.join(state, x), { force: true });
     writeFileSync(path.join(state, "HEAD"), `${v}\n`);
-    if ((await sh(["git", "read-tree", v], dir)).exit !== 0) return false;
+    if ((await gitRun(["read-tree", v], dir)).exit !== 0) return false;
     // It ends with an error when the app changed a project file: that is no fault here.
-    await sh(["git", "update-index", "-q", "--refresh"], dir);
+    await gitRun(["update-index", "-q", "--refresh"], dir);
     return true;
   };
   if (await set()) return;

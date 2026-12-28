@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { git, head, ORCHESTRATOR } from "./git";
-import { sh } from "./proc";
+import { git, gitRun, head, ORCHESTRATOR, PLAIN } from "./git";
 import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
 import { SCREENS_FILE } from "./screens";
@@ -77,7 +76,7 @@ export async function undo(dir: string, base: string) {
 
 export async function gate(dir: string, i: GateInput): Promise<GateResult> {
   const refuse = async (reason: string, outsideArea = false, keep: string[] = []): Promise<GateResult> => {
-    const patch = keep.length ? (await git(dir, "diff", "--cached", "--binary", "--no-renames", i.base, "--", ...keep.map((f) => `:(literal)${f}`))).stdout ?? "" : "";
+    const patch = keep.length ? (await git(dir, "diff", ...PLAIN, "--cached", "--binary", "--no-renames", i.base, "--", ...keep.map((f) => `:(literal)${f}`))).stdout ?? "" : "";
     await undo(dir, i.base);
     return { ok: false, reason, ...(outsideArea ? { outsideArea: true as const } : {}), ...(patch.trim() ? { kept: patch } : {}) };
   };
@@ -95,19 +94,19 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
       const [add, del, file] = row.split("\t") as [string, string, string];
       files.push(file);
       lines += (Number(add) || 0) + (Number(del) || 0);
-      if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await sh(["git", "cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
+      if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
         return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       }
       if (i.role === "builder" && file === `.aidlc/runs/${i.runId}/tasks.md`) {
         // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
-        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const was = await gitRun(["show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Software Engineer may only tick boxes in tasks.md: ${file}.`);
         continue;
       }
       if (i.role === "builder" && file === PROJECT_FILE) {
         // Its deploy settings only, on a settings file main already has (kontrak G3 section 9).
-        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const was = await gitRun(["show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !deployOnlyChange(was.stdout ?? was.out, readFileSync(now, "utf8"))) {
           return await refuse(`The Software Engineer may only change the deploy settings in ${PROJECT_FILE}.`);

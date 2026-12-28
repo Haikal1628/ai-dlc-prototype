@@ -1,10 +1,24 @@
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { sh, type Ran } from "./proc";
+import { scrubbedEnv, sh, type Ran, type ShOptions } from "./proc";
 
+/**
+ * What every git call of the engine sets, over the project's own config and the person's. No hook runs: one that refuses (a
+ * linter before a commit) would stop every request, and one that changes files would change what was checked; a project's
+ * checks are its `ci` commands. No signing, which may ask a person for a password. And a patch names its files with a/ and
+ * b/, as the engine reads it.
+ */
+const OWN = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "tag.gpgSign=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"]
+  .flatMap((x) => ["-c", x]);
+/** A patch as git itself writes it, whatever program the person set to show or convert one. */
+export const PLAIN = ["--no-color", "--no-ext-diff", "--no-textconv"];
+
+/** git in `dir`, whatever its answer; the one way the engine starts it. */
+export const gitRun = (args: string[], dir: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv(), o: ShOptions = {}): Promise<Ran> =>
+  sh(["git", ...OWN, ...args], dir, timeoutMs, env, o);
 /** git in `dir`; throws with the command and its output when git fails. */
 export async function git(dir: string, ...args: string[]): Promise<Ran> {
-  const r = await sh(["git", ...args], dir);
+  const r = await gitRun(args, dir);
   if (r.exit !== 0) throw new Error(`git ${args.join(" ")} failed (${r.exit}): ${r.out.trim()}`);
   return r;
 }
@@ -26,8 +40,8 @@ export function halfMade(dir: string): boolean {
 }
 /** Takes a worktree whose folder is gone off git's list, also one whose making was cut off, which a prune alone keeps. */
 export async function forgetWorktree(repo: string, dir: string): Promise<void> {
-  await sh(["git", "worktree", "unlock", dir], repo);
-  await sh(["git", "worktree", "prune"], repo);
+  await gitRun(["worktree", "unlock", dir], repo);
+  await gitRun(["worktree", "prune"], repo);
 }
 /** Older than this, a lock was left behind: no git command of the engine's holds one so long. */
 const LEFT_BEHIND_MS = 60_000;

@@ -25,9 +25,9 @@ import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDe
 import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
-import { forgetWorktree, freeLocks, git, halfMade, head, ORCHESTRATOR } from "./git";
+import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, ORCHESTRATOR, PLAIN } from "./git";
 import { withMergeLock } from "./lock";
-import { scrubbedEnv, sh } from "./proc";
+import { scrubbedEnv } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
@@ -209,12 +209,12 @@ export class Engine {
   private async prepare(id: number) {
     const wd = this.wd(id);
     // A folder whose git link is gone (pruned, half removed) is made again rather than failing every step.
-    const broken = async () => !existsSync(path.join(wd, ".git")) || halfMade(wd) || (await sh(["git", "rev-parse", "--git-dir"], wd)).exit !== 0;
+    const broken = async () => !existsSync(path.join(wd, ".git")) || halfMade(wd) || (await gitRun(["rev-parse", "--git-dir"], wd)).exit !== 0;
     if (this.o.worktrees && (await broken())) {
       mkdirSync(this.o.worktrees, { recursive: true });
       rmSync(wd, { recursive: true, force: true });
       await forgetWorktree(this.o.dir, wd);
-      if ((await sh(["git", "symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() === `refs/heads/${branch(id)}`) await git(this.o.dir, "checkout", "-q", "--detach");
+      if ((await gitRun(["symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() === `refs/heads/${branch(id)}`) await git(this.o.dir, "checkout", "-q", "--detach");
       await git(this.o.dir, "worktree", "add", "-q", wd, branch(id));
     }
     if (this.o.worktrees) await freeLocks(wd, branch(id));
@@ -228,10 +228,10 @@ export class Engine {
    * brought along, file by file, so it does not look like it undid the merge. One with changes of its own is left as it is.
    */
   private async mainMoved(from: string, to: string) {
-    if ((await sh(["git", "symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() !== "refs/heads/main") return;
+    if ((await gitRun(["symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() !== "refs/heads/main") return;
     // Stale file times would make unchanged files look edited, and read-tree would then leave them as they were.
-    await sh(["git", "update-index", "-q", "--refresh"], this.o.dir);
-    await sh(["git", "read-tree", "-m", "-u", from, to], this.o.dir);
+    await gitRun(["update-index", "-q", "--refresh"], this.o.dir);
+    await gitRun(["read-tree", "-m", "-u", from, to], this.o.dir);
   }
   async load(id: number): Promise<RunState> { return (await this.state(id)).run; }
   private async record(id: number): Promise<EngineRecord> {
@@ -572,7 +572,7 @@ export class Engine {
     // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
     // settings with it (deploy commands run on this computer), the run's own documents not.
     if (actor === "Security" || actor === "QA") {
-      const d = (await git(this.wd(s.run.id), "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
+      const d = (await git(this.wd(s.run.id), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
@@ -672,7 +672,7 @@ export class Engine {
         await git(this.wd(s.run.id), "add", "-A");
         const rows = (await git(this.wd(s.run.id), "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
         const files = rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, lines: (Number(a) || 0) + (Number(d) || 0) }; });
-        const patch = (await git(this.wd(s.run.id), "diff", "--cached", "--binary", "--no-renames", base)).out;
+        const patch = (await git(this.wd(s.run.id), "diff", ...PLAIN, "--cached", "--binary", "--no-renames", base)).out;
         await git(this.wd(s.run.id), "reset", "-q", "--hard", base);
         await git(this.wd(s.run.id), "clean", "-q", "-fd");
         s.run = rerouteToFull(noted, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
@@ -801,7 +801,7 @@ export class Engine {
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */
   private async planText(id: number): Promise<string> {
     // A document the run has not written yet reads as nothing (git's error text is no plan).
-    const show = async (name: string) => { const r = await sh(["git", "show", `refs/heads/${branch(id)}:${runDir(id)}${name}`], this.o.dir); return r.exit === 0 ? r.out : ""; };
+    const show = async (name: string) => { const r = await gitRun(["show", `refs/heads/${branch(id)}:${runDir(id)}${name}`], this.o.dir); return r.exit === 0 ? r.out : ""; };
     return (await Promise.all(PLAN_DOCS.map(show))).join("\n");
   }
   /**
@@ -818,7 +818,7 @@ export class Engine {
       // Ended, or merged already and in the deploy (its change is in main now): no other run's change to warn about.
       if (!rec?.base || isEnded(rec.run) || DEPLOY_STAGES.includes(rec.run.stage)) continue;
       const tip = `refs/heads/${branch(other)}`;
-      if ((await sh(["git", "rev-parse", "--verify", "--quiet", tip], this.o.dir)).exit !== 0) continue;
+      if ((await gitRun(["rev-parse", "--verify", "--quiet", tip], this.o.dir)).exit !== 0) continue;
       const changed = (await git(this.o.dir, "diff", "--name-only", "--no-renames", rec.base, tip)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
       const theirs = new Set([...changed, ...plannedFiles(await this.planText(other))]);
       const files = mine.filter((f) => theirs.has(f));
@@ -977,7 +977,7 @@ export class Engine {
         }
         s.run = areaResolved(s.run, area);
       }
-      const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
+      const exists = (await gitRun(["rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
       if (!exists) await git(this.o.dir, "branch", branch(id), MAIN);
       await this.prepare(id);
       const base = (await git(this.wd(s.run.id), "merge-base", MAIN, "HEAD")).out.trim();
@@ -995,7 +995,7 @@ export class Engine {
       // After a merge conflict (PRD 0.17 section 7): the branch starts again from the latest main, with the run's own files
       // (its .aidlc folder and the acceptance tests it added) carried over; the change itself is built again.
       const ref = `refs/heads/${branch(id)}`;
-      const old = (await sh(["git", "rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
+      const old = (await gitRun(["rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
       const main = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
       if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
@@ -1049,7 +1049,7 @@ export class Engine {
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {
     const id = s.run.id;
     const tip = await head(this.wd(s.run.id));
-    if ((await sh(["git", "merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
+    if ((await gitRun(["merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
       // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
       // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
       // The version is this run's own merge commit (the one whose second parent is the run's tip), never main's head, which
@@ -1084,7 +1084,7 @@ export class Engine {
     // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
     // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
     const latest = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
-    const trial = await sh(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
+    const trial = await gitRun(["merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
     if (trial.exit === 1) {
       const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
       s.run = mergeConflicted(s.run, files, now);
@@ -1384,7 +1384,7 @@ export class Engine {
   /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
   private async pushMain(s: State, remote: string): Promise<void> {
     const main = (await git(this.o.dir, "rev-parse", MAIN)).out.trim();
-    const r = await sh(["git", "push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
+    const r = await gitRun(["push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
     if (r.exit === 0) this.push(s, "Orchestrator", "apply", "Pushed to the remote", `main at ${main.slice(0, 7)} pushed to ${remote}.`);
     else this.push(s, "Orchestrator", "apply", "Push failed", `git push ${remote} main failed (${r.exit}): ${r.out.trim().slice(-500)} The merge stays on the local main.`);
     await this.save(s, r.exit === 0 ? "pushed" : "push failed");

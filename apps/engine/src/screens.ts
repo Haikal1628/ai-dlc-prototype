@@ -1,5 +1,5 @@
 import type { Screen, ScreenStep } from "../tools/screen-steps";
-import { sh } from "./proc";
+import { gitRun } from "./git";
 
 /**
  * The states of a page QA has to see (PRD 1.33): opened and left alone, a page shows its empty state only, so QA judged a
@@ -65,6 +65,6 @@ export function screensOf(text: string): { screens: Screen[]; problems: string[]
 
 /** The plan's screens as the run branch holds them, never as a working copy an agent left; none without the file. */
 export async function planScreens(dir: string, runDir: string): Promise<{ screens: Screen[]; problems: string[] }> {
-  const r = await sh(["git", "show", `HEAD:${runDir}${SCREENS_FILE}`], dir);
+  const r = await gitRun(["show", `HEAD:${runDir}${SCREENS_FILE}`], dir);
   return r.exit === 0 ? screensOf(r.stdout ?? "") : { screens: [], problems: [] };
 }
