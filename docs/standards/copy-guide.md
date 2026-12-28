@@ -148,8 +148,8 @@ The first five rows are the help panel's glossary (PRD 12). "Kept in English" ma
 | G1 | G1 | Gerbang 1 | |
 | G2 | G2 | Gerbang 2 | |
 | Verified PR | Verified PR | PR terverifikasi, PR yang terverifikasi | |
-| verdict | verdict | putusan, vonis | |
-| parked | diparkir | ditangguhkan, dijeda | |
+| QA's result | hasil QA | putusan, vonis | |
+| paused | diparkir | ditangguhkan, dijeda | |
 | Triage | Triage | triase | yes |
 | Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
 | Request | Request | | yes |

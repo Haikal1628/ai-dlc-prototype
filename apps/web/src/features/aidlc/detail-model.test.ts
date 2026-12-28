@@ -153,6 +153,19 @@ describe("kpis", () => {
     // Design, 18 Dec 2026: an ended run says "Took", request to merge, never the time since.
     expect(kpis({ ...run, log }, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" }, ended: true });
   });
+  it("a check of QA's result given two days after the merge changes neither how long the run took nor who added it", () => {
+    seq = 0;
+    const log = [e(0, "Owner", "Request sent", { person: OWEN }), e(10, "QA", "QA verdict: PASS"), e(30, "Approver", "G2 approved", { person: OWEN }), e(31, "Orchestrator", "Merged")];
+    const checked = [...log, e(48 * 60, "Approver", "Human review", { person: OWEN, review: { label: "confirmed", blind: true, verdictSeq: 2 } })];
+    const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
+    const now = T0 + 72 * H;
+    expect(kpis({ ...run, log: checked }, checked, now)).toEqual(kpis({ ...run, log }, log, now));
+    expect(flowRows({ ...run, log: checked }, checked, names, now)).toEqual(flowRows({ ...run, log }, log, names, now));
+    // In the Activity it stands with QA, whose result it checks, and the event after it keeps its own step.
+    expect(activityEntries(checked, names).rows.at(-1)).toMatchObject({ title: "Human review", step: "qa" });
+    const during = [...log.slice(0, 2), e(20, "Orchestrator", "Verified PR"), checked.at(-1)!, { ...e(25, "Orchestrator", "Reminder sent"), seq: 99 }];
+    expect(activityEntries(during, names).rows.at(-1)).toMatchObject({ step: "finalApproval" });
+  });
 });
 
 describe("activityEntries", () => {

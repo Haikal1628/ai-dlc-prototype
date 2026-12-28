@@ -7,7 +7,7 @@ import { causeWords } from "./plain-words";
 /** The Decisions and Requests pages (PRD 12.4, decision 0.31): what a row says, from the codes the API sends. */
 export type DecisionKind = "g1" | "g2" | "g3" | "answer" | "parked";
 
-export const kindWords = (t: T, kind: DecisionKind | string): string => (["g1", "g2", "g3", "answer", "parked"].includes(kind) ? t(`dec.kind.${kind as DecisionKind}`) : kind);
+export const kindWords = (t: T, kind: DecisionKind | string): string => (["g1", "g2", "g3", "answer", "parked"].includes(kind) ? t(`home4.kind.${kind as DecisionKind}`) : kind);
 
 const CHOICES = ["g1.approve", "g1.change", "g1.reject", "g2.approve", "g2.rework", "g2.reject", "g3.release", "g3.hold", "g3.cancel", "rollback.rollback", "answer.answer", "parked.resume", "parked.replan", "parked.close"] as const;
 /** A stored choice in plain words (design, decision 0.31 note 2); anything else as stored. */
@@ -53,7 +53,7 @@ export function stateWord(t: T, run: RunState): string {
   // A person closed a stopped run: nobody rejected its work, which may be in the app already.
   if (run.stage === "rejected" && run.closed) return t("stage.closed");
   const gate = GATE_OF_STAGE[run.stage];
-  return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
+  return gate ? t(`home4.kind.${gate}`) : t(`stage.${run.stage}`);
 }
 
 export { ageWords };

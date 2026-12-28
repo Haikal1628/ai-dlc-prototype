@@ -1,4 +1,5 @@
 import { decider, GATE, poolOf, type HomeProject, type HomeRun } from "./home";
+import { workLog } from "./human-review";
 import { waitingOn, type Decision, type RunState, type Stage } from "./run";
 
 /**
@@ -21,11 +22,11 @@ export function requestStatus(stage: string, source: string): RequestStatus {
 }
 
 /**
- * A run as a list row carries it: the last event (when it last moved) and the last failure card (what a parked run's
+ * A run as a list row carries it: the last event of its own work (when it last moved) and the last failure card (what a parked run's
  * sentence names) instead of the whole log, so a page of rows stays small.
  */
 export function listRun(r: RunState): RunState {
-  const last = r.log.at(-1), card = [...r.log].reverse().find((e) => e.card);
+  const last = workLog(r.log).at(-1), card = [...r.log].reverse().find((e) => e.card);
   return { ...r, log: [...(card && card !== last ? [card] : []), ...(last ? [last] : [])] };
 }
 

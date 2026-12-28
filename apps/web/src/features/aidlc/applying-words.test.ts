@@ -20,7 +20,7 @@ describe("words for a decision being applied", () => {
   });
   it("the plain sentence of Home, Decisions and Requests rows", () => {
     expect(plainLineWords(getT("en"), plainLine(merging), null, null)).toBe("Approved. Adding the change to the app.");
-    expect(plainLineWords(getT("id"), plainLine(merging), null, null)).toBe("Disetujui. Perubahan sedang ditambahkan ke aplikasi.");
+    expect(plainLineWords(getT("id"), plainLine(merging), null, null)).toBe("Disetujui. Perubahan sedang dimasukkan ke aplikasi.");
     expect(plainLineWords(getT("en"), plainLine(locking), null, null)).toBe("Plan approved. Locking the tests it must pass.");
   });
 });

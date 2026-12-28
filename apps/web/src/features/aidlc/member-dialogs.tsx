@@ -88,7 +88,8 @@ function RolePick({ project, value, onChange, error }: { project: Project; value
   );
 }
 
-export function AddMemberDialog({ project, onClose, returnFocus }: { project: Project; onClose: () => void; returnFocus: () => void }) {
+/** `hidden`: the app's Admin, who can't give themselves a role here (`managesMembers`) and needs none, is not offered. */
+export function AddMemberDialog({ project, hidden, onClose, returnFocus }: { project: Project; hidden: string | null; onClose: () => void; returnFocus: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const after = useAfterChange();
@@ -99,8 +100,8 @@ export function AddMemberDialog({ project, onClose, returnFocus }: { project: Pr
   const loadOptions = useCallback(async (q: string, signal: AbortSignal) => {
     const { key, url } = spaceCandidates(project.space, q);
     const page = await qc.fetchQuery({ queryKey: key, queryFn: () => api<Page<SpaceCandidateDto>>(url, { signal }) });
-    return page.items.map((c) => ({ value: c.userId, label: c.name, description: c.member ? t("members.alreadyMember", { username: c.username }) : c.username, disabled: c.member }));
-  }, [qc, project.space, t]);
+    return page.items.filter((c) => c.userId !== hidden).map((c) => ({ value: c.userId, label: c.name, description: c.member ? t("members.alreadyMember", { username: c.username }) : c.username, disabled: c.member }));
+  }, [qc, project.space, hidden, t]);
   return (
     <FormDialog title={t("members.addTitle", { project: project.name })} description={t("members.addText")} busy={busy} error={error}
       submit={t("members.add")} create phone="top" onClose={onClose} returnFocus={returnFocus}
