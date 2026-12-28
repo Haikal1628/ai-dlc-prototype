@@ -225,6 +225,8 @@ export const AidlcDesignDto = z.object({
   basis: z.enum(DESIGN_BASES),
   /** Drawing in the Figma file had begun, so one that did not end `done` may have left a page there; `keptVersion` names the file's version from before. */
   begun: z.boolean(), keptVersion: z.string().nullable(),
+  /** The commit whose app was drawn; `laterApp`: it is later than the run's own merge, so the pictures may show other requests' changes too. */
+  commit: z.string().nullable(), laterApp: z.boolean(),
   /** Why it failed, as a code. */
   reason: z.string().nullable(),
   version: z.string().nullable(),

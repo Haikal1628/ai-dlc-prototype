@@ -33,6 +33,13 @@ describe("Insights / Spending cards (Q10)", () => {
     expect(cards[2]?.caption).toBe("At least this: a step's cost was lost");
     expect(spendCards(t, { ...base, costLowerBound: true })[2]?.caption).toBe("Counts failed tries too");
   });
+  it("once designs were drawn in Figma, the cost per change says they are not in it", () => {
+    const drawn = { ...base, byAgent: [{ actor: "Figma", usd: 1.14 }] };
+    expect(spendCards(t, drawn)[2]?.caption).toBe("Counts failed tries too. Designs in Figma are not in it");
+    expect(spendCards(getT("id"), drawn)[2]?.caption).toBe("Termasuk percobaan yang gagal. Desain di Figma tidak termasuk");
+    expect(spendCards(t, { ...drawn, cvd: null })[2]?.caption).toBe("No change was added to the app in this range");
+    expect(agentParts(t, drawn)[0]?.label).toBe("Figma");
+  });
   it("each sum reads at least only for a step lost in its own time", () => {
     const cards = spendCards(t, { ...base, costLowerBound: true });
     expect(cards.map((c) => c.value)).toEqual(["$3.40", "at least $62.80", "$0.61", "$9.30"]);

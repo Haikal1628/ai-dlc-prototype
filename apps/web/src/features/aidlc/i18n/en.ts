@@ -2183,6 +2183,7 @@ export const en = {
   "admin.spend.period": "Spent in the last {n} days",
   "admin.spend.change": "{usd} on the {n} days before",
   "admin.spend.cvd": "Cost of each finished change",
+  "admin.spend.cvdFigma": "{text}. Designs in Figma are not in it",
   "admin.spend.wasted": "Spent on work that didn't make it",
   "admin.spend.wastedShare": "{p} of the total: rejected or stopped requests",
   "admin.spend.wastedNone": "Nothing was spent in this range",

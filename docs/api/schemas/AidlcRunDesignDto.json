@@ -39,6 +39,15 @@
                 "null"
               ]
             },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "laterApp": {
+              "type": "boolean"
+            },
             "reason": {
               "type": [
                 "string",
@@ -297,6 +306,8 @@
             "basis",
             "begun",
             "keptVersion",
+            "commit",
+            "laterApp",
             "reason",
             "version",
             "screens",

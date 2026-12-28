@@ -1,4 +1,5 @@
 import { RESULTS_RANGE_DAYS } from "@starterkit/shared/aidlc/admin-results";
+import { FIGMA_LINE } from "@starterkit/shared/aidlc/admin-spending";
 import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import type { AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
@@ -31,6 +32,7 @@ export function spendCards(t: T, d: AdminSpendingDto): SpendCardView[] {
   const lb = d.costLowerBound;
   const change = d.periodUsd - d.previousUsd;
   const days = RESULTS_RANGE_DAYS[d.range];
+  const cvd = t(d.cvd === null ? "admin.q.cvd.none" : d.cvdLowerBound ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption");
   return [
     { key: "today", label: t("admin.spend.today"), value: usd(t, d.todayUsd, d.todayLowerBound) },
     {
@@ -43,7 +45,8 @@ export function spendCards(t: T, d: AdminSpendingDto): SpendCardView[] {
     // The same metric as Results' second question, with its code in the tooltip and its words when a step's cost was lost.
     {
       key: "cvd", label: t("admin.spend.cvd"), value: d.cvd === null ? t("admin.dash") : usdText(d.cvd), code: t("admin.q.cvd.code"),
-      caption: t(d.cvd === null ? "admin.q.cvd.none" : d.cvdLowerBound ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption"),
+      // The sums around it count the drawings in Figma and this one doesn't, so it says so once there are any.
+      caption: d.cvd !== null && d.byAgent.some((x) => x.actor === FIGMA_LINE) ? t("admin.spend.cvdFigma", { text: cvd }) : cvd,
     },
     {
       key: "wasted", label: t("admin.spend.wasted"), value: usd(t, d.wastedUsd, d.wastedLowerBound),

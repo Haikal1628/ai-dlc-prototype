@@ -12,7 +12,6 @@
  * server's log.
  */
 import { DESIGN_LIMITS, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
-import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { runDir } from "@starterkit/shared/aidlc/events";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from "drizzle-orm";
@@ -28,7 +27,7 @@ import { log } from "../../kernel/log";
 import { isSpaceArchived, spaces as spaceTable, withSpace } from "../spaces";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
-import { designBegun, designsRoot, pictureFile } from "./designs";
+import { designBegun, designsRoot, mergedAs, mergeOf, pictureFile } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
 import { resolveRepo } from "./repos";
 import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
@@ -57,7 +56,6 @@ type Design = typeof g.$inferSelect;
 const Data = z.object({ spaceId: z.uuid(), projectId: z.uuid() });
 const POLL_MS = 5_000;
 const at = (spaceId: string) => ({ spaceIds: [spaceId], userId: null });
-const mergeOf = (run: RunState) => run.log.findLast((e) => e.title === EVENT_TITLES.merged);
 
 /** Whether Figma work may go on in this project now: on, and nothing stopped it. */
 async function mayDraw(tx: InTx, spaceId: string, projectId: string): Promise<boolean> {
@@ -121,7 +119,7 @@ export function designAgain(ctx: Ctx, runId: string) {
     const reused = later.some((y) => y.state === "pending" || y.state === "running" || designBegun(y.calls));
     await tx.insert(g).values({
       id: Bun.randomUUIDv7(), spaceId: run.spaceId, projectId: run.projectId, runId: run.id, basis: last.basis, screens: last.screens, attempts: last.attempts + 1, requestedBy: ctx.user.id,
-      ...(reused ? {} : { frames: last.frames, notInCode: last.notInCode }),
+      ...(reused ? {} : { frames: last.frames, notInCode: last.notInCode, commit: last.frames ? last.commit : null }),
     });
     await recordActivity(tx, actor, { action: "aidlc.run_design", target: { type: "aidlc_run", id: run.id, label: `#${run.number} ${run.title}` }, after: { attempt: last.attempts + 1 } });
     await enqueue(QUEUES.aidlcFigma, { spaceId: run.spaceId, projectId: run.projectId }, { key: run.projectId, tx });
@@ -136,7 +134,7 @@ async function git(dir: string, ...a: string[]): Promise<string | null> {
 }
 /** The run's own merge commit, by what the engine wrote when it made it, and the files it changed. */
 async function mergedFiles(repo: string, run: RunState): Promise<{ sha: string; files: string[] } | null> {
-  const short = /^Merged into main as ([0-9a-f]{7,40})\.$/.exec(mergeOf(run)?.text ?? "")?.[1];
+  const short = mergedAs(run);
   const sha = short && (await git(repo, "rev-parse", "--verify", "--quiet", `${short}^{commit}`))?.trim();
   const files = sha ? await git(repo, "diff", "--name-only", "-z", `${sha}^1`, sha) : null;
   return sha && files !== null ? { sha, files: files.split("\0").filter(Boolean) } : null;
@@ -207,9 +205,12 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     if (!key && !plan) return await end("failed", { reason: "noPlan" });
 
     copy = { repo: repo.path, dir: path.join(deployHome(d.projectId), "design") };
-    // Tried again: later merges may have been drawn meanwhile, so the app as it is now, never the file back to an older look.
-    const sha = d.attempts > 1 ? (await git(repo.path, "rev-parse", "--verify", "--quiet", "refs/heads/main"))?.trim() || merge.sha : merge.sha;
+    const frames = key ? (d.frames as Record<string, string> | null) : null;
+    // Frames taken again show the commit they were drawn from. Drawn anew on a second try: later merges may have been drawn
+    // meanwhile, so the app as it is now, never the file back to an older look.
+    const sha = frames && d.commit ? d.commit : d.attempts > 1 ? (await git(repo.path, "rev-parse", "--verify", "--quiet", "refs/heads/main"))?.trim() || merge.sha : merge.sha;
     await deps.tools.checkout(copy.repo, copy.dir, sha);
+    await withSpace(scope, (tx) => save(tx, { commit: sha }), on);
     const brief = `${state.title}\n\n${state.text}`;
     // A second try keeps the list the first one read.
     let screens = d.screens as DesignScreen[];
@@ -225,7 +226,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
       screens = read.screens;
       await withSpace(scope, (tx) => save(tx, { screens }), on);
     }
-    const version = nextVersion(x.done.map((y) => y.version!)), outDir = path.join(folder, "new"), frames = key ? (d.frames as Record<string, string> | null) : null;
+    const version = nextVersion(x.done.map((y) => y.version!)), outDir = path.join(folder, "new");
     called = true;
     const out = await deps.tools.draw({
       dir: copy.dir, runDir: runDir(x.run.number), outDir, project: x.project.name, file: key ? { key } : { planKey: plan!, name: x.project.name }, screens, brief, basis: d.basis as DesignBasis, version, signal,

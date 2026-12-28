@@ -456,6 +456,8 @@ export const aidlcDesigns = pgTable(
     basis: text("basis").notNull().default("app"),
     /** The version of the Figma file kept before drawing began, by name: a drawing that stops half way leaves its page there. */
     keptVersion: text("kept_version"),
+    /** The commit of the project's main whose app was drawn: the run's own merge, or a later one when it was tried again. */
+    commit: text("commit"),
     /** A call was cut before it said its cost, so the real one is higher. */
     costLowerBound: boolean("cost_lower_bound").notNull().default(false),
     ms: integer("ms").notNull().default(0),

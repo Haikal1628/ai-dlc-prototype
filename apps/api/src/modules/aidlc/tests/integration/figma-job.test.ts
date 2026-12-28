@@ -305,6 +305,8 @@ describe("Try again", () => {
     await designAfterMerge(db, f.spaceId, run.id);
     await drawNext(db, job(), deps({ draw: pictures }).deps);
     await set({ figmaFileKey: KEY });
+    // The app moved on, by a request that changed no screen: the same frames still show the commit they were drawn from.
+    await merged(2);
     const both = await Promise.all([retry(run.id), retry(run.id)]);
     expect(both.map((x) => x.status).sort()).toEqual([202, 409]);
     expect(await activityOf(run.id)).toEqual([{ action: "aidlc.run_design", after: { attempt: 2 } }]);
@@ -313,6 +315,7 @@ describe("Try again", () => {
     expect(seen.read).toHaveLength(0);
     expect(seen.drawn[0]).toMatchObject({ frames, notInCode: ["cart/stale"], screens: [CART] });
     expect((await designs()).map((x) => [x.state, x.attempts, x.requestedBy])).toEqual([["failed", 1, null], ["done", 2, f.ids.owen]]);
+    expect((await designs()).map((x) => x.commit)).toEqual([run.sha, run.sha]);
   });
 
   it("once a later design came between, it is drawn anew from the app as it is now, never of frames that may be gone", async () => {
@@ -329,6 +332,9 @@ describe("Try again", () => {
     expect(await drawNext(db, job(), d)).toBe("done");
     expect(seen.drawn[0]).not.toHaveProperty("frames");
     expect([now, seen.drawn[0]!.version]).toEqual(["run 2", { now: "1.0.1", before: "1.0.0" }]);
+    const read = async (id: string) => ((await (await call("GET", `/v1/spaces/${f.spaceId}/aidlc/runs/${id}/design`, { token: f.token.owen })).json()) as AidlcRunDesignDto).design!;
+    expect(await read(first.id)).toMatchObject({ commit: second.sha, laterApp: true });
+    expect(await read(second.id)).toMatchObject({ commit: second.sha, laterApp: false });
   });
 });
 

@@ -1,6 +1,8 @@
 // A project's design in Figma as the web reads it (docs/aidlc/rancangan-figma.md, step 3): the project's choice and its
 // file, a run's newest design and its stored pictures. Nothing here calls Figma; `figma-job.ts` draws.
 import { DESIGN_LIMITS, type DesignBasis, type DesignCall, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
@@ -43,6 +45,10 @@ export async function drawnSince(tx: InTx, projectIds: string[], since: Date, pa
     .where(and(inArray(g.projectId, projectIds), gte(drawnAt, since), part ? eq(r.area, part) : undefined)).groupBy(g.projectId);
 }
 
+export const mergeOf = (run: RunState) => run.log.findLast((e) => e.title === EVENT_TITLES.merged);
+/** The run's own merge commit, shortened, by what the engine wrote when it made it. */
+export const mergedAs = (run: RunState) => /^Merged into main as ([0-9a-f]{7,40})\.$/.exec(mergeOf(run)?.text ?? "")?.[1];
+
 /** Whether the drawing touched the Figma file: from the first call that writes in it. */
 export const designBegun = (calls: unknown) => (calls as DesignCall[]).some((c) => c.step === "file" || c.step === "version");
 
@@ -65,9 +71,10 @@ export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
     const pictures = x.state === "done"
       ? await tx.select({ id: pic.id, key: pic.key, width: pic.width, height: pic.height }).from(pic).where(and(eq(pic.spaceId, x.spaceId), eq(pic.designId, x.id))).orderBy(asc(pic.position))
       : [];
+    const merge = mergedAs((run.record as { run: RunState }).run);
     return {
       design: {
-        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, commit: x.commit, laterApp: !!x.commit && !!merge && !x.commit.startsWith(merge), reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
         check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
       },
     };
