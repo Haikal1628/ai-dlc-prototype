@@ -200,6 +200,15 @@ describe("the other requests' papers on the round table (PRD 12.12.5)", () => {
     await act(async () => { items[1]!.focus(); items[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
     expect(picked).toEqual(["r3"]);
   });
+  it("the keyboard reaches them after the last person, and their label shows over them", async () => {
+    mount(); await put(inApp(h(OfficeView, { scene, screens, narration: "", runs: runs as never, onClose: () => {} }))); await later(2.5);
+    const papers = el("office-others-text")!, first = document.querySelector<HTMLElement>('[data-slot="office-roster"] [data-who]')!;
+    await act(async () => { first.focus(); first.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
+    expect(document.activeElement).toBe(papers);
+    expect([el("office-hover")!.textContent, papers.tabIndex, first.tabIndex]).toEqual([t("office.otherRuns", { n: 2 }), 0, -1]);
+    await act(async () => { papers.click(); await vi.advanceTimersByTimeAsync(50); });
+    expect(document.querySelectorAll('[data-slot="office-others"] [role="menuitem"]').length).toBe(2);
+  });
 });
 
 describe("the replay in the scene (PRD 12.12)", () => {

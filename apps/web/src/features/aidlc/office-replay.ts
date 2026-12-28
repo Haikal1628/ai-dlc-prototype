@@ -98,6 +98,12 @@ export function replayOf(run: RunState, recorded: boolean, events: readonly RunE
   return [...out.map((x) => { const upTo = log.slice(0, x.n); return { run: { ...x.run, log: upTo as RunState["log"] }, log: upTo }; }), { run: now, log }];
 }
 
+/** Whose scene it is where the step's own sentence names another agent, for the log's own sentence on them (`line.turn`). */
+export const guestOf = ({ run }: Moment) => {
+  const a = turnOf(run);
+  return a && a !== "Planner" && a !== "Builder" && a !== "QA" ? a : null;
+};
+
 /** A scene as the office reads a run. */
 export const replayFrom = ({ run, log }: Moment, policy: Policy): OfficeFrom => ({
   steps: steps(stood(run)), limits: limits(run, policy), net: { run, log, mine: false, recorded: false, policy, newest: true }, applying: run.applying?.kind === "merge" ? "merge" : null,

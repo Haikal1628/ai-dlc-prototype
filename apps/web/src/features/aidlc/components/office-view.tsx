@@ -160,7 +160,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 
   const [hover, setHover] = useState<Pickable | null>(null);
   /** Whoever the keyboard is on in the roster. */
-  const [keyed, setKeyed] = useState<OfficeWho | null>(null);
+  const [keyed, setKeyed] = useState<OfficeWho | "pile" | null>(null);
   const [card, setCard] = useState<OfficeWho | null>(null);
   /** Where the camera was sent: the chosen one's desk, the wall screen, behind the Owner walking in, or the drone's way in. */
   const [camera, setCamera] = useState<"desk" | "dash" | "follow" | "intro" | null>(null);
@@ -300,17 +300,19 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   if (menu === "send" && !idle) setMenu(null);
   /** What they do on the run, in the network's words; away from the desk, where they are taking a break. */
   const statusOf = (w: OfficeWho) => { const at = isAgent(w) ? away[w] : undefined; return at ? t(at === "stroll" ? "office.stroll" : "office.break", { place: at === "stroll" ? "" : t(`office.spot.${at}`).toLowerCase() }) : status[w]; };
+  const others = runs?.others ?? [];
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
   const named: Pickable | null = live && !full && !camera ? busy ?? keyed ?? hover : null;
   useEffect(() => { office.current?.tag(tagEl.current, named); }, [named]);
-  const [stop, setStop] = useState<OfficeWho | null>(null);
-  const at = stop && present.includes(stop) ? stop : present[0]!;
+  const [stop, setStop] = useState<OfficeWho | "pile" | null>(null);
+  /** The keyboard's stops: everyone in the room, then the other requests' papers on the table. */
+  const stops: (OfficeWho | "pile")[] = others.length ? [...present, "pile"] : present;
+  const at = stop && stops.includes(stop) ? stop : present[0]!;
 
   const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const need = needOf(t, scene, waiting), tone = stageTone(scene);
   const opens = mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
   const hidden = full && "invisible";
-  const others = runs?.others ?? [];
   /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
   const tunable = !reduced && gl && loaded !== "failed";
   const items = tunable || !!onReplay || others.length > 0 || !!runs?.auto;
@@ -409,14 +411,18 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible", live && !load.gone && NEAR)} />
       {!still && !load.gone && <OfficeLoader step={load.step} slow={load.slow} leaving={live} onGone={parted} />}
       {replay && !opens && (
-        <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 -translate-x-1/2 pl-3", hidden)}>
-          <span className="max-w-64 truncate text-label text-fg" title={narration}>{narration}</span>
+        <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 w-max -translate-x-1/2 pl-3", hidden)}>
+          <span className="max-w-md truncate text-label text-fg" title={narration}>{narration}</span>
           <span className="mr-1 shrink-0 text-body-sm text-fg-3">{t("office.runOf", { n: replay.at, total: replay.total })}</span>
           {live && <>
             <Button type="button" variant="ghost" onClick={() => setPaused(!paused)} data-slot="office-replay-pause">{t(paused ? "office.film.play" : "office.film.pause")}</Button>
             <Button type="button" variant="ghost" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} data-slot="office-replay-speed" aria-label={t("office.film.speed", { n: speed })} title={t("office.film.speed", { n: speed })}>{speed}×</Button>
           </>}
-          {replay.next && <Button type="button" variant="ghost" onClick={() => { office.current?.settle(); setPaused(false); replay.next!(); }} data-slot="office-replay-next">{t("office.film.next")}<Icon icon={ChevronRightIcon} /></Button>}
+          {replay.next && <Button type="button" variant="ghost" onClick={(e) => {
+            // The last scene has no next one: the keyboard goes on to the way out.
+            if (replay.at + 1 === replay.total) e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-slot="office-replay-leave"]')?.focus();
+            office.current?.settle(); setPaused(false); replay.next!();
+          }} data-slot="office-replay-next">{t("office.film.next")}<Icon icon={ChevronRightIcon} /></Button>}
           <Button type="button" variant="ghost" size="icon" onClick={leaveReplay} data-slot="office-replay-leave" aria-label={t("office.film.leave")} title={t("office.film.leave")}><Icon icon={CloseIcon} /></Button>
         </div>
       )}
@@ -463,7 +469,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       <div role="toolbar" aria-orientation="vertical" aria-label={t("office.roster")} data-slot="office-roster"
         className={cn(still ? "scroll-quiet absolute top-20 right-5 bottom-5 z-10 grid h-fit max-h-full w-72 content-start gap-1.5 overflow-y-auto rounded-lg bg-card p-3 shadow-overlay" : "sr-only", full && "invisible")}
         onKeyDown={(e) => {
-          const to = arrowTo(present, at, e.key);
+          const to = arrowTo(stops, at, e.key);
           if (!to) return;
           e.preventDefault();
           e.currentTarget.querySelector<HTMLElement>(`[data-who="${to}"]`)?.focus();
@@ -482,7 +488,11 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         {told?.table && <p className="m-0 text-body-sm text-fg" data-slot="office-table-words"><span className="font-medium">{told.table.title}</span> · {told.table.text}</p>}
         {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
         {last && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, last.who)} · {last.text}</p>}
-        {others.length > 0 && <p className="m-0 text-body-sm text-fg-2" data-slot="office-others-text">{otherWords}</p>}
+        {others.length > 0 && (
+          <button type="button" data-who="pile" data-slot="office-others-text" tabIndex={at === "pile" ? 0 : -1} aria-haspopup="menu"
+            className="-mx-1.5 rounded-sm px-1.5 py-0.5 text-left text-body-sm text-fg-2 hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+            onFocus={() => { setStop("pile"); setKeyed("pile"); }} onBlur={() => setKeyed(null)} onClick={() => choose("pile")}>{otherWords}</button>
+        )}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
         {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>

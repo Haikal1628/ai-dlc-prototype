@@ -103,9 +103,13 @@ describe("the replay of a whole request, as still pictures (reduced motion)", ()
     expect([stage(), slot("office-replay")!.textContent!.includes(t("office.stage.gather"))]).toEqual(["gather", true]);
     // Nothing of now in it, and nothing that moves to pause.
     expect([slot("office-need"), slot("office-replay-pause"), s.text.includes(t("office.stage.done"))]).toEqual([null, null, true]);
-    const seen: string[] = [stage()!];
-    while (slot("office-replay-next")) { await act(async () => slot("office-replay-next")!.click()); seen.push(stage()!); }
+    const seen: string[] = [stage()!], names = [slot("office-replay")!.textContent!];
+    while (slot("office-replay-next")) { await act(async () => slot("office-replay-next")!.click()); seen.push(stage()!); names.push(slot("office-replay")!.textContent!); }
     expect(seen).toEqual(["gather", "planning", "planning", "g1", "build", "build", "ci", "qa", "qa", "g2", "merge", "done"]);
+    // A scene names the agent who works in it, also where the step's own sentence names another.
+    const by = { 1: "System Analyst", 2: "Solution Architect", 4: "UI/UX Designer", 5: "Software Engineer", 7: "Security Engineer", 8: "QA Engineer" };
+    expect(Object.entries(by).filter(([n, who]) => !names[+n]!.includes(who))).toEqual([]);
+    expect(document.activeElement).toBe(slot("office-replay-leave"));
     await act(async () => slot("office-replay-leave")!.click());
     expect([slot("office-replay"), stage()]).toEqual([null, "done"]);
   });

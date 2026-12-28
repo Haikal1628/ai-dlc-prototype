@@ -9,7 +9,7 @@ import { useOfficeScreens, type RunPlace } from "../office-live";
 import { officeOf } from "../office-model";
 import { queuedNow } from "../office-monitor";
 import { stageText } from "../office-nav";
-import { replayFrom, replayOf, replayable, type Moment } from "../office-replay";
+import { guestOf, replayFrom, replayOf, replayable, type Moment } from "../office-replay";
 import { sameFrom, type OfficeFrom } from "../office-steady";
 import { takenBack, tellOf } from "../office-story";
 import { storedText } from "../stored-text";
@@ -95,7 +95,8 @@ export default function OfficeLayer({ screen, from: drawn, place, logState, onRe
   const gap = logState === "failed" || (logState === "partial" && at.own && !at.own.newest) ? { text: t("run.eventsMissing"), retry: onRetryLog } : undefined;
   if (!host) return null;
   // In a replay the page's own words, names and ways on are of now: the scene says its own.
-  const then = film && { said: at.said, costs: at.costs, cost: { spentUsd: film.scenes[film.n]!.log.reduce((n, e) => n + (e.cost ?? 0), 0) }, narration: stageText(t, scene), waiting: null, onOpenDecision: undefined, gap: undefined, note: undefined,
+  const guest = film && guestOf(film.scenes[film.n]!);
+  const then = film && { said: at.said, costs: at.costs, cost: { spentUsd: film.scenes[film.n]!.log.reduce((n, e) => n + (e.cost ?? 0), 0) }, narration: guest ? t(`line.turn.${guest}`, { actor: t.actor(guest) }).replace(/\.$/, "") : stageText(t, scene), waiting: null, onOpenDecision: undefined, gap: undefined, note: undefined,
     replay: { at: film.n + 1, total: film.scenes.length, next: film.n + 1 < film.scenes.length ? () => setFilm((f) => f && { ...f, n: Math.min(f.n + 1, f.scenes.length - 1) }) : null, leave: () => setFilm(null) } };
   return createPortal(
     <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={told} status={at.status} net={at.net} escRef={esc} gap={gap} {...office}
