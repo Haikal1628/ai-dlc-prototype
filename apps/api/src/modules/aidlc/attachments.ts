@@ -212,10 +212,12 @@ export async function runAttachments(on: Tx, spaceId: string, runId: string): Pr
 export const missingFilesText = (names: readonly string[]) =>
   `An attached file is missing on the server: ${names.join(", ")}. The agents never work without what the requester attached. Close this run and send the request again with the file.`;
 
-/** A run's files for its Files tab (at most 5), for a member of its space; an unknown run is 404. */
+/**
+ * A run's files for its Files tab (at most 5), for a member of its space (the route's guard), an archived one's too: its
+ * requests stay readable, with what came with them. An unknown run is 404.
+ */
 export async function listRunAttachments(ctx: Ctx, runId: string): Promise<{ items: AidlcAttachmentDto[] }> {
   return inSpace(ctx, async (tx) => {
-    await member(tx, ctx);
     const [run] = await tx.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.id, runId), eq(aidlcRuns.spaceId, ctx.space!.id)));
     if (!run) throw notFound("run");
     const rows = await tx.select().from(a).where(and(eq(a.spaceId, ctx.space!.id), eq(a.runId, runId))).orderBy(a.id).limit(ATTACHMENT_LIMITS.perRequest);
@@ -227,7 +229,6 @@ const TYPE: Record<AttachmentKind, string> = { pdf: "application/pdf", docx: "ap
 /** A run's attached file, for a member of its space (the route's guard): as a download, never shown inline. */
 export async function downloadAttachment(ctx: Ctx, runId: string, id: string): Promise<Response> {
   const x = await inSpace(ctx, async (tx) => {
-    await member(tx, ctx);
     const [row] = await tx.select().from(a).where(and(eq(a.id, id), eq(a.spaceId, ctx.space!.id), eq(a.runId, runId)));
     return row;
   });
