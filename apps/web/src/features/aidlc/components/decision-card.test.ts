@@ -363,6 +363,11 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     await act(async () => root!.unmount());
     expect((await part(await mount(g1(), "id"), '[data-slot="decision-tip"]')).textContent).toContain("Pertama kali menyetujui rencana?");
   });
+  it("Q24: a person who may not decide gets no tip that says the run waits for them", async () => {
+    const el = await mount(g2({ blocked: "This needs a Product Owner." }));
+    await part(el, '[data-slot="recommendation"]');
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+  });
   it("Q24: the tip sits in the flow on G1, a question and a parked card too, before what is decided on", async () => {
     for (const p of [g1(), parked(), { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none } as DecisionCardProps]) {
       const el = await mount(p);

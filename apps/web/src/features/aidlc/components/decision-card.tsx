@@ -245,8 +245,8 @@ export function DecisionCard(p: DecisionCardProps) {
         {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
       </header>
       </div>
-      {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence. */}
-      {variant !== "g3" && !readOnly && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
+      {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence; it speaks to who decides. */}
+      {variant !== "g3" && !readOnly && !blocked && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
