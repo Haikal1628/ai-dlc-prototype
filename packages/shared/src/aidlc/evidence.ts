@@ -10,7 +10,7 @@ import { VERDICTS, type Risk, type Verdict } from "./run";
 export type EvidenceSecurity = "passed" | "notCalled" | "lowOnly";
 export interface Evidence {
   ci: { green: boolean; round: number } | null;
-  qa: { verdict: Verdict; criteria: { criterion: string; met: boolean; evidence: string }[] } | null;
+  qa: { verdict: Verdict; criteria: QaCriterion[] } | null;
   lockedUnchanged: boolean;
   configUnchanged: boolean;
   safety: { killSwitchOff: boolean; security: EvidenceSecurity };
@@ -28,12 +28,21 @@ const cut = (s: string) => {
   return m.length > EVIDENCE_TEXT_MAX ? `${m.slice(0, EVIDENCE_TEXT_MAX - 1)}…` : m;
 };
 
-/** What the engine measured at verify (`EvidenceFacts` in apps/engine/src/evidence.ts), mapped to the logged shape. */
-/** One acceptance criterion as the QA Engineer judged it: the goal, met or not, and its evidence in words. */
-export interface QaCriterion { criterion: string; met: boolean; evidence: string }
+/**
+ * What settled one criterion: a test that ran in CI, a picture of the page, or only reading the code. QA's own word, but a
+ * picture only when it was given one (`proofGiven`); absent when QA did not say (an older run).
+ */
+export const PROOFS = ["test", "picture", "code"] as const;
+export type Proof = (typeof PROOFS)[number];
+/** One acceptance criterion as the QA Engineer judged it: the goal, met or not, its evidence in words and what kind it is. */
+export interface QaCriterion { criterion: string; met: boolean; evidence: string; proof?: Proof }
+const kindOf = (c: Pick<QaCriterion, "proof">) => (c.proof ? { proof: c.proof } : {});
+/** QA's findings with a "picture" it never got taken for what it was: something read in the code. */
+export const proofGiven = (findings: readonly QaCriterion[], pictures: number): QaCriterion[] =>
+  findings.map((c) => (c.proof === "picture" && pictures === 0 ? { ...c, proof: "code" } : c));
 /** QA's goals as the log carries them (the Verified PR's evidence, and every "QA verdict" event): capped and redacted. */
 export function qaCriteriaOf(findings: readonly QaCriterion[]): QaCriterion[] {
-  return findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence) }));
+  return findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence), ...kindOf(c) }));
 }
 /** What QA says it did not check, as its "QA verdict" event carries it: capped and redacted like the goals. */
 export const notCheckedOf = (xs: readonly string[]): string[] => xs.slice(0, EVIDENCE_CRITERIA_MAX).map(cut);
@@ -42,9 +51,10 @@ export const notCheckedOf = (xs: readonly string[]): string[] => xs.slice(0, EVI
  * redacted and capped like evidence; null when it said nothing. QA's words only: no gate, verdict or recommendation reads it.
  */
 export const whatToTryOf = (s: string): string | null => { const one = s.replace(/\s+/g, " ").trim(); return one ? cut(one) : null; };
+/** What the engine measured at verify (`EvidenceFacts` in apps/engine/src/evidence.ts), mapped to the logged shape. */
 export function evidenceOf(f: {
   ci: { pass: boolean; round: number } | null;
-  qa: { verdict: Verdict; findings: readonly { criterion: string; met: boolean; evidence: string }[] } | null;
+  qa: { verdict: Verdict; findings: readonly QaCriterion[] } | null;
   lockedUnchanged: boolean; configUnchanged: boolean; killSwitchActive: boolean;
   /** The Security Engineer's findings when it reviewed this run; null when it was not called. */
   security: readonly { level: string }[] | null;
@@ -69,8 +79,8 @@ const bool = (x: unknown) => typeof x === "boolean";
 /** Logged goals as the parser accepts them: at most EVIDENCE_CRITERIA_MAX, each text within its cap, else null. */
 export function validCriteria(x: unknown): QaCriterion[] | null {
   if (!Array.isArray(x) || x.length > EVIDENCE_CRITERIA_MAX) return null;
-  if (!x.every((c: Record<string, unknown>) => c && str(c.criterion) && bool(c.met) && str(c.evidence))) return null;
-  return x.map((c: QaCriterion) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence }));
+  if (!x.every((c: Record<string, unknown>) => c && str(c.criterion) && bool(c.met) && str(c.evidence) && (c.proof === undefined || (PROOFS as readonly unknown[]).includes(c.proof)))) return null;
+  return x.map((c: QaCriterion) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence, ...kindOf(c) }));
 }
 /** A logged `notChecked` as the parser accepts it: a list of texts within the same caps, else null. */
 export const validNotChecked = (x: unknown): string[] | null =>
@@ -96,7 +106,7 @@ export function validEvidence(x: unknown): Evidence | null {
   const q = qa as unknown as NonNullable<Evidence["qa"]> | null;
   return {
     ci: ci ? { green: ci.green as boolean, round: ci.round as number } : null,
-    qa: q ? { verdict: q.verdict, criteria: q.criteria.map((c) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence })) } : null,
+    qa: q ? { verdict: q.verdict, criteria: validCriteria(q.criteria)! } : null,
     lockedUnchanged: e.lockedUnchanged as boolean,
     configUnchanged: e.configUnchanged as boolean,
     safety: { killSwitchOff: safety!.killSwitchOff as boolean, security: safety!.security as EvidenceSecurity },

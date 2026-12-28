@@ -20,6 +20,7 @@ import { kindLabel, kindTint, sizeText } from "../request-attachments-model";
 import { useRunEvents } from "../use-activity";
 import { useRunAttachments } from "../use-run-attachments";
 import { EventsNote } from "./events-note";
+import { Evidence } from "./proof";
 
 type Tone = "ok" | "bad" | "plain";
 const KEYS: readonly FileKey[] = ["request", "goal", "spec", "plan", "tests", "checks", "changed", "review", "pack"];
@@ -211,7 +212,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
         : <ul className="m-0 grid list-none gap-2 p-0">{i.review.criteria.map((c, n) => (
           <li key={n} className="grid gap-0.5 border-t border-line pt-2 text-body-sm first:border-0 first:pt-0">
             <span className="flex items-start justify-between gap-4 text-fg">{c.criterion}<Mark tone={c.met ? "ok" : "bad"}>{t(c.met ? "files.met" : "files.notMet")}</Mark></span>
-            {c.evidence && <span className="text-fg-3">{c.evidence}</span>}
+            <Evidence goal={c} />
           </li>
         ))}</ul>,
     },

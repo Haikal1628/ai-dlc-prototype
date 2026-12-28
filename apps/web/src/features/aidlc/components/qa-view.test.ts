@@ -2,6 +2,7 @@ import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { both, html } from "./render.test-util";
+import { Evidence } from "./proof";
 import { WorkBody } from "./work-view";
 
 // See the work for the QA Engineer (PRD 12.11, QA Evaluator; mockup intip-security-qa.png, part D).
@@ -40,6 +41,19 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     expect(en).toMatch(/data-slot="qa-evidence" class="[^"]*ring-1 ring-line/);
     // The engine's restatement of PASS is no note: the band says the meaning once.
     expect(en).not.toContain("Every acceptance criterion is shown met");
+  });
+  it("the open goal says what proved it: a test, a picture or only the code; nothing when QA did not say", () => {
+    for (const [proof, says, kata] of [["test", "Checked by a test", "Dicek oleh tes"], ["picture", "Seen in a picture", "Terlihat di gambar layar"], ["code", "Only read in the code", "Hanya dibaca dari kode"]] as const) {
+      seq = 0;
+      const { en, id } = both(body([ev({ actor: "QA", kind: "step", title: "QA verdict: PASS", text: "Cost $0.03.", criteria: [{ ...criteria[0]!, proof }] })]));
+      expect(en).toMatch(new RegExp(`data-slot="qa-evidence"[\\s\\S]*data-proof="${proof}"[^>]*>${says}<`));
+      expect(id).toContain(kata);
+      const line = both(h(Evidence, { goal: { ...criteria[0]!, proof } }));
+      expect(line.en).toMatch(new RegExp(`${says}: </span>openCount`));
+    }
+    expect(both(body(passed())).en).not.toContain("data-proof");
+    expect(html(h(Evidence, { goal: criteria[0]! }))).toMatch(/>openCount/);
+    expect(html(h(Evidence, { goal: { ...criteria[0]!, evidence: "" } }))).not.toContain("data-slot");
   });
   it("before a verdict it says when the goals show; a verdict without goals says so; nothing is made up (decision 34: no Practice)", () => {
     seq = 0;

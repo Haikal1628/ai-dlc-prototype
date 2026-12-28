@@ -33,6 +33,7 @@ import { RoomLine } from "./components/room-line";
 import { PersonNextLine } from "./components/person-next";
 import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
+import { Evidence } from "./components/proof";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
@@ -335,7 +336,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 {g2.criteria.map((c, i) => (
                   <li key={i} className="grid gap-0.5 text-body-sm">
                     <span className="flex items-start gap-2 text-fg"><span aria-hidden="true" className={cn("mt-2 size-1.5 shrink-0 rounded-full", c.met ? "bg-healthy-mark" : "bg-down-mark")} />{c.criterion}<span className="sr-only">{c.met ? t("g2.met") : t("g2.notMet")}</span></span>
-                    {c.evidence && <span className="pl-3.5 text-fg-3">{c.evidence}</span>}
+                    <Evidence goal={c} className="pl-3.5" />
                   </li>
                 ))}
               </ul>

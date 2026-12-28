@@ -120,6 +120,7 @@ export function QaColumns({ events, plan = null, blocks = [], live = false }: {
           <div data-slot="qa-evidence" className="grid gap-2 rounded-xl bg-card p-5 shadow-xs ring-1 ring-line">
             <h3 className="text-caption text-fg-3">{t("work.qa.evidence", { n: open + 1 })}</h3>
             <p className="text-body font-medium text-fg">{goal.criterion}</p>
+            {goal.proof && <p data-slot="proof" data-proof={goal.proof} className="text-body-sm text-fg-2">{t(`proof.${goal.proof}`)}</p>}
             <p className="rounded-lg bg-code-panel px-4 py-3 font-mono text-body-sm text-code-ink ring-1 ring-code-sep">{goal.evidence}</p>
           </div>
         )}

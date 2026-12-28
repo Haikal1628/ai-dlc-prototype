@@ -112,7 +112,10 @@ Read security-review.md in the run folder when the Security Engineer wrote one: 
 The change is given to you as a diff: judge that change, and read other files only to understand it.
 When a person saw the result and asked for a rework at G2 ("What people decided on this run"), what they asked for is part of
 the request: give one more finding for each thing they asked, in their words, and never call it outside the plan.
-Give one finding per criterion with concrete evidence (file and line, or the CI output).
+Give one finding per criterion with concrete evidence (file and line, or the CI output). In proof, say what settled it, for the person
+who approves this: "test" only when a test that ran in CI checks that very thing (name the test; one that has the criterion in its
+title and checks something else is not one), "picture" only when you saw it on a screenshot you were given (name it), else "code":
+you read it in the code and nobody tried it. When a test and a picture both show it, "test".
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.

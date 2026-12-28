@@ -1,6 +1,7 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import { isQaVerdictText, VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
 
 /**
@@ -143,7 +144,6 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
   return rounds;
 }
 
-export type QaCriterion = { criterion: string; met: boolean; evidence: string };
 export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null; notChecked: string[] | null };
 /**
  * See the work for the QA Engineer (PRD 12.11, QA Evaluator): the latest "QA verdict: X" with its note (the cost

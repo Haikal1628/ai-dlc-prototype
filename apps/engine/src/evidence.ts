@@ -1,3 +1,4 @@
+import type { Proof } from "@starterkit/shared/aidlc/evidence";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import { AGENTS, isAgentActor, runCostText, type RunState } from "@starterkit/shared/aidlc/run";
 import type { QaOut, SecurityFinding } from "./agents";
@@ -59,6 +60,7 @@ export function designDiffers(design: string): string | null {
 }
 
 const list = (xs: string[], none: string) => (xs.length ? xs.map((x) => `- \`${x}\``).join("\n") : `- ${none}`);
+const PROOF_WORDS: Record<Proof, string> = { test: "checked by a test", picture: "seen in a picture", code: "only read in the code" };
 const yes = (b: boolean) => (b ? "yes" : "**no**");
 
 /** The evidence bundle of PRD §12.6, in its fixed reading order: the Goal Baseline and proof first, AI comments last. */
@@ -96,7 +98,7 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "",
     "## 5. QA verdict",
     qa ? `**${qa.verdict}**${qa.blockedBy ? ` (blocked by: ${qa.blockedBy})` : ""}` : "No verdict.",
-    ...(qa ? qa.findings.map((x) => `- ${x.criterion}: ${x.met ? "met" : "not met"}. ${x.evidence}`) : []),
+    ...(qa ? qa.findings.map((x) => `- ${x.criterion}: ${x.met ? "met" : "not met"}${x.proof ? ` (${PROOF_WORDS[x.proof]})` : ""}. ${x.evidence}`) : []),
     ...(qa ? ["Not checked, in QA's own words:", ...(qa.notChecked == null ? ["- not reported"] : qa.notChecked.length ? qa.notChecked.map((x) => `- ${x}`) : ["- nothing left unchecked"])] : []),
     "",
     "## 6. Security controls",

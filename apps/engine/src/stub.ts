@@ -1,3 +1,4 @@
+import type { Proof } from "@starterkit/shared/aidlc/evidence";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BlockedBy, Question, Severity, Verdict } from "@starterkit/shared/aidlc/run";
@@ -16,7 +17,7 @@ export interface StubScript {
   /** Files the Builder writes per attempt, laid over a correct change: `{}` is the correct change itself. */
   builds?: Record<string, string>[];
   /** QA's verdict per attempt; PASS by default. */
-  qa?: { verdict: Verdict; blockedBy?: BlockedBy }[];
+  qa?: { verdict: Verdict; blockedBy?: BlockedBy; proof?: Proof }[];
   /** The Builder also edits a locked acceptance test (the gate must stop it). */
   touchLocked?: boolean;
   /** Paths the Planner names in its default answers (the G1 backstop must flag existing locked tests among them). */
@@ -118,8 +119,8 @@ export function stubAgents(s: StubScript = {}): Agents {
     },
     ...(s.planCheck === undefined ? {} : { planCheck: async () => ({ meter: ZERO, effort: EFFORT, check: s.planCheck! }) }),
     async qa(i) {
-      const v = pick(s.qa, i.attempt) ?? { verdict: "PASS" as Verdict };
-      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script." }], notChecked: ["Stub: no browser was opened."], whatToTry: "Stub: open the page and read the farewell line." };
+      const v: NonNullable<StubScript["qa"]>[number] = pick(s.qa, i.attempt) ?? { verdict: "PASS" };
+      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script.", ...(v.proof ? { proof: v.proof } : {}) }], notChecked: ["Stub: no browser was opened."], whatToTry: "Stub: open the page and read the farewell line." };
     },
   };
 }

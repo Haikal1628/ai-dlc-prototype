@@ -186,6 +186,14 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(parseQa({ verdict: "FAIL", findings: [{ criterion: "AC-1", met: false, evidence: "x" }] })?.verdict).toBe("FAIL");
   });
 
+  test("parseQa keeps what settled each criterion; one without it, or with a word of its own, keeps its verdict and says nothing", () => {
+    const met = { criterion: "AC-1", met: true, evidence: "x" };
+    expect(parseQa({ verdict: "PASS", findings: ["test", "picture", "code"].map((proof) => ({ ...met, proof })) })?.findings.map((f) => f.proof)).toEqual(["test", "picture", "code"]);
+    for (const bad of [undefined, "a feeling", 1]) expect(parseQa({ verdict: "PASS", findings: [{ ...met, proof: bad }] })).toEqual({ verdict: "PASS", findings: [met] });
+    expect(QA_SCHEMA.properties.findings.items.required).toContain("proof");
+    expect(SYSTEM.qa).toMatch(/In proof, say what settled it.*"test" only when.*"picture" only when.*else "code"/s);
+  });
+
   test("parseQa keeps what QA did not check; an answer without the list, or with a bad one, keeps its verdict and says nothing", () => {
     const met = { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "x" }] };
     expect(parseQa({ ...met, notChecked: [" No phone was tried. ", ""] })?.notChecked).toEqual(["No phone was tried."]);

@@ -1,3 +1,4 @@
+import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { CiRun } from "./ci";
@@ -41,7 +42,7 @@ export interface AgentInput {
   /** Aborted when a person stops the work: the call ends at once and throws, whatever it had so far. */
   signal?: AbortSignal;
 }
-export interface Finding { criterion: string; met: boolean; evidence: string }
+export type Finding = QaCriterion;
 /** What one call cost. `lost`: it ended without saying (cut off at its time limit, or it crashed); `cost` is 0 then. */
 export interface CallMeter extends Meter { lost?: true }
 export interface PlannerOut { meter: CallMeter; effort?: string; question?: Question; defaults?: string[] }

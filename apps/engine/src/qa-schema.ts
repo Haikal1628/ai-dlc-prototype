@@ -1,4 +1,5 @@
 import { BLOCKED_BY, type BlockedBy, type Verdict } from "@starterkit/shared/aidlc/run";
+import { PROOFS, type Proof } from "@starterkit/shared/aidlc/evidence";
 import type { Finding } from "./agents";
 
 /** The JSON QA must answer with (passed to `--json-schema`); parseQa checks it again in code, fail closed. */
@@ -14,8 +15,9 @@ export const QA_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["criterion", "met", "evidence"],
-        properties: { criterion: { type: "string" }, met: { type: "boolean" }, evidence: { type: "string" } },
+        required: ["criterion", "met", "evidence", "proof"],
+        /** `proof`: what settled it (the G2 card names it at each criterion). */
+        properties: { criterion: { type: "string" }, met: { type: "boolean" }, evidence: { type: "string" }, proof: { enum: [...PROOFS] } },
       },
     },
     /** What this review did not check (PRD 12.4 G2 card, "Not checked"); empty when nothing was left unchecked. */
@@ -32,7 +34,7 @@ const VERDICTS: readonly string[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /**
  * A QA answer the engine may act on, or null. Beyond the shape: PASS needs at least one finding and every finding met;
  * FAIL needs a finding not met; BLOCKED needs its cause. Anything else is not a verdict (the caller makes it INCONCLUSIVE).
- * `notChecked` and `whatToTry` never decide: an answer without it (or with another shape) keeps its verdict, and the card says QA did not tell.
+ * `proof`, `notChecked` and `whatToTry` never decide: an answer without one (or with another shape) keeps its verdict, and the card says QA did not tell.
  */
 export function parseQa(x: unknown): QaAnswer | null {
   if (!x || typeof x !== "object") return null;
@@ -41,9 +43,9 @@ export function parseQa(x: unknown): QaAnswer | null {
   const findings: Finding[] = [];
   for (const f of o.findings) {
     if (!f || typeof f !== "object") return null;
-    const { criterion, met, evidence } = f as Record<string, unknown>;
+    const { criterion, met, evidence, proof } = f as Record<string, unknown>;
     if (typeof criterion !== "string" || typeof met !== "boolean" || typeof evidence !== "string") return null;
-    findings.push({ criterion, met, evidence });
+    findings.push({ criterion, met, evidence, ...((PROOFS as readonly unknown[]).includes(proof) ? { proof: proof as Proof } : {}) });
   }
   const verdict = o.verdict as Verdict;
   const blockedBy = (BLOCKED_BY as readonly unknown[]).includes(o.blockedBy) ? (o.blockedBy as BlockedBy) : undefined;

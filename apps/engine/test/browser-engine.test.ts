@@ -118,12 +118,16 @@ describe("which pages the engine has checked, and in which states", () => {
 
 describe("a browser that cannot run is no fault of the change", () => {
   test("on a page nobody named, the round stays green: QA reads that nobody opened it, and gets no older pictures", async () => {
-    const t = await setup("broken-picked", { script: { builds: [{ "src/page/index.html": PAGE }], qa: [{ verdict: "FAIL" }, { verdict: "PASS" }] }, answers: [{}, { broken: NO_BROWSER }] });
+    const t = await setup("broken-picked", { script: { builds: [{ "src/page/index.html": PAGE }], qa: [{ verdict: "FAIL", proof: "picture" }, { verdict: "PASS", proof: "picture" }] }, answers: [{}, { broken: NO_BROWSER }] });
     const id = await t.send(LIGHT), r = await t.until(id, ["verified", "parked"]);
     expect([r.stage, r.totals.ci, r.reworks]).toEqual(["verified", 0, 1]);
     expect(t.qa.map((i) => [i.screens?.length ?? 0, i.ci?.pass])).toEqual([[1, true], [0, true]]);
     expect(t.qa[1]!.ci!.commands.at(-1)).toMatchObject({ exit: 3, tail: `The browser check could not run: ${NO_BROWSER}` });
     expect(readFileSync(path.join(t.dir, ".aidlc/runs/1/evidence.md"), "utf8")).toContain("`browser check (src/page/index.html)`: exit 3, 5 ms (it could not run here, so nobody saw the page in a browser)");
+    // QA says it saw a picture both times; the second time there was none, so that goal counts as only read in the code.
+    expect(r.log.flatMap((e) => e.criteria?.map((c) => c.proof) ?? [])).toEqual(["picture", "code"]);
+    expect(r.log.findLast((e) => e.evidence)!.evidence!.qa!.criteria[0]!.proof).toBe("code");
+    expect(readFileSync(path.join(t.dir, ".aidlc/runs/1/evidence.md"), "utf8")).toContain("- AC-1: met (only read in the code). Stub verdict");
   });
 
   test("where the settings ask for the check, the run stops for the Admin with the browser's own words, and goes on after a resume", async () => {
