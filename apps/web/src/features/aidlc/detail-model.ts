@@ -1,5 +1,6 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
+import { workLog } from "@starterkit/shared/aidlc/human-review";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, turnOf, type Actor, type Risk, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
@@ -70,10 +71,11 @@ function ownStep(e: RunEvent): FlowKey | null {
   }
 }
 
-/** Each non-demo event with its step, oldest first. */
+/** Each non-demo event with its step, oldest first. A person's check of QA's result stands with QA and moves no step. */
 export function placed(log: readonly RunEvent[]): { e: RunEvent; step: FlowKey }[] {
   let at: FlowKey = "request";
   return [...log].sort((a, b) => a.seq - b.seq).filter((e) => !isDemo(e)).map((e) => {
+    if (e.review) return { e, step: "qa" };
     at = ownStep(e) ?? at;
     return { e, step: at };
   });
@@ -210,7 +212,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
   const turn = turnOf(run);
   const keys = states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS;
   // Without the deploy rows nothing can sit on one: an event that names a deploy step stays with "Added to the app".
-  const all = placed(log).map((x) => (keys.includes(x.step) ? x : { ...x, step: "added" as FlowKey }));
+  const all = placed(workLog(log)).map((x) => (keys.includes(x.step) ? x : { ...x, step: "added" as FlowKey }));
   const evsOf = (k: FlowKey) => all.filter((x) => x.step === k).map((x) => x.e);
   const byKey = new Map(keys.map((k) => [k, evsOf(k)] as const));
   // The end of the last step before `i` that has an event: where step `i` starts.
@@ -251,7 +253,7 @@ export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
- * its last event. `spent` and `checks`: the run's own, whatever part of its events is here. `done`: null when a recorded
+ * the last event of its work (a later check of QA's result is not one). `spent` and `checks`: the run's own, whatever part of its events is here. `done`: null when a recorded
  * run's log does not say where it ended.
  */
 export interface Kpis { done: number | null; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
@@ -259,8 +261,8 @@ export interface Kpis { done: number | null; total: number; ms: number; spent: n
 export function kpis(at: RunState, log: readonly RunEvent[], now: number, recorded = false): Kpis {
   const run = stood(at, recorded);
   const states = Object.values(statesOf(run));
-  const sorted = [...log].sort((a, b) => a.seq - b.seq);
-  const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, run.log.at(-1)?.at ?? 0) || now;
+  const sorted = workLog(log).sort((a, b) => a.seq - b.seq);
+  const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, workLog(run.log).at(-1)?.at ?? 0) || now;
   let checks: ChecksKpi["code"] = "none";
   const passed = checksResult(run);
   if (passed !== null) checks = passed ? "passed" : "failed";

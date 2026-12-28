@@ -1,4 +1,5 @@
 import { jakartaDayStart } from "./caps";
+import { workLog } from "./human-review";
 import { limits, type RunState, type Stage } from "./run";
 
 /**
@@ -83,8 +84,8 @@ export function hourly(runs: readonly RunState[], now: number): Hourly[] {
 /** The median wait of the G1 and G2 decisions taken in the last 30 days: from the event before the decision to the decision. */
 export function typicalWait(runs: readonly RunState[], now: number): number | null {
   const waits: number[] = [];
-  for (const r of runs) r.log.forEach((e, k) => {
-    if (k && e.person && /^G[12]( |:)/.test(e.title) && now - e.at <= 30 * D) waits.push(e.at - r.log[k - 1]!.at);
+  for (const r of runs) workLog(r.log).forEach((e, k, log) => {
+    if (k && e.person && /^G[12]( |:)/.test(e.title) && now - e.at <= 30 * D) waits.push(e.at - log[k - 1]!.at);
   });
   return median(waits);
 }

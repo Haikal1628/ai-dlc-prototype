@@ -27,7 +27,7 @@ Belum diuji: design system penuh, layar penuh, login yang kedaluwarsa, dua pangg
 1. **Panggilan terpisah.** Pekerjaan Figma adalah panggilan agent sendiri. Lima agent lain tetap berjalan dengan `--safe-mode` seperti sekarang.
 2. **Akses sesempit mungkin.** Panggilan Figma hanya boleh membaca folder kerjanya dan memakai alat Figma yang disebut satu per satu. Tidak ada shell, tidak ada tulis ke repo, tidak ada alat hapus.
 3. **Satu file per project.** Alamat file disimpan di project. Panggilan hanya diberi file itu. Karena login berlaku untuk seluruh akun, pembatasan ini diperiksa dari log alat sesudah panggilan: alamat file lain berarti hasil ditolak dan dicatat.
-4. **App baru:** UI/UX Designer membuat design system dan layar sebelum G1. Tautannya tampil di G1 bersama rencana.
+4. **App baru:** UI/UX Designer membuat design system dan layar sebelum G1. Tautannya tampil di G1 bersama rencana. Pilihannya per project dan menyala dari awal (Alvien, 28 Des 2026); bila dimatikan, desain cukup di `design.md` dan `sketch.svg`, tanpa panggilan Figma. Project app baru dibuat dengan agent UI/UX Designer menyala (Alvien, 28 Des 2026). Bila agent itu dimatikan, di project atau oleh Admin untuk semua project, tidak ada panggilan Figma juga.
 5. **App lama:** sesudah merge, satu job di belakang menggambar layar yang berubah. Gagal tidak membatalkan merge; tampil "Figma not updated, try again".
 6. **Diperiksa program sebelum diserahkan:** setiap layar dan keadaan yang diminta ada, dan warna serta teks berasal dari variabel dan style.
 7. **Satu pekerjaan Figma pada satu waktu per project**, supaya dua job tidak menulis file yang sama.
@@ -39,9 +39,9 @@ Belum diuji: design system penuh, layar penuh, login yang kedaluwarsa, dua pangg
 |---|---|---|
 | 1 | Panggilan Figma di mesin dan pengambilan gambar layarnya, dengan agent tiruan untuk tes | Tes opsi panggilan, penolakan file lain, dan penolakan alamat unduhan di luar Figma |
 | 2 | Uji nyata: design system kecil dan satu layar dari TRIAL1 | File Figma, gambar layarnya yang tersimpan, biaya dan waktu nyata |
-| 3 | Data: alamat file, versi design system, status job (migrasi) | Tes API dan izin |
+| 3 | Data: pilihan Figma per project (app baru menyala, app lama belum dijawab), alamat file, versi design system, status job (migrasi) | Tes API dan izin |
 | 4 | App lama: job sesudah merge, "try again" | Satu run nyata |
-| 5 | Web: "Keep in Figma?", kartu di tab Parts, baris di New request dan G2, penampil desain di web | Dibandingkan dengan mockup `figma-parts.html` dan [penampil-desain.html](mockups/penampil-desain/penampil-desain.html) (susunan B, dipilih Alvien, 28 Des 2026) |
+| 5 | Web: "Keep in Figma?", pilihan Figma untuk project app baru (tempatnya diputuskan lewat mockup), kartu di tab Parts, baris di New request dan G2, penampil desain di web | Dibandingkan dengan mockup `figma-parts.html` dan [penampil-desain.html](mockups/penampil-desain/penampil-desain.html) (susunan B, dipilih Alvien, 28 Des 2026) |
 | 6 | App baru: desain sebelum G1 | Satu run nyata |
 
 App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 mengubah urutan itu di `run.ts` (area Haikal), jadi perlu dikabarkan ke Haikal lebih dulu.
@@ -58,3 +58,5 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 Akun Figma tim yang sudah login di laptop ini dipakai selama PoC (Alvien, 23 Des 2026).
 
 Satu uji nyata langkah 2 diizinkan (Alvien, 28 Des 2026: "boleh, jalankan uji nyatanya setelah langkah 1 lulus tes"): satu file Figma baru di akun Figma tim, berisi design system kecil dan satu layar dari TRIAL1. Uji berikutnya perlu izin baru.
+
+Uji itu dijalankan sekali pada 28 Des 2026 dan lolos: 12 dari 12 gambar, $1.14, 221 detik, 38 panggilan alat, 0 gagal. Yang ditutup sebelum langkah 4: mesin memeriksa sendiri variabel dan style, kontras tepi kolom isian minimal 3:1 (hasil uji 1.49 dan 1.67), label pada varian komponen, dan skill desain agent UI/UX ikut dibaca saat menggambar.

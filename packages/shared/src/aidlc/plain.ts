@@ -1,3 +1,4 @@
+import { workLog } from "./human-review";
 import { DEPLOY_STAGES, isDeployEffect, limits, workStage, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
@@ -86,7 +87,7 @@ export function plainLine(r: RunState): PlainLine {
     case "building": return r.reworks ? { kind: "fixing", attempt: r.reworks, of: limits(r).rework.max } : { kind: "building" };
     case "ci": return { kind: "checks" };
     case "qa": return { kind: "review" };
-    case "merged": return { kind: "added", at: r.log.at(-1)?.at ?? r.at };
+    case "merged": return { kind: "added", at: workLog(r.log).at(-1)?.at ?? r.at };
     case "staging": return { kind: "testServer" };
     case "g3": return { kind: "wait", act: "releaseApproval" };
     case "releasing": case "live": return { kind: r.stage, rollingBack: r.applying?.kind === "rollback" };

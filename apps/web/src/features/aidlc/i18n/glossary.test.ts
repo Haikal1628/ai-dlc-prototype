@@ -7,11 +7,11 @@ import { GLOSSARY, KEPT, termPattern } from "./glossary";
 
 /**
  * The Indonesian glossary (DEC-066 "Copy-guide mendapat bagian glosarium Indonesia"; PRD §12 "glosarium (G1, G2, Verified
- * PR, verdict, diparkir)"): one form per term, held by both catalogs.
+ * PR, hasil QA, diparkir)"): one form per term, held by both catalogs.
  */
 describe("Indonesian glossary", () => {
   it("holds the PRD's five help terms, in its order, and the terms Indonesian keeps in English", () => {
-    expect(GLOSSARY.slice(0, 5).map((g) => g.en)).toEqual(["G1", "G2", "Verified PR", "verdict", "parked"]);
+    expect(GLOSSARY.slice(0, 5).map((g) => g.en)).toEqual(["G1", "G2", "Verified PR", "QA's result", "paused"]);
     expect([...KEPT]).toEqual(["Triage", "Kill switch", "Request", "Product Owner", "Admin"]);
   });
   it("the id catalog never uses a form the glossary avoids", () => {

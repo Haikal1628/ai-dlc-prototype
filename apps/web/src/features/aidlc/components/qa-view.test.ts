@@ -31,7 +31,7 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     expect(id).toContain("2 dari 2 terpenuhi");
     expect(en).toMatch(/data-slot="qa-goal" data-met="true" aria-pressed="true"[\s\S]*?AC-1[\s\S]*?Zero shows No open tasks[\s\S]*?Met/);
     expect(en).toMatch(/data-slot="qa-evidence"[\s\S]*Evidence for AC-1[\s\S]*openCount\(\[\]\) is &quot;No open tasks&quot;\./);
-    expect(en).toMatch(/data-slot="qa-verdict" data-verdict="PASS"[\s\S]*Every acceptance criterion is proven\./);
+    expect(en).toMatch(/data-slot="qa-verdict" data-verdict="PASS"[\s\S]*QA&#x27;s result, Passed: Every goal is proven\./);
     // No badge: the state is a dot and a word (Alvien's rule).
     expect(en).not.toMatch(/qa-goal[^>]*rounded-full px/);
     expect(en).not.toContain('aria-label="Change"');
@@ -46,7 +46,7 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     expect(html(body([ev({ actor: "QA", kind: "step", title: "Reading the change" })]))).toContain("Goals show here once the QA Engineer has judged the work.");
     seq = 0;
     const blocked = html(body([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]));
-    expect(blocked).toContain("This verdict recorded no goal-by-goal results.");
+    expect(blocked).toContain("QA recorded no goal-by-goal results.");
     expect(blocked).toMatch(/data-slot="qa-verdict" data-verdict="BLOCKED"[\s\S]*A locked test needs a change\./);
     const none = html(body([]));
     expect(none).toContain("Goals show here once the QA Engineer has judged the work.");

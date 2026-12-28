@@ -57,7 +57,7 @@ describe("the triage rule reaches the screen in the page's words", () => {
 // One thing, one word (browser check, 28 Dec 2026): Indonesian keeps "Request" (glossary), the first step is Triage, the
 // button to an agent's work reads the same everywhere, and a stopped request is "paused" in English.
 describe("one thing, one word", () => {
-  const OTHER = /^admin\.|^action\.approval\.|^error\.|^side\.kill\.onRefused/; // another kind of request, or another session's block
+  const OTHER = /^action\.approval\.|^error\.|^side\.kill\.onRefused/; // another kind of request, or another session's block
   const has = (w: Record<string, string>, re: RegExp) => Object.keys(w).filter((k) => !OTHER.test(k) && re.test(w[k]!));
   it("Indonesian says request, never permintaan", () => expect(has(id, /permintaan/i)).toEqual([]));
   it("the log's sentences say request too", () => expect(Object.entries(LOG_WORDS).filter(([, w]) => /permintaan/i.test(w.id)).map(([k]) => k)).toEqual([]));
@@ -65,10 +65,30 @@ describe("one thing, one word", () => {
     expect(id["flow.triage"]).toBe(id["step.triage"]);
     expect([id["net.panel.seeWork"], id["flow.seeWork"], id["hshow.see-work.title"]]).toEqual(Array(3).fill(id["home4.seeWork"]));
   });
+  it("a paused request is diparkir in Indonesian, never terhenti; every list and Help name it the same", () => {
+    expect(has(id, /\bterhenti\b/i)).toEqual([]);
+    for (const w of [en, id]) expect(new Set(["home4.kind.parked", "reqs.status.parked", "hword.paused.word"].map((k) => w[k as keyof typeof w])).size).toBe(1);
+  });
+  it("a finished change goes into the app: masuk ke aplikasi, never ditambahkan nor masuk aplikasi", () => expect(has(id, /ditambahkan ke aplikasi|masuk aplikasi/i)).toEqual([]));
+  it("the AI's question has one name: Decisions, Home and the card that asks it", () => {
+    for (const w of [en, id]) expect(w["decision.eyebrowQuestion"]).toBe(w["home4.kind.answer"]);
+  });
+  it("the automatic checks are pengecekan; pemeriksaan is a person's or QA's look at the work, or a server's health", () => {
+    const LOOK = /^review\.|^admin\.q\.falsePass|^hword\.(plan|final)Approval|^board\.col\.qa$|^net\.line\.findings$|^what\.stagingUnhealthy$|^action\.report/;
+    expect(has(id, /pemeriksaan/i).filter((k) => !LOOK.test(k))).toEqual([]);
+    expect(Object.entries(LOG_WORDS).filter(([, w]) => /pemeriksaan otomatis/i.test(w.id)).map(([k]) => k)).toEqual([]);
+  });
   it("English says paused, never parked", () => expect(has(en, /\bparked\b/i)).toEqual([]));
   it("the automatic checks, never CI (PRD l.1158); evidence.ci keeps the technical name in brackets", () => {
     for (const w of [en, id]) expect(has(w, /\bCI\b/).filter((k) => k !== "evidence.ci")).toEqual([]);
     expect(Object.entries(LOG_WORDS).filter(([k, w]) => /\bCI\b/.test(`${w.en ?? EVENT_TEXTS[k as EventTextKey]} ${w.id}`)).map(([k]) => k)).toEqual([]);
+  });
+  it("QA's answer is its result, never a verdict (one word in the check dialog, the log and See the work)", () => {
+    const words = (w: Record<string, string>) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.replace(/\{\w+\}/g, "")]));
+    // title.qaVerdict in English is the log's own record.
+    expect(has(words(en), /verdict/i).filter((k) => k !== "title.qaVerdict")).toEqual([]);
+    expect(has(words(id), /verdict/i)).toEqual([]);
+    expect(Object.entries(LOG_WORDS).filter(([, w]) => /verdict/i.test(`${w.en ?? ""} ${w.id}`)).map(([k]) => k)).toEqual([]);
   });
   it("a finished change was added to the app, not merged (the English push.* lines are the log's own record)", () => {
     const words = (w: Record<string, string>) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.replace(/\{\w+\}/g, "")]));
