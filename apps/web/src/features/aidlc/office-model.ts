@@ -31,7 +31,7 @@ export interface OfficeScene {
   ci: "off" | "run" | "pass" | "fail";
   /**
    * The release lamp beside the wall dashboard (v2 mockup): green once the change is live, red when the release is taken back
-   * (`back`) or the live app is not well (`down`), dark before the release and once a person turned the app off (`releaseNow`).
+   * (`back`) or the live app is not well (`down`), dark before the release, once a person turned the app off, and while nobody knows (`releaseNow`).
    */
   release: "off" | "live" | "back" | "down";
   /** The kinds of work on the Software Engineer's desk while it works (pesanan C3), in words; null: none shown. */

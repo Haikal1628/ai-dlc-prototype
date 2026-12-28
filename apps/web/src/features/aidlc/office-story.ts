@@ -1,6 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Agent, ParkCause, RunState, Verdict } from "@starterkit/shared/aidlc/run";
 import { TOOK_OVER } from "@starterkit/shared/aidlc/desks";
+import { liveStale } from "@starterkit/shared/aidlc/live-check";
 import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { T } from "./i18n";
 import { liveWords } from "./live-words";
@@ -148,13 +149,13 @@ export interface Told {
 }
 /**
  * The release lamp once the change is live: how that version is doing now, as the worker last saw it, in the words of the
- * page's "In production" (live-words.ts). Dark by a person's choice, red when it is not well. Null when nobody has looked:
- * the log's own word stays. `key`: the same while the state is the same, however long ago it says.
+ * page's "In production" (live-words.ts). Red only when it is known not to be well; dark by a person's choice, and once the
+ * worker has not looked for a while, since nobody knows then. Null when nobody ever looked: the log's own word stays. `key`: the same while the state is the same, however long ago it says.
  */
 export function releaseNow(t: T, d: Partial<Pick<AidlcRunDetailDto, "liveCheck" | "liveOff">> | undefined, now: number): { lamp: "live" | "down" | "off"; key: string; text: string } | null {
   const check = d?.liveCheck ?? null, off = d?.liveOff ?? null, words = liveWords(t, check, now, off);
   if (!words) return null;
-  const lamp = words.bad ? "down" : off || check?.why === "off" ? "off" : "live";
+  const known = check && !off && check.why !== "off" && !liveStale(check, now), lamp = !known ? "off" : check.ok ? "live" : "down";
   return { lamp, key: `${lamp}:${check?.why ?? ""}:${off?.at ?? check?.since}`, text: words.text };
 }
 export function tellOf(t: T, run: RunState, log: readonly RunEvent[], net: Network, scene: OfficeScene): Told | null {

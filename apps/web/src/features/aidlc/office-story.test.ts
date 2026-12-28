@@ -130,8 +130,14 @@ describe("the release lamp once live: how the version in production is doing now
     expect(lamp({ liveCheck: { ...bad, why: "off" }, liveOff: off })).toMatchObject({ lamp: "off", text: "Rina turned the live app off 5 min ago." });
     // Being turned off or on again: not up, by a person's choice.
     expect([lamp({ liveCheck: seen, liveOff: off })!.lamp, lamp({ liveCheck: { ...bad, why: "off" }, liveOff: null })!.lamp]).toEqual(["off", "off"]);
-    // Nobody looks any more: the page calls that bad too.
-    expect(lamp({ liveCheck: { ...seen, at: NOW - 9e6 }, liveOff: null })!.lamp).toBe("down");
+    // Asked, but the worker has not got to it.
+    expect([lamp({ liveCheck: { ...seen, at: NOW - 9e6 }, liveOff: off })!.lamp, lamp({ liveCheck: { ...bad, why: "off", at: NOW - 9e6 }, liveOff: null })!.lamp]).toEqual(["off", "off"]);
+  });
+  it("dark, never red, once nobody has looked for a while: it says since when, whatever the last look found", () => {
+    for (const ok of [true, false]) {
+      const old = { ...seen, ok, why: ok ? null : "unhealthy" as const, at: NOW - 600_000 };
+      expect(lamp({ liveCheck: old, liveOff: null })).toMatchObject({ lamp: "off", text: t("liveNow.stale", { ago: "10 min ago" }) });
+    }
   });
   it("the same state keeps its key as time goes, so its line isn't typed again", () => {
     const a = lamp({ liveCheck: seen, liveOff: null })!, b = releaseNow(t, { liveCheck: { ...seen, at: NOW + 60_000 }, liveOff: null }, NOW + 60_000)!;
