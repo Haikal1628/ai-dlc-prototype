@@ -87,6 +87,6 @@ describe("requestRecord and recordWith: how anything outside the engine writes a
   });
   it("APPLYING_PROBLEM is the words a decision gets while an effect is pending", async () => {
     const { APPLYING_PROBLEM } = await import("./run");
-    expect(APPLYING_PROBLEM).toBe("A decision on this run is being applied. Wait for it to finish.");
+    expect(APPLYING_PROBLEM).toBe("A decision on this request is being applied. Wait for it to finish.");
   });
 });

@@ -29,7 +29,7 @@ const MEANING: Record<Exclude<Tone, "neutral">, StatusMeaning> = { ok: "done", w
 function outcomeText(t: T, o: Outcome): string {
   switch (o.code) {
     case "sent": return t("out.sent");
-    case "triage": return t("out.triage", { path: t(o.path === "light" ? "path.light" : "path.full"), risk: o.risk });
+    case "triage": return t("out.triage", { path: t(o.path === "light" ? "plain.size.small" : "plain.size.larger"), risk: t(`risk.${o.risk}`) });
     case "cost": return usdText(o.usd);
     case "decision": return t(`out.${o.result}`);
     case "files": return o.n === 1 ? t("out.file") : t("out.files", { n: o.n });

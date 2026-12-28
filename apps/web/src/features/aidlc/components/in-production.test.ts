@@ -53,7 +53,7 @@ describe("In production (kontrak G3 section 3)", () => {
 
   it("a release a newer one replaced says so, offers no rollback and no link to production", async () => {
     const el = await mount({ replacedBy: 4 });
-    expect(el.textContent).toContain("Replaced in production by run 4.");
+    expect(el.textContent).toContain("Replaced in production by request 4.");
     expect(el.textContent).not.toContain("This version is live");
     expect(button("Roll back")).toBeUndefined();
     expect(el.querySelector("a")).toBeNull();

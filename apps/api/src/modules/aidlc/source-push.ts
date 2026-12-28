@@ -220,13 +220,13 @@ export function pushAgain(ctx: Ctx, id: string) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const [x] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id)));
-    if (!x) throw new ApiError("not_found", "This run doesn't exist.");
+    if (!x) throw new ApiError("not_found", "This request doesn't exist.");
     const log = (x.record as { run?: { log?: [] } }).run?.log ?? [];
-    if (!mayPushAgain(log)) throw new ApiError("invalid_state", "This run's merge has nothing to send again: it reached its source, or it was never sent.");
+    if (!mayPushAgain(log)) throw new ApiError("invalid_state", "This request has nothing to send again: its change reached its source, or it was never sent.");
     await recordActivity(tx, actor, { action: "aidlc.run_push", target: { type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` }, after: { again: true } });
     // One queued send per run: a second press while one waits is refused in words, never a silent 202 (review M5).
     if (!(await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, again: true }, { key: x.id, tx }))) {
-      throw new ApiError("invalid_state", "A send of this run is already waiting. Wait for its outcome on this page.");
+      throw new ApiError("invalid_state", "This request's change is already waiting to be sent. Wait for its outcome on this page.");
     }
   });
 }

@@ -131,7 +131,7 @@ describe("the AI's question (PRD 4.3 and 7.3): its sender, a Product Owner or an
       expect(typeof v, who).toBe("object");
       expect(decideParked(parked, v as Viewer, "resume", "", T)?.stage, who).toBe("needsInput");
     }
-    expect(seat("Tono", "parked", parked)).toMatch(/Tono cannot decide this parked run/);
+    expect(seat("Tono", "parked", parked)).toMatch(/Tono cannot decide this paused request/);
   });
   it("once escalated, the Admin decides a plan approval that parked for time too, as its failure card says", () => {
     const parked = gateTimeout(gateTimeout(atG1(), T), T);

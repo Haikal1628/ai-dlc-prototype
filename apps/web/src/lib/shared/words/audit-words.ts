@@ -4,7 +4,7 @@ export const AUDIT_WORDS = {
   "audit.title": "Audit",
   "audit.text": "Every change to the app's data and every sign-in. Open a row to see what was there before and after.",
   "audit.tabs": "Audit pages",
-  "audit.tabDecisions": "Run decisions",
+  "audit.tabDecisions": "Request decisions",
   "audit.tabActivity": "App activity",
   "audit.changes": "Changes",
   "audit.signIns": "Sign-ins",

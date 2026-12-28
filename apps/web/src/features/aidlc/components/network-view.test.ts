@@ -10,24 +10,24 @@ const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci"
 const steps = (at: StepKey): Step[] => KEYS.map((key, i) => ({ key, label: key, actor: "Orchestrator", state: i < KEYS.indexOf(at) ? "done" : i === KEYS.indexOf(at) ? "current" : "todo" }));
 const L = { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } } satisfies Record<string, Limit>;
 const none = () => {};
-const view = (network: Network) => both(h(NetworkView, { network, now: "The fix goes to CI. CI round 1 of 2.", cost: { spentUsd: 0.18 }, onSeeWork: none }));
+const view = (network: Network) => both(h(NetworkView, { network, now: "The fix goes to the checks. Check round 1 of 2.", cost: { spentUsd: 0.18 }, onSeeWork: none }));
 
 describe("network view", () => {
   it("each desk is a button whose name says who, the state and the counter; the desk at work is selected in the panel", () => {
     const { en, id } = view(networkOf(steps("ci"), L));
-    expect(en).toContain('aria-label="Automatic checks, working, CI round 1 of 2"');
+    expect(en).toContain('aria-label="Automatic checks, working, Check round 1 of 2"');
     expect(en).toContain('aria-label="Software Engineer, done"');
     // v3: two people, six agents (the conditional ones drawn as not assigned without a role list) and the gate.
     expect([...en.matchAll(/data-desk="(\w+)"/g)].map((m) => m[1])).toEqual(["owner", "planner", "architect", "designer", "builder", "ci", "security", "qa", "approver"]);
     expect(en).toContain('aria-label="Security Engineer, not assigned, no cost"');
     expect(en).toMatch(/data-desk="ci"[^>]*aria-pressed="true"/);
-    expect(en).toContain("The fix goes to CI. CI round 1 of 2.");
+    expect(en).toContain("The fix goes to the checks. Check round 1 of 2.");
     // No run cap (PRD 1.27): the panel says what the run spent so far, nothing more.
     expect(en).toContain(">$0.18<");
     expect(en).not.toMatch(/\bcap\b/i);
     expect(en).toContain(">See the work<");
     expect(id).toContain(">Intip pekerjaan<");
-    expect(id).toContain("Pemeriksaan otomatis, bekerja, Putaran CI 1 dari 2");
+    expect(id).toContain("Pemeriksaan otomatis, bekerja, Putaran pemeriksaan 1 dari 2");
   });
 
   it("the panel: the short status line, Tries with what happens at the limit, recent activity, a close button and the See the work caption", () => {
@@ -35,7 +35,7 @@ describe("network view", () => {
     const recent = [{ text: "Sent the first change to the checks", at: Date.now() - 6 * 60_000 }];
     const { en, id } = both(h(NetworkView, { network: n, now: "", cost: { spentUsd: 0.31 }, details: { builder: { recent } }, onSeeWork: none }));
     for (const w of ["Working · task 3 of 4", ">Got from</dt>", ">Hands to</dt>", ">Tries</dt>", ">Cost so far</dt>",
-      "CI round 1 of 2 used. At 2, the work stops and a person decides.", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
+      "Check round 1 of 2 used. At 2, the work stops and a person decides.", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
       "Its steps, files and terminal, as they happen"]) expect(en).toContain(w);
     // No kind label on anyone: an agent is never tagged AI (decision 22), and nothing is a badge.
     expect(en).not.toMatch(/>(AI|Person|System|Result)</);
@@ -66,7 +66,7 @@ describe("network view", () => {
   it("an unassigned desk is drawn, named as costing nothing, and has no See the work", () => {
     const out = both(h(NetworkView, { network: networkOf(steps("building"), L), now: "", cost: { spentUsd: 0 }, initial: "designer", onSeeWork: none })).en;
     expect(out).toContain('aria-label="UI/UX Designer, not assigned, no cost"');
-    expect(out).toContain("Not called on this run, so it costs nothing.");
+    expect(out).toContain("Not called on this request, so it costs nothing.");
     expect(out).not.toContain(">See the work<");
   });
 });
@@ -104,7 +104,7 @@ describe("run flow", () => {
   it("one meta line under the title, the Now sentence, and Stepper as the default view", () => {
     const { en, id } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, onSeeWork: none }));
     expect(en).toMatch(/<h2[^>]*>Add a date filter<\/h2><p[^>]*><span class="font-mono">RUN-142<\/span>/);
-    expect(en).toContain("Full path");
+    expect(en).toContain("Larger change: plan first");
     expect(en).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>.*Stepper/s);
     expect(en).not.toContain("data-desk=");
     expect(id).toContain("Sekarang");
@@ -114,14 +114,14 @@ describe("run flow", () => {
     const { en } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, heading: false, onSeeWork: none }));
     expect(en).not.toContain(">Now</span>");
     expect(en).not.toContain("The fix goes to CI.");
-    expect(en).toContain("Full path");
+    expect(en).toContain("Larger change: plan first");
     expect(en).not.toContain("RUN-142");
   });
   it("on the run page the marks' legend is behind the Flow panel's legend button, not under the drawing (PRD 0.57)", async () => {
     const { networkLegend } = await import("./network-legend");
     const { getT } = await import("../i18n");
     const items = networkLegend(getT("en"), { mine: false, parked: 2 });
-    expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Parked 2", "Not started", "Not assigned"]);
+    expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Paused 2", "Not started", "Not assigned"]);
     expect(items.find((i) => i.label === "Working")?.description).toBe("Handoffs are run by the system");
     const net = both(h(NetworkView, { network: networkOf(steps("building"), L), now: "x", cost: { spentUsd: 0 }, onSeeWork: none })).en;
     expect(net).not.toContain("What the marks mean");

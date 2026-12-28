@@ -165,9 +165,9 @@ describe("changing the path: the Owner may upgrade, nobody may downgrade", () =>
   it("an Approver cannot upgrade, a full run cannot be upgraded again, and a downgrade is refused for everyone", () => {
     expect(upgradeToFull(lightBuilding(), { person: "Dimas", role: "Approver" }, "x", T)).toBeNull();
     expect(pathChangeProblem({ person: "Dimas", role: "Approver" }, lightBuilding(), "full")).toMatch(/Owner/);
-    expect(pathChangeProblem(RINA, fullPlanning(), "full")).toMatch(/already on the full path/);
-    expect(pathChangeProblem(RINA, fullPlanning(), "light")).toMatch(/Nobody may move a run from the full path to the light path/);
-    expect(pathChangeProblem({ person: "Sari", role: "Admin" }, fullPlanning(), "light")).toMatch(/Nobody/);
+    expect(pathChangeProblem(RINA, fullPlanning(), "full")).toMatch(/already gets a plan first/);
+    expect(pathChangeProblem(RINA, fullPlanning(), "light")).toMatch(/A plan that was asked for first can't be skipped again/);
+    expect(pathChangeProblem({ person: "Sari", role: "Admin" }, fullPlanning(), "light")).toMatch(/can't be skipped again/);
   });
 });
 

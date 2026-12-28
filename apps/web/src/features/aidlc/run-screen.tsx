@@ -323,7 +323,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
               text: g2?.files ? (
                 <span className="grid gap-1">
-                  <span className="flex flex-wrap items-center gap-2">{t("g2.files", { n: g2.files.length })}{seeWorkLink}</span>
+                  <span className="flex flex-wrap items-center gap-2">{t(g2.files.length === 1 ? "g2.filesOne" : "g2.files", { n: g2.files.length })}{seeWorkLink}</span>
                   <ul className="m-0 grid list-none gap-0.5 p-0">
                     {g2.files.slice(0, FILES_SHOWN).map((f) => (
                       <li key={f.path} className="flex items-baseline gap-2 text-body-sm"><span className="truncate font-mono text-fg">{f.path}</span><span className="tabular shrink-0 text-fg-3">+{f.added} −{f.removed}</span></li>

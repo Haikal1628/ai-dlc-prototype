@@ -347,7 +347,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if (!found) return skip("The run does not exist.");
   const { run, project } = found;
   // Nothing waits on a recorded or ended run: a silent skip.
-  if (run.source === "recorded") return skip("A recorded run is read-only.");
+  if (run.source === "recorded") return skip("A recorded request is read-only.");
   // Ended means nothing left to apply: a run killed at G3 still stops its test server (kontrak G3). Nothing else is applied
   // to an ended run.
   const held = (run.record as RunRecord).run as RunState;

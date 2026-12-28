@@ -203,7 +203,7 @@ describe("decide on a run", () => {
     const id = await place(1, verified, { source: "recorded" });
     const before = await events(id);
     const r = await decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "A recorded run is read-only."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "A recorded request is read-only."]);
     expect(await events(id)).toBe(before);
     expect(await jobs(id)).toBe(0);
   });

@@ -14,11 +14,13 @@ import type { T } from "./i18n";
 export interface Words { text: string; original?: string }
 const withOriginal = (t: T, text: string, english: string): Words => (t.lang === "en" ? { text } : { text, original: english });
 
+/** A role in a sentence: English needs its article ("an Admin", "a Product Owner"), Indonesian has none. */
+const article = (t: T, r: Role) => (t.lang === "en" ? withArticle(t.actor(r)) : t.actor(r));
+
 /** Why the caller may not decide (the run detail's `viewer.blocked`, a shared block code). */
 export function blockWords(t: T, b: BlockCode): Words {
   const role = (r: Role) => t.actor(r);
-  // English needs its article ("an Admin", "a Product Owner"); Indonesian has none.
-  const a = (r: Role) => (t.lang === "en" ? withArticle(role(r)) : role(r));
+  const a = (r: Role) => article(t, r);
   const text = ((): string => {
     switch (b.code) {
       case "notAt": return t(`block.notAt.${b.d}`);
@@ -58,20 +60,21 @@ export function blockWords(t: T, b: BlockCode): Words {
 export function lineWords(t: T, r: RunState, waiting?: AidlcRunDetailDto["waitingFor"]): Words {
   const english = statusLine(r), names = waiting ? [...(waiting.you ? [t("line.you")] : []), ...waiting.names] : [];
   const people = names.length ? new Intl.ListFormat(t.lang, { type: "disjunction" }).format(names) : null;
-  if (t.lang === "en" && !people) return { text: english };
-  const c = lineCode(r), a = t.actor;
+  const c = lineCode(r), a = t.actor, an = (x: Role) => article(t, x);
   const text = ((): string => {
+    // A conditional agent at work in the stage is named, not the stage's own agent.
+    if ("turn" in c && c.turn) return t(`line.turn.${c.turn}`, { actor: a(c.turn) });
     switch (c.stage) {
       case "applying": return t(`line.applying.${c.effect}`);
       case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
       case "intake": case "triage": case "ci": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
-      case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { who: people ?? t("line.deciders", { owner: a("Owner"), admin: a("Admin") }) });
+      case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { who: people ?? t("line.deciders", { owner: an("Owner"), admin: an("Admin") }) });
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
       case "verified": return t("line.verified"); // the sender, a Product Owner or an Admin: no one role to name
       case "parked": {
-        const who = people ?? t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
+        const who = people ?? (c.by === "Admin" ? t("line.waitThe", { actor: a(c.by) }) : an(c.by));
         return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });
       }
       case "rejected": return t(c.closed ? (c.afterRelease ? "line.closedAfterRelease" : c.afterMerge ? "line.closedAfterMerge" : "line.closed") : "line.rejected");
@@ -103,16 +106,16 @@ function attemptsWords(t: T, a: AttemptsCode, by: FailureCode["by"]): string {
   }
 }
 
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
  * The failure card in the viewer's language from its code; the cause is what the engine wrote and stays as recorded. In
- * English the recorded card is the source and is shown as it is.
+ * English too: the log's own card says "run" and "CI", the site says it in plain words (PRD 12.9).
  */
 export function failureWords(t: T, c: FailureCode, recorded: FailureCard, outside?: string | null): { card: FailureCard; original?: FailureCard } {
   // A change the gate kept refusing for writing outside the request's part parks as qaLimit, whose sentence blames QA,
   // which never saw it (Alvien, 23 Dec 2026): it is worded from what happened, in English too.
   const away = outside ? { what: t("ui.run.outside.what"), cause: t("ui.run.outside.cause", { part: outside }) } : null;
-  if (t.lang === "en") return { card: away ? { ...recorded, ...away } : recorded };
-  const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
+  const who = c.by === "Admin" ? t("next.whoThe", { actor: t.actor(c.by) }) : sentence(article(t, c.by));
   const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight", goOnFull: "next.optionsGoOnFull", goOnLight: "next.optionsGoOnLight" } as const)[c.options]);
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
@@ -120,7 +123,7 @@ export function failureWords(t: T, c: FailureCode, recorded: FailureCard, outsid
       what: away?.what ?? whatWords(t, c.cause), cause: away?.cause ?? recorded.cause, causedBy: c.causedBy, impact: t(impact[impactCode(c.cause)]), attempts: attemptsWords(t, c.attempts, c.by),
       next: c.escalated ? t("next.textEscalated", { who, admin: t.actor("Admin"), options }) : t("next.text", { who, options }),
     },
-    original: recorded,
+    ...(t.lang === "en" ? {} : { original: recorded }),
   };
 }
 

@@ -53,24 +53,24 @@ describe("run stepper", () => {
   it("every step, the skipped ones said as skipped, counters as meters, labels in the viewer's language", () => {
     const { en, id } = both(h(RunStepper, { steps, limits }));
     expect((en.match(/<li/g) ?? []).length).toBe(10);
-    expect(en).toContain("Skipped (light path)");
-    // Design review of less text: a used round is plain grey text ("CI 1 of 2"), no pips and no meter that reads as a badge.
+    expect(en).toContain("Skipped (small change)");
+    // Design review of less text: a used round is plain grey text ("Round 1 of 2"), no pips and no meter that reads as a badge.
     expect(en).not.toContain('role="meter"');
-    expect(id).toContain("Dilewati (jalur ringan)");
+    expect(id).toContain("Dilewati (perubahan kecil)");
     expect(id).toContain("Analis Sistem");
-    expect(id).toContain("Verified PR");
-    expect(en).toContain(">CI 1 of 2<");
-    expect(id).toContain(">CI 1 dari 2<");
+    expect(id).toContain("Perubahan yang sudah diperiksa");
+    expect(en).toContain(">Round 1 of 2<");
+    expect(id).toContain(">Putaran 1 dari 2<");
   });
   it("a counter only once a round was used, never at 0 (not even on the step at work), never in mono", () => {
     const { en } = both(h(RunStepper, { steps: steps.map((s) => (s.key === "building" ? { ...s, state: "current" as const } : s)), limits }));
-    expect(en).not.toContain("Rework 0 of 2");
-    expect(en).not.toMatch(/font-mono[^"]*"[^>]*>CI 1/);
-    expect(both(h(RunStepper, { steps, limits: { ...limits, rework: { used: 1, max: 2 } } })).en).toMatch(/class="[^"]*text-fg-3[^"]*">Rework 1 of 2</);
+    expect(en).not.toContain("Send-back 0 of 2");
+    expect(en).not.toMatch(/font-mono[^"]*"[^>]*>Round 1/);
+    expect(both(h(RunStepper, { steps, limits: { ...limits, rework: { used: 1, max: 2 } } })).en).toMatch(/class="[^"]*text-fg-3[^"]*">Send-back 1 of 2</);
   });
   it("mini: step N of 10 and the step's name", () => {
-    expect(html(h(RunStepper, { steps, limits, mini: true }))).toContain("Step 6 of 10 · CI");
-    expect(html(h(RunStepper, { steps, limits, mini: true }), "id")).toContain("Langkah 6 dari 10 · CI");
+    expect(html(h(RunStepper, { steps, limits, mini: true }))).toContain("Step 6 of 10 · Automatic checks");
+    expect(html(h(RunStepper, { steps, limits, mini: true }), "id")).toContain("Langkah 6 dari 10 · Pemeriksaan otomatis");
   });
 });
 

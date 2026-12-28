@@ -5,6 +5,7 @@ import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
+import { technical } from "./i18n/technical.test-util";
 import { blockWords, errorWords, failureWords, lineWords, runWords } from "./localize";
 import { titleWords } from "./title-words";
 
@@ -33,7 +34,7 @@ describe("block reasons", () => {
     expect(blockWords(id, b)).toEqual({ text: "Persetujuan rencana diputuskan oleh Product Owner. Anda melihat sebagai Admin.", original: blockText(b) });
     // PRD §4.3: an Admin may send a request too, and the block says so (design review, 18 Des 2026).
     expect(blockWords(getT("en"), { code: "cannotRequest" }).text).toBe("You cannot send a request: it needs a Requester, a Product Owner or an Admin.");
-    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim permintaan: perlu Requester, Product Owner atau Admin.");
+    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim request: perlu Requester, Product Owner atau Admin.");
     expect(blockWords(en, b)).toEqual({ text: "Plan approval is decided by a Product Owner. You are viewing as Admin." });
   });
   it("PRD 0.78: a Member refused at G1 or G2 is told who decides, not a role they may hold", () => {
@@ -56,20 +57,31 @@ describe("the L1 line", () => {
     const r = Object.fromEntries(lineCases())["verified escalated"]!;
     expect(lineCode(r)).toEqual({ stage: "verified", escalated: true });
     expect(lineWords(id, r)).toEqual({ text: "Menunggu persetujuan akhir: apakah hasil kerjanya boleh masuk ke aplikasi.", original: statusLine(r) });
-    expect(lineWords(en, r).text).toBe(statusLine(r));
+    expect(lineWords(en, r)).toEqual({ text: "Waiting for the final approval: whether the work goes into the app." });
+  });
+  it("no technical word in either language, whatever the stage: the log's own English says run, CI and rework", () => {
+    for (const t of [en, id]) expect(technical(Object.fromEntries(lineCases().map(([name, r]) => [name, lineWords(t, r).text])), t.lang)).toEqual([]);
+  });
+  it("a conditional agent at work is named in both languages, not the stage's own agent", () => {
+    const at = Object.fromEntries(lineCases()), turns = [["planning", "Architect"], ["building", "Designer"], ["qa", "Security"]] as const;
+    for (const [stage, turn] of turns) {
+      const r = { ...at["g1"]!, stage, turn } as RunState;
+      expect(lineCode(r)).toMatchObject({ stage, turn });
+      for (const t of [en, id]) expect(lineWords(t, r).text, `${t.lang} ${turn}`).toMatch(new RegExp(`^(The )?${t.actor(turn)} `));
+    }
   });
   it("names the people who may decide when the server gave them: the requester is not always one of them", () => {
     const at = Object.fromEntries(lineCases());
     const mine = { you: true, names: ["Owen"] }, theirs = { you: false, names: ["Owen", "Ana", "Bayu"] };
     expect([lineWords(en, at["g1"]!, mine).text, lineWords(en, at["g1"]!, theirs).text]).toEqual([
       "Waiting on you or Owen to approve the plan.", "Waiting on Owen, Ana, or Bayu to approve the plan."]);
-    expect(lineWords(en, at["parked ciLimit one left"]!, mine).text).toBe("Parked: The project's tests kept failing in CI. Waiting on you or Owen.");
+    expect(lineWords(en, at["parked ciLimit one left"]!, mine).text).toBe("Paused: The project's automatic checks kept failing. Waiting on you or Owen.");
     expect(lineWords(id, at["g1"]!, mine)).toEqual({ text: "Menunggu Anda atau Owen menyetujui rencana.", original: statusLine(at["g1"]!) });
     expect(lineWords(id, at["needsInput"]!, theirs).text).toBe("Menunggu Owen, Ana, atau Bayu menjawab pertanyaan.");
     // Without names (a log read elsewhere, an account that is gone): by role, as the log says it.
     for (const none of [null, { you: false, names: [] }]) {
       expect(lineWords(id, at["g1"]!, none).text).toBe("Menunggu pengirim request, Product Owner, atau Admin menyetujui rencana.");
-      expect(lineWords(en, at["g1"]!, none).text).toBe(statusLine(at["g1"]!));
+      expect(lineWords(en, at["g1"]!, none).text).toBe("Waiting on the requester, a Product Owner or an Admin to approve the plan.");
     }
     expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false, stop: false }, waitingFor: mine }).line.text)
       .toBe("Waiting on you or Owen to approve the plan.");
@@ -88,22 +100,27 @@ describe("the failure card", () => {
       expect(w.original).toEqual(rec);
     }
   });
-  it("in English the recorded card is the source, shown as recorded, with no original", () => {
+  it("in English too the card says it in plain words, not the log's: the cause stays, and no original beside it", () => {
     for (const [name, r] of parked) {
-      const rec = failureCard(r, "Why.", POLICY)!;
-      expect(failureWords(en, failureCode(r, POLICY)!, rec), name).toEqual({ card: rec });
+      const rec = failureCard(r, "Why.", POLICY)!, w = failureWords(en, failureCode(r, POLICY)!, rec);
+      expect([w.card.cause, w.card.causedBy, w.original], name).toEqual([rec.cause, rec.causedBy, undefined]);
+      const { what, impact, attempts, next } = w.card;
+      expect(technical({ what, impact, attempts, next }, "en"), name).toEqual([]);
+      for (const x of [what, impact, attempts, next]) expect(x, name).not.toMatch(/\{\w+\}|undefined/);
     }
+    const r = Object.fromEntries(parked)["parked ciLimit one left"]!, rec = failureCard(r, "x", POLICY)!;
+    expect([rec.what, failureWords(en, failureCode(r, POLICY)!, rec).card.what]).toEqual(["The project's tests kept failing in CI.", "The project's automatic checks kept failing."]);
   });
   it("numbers from the code", () => {
     const r = Object.fromEntries(parked)["parked ciLimit one left"]!;
-    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("CI berjalan 1 dari 2 kali; sisa 1. Total 5 kali CI di run ini.");
+    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("Pemeriksaan otomatis berjalan 1 dari 2 kali; sisa 1. Total 5 kali di request ini.");
   });
 });
 
 describe("API errors", () => {
   it("a known code gets the catalog's words and keeps the server's English message as the original", () => {
     const e = new ApiError(409, "invalid_state", "The plan changed (now abc). Read the new version, then decide.");
-    expect(errorWords(id, e)).toEqual({ text: "Run berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: e.message });
+    expect(errorWords(id, e)).toEqual({ text: "Request berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: e.message });
     expect(errorWords(en, e)).toEqual({ text: e.message });
   });
   it("an unknown code or a thrown non-API error gets the general words, never raw text in Indonesian", () => {
@@ -121,16 +138,16 @@ describe("the run page's words from a run detail answer", () => {
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
-    expect(w.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
-    expect(w.failure?.card.what).toBe("Tes project terus gagal di CI.");
+    expect(w.line.text).toBe("Diparkir: Pemeriksaan otomatis project terus gagal. Menunggu Admin.");
+    expect(w.failure?.card.what).toBe("Pemeriksaan otomatis project terus gagal.");
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
     expect(blockWords(en, { code: "needsRole", act: "g3", role: "Owner", escalated: false }).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");
     // Stopping one request is its sender's, a Product Owner's or an Admin's too, never "a Product Owner" alone.
     expect(blockWords(id, { code: "needsRole", act: "stop", role: "Owner", escalated: false })).toEqual({ text: "Hanya pengirimnya, Product Owner, atau Admin yang memutuskan ini.", original: "This person cannot decide whether this request stops: it is decided by the requester, a Product Owner or an Admin." });
-    expect(w.blocked.rollback).toEqual({ text: "Hanya rilis terbaru yang bisa di-rollback: run 12 sedang live.", original: "Only the latest release can be rolled back: run 12 is live now." });
-    expect(w.blocked.release?.text).toBe("Kill switch menyala: tidak ada yang dirilis sampai Admin proyek mematikannya.");
-    expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
+    expect(w.blocked.rollback).toEqual({ text: "Hanya rilis terbaru yang bisa di-rollback: request 12 sedang live.", original: "Only the latest release can be rolled back: request 12 is live now." });
+    expect(w.blocked.release?.text).toBe("Kill switch menyala: tidak ada yang dirilis sampai Admin project mematikannya.");
+    expect(w.blocked.parked).toEqual({ text: "Request yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This paused request is decided by an Admin. You are viewing as Approver." });
   });
   it("a translated failure card counts the tries against the run's own rules, not the built-in ones (Q12)", () => {
     // English shows the card the engine wrote under those rules; another language words it again from the code.
@@ -156,14 +173,14 @@ describe("event titles", () => {
     }
   });
   it("parameters are worded too; a command or a file stays as written", () => {
-    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: jalur ringan, risiko sedang");
+    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Dipilah: perubahan kecil, risiko sedang");
     expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan: menunggu terlalu lama");
     expect(titleWords(id, "CI failed (1/2)").text).toBe("Pemeriksaan otomatis gagal (1 dari 2)");
     expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");
   });
   it("in English a title that is plain already is shown as recorded, with no original", () => {
     expect(titleWords(en, "CI failed (1/2)")).toEqual({ text: "Automatic checks failed (1 of 2)", original: "CI failed (1/2)" });
-    expect([titleWords(en, "QA verdict: FAIL").text, titleWords(id, "QA verdict: BLOCKED").text]).toEqual(["QA verdict: Failed", "Verdict QA: Terhambat"]);
+    expect([titleWords(en, "QA verdict: FAIL").text, titleWords(id, "QA verdict: BLOCKED").text]).toEqual(["QA result: Failed", "Hasil QA: Terhambat"]);
   });
   it("a gate is named as people say it, in both languages, with the recorded title as the original (B9)", () => {
     expect(titleWords(en, "G1 approved")).toEqual({ text: "Plan approved", original: "G1 approved" });

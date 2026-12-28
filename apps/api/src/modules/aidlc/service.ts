@@ -245,7 +245,7 @@ export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
 
 async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
   const [x] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, id)));
-  if (!x) throw notFound("run");
+  if (!x) throw notFound("request");
   return x;
 }
 
@@ -597,7 +597,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const changesProduction = (b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close");
     const x = await projectRow(tx, ctx.space!.id, changesProduction);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying && !(rec.run.stage === "parked" && b.gate === "parked")) throw new ApiError("invalid_state", APPLYING_PROBLEM);
@@ -637,7 +637,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
     const run = apply(rec.run, v, b, now, ruled);
-    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
+    if (!run) throw new ApiError("invalid_state", "This request can't take that decision now. Reload the page and decide again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     // What is released or put back is to run, also when a person had turned the live app off before (`switchLive`).
@@ -663,7 +663,7 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
@@ -676,7 +676,7 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     const problem = pathChangeProblem(v, rec.run, b.to);
     if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
     const run = upgradeToFull(rec.run, v, b.reason, now);
-    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this move now. Reload the run and try again.");
+    if (!run) throw new ApiError("invalid_state", "This request can't change its path now. Reload the page and try again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
@@ -696,7 +696,7 @@ export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
-    if (!locked) throw notFound("run");
+    if (!locked) throw notFound("request");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
@@ -783,7 +783,7 @@ export async function runPlace(ctx: Ctx, id: string) {
     ? await withSpace({ spaceIds, userId: ctx.user.id }, (tx) =>
       tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, number: r.number }).from(r).where(and(eq(r.id, id), inArray(r.spaceId, spaceIds))).limit(1))
     : [];
-  if (!found[0]) throw notFound("run");
+  if (!found[0]) throw notFound("request");
   return found[0];
 }
 

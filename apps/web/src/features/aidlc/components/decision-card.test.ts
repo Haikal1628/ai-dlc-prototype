@@ -183,7 +183,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const el = await mount(g3());
     // G3's parts load on demand: wait for them as the browser would.
     const ready = await part(el, '[data-slot="g3-ready"]');
-    expect(ready.textContent).toContain("Read from main before the merge");
+    expect(ready.textContent).toContain("Read from the app's code before this change went in");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
@@ -194,7 +194,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
     const el = await mount(g3());
     const facts = await part(el, '[data-slot="g3-facts"]');
-    for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
+    for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from request #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
   });
   it("a first release has no version to put back, and says so", async () => {
     const el = await mount(g3({ release: { title: "x", users: "y", approval: null, before: null } }));
@@ -206,7 +206,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(cls("Put it live")).not.toBe(cls("Keep on the test server"));
     expect(cls("Put it live")).not.toBe(cls("Cancel release"));
     await act(async () => button(el, "Cancel release").click());
-    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The code stays merged.");
+    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The change stays in the app's code.");
   });
   it("release and hold send at once; cancel asks for a reason first and is sent only with one", async () => {
     const onDecide = vi.fn();
@@ -399,7 +399,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(meaning.hasAttribute("data-open")).toBe(false);
     expect(both(card(g2({ readOnly: true }))).en).not.toContain("decoration-dashed");
     expect(both(card(g3())).en).not.toContain("decoration-dashed");
-    expect(both(card(parked())).id).toContain("Run ini ");
+    expect(both(card(parked())).id).toContain("Request ini ");
   });
   it("the deadline under the title on every card that has one, also for a viewer who may not decide; late says so with an icon, not by colour alone", async () => {
     const H = 3_600_000, due = { at: Date.now() + 5.5 * H, pauses: Date.now() + 29.5 * H };
@@ -458,14 +458,14 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>How should it go on\?<\/legend>.*type="radio"/s);
     // The title already asks it: the group's legend stays for screen readers only, not shown twice.
     expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
-    for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
+    for (const s of ["Make a new plan", "Try again", "Close the request"]) expect(en).toContain(s);
     expect(id).toContain("Tidak ada yang masuk ke aplikasi; pekerjaannya disimpan.");
     expect(en).toContain("Plan first, then build.");
     for (const s of ["Same plan, tries reset.", "The work ends here."]) expect(en).not.toContain(s);
     expect(both(card(parked({ ways: ["resume", "close"], recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
     // A project that is not live only closes (parkedWays): the card offers no way the server would refuse.
     const closeOnly = both(card(parked({ ways: ["close"], recommendation: { choice: null, because: "personCall" } }))).en;
-    expect(closeOnly).toContain("Close the run");
+    expect(closeOnly).toContain("Close the request");
     for (const s of ["Make a new plan", "Try again"]) expect(closeOnly).not.toContain(s);
   });
 
@@ -543,15 +543,15 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(onDecide).toHaveBeenLastCalledWith({ choice: "resume", reason: "", followed: false });
   });
 
-  it("Close the run confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
+  it("Close the request confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
     const onDecide = vi.fn();
     const el = await mount(parked({ onDecide }));
     await act(async () => el.querySelector<HTMLInputElement>('input[value="close"]')!.click());
     await act(async () => button(el, "Go on with this choice").click());
     expect(onDecide).not.toHaveBeenCalled();
     for (let i = 0; i < 20 && !document.body.textContent?.includes("can't be reopened"); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
-    expect(document.body.textContent).toContain("Nothing from this run goes into the app, and it can't be reopened.");
-    const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the run" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
+    expect(document.body.textContent).toContain("Nothing from this request goes into the app, and it can't be reopened.");
+    const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the request" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
     await act(async () => confirm.click());
     for (let i = 0; i < 10 && !onDecide.mock.calls.length; i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
     expect(onDecide).toHaveBeenCalledWith({ choice: "close", reason: "", followed: false });

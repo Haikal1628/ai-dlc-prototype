@@ -172,7 +172,7 @@ describe("a merge with no deploy set up (kontrak G3 section 9)", () => {
     await settle(() => expect(button()).toBe(true));
   }, 60_000);
   it.each([["wrote the settings itself", { added: true }, true, "This request wrote the deploy settings."], ["repaired them", { fixed: true }, true, "This request wrote the deploy settings."],
-    ["was merged before another request wrote them", {}, true, "This request was merged before the project had deploy settings"],
+    ["was merged before another request wrote them", {}, true, "This request went into the app before the project had deploy settings"],
     // Its own settings taken away again since: then there are none, and they are offered.
     ["wrote settings that are gone again", { added: true }, false, null]] as const)("a request that %s says what comes next, in the server's HTML", async (_, o, ready, text) => {
     shown = merged(o); deployReady = ready;
@@ -235,7 +235,7 @@ describe("stopping one request (PRD 1.33)", () => {
     expect(card().textContent).not.toMatch(/Try again|tries reset|AI suggests/);
     expect([...card().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((x) => [x.value, x.checked])).toEqual([["replan", false], ["resume", false], ["close", false]]);
     expect(named("Stop this request")).toEqual([]);
-    expect(server).toContain("Parked: A person stopped this request. Waiting on you or Rina.");
+    expect(server).toContain("Paused: A person stopped this request. Waiting on you or Rina.");
     await act(async () => root?.unmount());
     // An account that is gone: said without a name, never with its id.
     shown = stopped("0190a0b0-0000-7000-8000-00000000000f", "Admin"); known = {};
@@ -255,7 +255,7 @@ describe("the request page as run-rapi (U4)", () => {
   it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
     const { server } = await open("");
     const head = server.slice(server.lastIndexOf("<header", server.indexOf("border-b border-line px-card")));
-    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Full path|Light path)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
+    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Larger change: plan first|Small change: straight to building)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
     expect(server).not.toContain('data-slot="route-tabs"');
   }, 60_000);
 });

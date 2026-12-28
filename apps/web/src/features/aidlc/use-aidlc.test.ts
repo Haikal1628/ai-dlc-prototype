@@ -65,8 +65,8 @@ describe("reads", () => {
   it("the run comes with its words in the viewer's language, the English kept as the original", async () => {
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R) }));
     const run = out.run as ReturnType<typeof hooks.useAidlcRun>;
-    expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
-    expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu persetujuan rencana.", original: "This run is not waiting for plan approval." });
+    expect(run.words?.line.text).toBe("Diparkir: Pemeriksaan otomatis project terus gagal. Menunggu Admin.");
+    expect(run.words?.blocked.g1).toEqual({ text: "Request ini tidak sedang menunggu persetujuan rencana.", original: "This request is not waiting for plan approval." });
     expect(run.words?.blocked.parked).toBeNull();
   });
 });
@@ -112,7 +112,7 @@ describe("actions", () => {
     let ok: unknown = "unset";
     await act(async () => { ok = await (out.act as ReturnType<typeof hooks.useAidlcActions>).decide(R, { gate: "parked", choice: "close", reason: "No longer needed." }); });
     expect(ok).toBe(false);
-    expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toEqual({ text: "Run berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: "The commit changed (now abcdef1). Read the new evidence, then decide." });
+    expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toEqual({ text: "Request berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: "The commit changed (now abcdef1). Read the new evidence, then decide." });
     expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
   });
   it("a request posts to the space's runs and answers the new run", async () => {

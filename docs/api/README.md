@@ -271,7 +271,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `report.download` | Report file downloaded | report_file | – | size and checksum |
 | `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path and SLA |
 | `aidlc.setup_retry` | AI-DLC project setup tried again | aidlc_project | – | retry |
-| `aidlc.run_push` | AI-DLC merge sent to its source again | aidlc_run | – | again |
+| `aidlc.run_push` | AI-DLC change sent to its source again | aidlc_run | – | again |
 | `aidlc.setup_push` | AI-DLC source folder set to take pushes to main | aidlc_project | – | source folder |
 | `aidlc.project_remove` | AI-DLC project removed after its setup failed | aidlc_project | name and where the code came from | – |
 | `aidlc.project_connect` | AI-DLC project connected to a GitHub repository | aidlc_project | – | GitHub repository |
@@ -293,10 +293,10 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
 | `aidlc.attachment_add` | AI-DLC file attached | aidlc_attachment | – | name, kind, size |
 | `aidlc.attachment_remove` | AI-DLC attached file removed | aidlc_attachment | name | – |
-| `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
-| `aidlc.path_full` | AI-DLC run moved to the full path | aidlc_run | – | to, role, reason |
-| `aidlc.stop` | AI-DLC run stopped | aidlc_run | – | role, reason |
-| `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
+| `aidlc.decide` | AI-DLC request decided | aidlc_run | – | gate, choice, role, version or commit, reason |
+| `aidlc.path_full` | AI-DLC request: a plan asked for first | aidlc_run | – | to, role, reason |
+| `aidlc.stop` | AI-DLC request stopped | aidlc_run | – | role, reason |
+| `aidlc.import` | AI-DLC recorded request imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `aidlc.away_set` | AI-DLC member marked away | aidlc_away | – | period and lent roles |
 | `aidlc.away_end` | AI-DLC away period ended early | aidlc_away | period | period ended now |
 | `aidlc.member_permissions` | AI-DLC Member permissions changed | aidlc_member | canRequest, canApproveOwn | canRequest, canApproveOwn |

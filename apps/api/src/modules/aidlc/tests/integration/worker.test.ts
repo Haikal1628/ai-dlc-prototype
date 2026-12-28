@@ -94,7 +94,7 @@ describe("aidlc.advance", () => {
 
   it("a recorded or an ended run: nothing is waiting, so the job ends without a trace", async () => {
     const recorded = await submit(1, "recorded");
-    expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded run is read-only." });
+    expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded request is read-only." });
     const ended = await submit(2);
     await db.update(aidlcRuns).set({ stage: "merged" }).where(eq(aidlcRuns.id, ended));
     const seq = (await runRow(ended)).seq;

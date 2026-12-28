@@ -21,7 +21,7 @@ describe("Files tab (Q18)", () => {
       ev(2, { actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2", evidence: { ci: { green: true, round: 1 }, qa: null, lockedUnchanged: true, configUnchanged: true,
         safety: { killSwitchOff: true, security: "passed" }, files: [{ path: "ui/labels.ts", added: 1, removed: 1 }], risk: "Low" } })];
     const out = tab("light");
-    expect(out).toContain("Skipped on the light path");
+    expect(out).toContain("Skipped for a small change");
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">What changed');
     expect(out).toContain("What Rina asked for");
   });
@@ -57,7 +57,7 @@ describe("Files tab (Q18)", () => {
     expect(right(tab("full", true))).not.toContain("+0");
     gap = "failed"; pick = "file=pack";
     expect(left(tab("full", true))).toContain("Not loaded");
-    expect(right(tab("full", true))).toContain("Some of this run&#x27;s events aren&#x27;t shown, and it may be among them.");
+    expect(right(tab("full", true))).toContain("Some of this request&#x27;s events aren&#x27;t shown, and it may be among them.");
     gap = null; pick = "";
   });
   it("a full run with its plan opens Goal and done-when, read as words with Download; a mark is a word with a dot", () => {
@@ -66,7 +66,7 @@ describe("Files tab (Q18)", () => {
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">Goal and done-when');
     expect(out).toContain("Users see the due date.");
     expect(out).toContain("Download");
-    expect(out).not.toContain("Skipped on the light path");
+    expect(out).not.toContain("Skipped for a small change");
   });
 
   it("the request lists the files the requester attached, each a download through the app, never shown inline (F-A7)", () => {

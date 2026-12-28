@@ -143,7 +143,7 @@ function ProjectBars({ h }: { h: Home }) {
           );
         })}
       </ul>
-      {rows.length > PROJECTS_SHOWN && <p className="m-0 text-caption text-fg-3">{t("home4.moreProjects", { n: rows.length - PROJECTS_SHOWN })}</p>}
+      {rows.length > PROJECTS_SHOWN && <p className="m-0 text-caption text-fg-3">{t(rows.length - PROJECTS_SHOWN === 1 ? "home4.moreProjectsOne" : "home4.moreProjects", { n: rows.length - PROJECTS_SHOWN })}</p>}
     </div>
   );
 }
@@ -227,7 +227,7 @@ export function ProjectsCard({ h }: { h: Home }) {
                     <div className="flex h-6 items-stretch gap-0.5">
                       {p.hourly.map((b, k) => {
                         const s = barState(b), n = Object.values(b).reduce((x, y) => x + y, 0);
-                        const name = s ? t("home4.bar", { time: hourOf(k), n, state: t(`home4.legend.${s}`) }) : t("home4.barEmpty", { time: hourOf(k) });
+                        const name = s ? t(n === 1 ? "home4.barOne" : "home4.bar", { time: hourOf(k), n, state: t(`home4.legend.${s}`) }) : t("home4.barEmpty", { time: hourOf(k) });
                         return <span key={k} role="img" aria-label={name} title={name} className={cn("w-2 min-w-1 flex-1 rounded-xs", s ? (s === "queued" ? "bg-tray inset-ring-1 inset-ring-fg-2" : DOT_FILL[s]) : "bg-tray")} />;
                       })}
                     </div>

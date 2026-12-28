@@ -137,7 +137,7 @@ describe("a release the project refuses (review of step 3)", () => {
     const page = await json(await call("GET", `${f.base}/runs/${b}`, { token: f.token.owen }));
     expect(page.viewer.blocked.release).toEqual({ code: "productionBusy", run: 1 });
     const r = await decide("owen", b, { gate: "g3", choice: "release", reason: "" });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "Production is being changed by run 1: release once it has finished."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "Production is being changed by request 1: release once it has finished."]);
 
     const c = await place(3, (r) => decideRollback(live("1".repeat(40))(r), OWNER(), "Broke it", T)!);
     await released(c, "1".repeat(40));
@@ -198,7 +198,7 @@ describe("a rollback through the decision route", () => {
     const page = await json(await call("GET", `${f.base}/runs/${a}`, { token: f.token.owen }));
     expect(page.viewer.blocked.rollback).toEqual({ code: "notLatestRelease", run: 2 });
     const r = await decide("owen", a, { gate: "rollback", reason: "Old one" });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "Only the latest release can be rolled back: run 2 is live now."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "Only the latest release can be rolled back: request 2 is live now."]);
     expect((await stored(a)).record).toMatchObject({ run: { applying: null } });
     expect((await decide("owen", b, { gate: "rollback", reason: "Broke the greeting" })).status).toBe(200);
   });

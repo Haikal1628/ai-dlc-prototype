@@ -61,7 +61,7 @@ describe("G2: approved now, merged by the worker", () => {
   });
   it("while a decision is applying, no further G2 decision is taken", () => {
     const r = decideG2(verified(), DIMAS, "approve", "", T)!;
-    expect(decisionProblem(EKO, r, "g2", "reject", "No.")).toBe("A decision on this run is being applied. Wait for it to finish.");
+    expect(decisionProblem(EKO, r, "g2", "reject", "No.")).toBe("A decision on this request is being applied. Wait for it to finish.");
     expect(decideG2(r, EKO, "reject", "No.", T)).toBeNull();
   });
   it("a high-risk run's one approval applies the merge too", () => {

@@ -12,7 +12,7 @@ describe("run status chip and legend", () => {
   });
   it("the chip says the status in words, in the viewer's language", () => {
     const { en, id } = both(h(RunStatusChip, { kind: "parked" }));
-    expect(en).toContain("Parked");
+    expect(en).toContain("Paused");
     expect(id).toContain("Diparkir");
   });
   it("the legend lists all five with a description, for Panel legend", () => {
@@ -25,14 +25,14 @@ describe("run status chip and legend", () => {
 
 describe("badges and labels", () => {
   it("path and risk say their value in words", () => {
-    expect(both(h(PathBadge, { path: "light" })).id).toContain("Jalur ringan");
+    expect(both(h(PathBadge, { path: "light" })).id).toContain("Perubahan kecil: langsung dikerjakan");
     expect(html(h(RiskBadge, { risk: "High" }))).toContain("High risk");
   });
   it("the data source label is always text, with what it means as a description", () => {
     const { en, id } = both(h(DataSourceLabel, { source: "recorded" }));
-    expect(en).toContain("Recorded run");
+    expect(en).toContain("Recorded request");
     expect(en).toContain('data-source="recorded"');
-    expect(id).toContain("Run rekaman");
+    expect(id).toContain("Request rekaman");
     expect(html(h(DataSourceLabel, { source: "live" }))).toContain("real costs");
   });
   it("the data source label is a dot and grey text, never an outlined chip (decision 33, no badges in headers)", () => {

@@ -30,7 +30,7 @@ describe("StoredSentence", () => {
   it("says the recorded sentence in the viewer's words once they are loaded, then at once for the next one", async () => {
     const show = await page();
     const p = await settled(await show());
-    expect(p.innerHTML).toBe("QA masih menemukan masalah setelah 2 rework dan 1 replan. Orang yang menentukan langkah berikutnya.");
+    expect(p.innerHTML).toBe("QA masih menemukan masalah setelah 2 kirim balik dan 1 rencana ulang. Orang yang menentukan langkah berikutnya.");
     expect((await show()).querySelector(".invisible")).toBeNull();
   });
   it("shows the recorded sentence when the words cannot be loaded", async () => {

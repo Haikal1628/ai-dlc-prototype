@@ -105,6 +105,6 @@ describe("engine: triage layer 2 after the Builder", () => {
     await expect(engine.changePath(id, { person: "Dimas", role: "Approver" }, "full", "")).rejects.toThrow(/Only an Owner/);
     expect(await engine.changePath(id, RINA, "full", "Touches more than it looks")).toMatchObject({ stage: "planning", triage: { path: "full" } });
     expect((await engine.advance(id)).stage).toBe("g1");
-    await expect(engine.changePath(id, RINA, "light", "")).rejects.toThrow(/Nobody may move a run from the full path to the light path/);
+    await expect(engine.changePath(id, RINA, "light", "")).rejects.toThrow(/A plan that was asked for first can't be skipped again/);
   });
 });

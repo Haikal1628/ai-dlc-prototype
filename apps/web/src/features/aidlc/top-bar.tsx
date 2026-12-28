@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
+import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { defaultProject } from "./new-request-model";
 import { cardRole, decisionHref, newRequestBlock, picked, requestable, requestRefused, sampleBlock, setupHere, setupWaiting } from "./top-bar-model";
@@ -86,7 +87,7 @@ export function DecisionBell() {
   const [open, setOpen] = useState(false);
   const total = q.data?.needsAction.total;
   const items = q.data?.needsAction.items.slice(0, BELL_MAX) ?? [];
-  const label = total ? t("bar.bellLabel", { n: total }) : t("bar.bell");
+  const label = total ? waitingText(t, total) : t("bar.bell");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -120,6 +121,7 @@ export function DecisionBell() {
   );
 }
 
+const waitingText = (t: T, n: number) => t(n === 1 ? "bar.bellLabelOne" : "bar.bellLabel", { n });
 /** Home's count in the sidebar (PRD 12.4): the same number as the bell; its words for screen readers. */
 export function DecisionBadge() {
   const t = useT();
@@ -128,7 +130,7 @@ export function DecisionBadge() {
   // Sidebar v4 (PRD 0.83): the decision dot of the logo in --brand-accent, pulsing while decisions wait, and the number
   // as plain text (not a filled bubble); its words for screen readers.
   const n = total > 99 ? "99+" : String(total);
-  return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+  return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{waitingText(t, total)}</span></>;
 }
 
 /** Sidebar v4: the open requests (runs not ended) in the picker's scope, beside Requests. */

@@ -219,7 +219,7 @@ export const missingFilesText = (names: readonly string[]) =>
 export async function listRunAttachments(ctx: Ctx, runId: string): Promise<{ items: AidlcAttachmentDto[] }> {
   return inSpace(ctx, async (tx) => {
     const [run] = await tx.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.id, runId), eq(aidlcRuns.spaceId, ctx.space!.id)));
-    if (!run) throw notFound("run");
+    if (!run) throw notFound("request");
     const rows = await tx.select().from(a).where(and(eq(a.spaceId, ctx.space!.id), eq(a.runId, runId))).orderBy(a.id).limit(ATTACHMENT_LIMITS.perRequest);
     return { items: rows.map(dto) };
   });

@@ -233,7 +233,7 @@ describe("rollback once live", () => {
   });
   it("only once live", () => {
     expect(blockCode(ANA, atG3(), "rollback")).toEqual({ code: "notAt", d: "rollback" });
-    expect(blockText({ code: "notAt", d: "rollback" })).toBe("This run is not live, so there is nothing to roll back.");
+    expect(blockText({ code: "notAt", d: "rollback" })).toBe("This request is not live, so there is nothing to roll back.");
   });
   it("a rollback that does not finish parks for the Admin; resume runs it again where it was", () => {
     const asked = decideRollback(live(), ANA, "Errors.", T + 6)!;

@@ -123,7 +123,7 @@ export type Digest = z.infer<typeof Digest>;
 
 const ASKS = {
   g1: "A plan waits for your approval", g2: "A result waits for your final approval", g3: "A release waits for your approval",
-  answer: "An AI agent has a question for you", parked: "A parked request waits for your decision",
+  answer: "An AI agent has a question for you", parked: "A paused request waits for your decision",
 } as const;
 const n = (x: number, singular: string, plural: string) => (x ? [`${x} ${x === 1 ? singular : plural}`] : []);
 function lineText(p: DigestLine): string {
@@ -197,7 +197,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
         return { title: one ? "A request waits for your decision" : `${p.runs} requests wait for your decision`, body: `You may decide on ${one ? "it" : "them"} now, in ${p.project}.${late}`, href };
       }
       return {
-        title: one ? "A parked request waits for your decision" : `${p.runs} parked requests wait for your decision`,
+        title: one ? "A paused request waits for your decision" : `${p.runs} paused requests wait for your decision`,
         body: `AI is on again in ${p.project}. ${one ? "A request it had paused waits" : `${p.runs} requests it had paused wait`} for you.`,
         href,
       };

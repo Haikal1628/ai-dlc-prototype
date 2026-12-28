@@ -409,16 +409,16 @@ export type Decision = "g1" | "g2" | "answer" | "parked" | "g3" | "rollback";
 export const DECISIONS: readonly Decision[] = ["g1", "g2", "answer", "parked", "g3", "rollback"];
 const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked", g3: "g3", rollback: "live" };
 const NOT_AT: Record<Decision, string> = {
-  g1: "This run is not waiting for plan approval.",
-  g2: "This run is not waiting for final approval.",
-  answer: "This run has no open question.",
-  parked: "This run is not parked.",
-  g3: "This run is not waiting for release approval.",
-  rollback: "This run is not live, so there is nothing to roll back.",
+  g1: "This request is not waiting for plan approval.",
+  g2: "This request is not waiting for final approval.",
+  answer: "This request has no open question.",
+  parked: "This request is not paused.",
+  g3: "This request is not waiting for release approval.",
+  rollback: "This request is not live, so there is nothing to roll back.",
 };
 const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/, g3: /^G3 (released|cancelled)$/, rollback: /^Roll back asked$/ };
 /** A decision taken while an earlier one's git effect is pending: refused, whatever the decision (design ruling on WB 4b). */
-export const APPLYING_PROBLEM = "A decision on this run is being applied. Wait for it to finish.";
+export const APPLYING_PROBLEM = "A decision on this request is being applied. Wait for it to finish.";
 const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
 
 /** Everything a person may decide on a run, the project's own acts included (members.ts `viewerFor`). */
@@ -451,24 +451,24 @@ export const BLOCK_CODES = [
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
   "killSwitchOn", "productionBusy",
 ] as const satisfies readonly BlockCode["code"][];
-const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this parked run", kill: "the kill switch", stop: "whether this request stops", request: "a request", g3: "the release approval", rollback: "a rollback" };
+const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this paused request", kill: "the kill switch", stop: "whether this request stops", request: "a request", g3: "the release approval", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
 export function blockText(b: BlockCode, person = "This person"): string {
   switch (b.code) {
     case "notAt": return NOT_AT[b.d];
     case "alreadyDecided": return `Already decided by ${b.person}, at ${hhmm(b.at)}.`;
     case "applying": return APPLYING_PROBLEM;
-    case "recorded": return "A recorded run is read-only.";
+    case "recorded": return "A recorded request is read-only.";
     case "wrongRole":
       return b.d === "g1" ? `Plan approval is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
           : b.d === "g2" ? `Final approval is decided by an Approver. You are viewing as ${b.have}.`
             : b.d === "g3" ? `Release approval is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
               : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
-                : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
-    case "requestedRun": return "You requested this run, so its final approval must come from another Approver (separation of duties).";
-    case "decidedG1": return "You approved the plan of this run, so its final approval must come from someone else (separation of duties).";
-    case "directedCode": return "You directed the code on this run, so its final approval must come from someone else (separation of duties).";
+                : `This paused request is decided by an ${b.need}. You are viewing as ${b.have}.`;
+    case "requestedRun": return "You sent this request, so its final approval must come from another Approver (separation of duties).";
+    case "decidedG1": return "You approved the plan of this request, so its final approval must come from someone else (separation of duties).";
+    case "directedCode": return "You directed the code on this request, so its final approval must come from someone else (separation of duties).";
     case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
     case "baselineChanged": return `The plan changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
@@ -479,9 +479,9 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer" || b.act === "stop"
       ? `${person} cannot decide ${ACT_NAME[b.act]}: it is decided by the requester, a Product Owner or an Admin.`
       : `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
-    case "notLatestRelease": return `Only the latest release can be rolled back: run ${b.run} is live now.`;
+    case "notLatestRelease": return `Only the latest release can be rolled back: request ${b.run} is live now.`;
     case "killSwitchOn": return "The kill switch is on: nothing is released until the project Admin turns it off.";
-    case "productionBusy": return `Production is being changed by run ${b.run}: release once it has finished.`;
+    case "productionBusy": return `Production is being changed by request ${b.run}: release once it has finished.`;
   }
 }
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
@@ -1038,10 +1038,10 @@ const toFull = <R extends RunState>(r: R, at: number): R => {
 };
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
 export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | null {
-  if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
-  if (r.triage?.path === "full") return "This run is already on the full path.";
+  if (to === "light") return "A plan that was asked for first can't be skipped again.";
+  if (r.triage?.path === "full") return "This request already gets a plan first.";
   if (v.role !== "Owner") return `Only an Owner may move a run to the full path. You act as ${v.role}.`;
-  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for final approval.";
+  if (!MOVABLE.includes(r.stage)) return "A plan can be asked for while the request is built, checked or waiting for final approval.";
   return null;
 }
 /** An Owner moves a light run to the full path: Planner, then G1. Approvals so far and the counters stay as they were. */

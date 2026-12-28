@@ -7,9 +7,9 @@ import { RolledBack } from "./rolled-back";
 
 describe("Rolled back (PRD 8.6)", () => {
   const fix = h("button", null, "FIX");
-  it("says why, the version put back, that the change is still in main, and offers the fix request", () => {
+  it("says why, the version put back, that the change is still in the app's code, and offers the fix request", () => {
     const out = html(h(RolledBack, { why: "Rina asked for it: Wrong name", sha: "0123456789abcdef", stopped: false, fix }));
-    for (const s of ["Rina asked for it: Wrong name", "The version before this one", "0123456789ab", "The change is still in main.", "FIX"]) expect(out).toContain(s);
+    for (const s of ["Rina asked for it: Wrong name", "The version before this one", "0123456789ab", "The change is still in the app&#x27;s code.", "FIX"]) expect(out).toContain(s);
   });
   it("a first release leaves nothing in production, in both languages", () => {
     const p = { why: "x", sha: null, stopped: true, fix };

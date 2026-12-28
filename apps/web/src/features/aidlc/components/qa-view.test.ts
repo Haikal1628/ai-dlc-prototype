@@ -60,7 +60,7 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     expect(html(body([ev({ actor: "QA", kind: "step", title: "Reading the change" })]))).toContain("Goals show here once the QA Engineer has judged the work.");
     seq = 0;
     const blocked = html(body([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]));
-    expect(blocked).toContain("This verdict recorded no goal-by-goal results.");
+    expect(blocked).toContain("This check recorded no goal-by-goal results.");
     expect(blocked).toMatch(/data-slot="qa-verdict" data-verdict="BLOCKED"[\s\S]*A locked test needs a change\./);
     const none = html(body([]));
     expect(none).toContain("Goals show here once the QA Engineer has judged the work.");

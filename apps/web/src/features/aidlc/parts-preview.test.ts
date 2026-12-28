@@ -33,6 +33,6 @@ describe("/aidlc/parts preview", () => {
     const en = page("en");
     expect(en).toContain("Waiting for the final approval: whether the work goes into the app.");
     expect(en).not.toContain("approval so far");
-    expect(en).toContain("Reworks 2 of 2, replans 1 of 1; none left.");
+    expect(en).toContain("Send-backs 2 of 2, re-plans 1 of 1; none left.");
   });
 });

@@ -146,7 +146,7 @@ function PerWeek({ d, onWeeks }: { d: AdminDecisionsDto; onWeeks: (w: DecisionWe
         <div className="grid gap-3">
           <BarChart label={t("admin.audit.perWeek")} format={(v) => formatNumber(v)} hideLegend stacked categories={d.perWeek.map((w) => t.date(Date.parse(`${w.start}T00:00:00+07:00`)))} series={series} />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="m-0 text-body-sm text-fg-2">{t("admin.audit.busiest", { day: t.date(Date.parse(`${top.start}T00:00:00+07:00`)), n: formatNumber(top.total) })}</p>
+            <p className="m-0 text-body-sm text-fg-2">{t(top.total === 1 ? "admin.audit.busiestOne" : "admin.audit.busiest", { day: t.date(Date.parse(`${top.start}T00:00:00+07:00`)), n: formatNumber(top.total) })}</p>
             <ChartLegend items={legendItems(series)} />
           </div>
         </div>

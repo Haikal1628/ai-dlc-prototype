@@ -14,8 +14,8 @@ const locking = { ...verified, stage: "building", applying: { kind: "lock", vers
 
 describe("words for a decision being applied", () => {
   it("the Now line: English from the shared line, Indonesian from its code, never 'waiting on'", () => {
-    expect(lineWords(getT("en"), merging).text).toBe("Applying the decision: merging.");
-    expect(lineWords(getT("id"), merging).text).toBe("Keputusan sedang diterapkan: perubahan digabungkan ke aplikasi.");
+    expect(lineWords(getT("en"), merging).text).toBe("Applying the decision: adding the change to the app.");
+    expect(lineWords(getT("id"), merging).text).toBe("Keputusan sedang diterapkan: perubahan dimasukkan ke aplikasi.");
     expect(lineWords(getT("id"), locking).text).toBe("Keputusan sedang diterapkan: tes penerimaan dikunci.");
   });
   it("the plain sentence of Home, Decisions and Requests rows", () => {
@@ -27,11 +27,11 @@ describe("words for a decision being applied", () => {
 
 describe("the run header's state word while a decision is applied (run #5: approved at G2, the merge still to run)", () => {
   it("says what is pending, never the gate that was already decided", () => {
-    expect(stateWord(getT("en"), merging)).toBe("Approved, merging");
-    expect(stateWord(getT("id"), merging)).toBe("Disetujui, sedang digabung");
+    expect(stateWord(getT("en"), merging)).toBe("Approved, adding to the app");
+    expect(stateWord(getT("id"), merging)).toBe("Disetujui, sedang dimasukkan ke aplikasi");
     expect(stateWord(getT("en"), locking)).toBe("Approved, locking tests");
     expect(stateWord(getT("id"), locking)).toBe("Disetujui, tes sedang dikunci");
-    expect(stateWord(getT("en"), verified)).not.toBe("Approved, merging");
+    expect(stateWord(getT("en"), verified)).not.toBe("Approved, adding to the app");
   });
   it("a run a person closed is Closed; one refused at a gate is Rejected", () => {
     expect(stateWord(getT("en"), { ...verified, stage: "rejected", closed: true })).toBe("Closed");

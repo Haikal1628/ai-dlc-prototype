@@ -39,7 +39,7 @@ export const aidlcNotifications: NotificationDefinition[] = [{
     const p = payload.parse(event.payload);
     return {
       title: `Over the ${usd(p.capUsd)} cost cap`,
-      body: `${p.title} cost ${usd(p.costUsd)} of a ${usd(p.capUsd)} cap. The run goes on; the cap only warns.`,
+      body: `${p.title} cost ${usd(p.costUsd)} of a ${usd(p.capUsd)} cap. The request goes on; the cap only warns.`,
       href: `/aidlc/requests/${p.runId}`,
     };
   },
@@ -68,7 +68,7 @@ aidlcNotifications.push({
     const what = GATE_WORDS[p.gate];
     return p.kind === "escalated"
       ? { title: `${what} is overdue`, body: `#${p.number} ${p.title} waited past its time. You may decide it now too.`, href: `/aidlc/requests/${p.runId}` }
-      : { title: `${what} waited too long`, body: `#${p.number} ${p.title} is parked for you. Nothing goes on by itself.`, href: `/aidlc/requests/${p.runId}` };
+      : { title: `${what} waited too long`, body: `#${p.number} ${p.title} is paused for you. Nothing goes on by itself.`, href: `/aidlc/requests/${p.runId}` };
   },
 });
 export const notifyGateOverdue = (tx: InTx, spaceId: string, at: number, p: z.infer<typeof overdue>) =>
@@ -85,7 +85,7 @@ aidlcNotifications.push({
   visible: (...a) => aidlcNotifications[1]!.visible(...a),
   render: (event) => {
     const p = failed.parse(event.payload);
-    return { title: "A step could not be applied", body: `#${p.number} ${p.title}: the system could not apply its last step. Open it to see where it stands. The project's other runs go on.`, href: `/aidlc/requests/${p.runId}` };
+    return { title: "A step could not be applied", body: `#${p.number} ${p.title}: the system could not apply its last step. Open it to see where it stands. The project's other requests go on.`, href: `/aidlc/requests/${p.runId}` };
   },
 });
 export const notifyStepFailed = (tx: InTx, spaceId: string, key: string, p: z.infer<typeof failed>) =>

@@ -1,7 +1,7 @@
 /**
  * Display names (decision 19, PRD §4.2): agents and people show real-world job names; ids in code, the event log and the
  * data stay as they are. One map, keyed by Actor id, English and Indonesian; the web's two-language catalog (DEC-066)
- * reuses it. CI is not in the PRD's table: "CI (system)" follows its pattern.
+ * reuses it. CI is not in the PRD's table; its name here is the plain one (PRD 12.9: CI = automatic checks).
  */
 import type { Actor } from "./run";
 
@@ -20,7 +20,7 @@ export const ACTOR_NAMES: Record<Actor, Record<Lang, string>> = {
   TestAutomation: { en: "QA Automation Engineer", id: "QA Automation Engineer" },
   Security: { en: "Security Engineer", id: "Security Engineer" },
   Orchestrator: { en: "Orchestrator (system)", id: "Orchestrator (sistem)" },
-  CI: { en: "CI (system)", id: "CI (sistem)" },
+  CI: { en: "Automatic checks (system)", id: "Pemeriksaan otomatis (sistem)" },
 };
 export const actorName = (a: Actor, lang: Lang = "en"): string => ACTOR_NAMES[a][lang];
 /** An English name with its indefinite article: "an Admin", "a Product Owner". */

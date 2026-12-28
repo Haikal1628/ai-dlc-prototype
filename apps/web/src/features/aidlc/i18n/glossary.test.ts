@@ -11,16 +11,16 @@ import { GLOSSARY, KEPT, termPattern } from "./glossary";
  */
 describe("Indonesian glossary", () => {
   it("holds the PRD's five help terms, in its order, and the terms Indonesian keeps in English", () => {
-    expect(GLOSSARY.slice(0, 5).map((g) => g.en)).toEqual(["G1", "G2", "Verified PR", "verdict", "parked"]);
-    expect([...KEPT]).toEqual(["Triage", "Kill switch", "Request", "Product Owner", "Admin"]);
+    expect(GLOSSARY.slice(0, 5).map((g) => g.en)).toEqual(["G1", "G2", "Verified PR", "verdict", "paused"]);
+    expect([...KEPT]).toEqual(["Kill switch", "Request", "Project", "Agent", "Product Owner", "Admin"]);
   });
   it("the id catalog never uses a form the glossary avoids", () => {
     const bad = GLOSSARY.flatMap((g) => g.avoid.flatMap((a) =>
-      Object.entries(id).filter(([, v]) => termPattern(a).test(v)).map(([k, v]) => `${k}: "${a}" in "${v}" (use "${g.id}")`)));
+      Object.entries(id).filter(([, v]) => termPattern(a).test(v.replace(/\{\w+\}/g, ""))).map(([k, v]) => `${k}: "${a}" in "${v}" (use "${g.id}")`)));
     expect(bad).toEqual([]);
   });
-  it("every term is used in both catalogs in its glossary form; G1 and G2 are said in plain words (U16, plain-gates.test.ts)", () => {
-    for (const g of GLOSSARY.filter((x) => !/^G[12]$/.test(x.en))) {
+  it("every term is used in both catalogs in its glossary form; the technical names of the PRD's list are said in plain words (U16, W7, plain-gates.test.ts)", () => {
+    for (const g of GLOSSARY.filter((x) => !/^(G[12]|Verified PR|verdict)$/.test(x.en))) {
       expect(Object.values(en).some((v) => termPattern(g.en).test(v)), `en ${g.en}`).toBe(true);
       expect(Object.values(id).some((v) => termPattern(g.id).test(v)), `id ${g.id}`).toBe(true);
     }

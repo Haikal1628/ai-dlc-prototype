@@ -23,7 +23,7 @@ const ticks = (el: ParentNode) => [...el.querySelectorAll('[data-slot="qa-goal"]
 describe("QA's progress while it works (pesanan C4c)", () => {
   it("the plan's goals with QA's word so far, said to be progress and not the verdict; untold goals are not told yet", () => {
     const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 2, false), `Says:\n  ${progressBlock(1, 1, true)}`), live: true }));
-    expect(out).toContain("QA&#x27;s progress so far, not the verdict");
+    expect(out).toContain("QA&#x27;s progress so far, not the result");
     expect(out).toContain("1 of 2 told");
     expect(out).toContain("Not told yet");
     expect(out).toContain("Not met so far");
@@ -35,7 +35,7 @@ describe("QA's progress while it works (pesanan C4c)", () => {
 
   it("in Indonesian", () => {
     const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 1, true)), live: true }), "id");
-    expect(out).toContain("Kemajuan QA sejauh ini, bukan verdict");
+    expect(out).toContain("Kemajuan QA sejauh ini, bukan hasil akhirnya");
     expect(out).toContain("Terpenuhi sejauh ini");
     expect(out).toContain("Belum dinilai");
   });

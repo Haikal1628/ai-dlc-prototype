@@ -423,7 +423,7 @@ describe("AI on again", () => {
     const all = await byPerson();
     expect(Object.keys(all).sort()).toEqual(["ana", "reza"]);
     for (const e of Object.values(all)) await fan(e!);
-    expect((await inbox("ana"))[0]).toMatchObject({ title: "2 parked requests wait for your decision", body: "AI is on again in Tasks app. 2 requests it had paused wait for you.", href: "/aidlc/decisions" });
+    expect((await inbox("ana"))[0]).toMatchObject({ title: "2 paused requests wait for your decision", body: "AI is on again in Tasks app. 2 requests it had paused wait for you.", href: "/aidlc/decisions" });
     expect(await inbox("rina")).toHaveLength(0);
     expect(Object.keys(await byPerson())).toHaveLength(2);
     expect(await stored("aidlc.decision_waiting")).toHaveLength(0);
@@ -444,7 +444,7 @@ describe("AI on again", () => {
     const again = (await sent("aidlc.runs_waiting")).at(-1)!;
     expect(again.id).not.toBe(ana!.id);
     await fan(again);
-    expect((await inbox("ana"))[0]).toMatchObject({ title: "A parked request waits for your decision", href: `/aidlc/requests/${run.id}` });
+    expect((await inbox("ana"))[0]).toMatchObject({ title: "A paused request waits for your decision", href: `/aidlc/requests/${run.id}` });
   });
   it("a run that ends in the stop only after its lift was told is told by itself, whatever the two clocks say", async () => {
     await stop(f.token.owen);
@@ -468,7 +468,7 @@ describe("AI on again", () => {
     await stop(f.token.owen, false);
     const { ana } = await byPerson();
     await fan(ana!);
-    expect((await inbox("ana"))[0]!.title).toBe("2 parked requests wait for your decision");
+    expect((await inbox("ana"))[0]!.title).toBe("2 paused requests wait for your decision");
     await sweepNotices(db);
     expect(await made()).toEqual(["aidlc.runs_waiting"]);
   });
