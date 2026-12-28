@@ -108,7 +108,7 @@ describe("G2 evidence bundle", () => {
   it("the eight items in the fixed read order, each with its check, a failing one said in words, the agent comment last and folded", () => {
     const { en, id } = both(h(EvidenceBundle, { items: [...items].reverse() }));
     // Plain words first, the technical name in brackets (Alvien, 2026-12-17).
-    const order = ["The agreed plan (Goal Baseline)", "Automatic checks (CI)", "Tests of what was asked", "What changed in the code", "The QA agent&#x27;s review (verdict)", "Safety checks", "Cost and time", "AI comment"];
+    const order = ["The agreed plan (Goal Baseline)", "Automatic checks (CI)", "Tests of what was asked", "What changed in the code", "The QA agent&#x27;s review", "Safety checks", "Cost and time", "AI comment"];
     const at = order.map((o) => en.indexOf(o));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);

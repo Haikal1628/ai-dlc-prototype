@@ -144,7 +144,7 @@ describe("event titles", () => {
   });
   it("in English a title that is plain already is shown as recorded, with no original", () => {
     expect(titleWords(en, "CI failed (1/2)")).toEqual({ text: "Automatic checks failed (1 of 2)", original: "CI failed (1/2)" });
-    expect([titleWords(en, "QA verdict: FAIL").text, titleWords(id, "QA verdict: BLOCKED").text]).toEqual(["QA verdict: Failed", "Verdict QA: Terhambat"]);
+    expect([titleWords(en, "QA verdict: FAIL").text, titleWords(id, "QA verdict: BLOCKED").text]).toEqual(["QA verdict: Failed", "Hasil QA: Terhambat"]);
   });
   it("a gate is named as people say it, in both languages, with the recorded title as the original (B9)", () => {
     expect(titleWords(en, "G1 approved")).toEqual({ text: "Plan approved", original: "G1 approved" });
