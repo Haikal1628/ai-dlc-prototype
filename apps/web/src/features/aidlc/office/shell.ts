@@ -16,14 +16,14 @@ export interface Shell {
 }
 
 type P2 = readonly [number, number];
-/** A wall that follows a line on the floor, from y0 up to y1 (seen from both sides). */
-export function strip(line: readonly P2[], y0: number, y1: number): THREE.BufferGeometry {
-  const pos: number[] = [], uv: number[] = [];
+/** A wall that follows a line on the floor, from y0 up to y1, which may change along x (seen from both sides). */
+export function strip(line: readonly P2[], y0: number, y1: number | ((x: number) => number)): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], top = (x: number) => (typeof y1 === "number" ? y1 : y1(x));
   let u = 0;
   for (let i = 1; i < line.length; i++) {
-    const [ax, az] = line[i - 1]!, [bx, bz] = line[i]!, v = u + Math.hypot(bx - ax, bz - az);
-    pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-    uv.push(u, y0, v, y0, v, y1, u, y0, v, y1, u, y1);
+    const [ax, az] = line[i - 1]!, [bx, bz] = line[i]!, v = u + Math.hypot(bx - ax, bz - az), ha = top(ax), hb = top(bx);
+    pos.push(ax, y0, az, bx, y0, bz, bx, hb, bz, ax, y0, az, bx, hb, bz, ax, ha, az);
+    uv.push(u, y0, v, y0, v, hb, u, y0, v, hb, u, ha);
     u = v;
   }
   const g = new THREE.BufferGeometry();

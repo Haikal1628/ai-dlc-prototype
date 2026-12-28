@@ -16,18 +16,20 @@ import { inApp } from "./render.test-util";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The scene, seen from the view: every one built, what it was handed, and whether it was given back. */
-interface Built { dark: boolean; got: Map<string, unknown[]>; disposed: boolean }
-const at = vi.hoisted(() => ({ built: [] as { dark: boolean; got: Map<string, unknown[]>; disposed: boolean }[], theme: "light", home: undefined as unknown, running: undefined as unknown, run: {} as unknown }));
+interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void }
+const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, running: undefined as unknown, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
-  createOffice: (_: HTMLElement, o: { dark: boolean }) => {
-    const one: Built = { dark: o.dark, got: new Map(), disposed: false }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
+  createOffice: (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void }) => {
+    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
     at.built.push(one);
     return {
-      ready: Promise.resolve(), dispose: () => { one.disposed = true; },
-      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "screens", "letGo", "places"].map((k) => [k, take(k)])),
+      ready: at.ready ?? Promise.resolve(), dispose: () => { one.disposed = true; },
+      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "screens", "letGo", "places", "fly"].map((k) => [k, take(k)])),
     };
   },
 }));
+vi.mock("../office-intro", async (real) => ({ ...(await real<object>()), introDue: () => at.due, introSeen: () => { at.due = false; at.flown++; } }));
+vi.mock("@starterkit/ui/motion", async (real) => ({ ...(await real<object>()), usePrefersReducedMotion: () => at.reduced }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: at.theme }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useParams: () => ({}) }));
 vi.mock("../use-aidlc-home", () => ({ useAidlcHomeData: () => ({ data: at.home }) }));
@@ -41,19 +43,25 @@ const view = () => inApp(h(OfficeView, { scene, screens, narration: "The checks 
 let root: Root | null = null, asked: string[] = [], had: typeof HTMLCanvasElement.prototype.getContext;
 const mount = () => { const el = document.createElement("div"); document.body.append(el); root = createRoot(el); };
 const put = (node: ReturnType<typeof view>) => act(async () => { root!.render(node); });
+/** So many seconds later: the scene's code is here, and every wait in between is over. */
+const later = (seconds: number) => act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(seconds * 1000); });
+const el = (slot: string) => document.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+/** The last puff of cloud is away. */
+const part = () => act(async () => { const puff = el("office-loader")!.querySelector("i:last-of-type")!; for (const name of ["animationend", "webkitAnimationEnd"]) puff.dispatchEvent(new Event(name, { bubbles: true })); });
 const close = async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; };
 const mode = () => document.querySelector('[data-slot="office"]')?.getAttribute("data-mode");
 beforeEach(() => {
-  Object.assign(at, { built: [], theme: "light", home: undefined, running: undefined, run: { data: null, words: null, log: [], project: "", pending: false, failed: false } });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  Object.assign(at, { built: [], due: false, flown: 0, ready: null, reduced: false, theme: "light", home: undefined, running: undefined, run: { data: null, words: null, log: [], project: "", pending: false, failed: false } });
   asked = []; had = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = ((kind: string) => { asked.push(kind); return {}; }) as never;
   vi.stubGlobal("fetch", () => new Promise(() => {}));
 });
-afterEach(async () => { await close(); HTMLCanvasElement.prototype.getContext = had; vi.unstubAllGlobals(); });
+afterEach(async () => { await close(); HTMLCanvasElement.prototype.getContext = had; vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the office's graphics contexts: the browser keeps only so many before it drops the oldest", () => {
   it("opened and closed twenty times: asked once whether it can draw, and every scene built is given back", async () => {
-    for (let i = 0; i < 20; i++) { mount(); await put(view()); expect(mode()).toBe("scene"); await close(); }
+    for (let i = 0; i < 20; i++) { mount(); await put(view()); await later(2.5); expect(mode()).toBe("scene"); await close(); }
     expect(asked.filter((k) => k.startsWith("webgl")).length).toBeLessThanOrEqual(1);
     expect(at.built).toHaveLength(20);
     expect(at.built.every((b) => b.disposed)).toBe(true);
@@ -62,7 +70,7 @@ describe("the office's graphics contexts: the browser keeps only so many before 
   it("the sidebar's office is built once: loading, the runs' names, then the run itself never build it again", async () => {
     const screen: OfficeScreenState = { host: document.createElement("div"), mode: "layer", open: () => {}, close: () => {} }, entry = () => inApp(h(OfficeEntry, { screen, project: null }));
     document.body.append(screen.host!);
-    mount(); await put(entry());
+    mount(); await put(entry()); await later(2.5);
     at.home = { needsAction: { items: [] }, tiles: { runningByStage: { building: 1 }, waitingOnPeople: 0 }, runs: { ended: 0, spentUsd: 0 } }; at.running = { items: [{ id: "r1", spaceId: "s1", projectId: "p1", updatedAt: "2026-12-28T00:00:00Z", risk: null, number: 7, title: "Add a date filter" }] };
     at.run = { ...(at.run as object), pending: true };
     await put(entry());
@@ -77,15 +85,81 @@ describe("the office's graphics contexts: the browser keeps only so many before 
 
 describe("another theme while the office is open: the scene is built again", () => {
   it("the new one gets everything the first one had: the run, the wall screen, the monitors, the bubble and both labels", async () => {
-    mount(); await put(view());
+    mount(); await put(view()); await later(2.5);
     const had = [...at.built[0]!.got.keys()].sort();
     expect(had).toEqual(expect.arrayContaining(["dash", "follow", "pin folder", "pin tablet", "screens", "show"]));
-    at.theme = "dark"; await put(view());
+    at.theme = "dark"; await put(view()); await later(2.5);
     expect(at.built.map((b) => [b.dark, b.disposed])).toEqual([[false, true], [true, false]]);
     expect(mode()).toBe("scene");
     const now = at.built[1]!.got;
     expect([...now.keys()].sort()).toEqual(expect.arrayContaining(had));
     expect(now.get("screens")).toEqual([screens]);
     for (const k of ["follow", "pin folder", "pin tablet"]) expect((now.get(k)![0] as HTMLElement).isConnected, k).toBe(true);
+  });
+});
+
+describe("the loader (PRD 12.12.7a): nobody sees the office being built", () => {
+  const lines = [0, 1, 2, 3].map((i) => t(`office.load.${i as 0 | 1 | 2 | 3}`));
+  const said = () => lines.findIndex((x) => el("office-loader")!.textContent!.includes(x));
+  it("the logo is drawn first, then the scene is built; it stands at least 1.7 seconds, saying where the team is", async () => {
+    mount(); await put(view());
+    expect(said()).toBe(0);
+    expect(document.querySelector('[data-slot="office-still"]')).toBeNull();
+    await later(1.1); expect(at.built).toHaveLength(0);
+    await later(0.3); expect(at.built).toHaveLength(1);
+    expect([said(), mode()]).toEqual([3, "loading"]);
+    // What its screens say is on them before anyone sees them.
+    expect(["dash", "screens"].map((k) => at.built[0]!.got.has(k))).toEqual([true, true]);
+    await later(0.2); expect(mode()).toBe("loading");
+    await later(0.5); expect(mode()).toBe("scene");
+    expect(el("office-loader")!.dataset.leaving).toBe("true");
+    await part(); expect(el("office-loader")).toBeNull();
+  });
+  it("a slow device: it says so after 8 seconds, and the way back comes out from under it", async () => {
+    let ready = () => {};
+    at.ready = new Promise((done) => { ready = done; });
+    mount(); await put(view());
+    const bar = () => el("office-title")!.parentElement!.className;
+    await later(7.5); expect(said()).toBe(2);
+    expect(el("office-loader")!.textContent).not.toContain(t("office.load.slow")); expect(bar()).toContain("z-10");
+    await later(1); expect(el("office-loader")!.textContent).toContain(t("office.load.slow")); expect(bar()).toContain("z-30");
+    ready(); await later(1);
+    expect(mode()).toBe("scene");
+  });
+  it("with reduced motion there is none: the still picture is there at once", async () => {
+    at.reduced = true;
+    mount(); await put(view()); await later(2.5);
+    expect([el("office-loader"), mode(), at.built.length]).toEqual([null, "still", 0]);
+  });
+});
+
+describe("the drone's way in, once a session", () => {
+  const esc = { current: null as (() => boolean) | null };
+  const flying = () => inApp(h(OfficeView, { scene, screens, narration: "The checks run.", said: { builder: { recent: [{ text: "Running the tests", at: 1 }] } }, escRef: esc, onClose: () => {} }));
+  const open = async () => { at.due = true; mount(); await put(flying()); await later(2.5); return at.built[0]!; };
+  it("waits for the clouds, however late the scene is, then flies; no bubble over the tower until it has landed", async () => {
+    const one = await open();
+    expect([one.intro, one.got.has("fly"), at.flown, el("office-intro-skip")]).toEqual([true, false, 0, null]);
+    expect(el("office-bubble")!.textContent).toBe("");
+    await part();
+    expect([one.got.has("fly"), at.flown, el("office-intro-skip")!.textContent]).toEqual([true, 1, t("office.intro.skip")]);
+    await act(async () => one.land());
+    expect(el("office-intro-skip")).toBeNull();
+    expect(el("office-bubble")!.textContent).not.toBe("");
+    // Opened again: straight to the office.
+    await close(); mount(); await put(flying()); await later(2.5); await part();
+    expect([at.built[1]!.intro, at.built[1]!.got.has("fly"), el("office-intro-skip")]).toEqual([false, false, null]);
+  });
+  it("Skip intro and Esc end it over the office; under the loader Esc still leaves", async () => {
+    const one = await open();
+    expect(esc.current!()).toBe(false);
+    await part();
+    let took = false;
+    await act(async () => { took = esc.current!(); });
+    expect(took).toBe(true);
+    expect([one.got.get("aim"), el("office-intro-skip")]).toEqual([[{ kind: "auto" }], null]);
+    await close(); const two = (at.built = [], await open()); await part();
+    await act(async () => el("office-intro-skip")!.click());
+    expect([two.got.get("aim"), el("office-intro-skip")]).toEqual([[{ kind: "auto" }], null]);
   });
 });

@@ -10,6 +10,7 @@ import type { Dash } from "../office-dash";
 import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import { INTRO_SECONDS, introAt, introShot, introStart } from "../office-intro";
 import type { Screens } from "../office-monitor";
 import type { FolderTag, Story } from "../office-story";
 import type { Pt } from "../office-walk";
@@ -20,6 +21,7 @@ import { buildOutside, type Kit } from "./outside";
 import { makeGuard, pose } from "./rig";
 import { buildRings, type Drop } from "./rings";
 import { TABLET, buildRoom } from "./room";
+import { buildTowerTop, type TowerTop } from "./tower-top";
 
 /**
  * The 3D office's scene (PRD §12.12, the approved v2 mockup `.superpowers/scratch/review/kantor-3d-v2/office3d.js`). The
@@ -51,6 +53,8 @@ export interface Office {
   pin(el: HTMLElement | null, to: "folder" | "tablet"): void;
   /** Point the camera (§12.12.6): the scene's own shot, a desk's POV, or following the Owner in (the arrival cinematic). */
   aim(focus: Focus): void;
+  /** Let the drone go (made with `intro`): until then the picture stands at its start, the whole tower. */
+  fly(): void;
   /** "Replay arrival": the Owner walks in from the lift to their chair again, the camera behind them. */
   replay(): void;
   /** Keep this element (the hover name) over someone's head, their desk when they are out, or the wall screen. */
@@ -89,7 +93,7 @@ export interface OfficeEvents {
   onBusy?(who: Agent): void;
   /** Whether agents can be dragged now (not in the full view). */
   mayDrag?(): boolean;
-  /** The cinematic ended (the Owner sat down): the view goes back to its own shot. */
+  /** The cinematic ended (the Owner sat down, or the drone landed): the view goes back to its own shot. */
   onFollowEnd?(): void;
 }
 
@@ -100,7 +104,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The release lamp beside the wall dashboard, and the checks' lamp on the rack: a line of theirs sits over it. */
 const LAMPS: Record<"release" | "rack", [number, number, number]> = { release: [-2.45, 3.5, -4.88], rack: [-0.4, 2.3, -3.95] };
 
-export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality } & OfficeEvents): Office {
+export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality; /** Start with the drone over the tower (§12.12.7a). */ intro?: boolean } & OfficeEvents): Office {
   const dark = o.dark;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   let level = o.quality, drawn = drawOf(level, window.devicePixelRatio || 1);
@@ -155,7 +159,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     },
     G: (x = 0, y = 0, z = 0, ry = 0, p = s) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g); return g; },
   };
-  const outside = buildOutside(kit);
+  const outside = buildOutside(kit, o.intro);
+  let top: TowerTop | null = null;
+  if (o.intro) { renderer.localClippingEnabled = true; top = buildTowerTop(kit, outside.skins); }
   const room = buildRoom(kit);
   const wall = buildDash(kit);
   const liveMat = kit.E(0x3a3d46, 0);
@@ -256,7 +262,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
   // The camera (§12.12.6): a move between two shots over DUR.flash on EASE.standard, or, while following the Owner in,
   // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
   const ease = easeOf(EASE.standard);
-  let focus: Focus = { kind: "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
+  let focus: Focus | { kind: "intro" } = { kind: o.intro ? "intro" : "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
   // Down to the table once someone sits there, to the lit chair once its person does: never to wait on an empty one.
   const seated = () => ({
     chair: scene?.chair && crew.seated(scene.chair) ? scene.chair : null, shelved: scene?.shelved,
@@ -270,10 +276,26 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
     move = { from: shot, to, t0: clock };
   };
+  // The drone's way in: by the time of the frames drawn, so a slow start or a hidden tab never skips a part of it.
+  let start: Shot = OVERVIEW, flown: number | null = null;
+  const drone = (dt: number) => {
+    if (flown !== null) flown += dt;
+    const p = introAt(flown ?? 0);
+    top?.show(p);
+    put(shot = introShot(start, p));
+    if ((flown ?? 0) >= INTRO_SECONDS) { turnTo({ kind: "auto" }); aimAt(target()); o.onFollowEnd?.(); }
+  };
+  /** Point somewhere else; the drone's way in ends where it would have, over the office. */
+  const turnTo = (f: Focus) => {
+    if (focus.kind === "intro") { top?.dispose(); top = null; put(shot = OVERVIEW); move = null; renderer.shadowMap.needsUpdate = true; }
+    focus = f;
+    pixels();
+  };
   const owner = people.get("owner")!;
   const camera = (dt: number) => {
+    if (focus.kind === "intro") { drone(dt); return; }
     if (focus.kind === "follow") {
-      if (!owner.walk && (!owner.spot || owner.sit === 1)) { focus = { kind: "auto" }; pixels(); aimAt(target()); o.onFollowEnd?.(); }
+      if (!owner.walk && (!owner.spot || owner.sit === 1)) { turnTo({ kind: "auto" }); aimAt(target()); o.onFollowEnd?.(); }
       else {
         const g = owner.rig.g;
         shot = blend(shot, followShot({ x: g.position.x, z: g.position.z }, g.rotation.y), Math.min(1, dt / DUR.slow));
@@ -343,6 +365,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     if (onBody || people.get(w)!.spot?.kind === "desk") press = { who: w, x: e.clientX, y: e.clientY, drag: false, over: null };
   };
   const onMove = (e: PointerEvent) => {
+    if (focus.kind === "intro") return;
     if (press && !press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_PX) {
       swallow = true;
       if (!crew.free(press.who)) { o.onBusy?.(press.who); press = null; }
@@ -366,11 +389,12 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
   const onCancel = () => { letGo(); };
   const onLeave = () => { if (!press?.drag) point(null, ""); };
   const onClick = (e: PointerEvent) => {
+    if (focus.kind === "intro") return;
     if (swallow) { swallow = false; return; }
     const w = hit(e);
     // hit() left the ray set: the dispenser, when nobody stands before it.
     if (!w && ray.intersectObject(cooler.root, true).length) { spilt ??= clock; return; }
-    if (w === "owner" && owner.walk && owner.walk.wait <= 0 && owner.walk.to) { focus = { kind: "follow" }; move = null; o.onFollowStart?.(); return; }
+    if (w === "owner" && owner.walk && owner.walk.wait <= 0 && owner.walk.to) { turnTo({ kind: "follow" }); move = null; o.onFollowStart?.(); return; }
     o.onPick?.(w);
   };
   renderer.domElement.addEventListener("pointerdown", onDown);
@@ -387,7 +411,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     const ms = (t - last) * 1000, dt = Math.min(0.1, Math.max(0, t - last));
     last = t;
     clock = t;
-    outside(t);
+    outside.tick(t);
     room.tick(t, crew.corners());
     spill(t, dt);
     guardTick(t, dt);
@@ -399,7 +423,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     anchor();
     name();
     for (const { rig } of people.values()) rig.head.visible = rig.neck.visible = rig.head.getWorldPosition(head).distanceTo(cam.position) > HEAD_CLEAR;
-    if (level === "auto" && !reading()) {
+    if (level === "auto" && !reading() && focus.kind !== "intro") {
       const next = autoDraw(drawn, ms), fewer = next.ratio !== drawn.ratio;
       drawn = next;
       if (fewer) pixels();
@@ -427,6 +451,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     cam.aspect = w / h; cam.updateProjectionMatrix();
+    if (focus.kind === "intro" && w) start = introStart(w, h);
     renderer.shadowMap.needsUpdate = true;
     frame(now());
   };
@@ -456,8 +481,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     follow(el) { bubble = el; anchor(); },
     pin(el, to) { if (to === "folder") folderEl = el; else tabletEl = el; anchor(); },
     aim(f) {
-      focus = f;
-      pixels();
+      turnTo(f);
       if (f.kind === "follow") { move = null; return; }
       aimAt(target());
     },
@@ -473,10 +497,11 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     letGo,
     dash: (d) => wall.draw(d),
     screens: (m) => room.screens(m),
+    fly() { if (focus.kind === "intro") flown ??= 0; },
     replay() {
       if (!scene || scene.who.owner.place !== "table") return;
       crew.enter();
-      focus = { kind: "follow" }; pixels(); move = null;
+      turnTo({ kind: "follow" }); move = null;
       o.onFollowStart?.();
     },
     dispose() {

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
-import { Mesh, PlaneGeometry, Raycaster, Vector3, type Object3D, type Scene } from "three";
+import { Mesh, PlaneGeometry, Raycaster, Vector3, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Scene } from "three";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { deskShot } from "../office-camera";
-import { DESKS, DESK_SCREENS } from "../office-layout";
+import { OVERVIEW, deskShot } from "../office-camera";
+import { INTRO_SECONDS } from "../office-intro";
+import { DESKS, DESK_SCREENS, TOWER } from "../office-layout";
 import type { Quality } from "../office-nav";
 import { createOffice, type Office, type OfficeEvents } from "./office-scene";
 
 /** What the scene asks of the graphics card, in order: the card itself is a stand-in, everything else is the real scene. */
-const card = vi.hoisted(() => ({ calls: [] as string[], ratio: 0, compiled: [] as (() => void)[], scene: null as unknown }));
+const card = vi.hoisted(() => ({ calls: [] as string[], ratio: 0, compiled: [] as (() => void)[], scene: null as unknown, eye: null as unknown }));
 vi.mock("three", async (real) => {
   const three = await real<typeof import("three")>();
   class WebGLRenderer {
@@ -15,7 +16,7 @@ vi.mock("three", async (real) => {
     constructor() { card.calls.push("made"); }
     setPixelRatio(n: number) { card.ratio = n; }
     setSize() {}
-    render(s: unknown) { card.scene = s; }
+    render(s: unknown, eye: unknown) { card.scene = s; card.eye = eye; }
     compileAsync() { return new Promise<void>((done) => card.compiled.push(done)); }
     dispose() { card.calls.push("disposed"); }
     forceContextLoss() { card.calls.push("given back"); }
@@ -33,7 +34,7 @@ beforeAll(() => {
 afterAll(() => { HTMLCanvasElement.prototype.getContext = had; });
 beforeEach(() => { Object.assign(card, { calls: [], ratio: 0, compiled: [] }); });
 afterEach(() => { office?.dispose(); office = null; document.body.innerHTML = ""; });
-const open = (o: { quality?: Quality } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = createOffice(host, { dark: false, quality: "auto", ...o }); return { office, host }; };
+const open = (o: { quality?: Quality; intro?: boolean } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = createOffice(host, { dark: false, quality: "auto", ...o }); return { office, host }; };
 const settled = async () => { for (const done of card.compiled.splice(0)) done(); await office!.ready; await Promise.resolve(); };
 
 describe("the office gives its graphics context back when it closes", () => {
@@ -84,5 +85,36 @@ describe("what a desk's screens say can be read from its chair", () => {
         expect(first?.object === screen, `${who}, at ${u} across and ${v} up`).toBe(true);
       }
     }
+  });
+});
+
+describe("the drone's way in (§12.12.7a)", () => {
+  let now = 0, due: FrameRequestCallback[] = [];
+  beforeEach(() => { now = 0; due = []; vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1440); vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(900); vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => due.push(f)); vi.stubGlobal("cancelAnimationFrame", () => {}); vi.spyOn(performance, "now").mockImplementation(() => now); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) { now += 50; for (const f of due.splice(0)) f(now); } };
+  const eye = () => (card.eye as PerspectiveCamera).position.toArray();
+  const over = () => eye().every((v, i) => Math.abs(v - OVERVIEW.pos[i]!) < 0.01);
+  /** The mark on the column stands only while the tower goes on above our floor. */
+  const signs = () => { let n = 0; (card.scene as Scene).traverse((x) => { if (x instanceof Mesh && Array.isArray(x.material) && (x.material as MeshBasicMaterial[])[0]!.color?.getHex() === 0xf37022) n++; }); return n; };
+
+  it("stands over the whole tower until it is let go, then comes down to the office, which keeps nothing of the floors above", async () => {
+    const landed = vi.fn(), { office: o } = open({ intro: true, onFollowEnd: landed });
+    await settled(); run(3);
+    expect([signs(), eye()[1]! > TOWER.roof, landed.mock.calls.length]).toEqual([2, true, 0]);
+    o.fly(); run(INTRO_SECONDS - 0.3);
+    expect([signs(), landed.mock.calls.length]).toEqual([2, 0]);
+    run(0.6);
+    expect([signs(), over(), landed.mock.calls.length]).toEqual([0, true, 1]);
+  });
+  it("ends at once when it is skipped", async () => {
+    const { office: o } = open({ intro: true });
+    await settled(); o.fly(); run(1);
+    o.aim({ kind: "auto" }); run(0.1);
+    expect([signs(), over()]).toEqual([0, true]);
+  });
+  it("without it, the floors above are never made", async () => {
+    open(); await settled(); run(0.2);
+    expect([signs(), over()]).toEqual([0, true]);
   });
 });

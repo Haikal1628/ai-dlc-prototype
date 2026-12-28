@@ -1,0 +1,46 @@
+/*
+ * The 3D office's loader and the clouds it parts into (PRD §12.12.7a, the approved mockup tower7). Its own styles: nothing here
+ * reaches the page, and the office's scene has none of its own. The clouds take longer than the app's own motion on purpose,
+ * they are the first moment of the drone's way in; everything else runs on the shared tokens.
+ */
+.loader {
+  --dot-wait: 900ms;
+  --cloud: 1150ms;
+  --cloud-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; background: var(--bg);
+}
+.leaving { background: transparent; pointer-events: none; }
+
+.middle { position: relative; display: grid; justify-items: center; gap: 22px; }
+.leaving .middle { opacity: 0; transform: scale(0.85); transition: transform var(--dur-slow) var(--ease-standard), opacity var(--dur-slow) var(--ease-standard); }
+
+/* The tile pops in, the N is drawn, the dot pops. */
+.mark { width: 118px; height: 118px; overflow: visible; }
+.mark rect, .mark circle { transform-box: fill-box; transform-origin: center; }
+.mark > g { transform-origin: center; animation: tile var(--dur-draw) var(--ease-spring) both; }
+.mark mask path { stroke-dasharray: 62; animation: draw var(--dur-tween) var(--ease-standard) var(--dur-draw) both; }
+.mark mask circle { animation: dot var(--dur-slow) var(--ease-spring) var(--dot-wait) both; }
+@keyframes tile { from { opacity: 0; transform: scale(0.4); } }
+@keyframes draw { from { stroke-dashoffset: 62; } to { stroke-dashoffset: 0; } }
+@keyframes dot { from { transform: scale(0); } }
+
+.line { animation: line var(--dur-enter) var(--ease-out) both; }
+@keyframes line { from { opacity: 0; transform: translateY(4px); } }
+.bar { width: 180px; height: 3px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand-ink); transform-origin: left; transition: transform var(--dur-tween) var(--ease-out); }
+
+/* One soft layer that fades, and round puffs that part to every side. Cut off by the loader, not here: cut before the blur,
+   the edges of the screen would be thin from the start. */
+.clouds { position: absolute; inset: 0; filter: blur(26px); }
+.clouds b { position: absolute; inset: -80px; background: var(--bg); animation: gone var(--dur-draw) var(--ease-out) var(--dur-draw) both; }
+.clouds i { --wait: 420ms; position: absolute; border-radius: 50%; background: var(--bg); translate: -50% -50%; animation: part var(--cloud) var(--cloud-ease) var(--wait) both; }
+.clouds i:nth-child(5n + 3) { --wait: 490ms; }
+.clouds i:nth-child(5n + 4) { --wait: 560ms; }
+.clouds i:nth-child(5n) { --wait: 630ms; }
+.clouds i:nth-child(5n + 1) { --wait: 700ms; }
+@keyframes gone { to { opacity: 0; } }
+@keyframes part { to { opacity: 0; transform: translate(var(--to-x), var(--to-y)) scale(0.75); } }
+
+/* The office comes a little nearer while they part. */
+.near { animation: near var(--cloud) var(--ease-out) var(--dur-slow) both; }
+@keyframes near { from { transform: scale(1.1); } }

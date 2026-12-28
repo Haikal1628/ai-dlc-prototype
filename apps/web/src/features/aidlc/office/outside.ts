@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { buildCity } from "./city";
-import { buildTower } from "./tower";
+import { buildTower, type Skins } from "./tower";
 
 /**
- * Around the office: the floors above ours are lifted off so the room shows; the tower goes on below (tower.ts) and stands in
+ * Around the office: the floors above ours are off so the room shows (the intro alone shows them, tower-top.ts); the tower goes on below (tower.ts) and stands in
  * its real neighbourhood (city.ts). Life outside is never about the run: traffic, buses, a few pigeons.
  */
 export interface Kit {
@@ -16,9 +16,10 @@ export interface Kit {
   dark: boolean;
 }
 
-export function buildOutside({ s, M, G, dark }: Kit): (t: number) => void {
-  buildTower({ s, dark });
-  const city = buildCity({ s, dark });
+/** `far`: with the houses only the drone sees. */
+export function buildOutside({ s, M, G, dark }: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
+  const skins = buildTower({ s, dark });
+  const city = buildCity({ s, dark }, far);
   // A few pigeons: body, head, beak, a fanned tail and two-part wings that flap and glide.
   const bm = (c: number) => M(c, { roughness: 0.85, side: THREE.DoubleSide });
   const shapeGeo = (pts: [number, number][]) => {
@@ -64,7 +65,7 @@ export function buildOutside({ s, M, G, dark }: Kit): (t: number) => void {
     for (const sd of [-1, 1]) { const ft = add(g, new THREE.CylinderGeometry(0.006, 0.004, 0.05, 6), 0xc0605a, -0.07, -0.045, sd * 0.02); ft.rotation.z = Math.PI / 2 - 0.3; }
     BIRDS.push({ g, wings, i });
   }
-  return function update(T: number) {
+  const tick = (T: number) => {
     for (const b of BIRDS) {
       const d = ((T * 2.2 + b.i * 1.7) % 120) - 60, ph = (T + b.i * 1.3) % 4.2, glide = ph > 2.6;
       b.g.position.set(d + 14 + b.i * 0.6, 7 + b.i * 0.45 + (glide ? -0.15 * (ph - 2.6) : 0.12 * Math.sin(T * 9 + b.i)), -d * 0.6 + 14 + b.i * 0.8);
@@ -74,4 +75,5 @@ export function buildOutside({ s, M, G, dark }: Kit): (t: number) => void {
     }
     city(T);
   };
+  return { tick, skins };
 }

@@ -39,6 +39,14 @@ export function floorOutline(inset = 0, steps = 24): { x: number; z: number }[] 
   return [...arc, { x: FLOOR.x1 - inset, z: -FLOOR.r + inset }, { x: FLOOR.x1 - inset, z: FLOOR.z1 - inset }, ...front];
 }
 
+/**
+ * The tower around our floor (PRD §12.12.7a): 26 floors of `floor` metres from the street up, ours the 14th (its slab at `ours`,
+ * the next one's at `over`), the roof's low end over the round side, and the top of the square column at the road.
+ */
+export const TOWER = { street: -57.2, floor: 4.4, ours: -0.55, over: 3.85, roof: 57.15, column: 74.15 } as const;
+/** The roof at x: flat over the round end, then a curve up to the column. */
+export const roofY = (x: number): number => TOWER.roof + 9.5 * Math.max(0, Math.min(1, (x - FLOOR.cx) / (FLOOR.x0 - FLOOR.cx))) ** 1.7;
+
 /** Whether a point is on the floor, `margin` metres in from every edge and in front of the back wall. */
 export function onFloor(p: { x: number; z: number }, margin = 0): boolean {
   if (p.z < FLOOR.back + margin || p.x > FLOOR.x1 - margin) return false;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { TOWER } from "../office-layout";
 import type { Kit } from "./outside";
 
 /**
@@ -8,7 +9,7 @@ import type { Kit } from "./outside";
  * joined by a bridge. East: two ten-storey offices. North, across the road: the only high-rises. Everywhere else: low
  * houses under tiles and zinc. The corridor 13 busway comes down to the ground in front of the tower, at its station.
  */
-export const STREET = -57.2;
+export const STREET = TOWER.street;
 type Rect = readonly [x0: number, x1: number, z0: number, z1: number];
 /** The buildings with a place of their own: footprint and height in metres above the street. */
 export const NEIGHBOURS = {
@@ -38,22 +39,27 @@ const nearGatsu = (x: number, z: number) => GATSU.slice(1).some(([bx, bz], i) =>
 });
 
 export interface House { x: number; z: number; w: number; d: number; h: number; zinc: boolean }
-/** The low houses: tight blocks of one and two storeys along narrow lanes, thinner north of the road. Same every time. */
-export function houses(rnd: () => number): House[] {
+/**
+ * The low houses: tight blocks of one and two storeys along narrow lanes, thinner north of the road. Same every time.
+ * `far`: the ones beyond, to the south-west, which only the drone looks out over (§12.12.7a).
+ */
+export function houses(rnd: () => number, far = false): House[] {
   const out: House[] = [];
-  for (let i = -36; i <= 30; i++) for (let j = -36; j <= 36; j++) {
+  const [i0, i1, j0, j1] = far ? [-56, 4, -64, 0] : [-36, 30, -36, 36];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const a = rnd(), b = rnd(), c = rnd(), d = rnd(), e = rnd();
     if (i % 6 === 0 || j % 5 === 0) continue;
     const x = i * 8.6 + (a - 0.5) * 1.6, z = j * 8.8 + (b - 0.5) * 1.6;
-    if (Math.hypot(x, z) > 310 || taken(x, z, 5) || (x > 60 && e < 0.55)) continue;
+    if (Math.hypot(x, z) > 310 !== far || Math.hypot(x, z) > 540 || taken(x, z, 5) || (x > 60 && e < 0.55)) continue;
     out.push({ x, z, w: 6 + c * 2.4, d: 6 + d * 2.6, h: e > 0.86 ? 9 : e > 0.42 ? 6.2 : 3.4, zinc: (a + d) % 1 > 0.66 });
   }
   return out;
 }
 
-export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">): (t: number) => void {
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">, far = false): (t: number) => void {
+  const rnd = seeded(7);
   const city = new THREE.Group();
   s.add(city);
   const mat = (light: number, night: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: dark ? night : light, roughness: 0.9, flatShading: true, ...o });
@@ -248,7 +254,7 @@ export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">): (t: number) => 
   }
 
   // The low houses.
-  const H = houses(rnd), unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const H = [...houses(rnd), ...(far ? houses(seeded(11), true) : [])], unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const WALL = dark ? [0x2a2c33, 0x302f36, 0x2c3036, 0x34302f] : [0xf2ede2, 0xe8dfcf, 0xdfe7e4, 0xf0dcc8, 0xe9e8e6, 0xd8e2d2], TILE = dark ? [0x4a2a1e, 0x54301f, 0x45281f] : [0xc4603a, 0xb4552f, 0xd07a48, 0xa84c33, 0x9c5a3c];
   const hip = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0), plain = mat(0xffffff, 0xffffff);
   many(unit, plain, H.length, (o, i, c) => { const h = H[i]!; o.position.set(h.x, STREET, h.z); o.scale.set(h.w, h.h, h.d); c.setHex(WALL[i % WALL.length]!); });

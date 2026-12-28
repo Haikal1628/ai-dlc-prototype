@@ -27,6 +27,8 @@ import { bubbleOf, type Said } from "../office-walk";
 import type { Say } from "../office/crew";
 import type { Office, Pickable } from "../office/office-scene";
 import type { WaitingFor } from "../who-words";
+import { introDue, introSeen } from "../office-intro";
+import { LOAD, NEAR, OfficeLoader, type LoadStep } from "./office-loader";
 import { OfficeStill } from "./office-still";
 
 /** What the stage area shows: the scene, or the still picture with why (reduced motion, no WebGL, a failed load). */
@@ -50,6 +52,13 @@ const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay"
 /** One line under the title, only for what needs someone or a way back. */
 const LINE = "flex min-h-10 items-center gap-2 rounded-lg bg-card py-1 pr-1 pl-3 text-body-sm text-fg shadow-overlay";
 
+const session = () => window.sessionStorage;
+const seconds = (n: number) => new Promise<void>((done) => { setTimeout(done, n * 1000); });
+/** Once the browser has drawn what React put on the page. */
+const painted = () => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); });
+/** The loader: how far the office is, whether it takes long, and whether the clouds have parted. */
+const START = { step: 0 as LoadStep, slow: false, gone: false };
+
 let known: boolean | null = null;
 function webgl(): boolean {
   // Asked once: each try opens a context, and the browser keeps only so many before it drops the oldest.
@@ -71,7 +80,8 @@ export interface OfficeRuns {
  * and the scene's three.js only through import() once it mounts). Over the scene, or its still picture, sits the clean
  * navigation (§12.12.7, 1.06, Q49): two 40 px bars (back, the run and its state in one word; "Next run", Full view and the
  * ⋯ menu), one line under the title only when a person is needed or there is a way back to offer, and the card of whoever
- * was chosen. Everything is HTML outside the canvas; screen readers get the stage, the "Now" sentence and who is where, which the
+ * was chosen. The loader stands over all of it until the first picture is drawn, then parts like clouds; once a session the
+ * drone then comes down to the office from over the tower (§12.12.7a). Everything is HTML outside the canvas; screen readers get the stage, the "Now" sentence and who is where, which the
  * still view also shows, since nobody can be pointed at there.
  *
  * Tab reaches the people in the room, the arrow keys go round them, Enter opens the card; "Watch from the desk" takes the camera to
@@ -130,13 +140,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [loaded, setLoaded] = useState<"loading" | "scene" | "failed">("loading");
   const mode: Mode = reduced ? "still" : !gl ? "noWebgl" : loaded === "scene" && !begun ? "loading" : loaded;
   const live = mode === "scene", still = mode !== "scene" && mode !== "loading";
+  const [load, setLoad] = useState(START);
+  /** The scene stands, perhaps still under the loader: what its screens say is drawn there, where it holds nothing up. */
+  const up = load.step === 3;
 
   const [hover, setHover] = useState<Pickable | null>(null);
   /** Whoever the keyboard is on in the roster. */
   const [keyed, setKeyed] = useState<OfficeWho | null>(null);
   const [card, setCard] = useState<OfficeWho | null>(null);
-  /** Where the camera was sent: the chosen one's desk, the wall screen, or behind the Owner walking in. */
-  const [camera, setCamera] = useState<"desk" | "dash" | "follow" | null>(null);
+  /** Where the camera was sent: the chosen one's desk, the wall screen, behind the Owner walking in, or the drone's way in. */
+  const [camera, setCamera] = useState<"desk" | "dash" | "follow" | "intro" | null>(null);
   const [full, setFull] = useState(false);
   /** Which menu is open: the bar's, or the card's "Send to". */
   const [menu, setMenu] = useState<"more" | "send" | null>(null);
@@ -164,7 +177,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   };
   const closeCard = () => { if (camera) toOffice(); setCard(null); setSentTo(""); refocus(); };
   const choose = (w: Pickable | null) => {
-    if (full) return;
+    if (full || camera === "intro") return;
     if (!w) { if (card && !camera) closeCard(); return; }
     if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
     if (w === "dash") { setCard(null); setCamera("dash"); office.current?.aim({ kind: "dash" }); return; }
@@ -178,7 +191,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const back = (): boolean => {
     // Whoever is held up goes back first.
     if (office.current?.letGo()) return true;
-    const step = escStep({ menu: menu !== null, full, camera: camera !== null, card: card !== null });
+    // Under the loader there is nothing to take back yet: Esc leaves.
+    const step = escStep({ menu: menu !== null, full, camera: camera !== null && (camera !== "intro" || load.gone), card: card !== null });
     if (step === "menu") setMenu(null);
     else if (step === "full") leaveFull();
     else if (step === "camera") { const from = camera; toOffice(); if (from !== "desk") refocus(); }
@@ -194,10 +208,17 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   useEffect(() => {
     if (reduced || !gl) return;
     let on = true;
-    import("../office/office-scene").then((m) => {
+    const shown = performance.now(), late = setTimeout(() => setLoad((l) => ({ ...l, slow: true })), LOAD.slow * 1000);
+    const at = (step: LoadStep) => setLoad((l) => ({ ...l, step }));
+    const build = async () => {
+      const [m] = await Promise.all([import("../office/office-scene"), seconds(LOAD.logo)]);
+      if (!on) return;
+      at(1);
+      await painted();
       if (!on || !host.current) return;
+      const intro = introDue(session);
       office.current = m.createOffice(host.current, {
-        dark, quality: firstQuality.current,
+        dark, quality: firstQuality.current, intro,
         onHover: setHover,
         onPick: (who) => pick.current(who),
         onFollowStart: () => { setCard(null); setCamera("follow"); },
@@ -207,19 +228,37 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         onBusy: setBusy,
         mayDrag: () => drags.current,
       });
+      if (intro) setCamera("intro");
       latest.current?.();
-      return office.current.ready.then(() => { if (on) setLoaded("scene"); });
-    }).catch(() => { if (on) setLoaded("failed"); });
+      at(2);
+      await office.current.ready;
+      if (!on) return;
+      at(3);
+      await seconds(Math.max(0, LOAD.least - (performance.now() - shown) / 1000) + LOAD.last);
+      if (on) setLoaded("scene");
+    };
+    build().catch(() => { if (on) setLoaded("failed"); });
     // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
-    return () => { on = false; office.current?.dispose(); office.current = null; setLoaded("loading"); setCamera(null); setHanding(null); setAway({}); };
+    return () => { on = false; clearTimeout(late); office.current?.dispose(); office.current = null; setLoaded("loading"); setLoad(START); setCamera(null); setHanding(null); setAway({}); };
   }, [reduced, gl, dark]);
+  const parted = () => {
+    setLoad((l) => ({ ...l, gone: true }));
+    if (camera !== "intro") return;
+    office.current?.fly();
+    introSeen(session);
+  };
+  // "Skip intro" goes away with the intro: whoever was on it stays in the office, so Esc still reaches it.
+  useEffect(() => {
+    if (camera !== "intro") return;
+    return () => { if (document.activeElement === document.body) root?.parentElement?.focus(); };
+  }, [camera, root]);
 
   // Draw the wall screen once the scene is up, and again whenever its words change.
   const dashRef = useRef(dash);
   useEffect(() => { dashRef.current = dash; });
-  useEffect(() => { if (live) office.current?.dash(dashRef.current); }, [live, dashKey]);
+  useEffect(() => { if (up) office.current?.dash(dashRef.current); }, [up, dashKey]);
 
-  useEffect(() => { if (live && screens && !pending) office.current?.screens(screens); }, [live, screens, pending]);
+  useEffect(() => { if (up && screens && !pending) office.current?.screens(screens); }, [up, screens, pending]);
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
 
@@ -248,7 +287,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       </div>
       <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
 
-      <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", hidden)}>
+      <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", load.slow && !live && "z-30", hidden)}>
         <div data-slot="office-title" className={cn(BAR, "max-w-full pr-3")}>
           <Button type="button" variant="ghost" size="icon" onClick={onClose} data-slot="office-close" aria-label={t("office.close")} title={t("office.close")}><Icon icon={ArrowLeftIcon} /></Button>
           <span aria-hidden="true" className="h-5 w-px bg-line" />
@@ -323,7 +362,11 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         </div>
       )}
 
-      <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible")} />
+      <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible", live && !load.gone && NEAR)} />
+      {!still && !load.gone && <OfficeLoader step={load.step} slow={load.slow} leaving={live} onGone={parted} />}
+      {live && load.gone && camera === "intro" && !full && (
+        <Button type="button" variant="secondary" onClick={toOffice} data-slot="office-intro-skip" className="absolute right-5 bottom-5 z-10 animate-fade">{t("office.intro.skip")}</Button>
+      )}
       {live && (
         <div ref={bubbleEl} data-slot="office-bubble" data-who={bubble?.who} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
           {bubble && !camera && <SpeechBubble key={bubble.key} dot={dotOf(bubble.who, scene)} name={nameOf(t, bubble.who)} text={bubble.text} />}
@@ -354,9 +397,9 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           )}
         </div>
       )}
-      {!live && (
-        <div className={cn("absolute inset-0 grid place-items-center py-24 pl-16", still ? "pr-88" : "pr-16")}>
-          <OfficeStill scene={scene} folder={told?.story.folder?.at} className={mode === "loading" ? "opacity-60" : undefined} />
+      {still && (
+        <div className="absolute inset-0 grid place-items-center py-24 pr-88 pl-16">
+          <OfficeStill scene={scene} folder={told?.story.folder?.at} />
         </div>
       )}
 
