@@ -120,9 +120,12 @@ export function storyLines(t: T, log: readonly RunEvent[], story: Story): Record
   return Object.fromEntries(log.filter((e) => need.has(e.seq)).map((e) => [e.seq, titleWords(t, e.title).text]));
 }
 
-/** Whether the release is being taken back, or was: the last thing the log says about it. */
-export const takenBack = (log: readonly { title: string }[]): boolean =>
-  /^(Rolling back|Rolled back|Roll back asked|Rollback failed)$/.test(log.findLast((e) => /^(Live|Merged|Rolling back|Rolled back|Roll back asked|Rollback failed)$/.test(e.title))?.title ?? "");
+/** The last thing the log says about the release: the lamp beside the wall screen takes both its colour and its line from it. */
+const BACK = ["Rolling back", "Roll back asked", "Rolled back", "Rollback failed"];
+const releaseEvent = <E extends { title: string }>(log: readonly E[]): E | null =>
+  log.findLast((e) => e.title === "Live" || e.title === "Merged" || BACK.includes(e.title)) ?? null;
+/** Whether the release is being taken back, or was. */
+export const takenBack = (log: readonly { title: string }[]): boolean => BACK.includes(releaseEvent(log)?.title ?? "");
 
 /** What lies open on the round table (§12.12.4, "layar meja"): the kind of change and why while the plan is made and approved,
  * or the question asked. Why a run is paused and what the QA Engineer found are the folder's own label. */
@@ -131,11 +134,6 @@ export function tableWords(t: T, run: Pick<RunState, "triage" | "question" | "st
   if (run.stage === "needsInput" && run.question) return { title: t("office.table.question"), text: run.question.text };
   if (scene.stage !== "gather" && scene.stage !== "planning" && scene.stage !== "g1") return null;
   return run.triage ? { title: t(`path.${run.triage.path}`), text: ruleWords(t, run.triage.rule).text } : null;
-}
-
-/** The last thing the log says about the release, for the lamp beside the wall screen: live, being taken back, or taken back. */
-export function releaseSeq(log: readonly RunEvent[]): number | null {
-  return log.findLast((e) => /^(Live|Merged|Rolling back|Rolled back|Rollback failed)$/.test(e.title))?.seq ?? null;
 }
 
 /** Everything the office tells of a run's log, in the viewer's words. */
@@ -149,7 +147,7 @@ export interface Told {
 export function tellOf(t: T, run: RunState, log: readonly RunEvent[], net: Network, scene: OfficeScene): Told | null {
   if (!log.length) return null;
   const story = storyOf(log, { scene, designer: !!run.roster?.some((r) => r.agent === "Designer" && r.assigned) });
-  const seq = scene.release === "off" ? null : releaseSeq(log), at = seq === null ? undefined : log.find((e) => e.seq === seq);
+  const at = scene.release === "off" ? null : releaseEvent(log);
   return {
     story, tag: folderTag(t, story, net, { parked: scene.stage === "parked", cause: run.parkCause }), table: tableWords(t, run, scene),
     lines: storyLines(t, log, story), release: at ? { seq: at.seq, text: titleWords(t, at.title).text } : null,

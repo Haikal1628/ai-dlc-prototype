@@ -56,7 +56,7 @@ describe("AI-DLC message catalogs", () => {
       "work.live", "work.terminal", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.qa", 
       "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
-      "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
+      "members.col.status", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",
       "act.doc.spec", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.

@@ -20,11 +20,12 @@ describe("the 3D office's wall dashboard (PRD 12.12.7a)", () => {
       { label: "Spent today", value: "$3.40" },
     ]);
   });
-  it("the focused request's stage on the six steps, ending at Live", () => {
+  it("the focused request's stage on the request page's six steps, in its words", () => {
     const at = (stage: Parameters<typeof dashOf>[2]["stage"]) => dashOf(t, home, { ...run, stage }).step;
     expect([at("arrival"), at("planning"), at("g1"), at("build"), at("ci"), at("qa"), at("g2"), at("merge")]).toEqual([0, 1, 2, 3, 3, 3, 4, 5]);
-    expect(at("done")).toBe(6); // every step done, Live included
-    expect(dashOf(t, home, { ...run, stage: "build" }).steps.at(-1)).toBe("Live");
+    expect(at("done")).toBe(6); // every step done, the last included
+    expect(dashOf(t, home, { ...run, stage: "build" }).steps).toEqual(["Request", "Plan", "Plan approval", "Build and check", "Final approval", "Added to the app"]);
+    expect(dashOf(getT("id"), home, { ...run, stage: "build" }).steps[3]).toBe("Buat dan periksa");
   });
   it("the run's cost, with no cap and no warning however high (PRD 1.27)", () => {
     expect(dashOf(t, home, { ...run, stage: "build" }).cost).toBe("Cost $0.42");

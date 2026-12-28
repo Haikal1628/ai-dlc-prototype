@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { askQuestion, buildReady, ciResult, decideParked, gateTimeout, qaResult, securityResult, type RunState } from "@starterkit/shared/aidlc/run";
+import { askQuestion, buildReady, ciResult, decideParked, gateTimeout, humanReview, qaResult, securityResult, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
-import { folderTag, playable, storyLines, storyOf, tableWords, takenBack, type Beat, type Story } from "./office-story";
-import { ADMIN, askedBack, atCi, atG1, atQa, building, designing, FULL, green, type Hand, live, M, merged, moves, PO, rolledBack, SEV, start, tell } from "./office-story.test-util";
+import { folderTag, playable, storyLines, storyOf, tableWords, takenBack, tellOf, type Beat, type Story } from "./office-story";
+import { ADMIN, askedBack, atCi, atG1, atQa, building, designing, FULL, green, type Hand, live, M, merged, moves, PO, rolledBack, SEV, start, tell, verified } from "./office-story.test-util";
 
 /** The office's folder through a run's real life (PRD §12.12.4). */
 const t = getT("en"), id = getT("id");
@@ -106,8 +106,26 @@ describe("the branches of the storyboard (§12.12.4)", () => {
     expect(takenBack(l("G1 approved"))).toBe(false);
     // The same through run.ts: live, asked back by the Owner, and back on the version before it.
     expect([live(), askedBack(), rolledBack()].map((r) => [r.stage, tell(r).scene.release])).toEqual([["live", "live"], ["live", "back"], ["rolledBack", "back"]]);
+    // The lamp's line is about the same event as its colour: asked back by a person, nothing says "Rolling back".
+    const says = (r: RunState) => { const x = tell(r); return tellOf(t, r, x.log, x.net, x.scene)!.release?.text; };
+    expect(askedBack().log.slice(-2).map((e) => e.title)).toEqual(["Live", "Roll back asked"]);
+    expect([merged(), live(), askedBack(), rolledBack()].map(says)).toEqual(["Added to the app", "Live", "Roll back asked", "Rolled back"]);
     // Taking a release back moves no folder: it stays filed.
     expect(tell(rolledBack()).story.folder).toEqual(tell(live()).story.folder);
+  });
+});
+
+describe("a person's check of the QA Engineer's result", () => {
+  it("given days later it moves nobody, and neither the folder nor its label", () => {
+    for (const r of [verified(), merged()]) {
+      const checked = humanReview(r, ADMIN, { label: "qaMissed", blind: true, note: "Totals are off." }, 9e8)!;
+      const was = tell(r), now = tell(checked);
+      expect(now.log).toHaveLength(was.log.length + 1);
+      expect({ ...now.story, last: 0 }).toEqual({ ...was.story, last: 0 });
+      expect(playable([], now.story, was.story.last)).toEqual({ beats: [], skip: null });
+      expect(now.scene).toEqual(was.scene);
+      expect(folderTag(t, now.story, now.net, { parked: false })).toEqual(folderTag(t, was.story, was.net, { parked: false }));
+    }
   });
 });
 

@@ -1377,7 +1377,7 @@ Alur jalur penuh (fitur bisnis):
 | 2 | Kumpul | Triage oleh Orchestrator | Kertas diletakkan di meja bundar, meja menyala. Setelah Owner duduk, agent berhenti dari kegiatannya dan menyusul ke meja. Layar meja menampilkan **Jalur penuh** beserta alasannya | Mendekat ke meja bundar |
 | 3 | Perencanaan | System Analyst menulis kebutuhan berbahasa awam, Goal Baseline, rencana, dan tes yang dikunci; Solution Architect memberi saran bila perubahannya besar | System Analyst menulis di layar meja, dokumen tumbuh; Solution Architect ikut menulis catatan arsitektur; agent lain ikut membaca | Di meja bundar |
 | 4 | G1 | Menunggu pengirim (cadangan Product Owner atau Admin) | Meja berubah kuning, **kursi pengirim menyala**, teks "Your turn: approve the plan" | Membingkai kursi yang menyala |
-| 5 | Menyebar | Pengirim setuju, Orchestrator membagi tugas | Garis cahaya dari meja ke meja UI/UX Designer (bila ada task tampilan) dan Software Engineer. System Analyst membawa map tes terkunci ke Software Engineer. Agent yang tidak bertugas kembali ke meja lalu santai | Naik ke pandangan atas |
+| 5 | Menyebar | Pengirim setuju, Orchestrator membagi tugas | Garis cahaya dari meja ke meja UI/UX Designer (bila ada task tampilan) dan Software Engineer. Map tes terkunci dibawa oleh agent yang tercatat sebagai pemberi di log (pada perubahan besar: Solution Architect) ke penerimanya di log: UI/UX Designer bila ikut, selain itu Software Engineer. Agent yang tidak bertugas kembali ke meja lalu santai | Naik ke pandangan atas |
 | 5b | Merancang (bila ada task tampilan) | UI/UX Designer merancang layar | Designer bekerja di mejanya, lalu menyerahkan map rancangan ke Software Engineer | Naik ke pandangan atas |
 | 6 | Membangun | Software Engineer menulis kode | Software Engineer mengetik, monitor menampilkan kode dan label bidang yang sedang dikerjakan (Frontend, Backend, Data, DevOps; Frontend dan Backend oleh Software Engineer yang sama, 0.99). Agent lain tetap menganggur | Pandangan atas. Klik meja Builder memindahkan kamera ke **POV Builder** yang menatap monitornya (bagian 12.12.7) |
 | 7 | Uji otomatis | CI berjalan | Mesin uji menyala. **Hijau**: kertas lanjut ke Security Engineer (bila menyentuh bagian sensitif) atau QA Engineer. **Merah**: kertas kembali ke Software Engineer dengan counter "CI 1/2" | Pandangan atas |
@@ -1385,7 +1385,7 @@ Alur jalur penuh (fitur bisnis):
 | 8 | Evaluasi | QA Engineer menilai | QA Engineer berhenti menganggur dan menerima map di ruang kaca. Monitor QA menampilkan pengujian berjalan: daftar acceptance criteria yang berubah hijau atau merah. Hasil: stempel **PASS, FAIL, INCONCLUSIVE, atau BLOCKED**. **FAIL (merah):** QA berjalan ke meja Builder, menyerahkan laporan kriteria yang gagal, lalu kembali ke ruang kaca; Builder memperbaiki sendiri, counter "Rework 1/2" | Pandangan atas, ruang kaca disorot. Klik meja QA memindahkan kamera ke **POV QA** |
 | 9 | Verified PR | QA PASS | Agent membawa map bukti ke meja bundar dan berkumpul | Turun ke meja bundar |
 | 10 | G2 | Menunggu pengirim (cadangan Product Owner atau Admin) | **Kursi pengirim menyala**, teks "Your turn: final approval" | Membingkai kursi yang menyala |
-| 11 | Selesai | Pengirim menyetujui, merge | Map masuk lemari arsip, lampu hijau. Agent kembali ke meja dan menganggur | Pandangan atas, kembali ke tahap 0 |
+| 11 | Selesai | Pengirim menyetujui, merge | Map dimasukkan ke lemari arsip oleh agent yang terakhir memegangnya, lampu hijau. Agent kembali ke meja dan menganggur | Pandangan atas, kembali ke tahap 0 |
 
 **Jalur ringan (perubahan kecil):** tahap 3 dan 4 dilewati. Setelah tahap 2 layar meja menampilkan **Jalur ringan**, kumpul singkat, lalu langsung ke tahap 5. System Analyst tetap santai sepanjang run.
 
@@ -1415,7 +1415,7 @@ Aturan yang menyatukan semuanya: meja bundar hanya dipakai saat run baru masuk d
 
 1. Pemberi membawa map berwarna peran pemberi ke meja penerima, lalu berdiri di sampingnya.
 2. Pemberi menyodorkan map sambil menjelaskan isinya (bubble kutipan artefak).
-3. Penerima memutar kursi dan badannya ke arah pemberi lalu menjawab (bubble).
+3. Penerima memutar kursi dan badannya ke arah pemberi lalu mengangguk. Tidak ada bubble jawaban: log tidak mencatat jawaban penerima.
 4. Map berpindah ke meja penerima, pemberi berjalan ke tujuan berikutnya, penerima kembali menghadap mejanya.
 
 Serah terima yang digambarkan, mengikuti storyboard:

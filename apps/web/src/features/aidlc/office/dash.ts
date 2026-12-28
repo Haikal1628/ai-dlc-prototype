@@ -67,8 +67,15 @@ export function buildDash(k: Kit): WallScreen {
           x.beginPath(); x.moveTo(bx + 14, by + 33); x.lineTo(bx + 19, by + 38); x.lineTo(bx + 28, by + 27); x.stroke();
           tx = bx + 36;
         }
-        fit(s, bx + 164 - tx, now ? 600 : 500, 18);
-        x.fillStyle = now ? C.card : done ? C.fg : C.fg3; x.fillText(s, tx, by + 22);
+        f(now ? 600 : 500, 18);
+        x.fillStyle = now ? C.card : done ? C.fg : C.fg3;
+        // Every step in the same size: a name too long for its box goes on in a second line.
+        const words = s.split(" "), max = bx + 164 - tx;
+        let n = words.length;
+        while (n > 1 && x.measureText(words.slice(0, n).join(" ")).width > max) n--;
+        const rest = words.slice(n).join(" ");
+        x.fillText(words.slice(0, n).join(" "), tx, by + (rest ? 12 : 22));
+        if (rest) x.fillText(rest, tx, by + 33);
       });
       f(500, 20); x.fillStyle = d.step === null ? C.warn : C.fg3; x.fillText(d.line, 76, 520);
       tex.needsUpdate = true;
