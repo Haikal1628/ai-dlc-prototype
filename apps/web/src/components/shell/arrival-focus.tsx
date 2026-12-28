@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 /** How long a route change waits for its page heading (the backend client's own limit) before it leaves focus alone. */
 const WAIT_MS = 10_000;
@@ -10,6 +10,8 @@ const WAIT_MS = 10_000;
 let asked: { to: string; from: Element | null } | null = null;
 /** The address a Back/Forward went to: that route change keeps the browser's restored scroll and focus. */
 let traversed: string | null = null;
+/** The page last shown. Outside the component: a page in another route group (/aidlc, then /users) brings a new shell. */
+let shown: string | null = null;
 
 /**
  * Once a route change is accepted (code: after `leaveHeld`; the navigation's own links: Link `onNavigate`, which runs
@@ -61,15 +63,16 @@ export function mayMove(active: Element | null, pathname: string, from: Element 
  */
 export function ArrivalFocus() {
   const pathname = usePathname();
-  const shown = useRef(pathname);
   useEffect(() => {
     const onPop = () => { traversed = location.href; };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
-    if (shown.current === pathname) return;
-    shown.current = pathname;
+    const first = shown === null; // a document load
+    if (shown === pathname) return;
+    shown = pathname;
+    if (first) return;
     const from = asked?.to === pathname ? asked.from : null;
     asked = null;
     const back = traversed === location.href;
