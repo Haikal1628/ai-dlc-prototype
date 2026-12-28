@@ -1,6 +1,6 @@
 "use client";
 import { type FormEvent, useId, useState } from "react";
-import { REVIEW_NOTE_MAX } from "@starterkit/shared/aidlc/human-review";
+import { REVIEW_NOTE_MAX, reviewCounts } from "@starterkit/shared/aidlc/human-review";
 import type { ReviewLabel } from "@starterkit/shared/aidlc/run";
 import { Field, RadioGroup } from "@starterkit/ui/ds";
 import { useKitT } from "@starterkit/ui/ds/kit-words";
@@ -19,10 +19,11 @@ type When = "blind" | "seen";
 /**
  * PRD 11.1: the seat of the final approval checks the change and says what they found, the label Results' "Did the AI
  * reviewer miss a problem?" counts. Whether they checked before reading QA's result is asked, kept and said honestly:
- * only a check made before counts. QA's verdict is not shown here, so the dialog itself never breaks a blind check.
+ * only a check made before counts. QA's verdict (`pass`) is not shown here, so the dialog
+ * itself never breaks a blind check; it only picks what is said once the check is saved.
  * "Take back" is offered once the person has a check of this verdict. Loaded on first use; the route checks again.
  */
-export default function CheckQaDialog({ space, id, verdictSeq, mine, onClose }: { space: string; id: string; verdictSeq: number; mine: ReviewLabel | null; onClose: () => void }) {
+export default function CheckQaDialog({ space, id, verdictSeq, pass, mine, onClose }: { space: string; id: string; verdictSeq: number; pass: boolean; mine: ReviewLabel | null; onClose: () => void }) {
   const t = useT();
   const kit = useKitT();
   const actions = useAidlcActions(space);
@@ -44,7 +45,7 @@ export default function CheckQaDialog({ space, id, verdictSeq, mine, onClose }: 
     if (!found || (!back && !when)) return;
     const blind = !back && when === "blind";
     const ok = await actions.review(id, { label: found, blind, note: note.trim(), verdictSeq });
-    if (ok) { toast(t(back ? "review.savedBack" : blind ? "review.saved" : "review.savedSeen", { qa })); onClose(); }
+    if (ok) { toast(t(back ? "review.savedBack" : !blind ? "review.savedSeen" : reviewCounts(found, blind, pass) ? "review.saved" : "review.savedAside", { qa })); onClose(); }
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>

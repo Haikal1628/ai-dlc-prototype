@@ -379,7 +379,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {checking && d.viewer.review && <CheckQaDialog space={space} id={id} verdictSeq={d.viewer.review.verdictSeq} mine={d.viewer.review.mine} onClose={() => setChecking(false)} />}
+      {checking && d.viewer.review && <CheckQaDialog space={space} id={id} verdictSeq={d.viewer.review.verdictSeq} pass={d.viewer.review.pass} mine={d.viewer.review.mine} onClose={() => setChecking(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
