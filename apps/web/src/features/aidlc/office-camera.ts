@@ -1,4 +1,4 @@
-import { DESKS, ROOM, TABLE, TABLE_ANGLE, tableSeat } from "./office-layout";
+import { DESKS, FLOOR, TABLE, TABLE_ANGLE, tableSeat } from "./office-layout";
 import type { OfficeScene, OfficeWho } from "./office-model";
 import type { Pt } from "./office-walk";
 
@@ -11,7 +11,7 @@ export interface Shot { pos: V3; look: V3; fov: number }
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 
 /** The top view of the whole office, slightly tilted (the approved mockup's camera). */
-export const OVERVIEW: Shot = { pos: [30, 22, 34], look: [0.3, 0.9, 0.2], fov: 15.5 };
+export const OVERVIEW: Shot = { pos: [54.61, 37.27, 54.21], look: [6.8, 3.3, -0.2], fov: 15.5 };
 
 /** The desks in the order "next desk" visits them: the back row left to right, then the side desk. */
 export const DESK_ORDER: readonly Agent[] = ["planner", "architect", "builder", "qa", "security", "designer"];
@@ -34,7 +34,7 @@ export function deskShot(who: Agent): Shot {
 }
 
 /** The wall screen with today's summary (PRD §12.12.7a): on the back wall, left of the release lamp (v2 mockup). */
-export const DASH = { x: -4.4, y: 2.75, z: -ROOM.d / 2 + 0.075, w: 3.18, h: 1.54 } as const;
+export const DASH = { x: -4.4, y: 2.75, z: FLOOR.back + 0.095, w: 3.18, h: 1.54 } as const;
 /** Straight in front of the wall screen, close enough to read it whole (§12.12.7a: "klik membawa kamera ke depan layar"). */
 export const dashShot = (): Shot => ({ pos: [DASH.x, DASH.y, DASH.z + 3.2], look: [DASH.x, DASH.y, DASH.z], fov: 38 });
 

@@ -1,13 +1,16 @@
 import * as THREE from "three";
-import { DESKS, DOOR, GLASS, RACK, ROOM, TABLE, TABLE_ANGLE } from "../office-layout";
+import { CABINETS, DESKS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import { buildCorners } from "./corners";
 import type { Kit } from "./outside";
+import { buildShell, type Shell } from "./shell";
 
 /**
- * The room and its furniture (the approved v2 mockup, office3d.js): floor, the two cut-away walls with the window band and
- * the door, the logo, whiteboard and clock, the round table on its carpet under a pendant, the workstations with their
- * role-coloured dividers, the rack of the automatic checks with its console, the QA glass room, the pantry corner, plants
- * and the water cooler. Screens show the kind of work a desk does as plain shapes, never invented words (§12.12.8).
+ * The room and its furniture on floor 14 (the approved mockup tower7): the shell (shell.ts), the wall cabinets, whiteboard
+ * and clock on the back wall, the round table on its carpet under a pendant, the workstations with their role-coloured
+ * dividers, the rack of the automatic checks with its console, the QA glass room, the waiting shelf, the archive cabinets,
+ * plants, and the idle corners (corners.ts). Screens show the kind of work a desk does as plain shapes, never invented
+ * words (§12.12.8).
  */
 type Agent = keyof typeof DESKS;
 export type ScreenKind = "code" | "term" | "doc" | "check" | "sec" | "sketch";
@@ -28,8 +31,8 @@ export interface Room {
   show(scene: OfficeScene): void;
   /** The round table's chairs, by whose they are. */
   tableChair: Map<OfficeWho, THREE.Group>;
-  /** The door's leaf, hinged at its back edge: rotation.y opens it into the room (the scene opens it for a walker). */
-  door: THREE.Group;
+  /** The two lifts, the only way in and out (the scene opens them for a rider). */
+  lift: Shell["lift"];
   /** Each agent's workstation (desk, screens, chair), for pointing at a desk to inspect it. */
   deskGroup: Map<Agent, THREE.Group>;
   /** An idle agent watching a film (PRD §12.12.7): their monitors show a moving picture instead of the wallpaper. */
@@ -40,64 +43,27 @@ export interface Room {
 
 export function buildRoom(k: Kit): Room {
   const { s, M, E, rb, put, G, dark } = k;
-  const P = { wall: 0xeee6da, floor: 0xd9a46a, floor2: 0xcf9a60, slab: 0x9a6a44, desk: 0xf4efe8, metal: 0x4a4d57, wood: 0xc8763a, leaf: 0x6fbf4a, leaf2: 0x4e9a36, acc: 0x7b6cf6, carpet: dark ? 0x4a3d6e : 0xa79ad8, frame: 0x3a3c44 };
-  const RW = ROOM.w, RD = ROOM.d, WH = 4.4, T2 = 0.3;
-  const wm = M(P.wall, { roughness: 0.95 }), zb = -RD / 2 - T2 / 2, xl = -RW / 2 - T2 / 2;
+  const P = { desk: 0xf4efe8, metal: 0x4a4d57, wood: 0xc8763a, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
+  const zb = FLOOR.back - 0.15;
   const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, dark ? i * 2.2 : i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
 
-  // Floor and slab.
-  put(s, rb(RW, 0.5, RD, 0.08), M(P.slab), 0, -0.3, 0);
-  for (let i = 0; i < 20; i++) { const w = RW / 20; put(s, rb(w - 0.03, 0.08, RD - 0.1, 0.02), M(i % 2 ? P.floor : P.floor2, { roughness: 0.6 }), -RW / 2 + w / 2 + i * w, -0.02, 0); }
+  const shell = buildShell(k);
 
-  // The back wall with its long window band and the skyline behind it.
-  const win = [-1.0, 7.4] as const;
-  put(s, rb(win[0] + RW / 2 + T2, WH, T2, 0.03), wm, (-RW / 2 - T2 + win[0]) / 2, WH / 2 - 0.05, zb);
-  put(s, rb(RW / 2 - win[1], WH, T2, 0.03), wm, (win[1] + RW / 2) / 2, WH / 2 - 0.05, zb);
-  put(s, rb(win[1] - win[0], 1.4, T2, 0.03), wm, (win[0] + win[1]) / 2, 0.65, zb);
-  put(s, rb(win[1] - win[0], WH - 3.6, T2, 0.03), wm, (win[0] + win[1]) / 2, 3.6 + (WH - 3.6) / 2 - 0.05, zb);
-  put(s, new THREE.PlaneGeometry(win[1] - win[0], 2.3), E(dark ? 0x2c3d7a : 0xffdca8, dark ? 0.9 : 1.1), (win[0] + win[1]) / 2, 2.5, zb - 0.05);
-  for (let x = win[0]; x <= win[1] + 0.01; x += (win[1] - win[0]) / 5) put(s, rb(0.1, 2.3, 0.12, 0.02), M(P.frame), x, 2.5, zb + 0.08);
-  for (const y of [1.35, 3.6]) put(s, rb(win[1] - win[0], 0.1, 0.14, 0.02), M(P.frame), (win[0] + win[1]) / 2, y, zb + 0.08);
-  for (let i = 0; i < 9; i++) { const h = 0.6 + ((i * 37) % 5) * 0.25; put(s, new THREE.PlaneGeometry(0.5, h), M(dark ? 0x1a2350 : 0xf0b98a, { roughness: 1 }), win[0] + 0.5 + i * 0.85, 1.6 + h / 2, zb - 0.1); }
-
-  // The left wall with the door near the front corner (§12.12.4: the Owner and the Approver come in here).
-  const D0 = DOOR.z0, D1 = DOOR.z1, DH = 2.45;
-  const door = G(xl + 0.02, 0, D0 + 0.04);
-  put(s, rb(T2, WH, D0 + RD / 2, 0.04), wm, xl, WH / 2 - 0.05, (-RD / 2 + D0) / 2);
-  put(s, rb(T2, WH, RD / 2 - D1, 0.04), wm, xl, WH / 2 - 0.05, (D1 + RD / 2) / 2);
-  put(s, rb(T2, WH - DH, D1 - D0, 0.02), wm, xl, DH + (WH - DH) / 2 - 0.05, (D0 + D1) / 2);
+  // Three pale wooden cabinets on the back wall, with folders and a trailing plant on top, and the whiteboard with notes.
   {
-    const fr = M(P.frame, { roughness: 0.5 });
-    for (const z of [D0, D1]) put(s, rb(T2 + 0.08, DH, 0.08, 0.02), fr, xl, DH / 2, z);
-    put(s, rb(T2 + 0.08, 0.08, D1 - D0 + 0.08, 0.02), fr, xl, DH, (D0 + D1) / 2);
-    put(s, new THREE.PlaneGeometry(D1 - D0, DH), M(dark ? 0x232634 : 0xdfe6ee, { roughness: 1 }), xl - 0.12, DH / 2, (D0 + D1) / 2, 0, Math.PI / 2);
-    put(door, rb(0.06, DH - 0.06, D1 - D0 - 0.08, 0.02), M(P.wood, { roughness: 0.55 }), 0, DH / 2, (D1 - D0 - 0.08) / 2);
-    put(door, rb(0.05, 1.3, 0.34, 0.02), M(0xcfe3f2, { roughness: 0.1, transparent: true, opacity: 0.6 }), 0.03, 1.55, (D1 - D0) / 2);
-    put(door, new THREE.CylinderGeometry(0.025, 0.025, 0.28, 12), M(0x2a2c34, { metalness: 0.6, roughness: 0.3 }), 0.08, 1.05, D1 - D0 - 0.2);
-    put(s, rb(1.0, 0.02, 1.0, 0.01), M(dark ? 0x3a3446 : 0x6c6570, { roughness: 1 }), xl + 0.7, 0.03, (D0 + D1) / 2);
-    put(s, new THREE.SphereGeometry(0.06, 12, 8), E(0x5fe08a, 3), xl + 0.18, DH + 0.2, (D0 + D1) / 2);
-  }
-
-  // The product's mark on the left wall: a rounded tile with the N and the decision dot cut out, one colour.
-  {
-    const g = G(xl + 0.17, 2.9, -1.6, Math.PI / 2), U = 1.1 / 42, X = (v: number) => (v - 24) * U, Y = (v: number) => -(v - 24) * U;
-    const sh = new THREE.Shape(), h = 0.55, r = 13 * U;
-    sh.moveTo(-h + r, -h); sh.lineTo(h - r, -h); sh.quadraticCurveTo(h, -h, h, -h + r); sh.lineTo(h, h - r); sh.quadraticCurveTo(h, h, h - r, h);
-    sh.lineTo(-h + r, h); sh.quadraticCurveTo(-h, h, -h, h - r); sh.lineTo(-h, -h + r); sh.quadraticCurveTo(-h, -h, -h + r, -h);
-    put(g, new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }), E(dark ? 0xf4f5f7 : 0x16181d, dark ? 0.35 : 0.05), 0, 0, 0);
-    const cut = E(dark ? 0x16181d : 0xf4f5f7, dark ? 0.05 : 0.3), w = 6 * U;
-    const disc = (rr: number) => { const c = new THREE.CylinderGeometry(rr, rr, 0.012, 32); c.rotateX(Math.PI / 2); return c; };
-    const pts: [number, number][] = [[15, 34], [15, 14], [31, 32]];
-    for (let i = 0; i < 2; i++) {
-      const [x1, y1] = pts[i]!, [x2, y2] = pts[i + 1]!, dx = X(x2) - X(x1), dy = Y(y2) - Y(y1);
-      put(g, new THREE.BoxGeometry(Math.hypot(dx, dy), w, 0.012), cut, (X(x1) + X(x2)) / 2, (Y(y1) + Y(y2)) / 2, 0.066, 0, 0, Math.atan2(dy, dx));
+    const g = G(-1.22, 0, FLOOR.back), box = M(dark ? 0xb08a62 : 0xe2cfb0), front = M(dark ? 0xc49a6e : 0xecdcc0, { roughness: 0.75 }), pull = M(0x2a2c34, { roughness: 0.4 });
+    put(g, rb(2.46, 0.72, 0.36, 0.02), box, 0, 2.89, 0.18);
+    for (let i = 0; i < 3; i++) {
+      const x = -0.8 + i * 0.8;
+      put(g, rb(0.76, 0.66, 0.02, 0.01), front, x, 2.89, 0.37);
+      put(g, rb(0.016, 0.22, 0.02, 0.006), pull, x + (i === 0 ? 0.3 : -0.3), 2.8, 0.39);
     }
-    for (const [px, py] of pts) put(g, disc(w / 2), cut, X(px), Y(py), 0.066);
-    put(g, disc(4.6 * U), cut, X(33), Y(15.5), 0.066);
+    [0x3f6fd8, 0xe0a23a, 0x3fae74, 0x8a5bd6].forEach((c, i) => put(g, rb(0.07, 0.3, 0.26, 0.01), M(c, { roughness: 0.7 }), -1 + i * 0.085, 3.4, 0.18));
+    put(g, rb(0.22, 0.16, 0.2, 0.03), M(0xf2ede6), 0.85, 3.33, 0.18);
+    for (let i = 0; i < 5; i++) put(g, new THREE.IcosahedronGeometry(0.09 - i * 0.008, 0), M(0x4f9a52, { flatShading: true }), 0.85 + (i % 2 ? 0.07 : -0.05), 3.42 - i * 0.13, 0.3 + (i ? 0.06 : 0));
   }
-  // The whiteboard with sticky notes.
-  put(s, rb(0.06, 1.3, 2.4, 0.02), M(0xfafafa, { roughness: 0.3 }), xl + 0.18, 2.6, 1.0);
-  for (let i = 0; i < 8; i++) put(s, new THREE.PlaneGeometry(0.26, 0.22), M([0xffd36b, 0xff9f80, 0xa3d977, 0xa9c4ff][i % 4]!), xl + 0.22, 2.9 - Math.floor(i / 4) * 0.4, 0.1 + (i % 4) * 0.55, 0, Math.PI / 2);
+  put(s, rb(2.4, 1.3, 0.06, 0.02), M(0xfafafa, { roughness: 0.3 }), 1.5, 2.6, zb + 0.18);
+  for (let i = 0; i < 8; i++) put(s, new THREE.PlaneGeometry(0.26, 0.22), M([0xffd36b, 0xff9f80, 0xa3d977, 0xa9c4ff][i % 4]!), 0.6 + (i % 4) * 0.55, 2.9 - Math.floor(i / 4) * 0.4, zb + 0.22);
 
   // The wall clock shows the viewer's own time.
   const clock = G(5.5, 3.9, zb + 0.16);
@@ -299,9 +265,10 @@ export function buildRoom(k: Kit): Room {
   const ciLamp = E(0x3a3d46, 4);
   put(s, new THREE.SphereGeometry(0.09, 16, 12), ciLamp, RACK.x, 2.16, RACK.z + 0.25);
 
-  // The QA glass room, right back.
+  // The QA glass room, right back, closed on the east: its one way in is the gap at the front left.
   {
-    const gl = new THREE.MeshPhysicalMaterial({ color: 0xdff4ff, transmission: 0.8, roughness: 0.1, thickness: 0.05, transparent: true, opacity: 0.25 });
+    // Plain see-through glass: a transmission material would draw the whole scene twice a frame.
+    const gl = M(0xdff4ff, { roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false });
     const x0 = GLASS.x0, z0 = GLASS.z1, len = GLASS.x1 - GLASS.x0 - 0.9, dep = GLASS.z1 - GLASS.z0;
     put(s, rb(len, 2.6, 0.04, 0.01), gl, x0 + 0.9 + len / 2, 1.3, z0);
     put(s, rb(0.04, 2.6, dep, 0.01), gl, x0, 1.3, z0 - dep / 2);
@@ -311,38 +278,28 @@ export function buildRoom(k: Kit): Room {
     put(s, rb(0.07, 0.06, dep, 0.01), fr, x0, 2.62, z0 - dep / 2);
     put(s, rb(0.07, 2.6, 0.07, 0.01), fr, x0, 1.3, z0);
     put(s, rb(0.04, 0.5, 1.6, 0.01), M(dark ? 0x5a8cff : 0x4a86e0, { roughness: 0.6 }), x0 + 0.03, 1.5, z0 - 2.5);
+    put(s, rb(0.04, 2.6, dep, 0.01), gl, GLASS.x1, 1.3, z0 - dep / 2);
+    put(s, rb(0.07, 0.06, dep, 0.01), fr, GLASS.x1, 2.62, z0 - dep / 2);
+    for (const z of [z0, GLASS.z0 + 0.03]) put(s, rb(0.07, 2.6, 0.07, 0.01), fr, GLASS.x1, 1.3, z);
   }
 
-  // The right front: a pantry counter with the coffee machine, archive cabinets and a low shelf; plants and the water cooler.
+  // Two archive cabinets against the back wall, the waiting shelf in front, plants, and the idle corners.
   {
-    const g = G(7.3, 0, 2.6, -Math.PI / 2);
-    put(g, rb(3.2, 0.95, 0.7, 0.03), M(0xf4efe8), 0, 0.47, 0);
-    put(g, rb(3.25, 0.06, 0.75, 0.02), M(P.wood, { roughness: 0.5 }), 0, 0.97, 0);
-    put(g, rb(0.4, 0.5, 0.35, 0.04), M(0x2a2b30), -1.0, 1.25, 0);
-    put(g, new THREE.SphereGeometry(0.03, 8, 6), E(0xff6a3a, 3), -1.0, 1.4, 0.18);
-    mug(g, -0.6, 1.0, 0.05); mug(g, -0.45, 1.0, 0.1, 0x4a7fd4);
-    plant(g, 1.2, 1.0, 0, 0.6);
-  }
-  {
-    const g = G(7.4, 0, 0.3, -Math.PI / 2);
-    for (let kk = 0; kk < 2; kk++) {
-      put(g, rb(0.6, 1.4, 0.6, 0.03), M(0xb9bec8, { metalness: 0.3, roughness: 0.5 }), -0.35 + kk * 0.65, 0.7, 0);
-      for (let i = 0; i < 3; i++) put(g, rb(0.4, 0.03, 0.03, 0.01), M(0x555555), -0.35 + kk * 0.65, 0.35 + i * 0.42, 0.31);
+    const g = G(CABINETS.x, 0, CABINETS.z), steel = M(0xb9bec8, { metalness: 0.3, roughness: 0.5 }), pull = M(0x555555);
+    for (let c = 0; c < 2; c++) {
+      put(g, rb(0.6, 1.4, 0.6, 0.03), steel, -0.35 + c * 0.65, 0.7, 0);
+      for (let i = 0; i < 3; i++) put(g, rb(0.4, 0.03, 0.03, 0.01), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
     }
   }
-  { const g = G(3.6, 0, 4.2, Math.PI); put(g, rb(1.6, 1.1, 0.45, 0.03), M(P.wood), 0, 0.55, 0); stack(g, -0.4, 1.12, 0, 2); }
-  plant(s, -7.6, 0, -4.6, 1.1); plant(s, -7.5, 0, 2.75, 1.0); plant(s, 2.2, 0, 4.4, 1.0);
   {
-    const g = G(-1.6, 0, 4.5), wh = M(0xf4f1ec, { roughness: 0.45 }), dk = M(0x2a2c34, { roughness: 0.5 });
-    put(g, rb(0.44, 0.98, 0.42, 0.09), wh, 0, 0.49, 0);
-    put(g, rb(0.36, 0.42, 0.02, 0.04), M(0xd9dbe0, { roughness: 0.5 }), 0, 0.42, -0.205);
-    put(g, rb(0.34, 0.24, 0.06, 0.05), dk, 0, 0.8, -0.2);
-    for (const [xx, col] of [[-0.075, 0x3d8de0], [0.075, 0xe0453a]] as const) put(g, rb(0.06, 0.05, 0.06, 0.02), M(col, { roughness: 0.35 }), xx, 0.88, -0.235);
-    put(g, new THREE.CylinderGeometry(0.15, 0.16, 0.05, 32), wh, 0, 1.0, 0);
-    const bottle = new THREE.LatheGeometry(([[0, 0], [0.04, 0], [0.045, 0.04], [0.07, 0.06], [0.16, 0.12], [0.175, 0.2], [0.172, 0.32], [0.176, 0.44], [0.17, 0.52], [0.12, 0.56], [0, 0.565]] as const).map(([a, b]) => new THREE.Vector2(a, b)), 40);
-    put(g, bottle, new THREE.MeshPhysicalMaterial({ color: 0x9fd4ff, transmission: 0.75, roughness: 0.08, thickness: 0.1, transparent: true, opacity: 0.55 }), 0, 1.015, 0);
-    put(g, new THREE.CylinderGeometry(0.046, 0.046, 0.03, 20), M(0x3d8de0), 0, 1.01, 0);
+    const g = G(WAIT_SHELF.x, 0, WAIT_SHELF.z, WAIT_SHELF.ry);
+    put(g, rb(1.6, 1.1, 0.45, 0.03), M(P.wood), 0, 0.55, 0);
+    put(g, rb(1.5, 0.05, 0.4, 0.01), E(0xff9b30, 1.8), 0, 1.12, 0);
+    stack(g, -0.4, 1.14, 0, 2);
   }
+  for (const [x, z, kk] of [[-7.2, -4.1, 1.1], [-7.5, 2.75, 1], [-10.2, -0.3, 1], [2.2, 4.4, 1], [-1.4, 4.45, 1.1]] as const) plant(s, x, 0, z, kk);
+  const corners = buildCorners(k, { plant, mug });
+
   // Pendant lamps over the back row.
   for (const x of [-4.5, 5.5]) {
     put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.0, 6), M(0x222222), x, 3.9, -3.6);
@@ -376,7 +333,7 @@ export function buildRoom(k: Kit): Room {
   };
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
-    tableChair, door, deskGroup,
+    tableChair, lift: shell.lift, deskGroup,
     materials: [...[...desks.values()].flatMap((d) => [...d.work, ...d.idle]), filmMat, signMat],
     film(who, on) {
       if (on === filming.has(who) || working.has(who)) return;
@@ -388,6 +345,7 @@ export function buildRoom(k: Kit): Room {
       now = t;
       for (const sc of scroll) if (sc.on) sc.t.offset.y = (1 - sc.t.repeat.y) - ((t * sc.speed) % (1 - sc.t.repeat.y));
       tickClock();
+      corners.tick(t);
       if (filming.size) filmMat.color.setHex(FILM[Math.floor(t / 2.5) % FILM.length]!);
       // While the checks run, the console counts through its rows (a loop: the real duration is not known here).
       drawRack(ci, ci === "run" ? Math.floor((t - ciSince) / 2.5) % 3 : 0);

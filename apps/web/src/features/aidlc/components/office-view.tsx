@@ -120,7 +120,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
         onFollowEnd: () => setFollowing(false),
       });
       office.current.show(latest.current.scene, latest.current.speaker);
-      setLoaded("scene");
+      return office.current.ready.then(() => { if (live) setLoaded("scene"); });
     }).catch(() => { if (live) setLoaded("failed"); });
     return () => { live = false; office.current?.dispose(); office.current = null; };
   }, [reduced, gl, dark]);

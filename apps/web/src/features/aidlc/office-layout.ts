@@ -116,7 +116,3 @@ export const OFFICE_ROLE: Record<OfficeWho, DeskRole> = {
   owner: "Owner", approver: "Approver", planner: "Planner", architect: "Architect",
   designer: "Designer", builder: "Builder", security: "Security", qa: "QA",
 };
-
-/** The v2 room's box and door, still drawn by room.ts until it is rebuilt on floor 14 (slice A2). */
-export const ROOM = { w: 16, d: 10 } as const;
-export const DOOR = { z0: 3.35, z1: 4.55 } as const;

@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { DESKS, DOOR, TABLE } from "../office-layout";
+import { DESKS, GUARD, LIFTS, LOBBY, TABLE } from "../office-layout";
 import { DASH, OVERVIEW, autoShot, blend, boxOver, dashShot, deskShot, easeOf, followShot, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
 import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
 import { buildOutside, type Kit } from "./outside";
-import { CAST, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
+import { CAST, makeGuard, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
 import { buildRoom } from "./room";
 import { makeProps, type Props } from "./props";
 import { idleAct, type IdleAct } from "../office-idle";
@@ -19,18 +19,20 @@ import { idleAct, type IdleAct } from "../office-idle";
  * office/ folder is the only place that imports three.js (architecture.test.ts LAZY_LIBS), reached only through import()
  * from OfficeView. It draws what `show(scene)` says and nothing of its own (§12.12.8): who sits where, who works, whose
  * turn it is at the table, the checks' lamp. When a scene moves someone, they get up and walk there by the route of
- * office-walk.ts (the Owner first, the agents once the Owner sits, §12.12.3), people in and out through the door, which
+ * office-walk.ts (the Owner first, the agents once the Owner sits, §12.12.3), people in and out by the lift, which
  * opens for them. The people breathe, blink and type while the canvas is in view; the loop stops while it is off screen
  * or the tab is hidden. Reduced motion never reaches here (OfficeView shows the still).
  */
 export interface Office {
+  /** Settled once the first picture is drawn: until then the canvas is empty and the view shows its loader. */
+  ready: Promise<void>;
   /** Draw this scene; `speaker` (the bubble's) talks and the others at the table turn to them. */
   show(scene: OfficeScene, speaker?: OfficeWho | null): void;
   /** Keep this element over the speaker's head each frame (the HTML bubble), hidden while no one seated speaks. */
   follow(el: HTMLElement | null): void;
   /** Point the camera (§12.12.6): the scene's own shot, a desk's POV, or following the Owner in (the arrival cinematic). */
   aim(focus: Focus): void;
-  /** "Replay arrival": the Owner walks in from the door to their chair again, the camera behind them. */
+  /** "Replay arrival": the Owner walks in from the lift to their chair again, the camera behind them. */
   replay(): void;
   /** Where someone's head (or, out of the room, their desk) is on the canvas, in pixels: the hover card for keyboard focus. */
   where(who: Pickable): { x: number; y: number } | null;
@@ -65,7 +67,7 @@ const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Walking pace, metres per second, and how far apart the agents reach the table after the Owner sits. */
 const PACE = 1.3, SPACING = 0.25;
-const DOOR_AT: Pt = { x: -7.6, z: (DOOR.z0 + DOOR.z1) / 2 };
+const LIFT_AT: Pt = { x: LIFTS[0], z: LOBBY.doors };
 const sameSpot = (a: Spot | null, b: Spot | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Where a scene puts someone: their desk, their chair at the table, the console, or (null) out of the room. */
 function spotFor(w: OfficeWho, place: OfficeScene["who"][OfficeWho]["place"]): Spot | null {
@@ -83,35 +85,40 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Not PCFSoft: three replaces it with this one at the first draw, which throws away every shader compiled before.
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = dark ? 0.9 : 1.15;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Reading back each shader's log stalls the page; only development asks for it.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   renderer.domElement.style.display = "block";
   host.appendChild(renderer.domElement);
 
   const s = new THREE.Scene();
-  s.background = new THREE.Color(dark ? 0x15161b : 0x6a6d76);
+  s.background = new THREE.Color(dark ? 0x15161b : 0xc4def0);
   const pmrem = new THREE.PMREMGenerator(renderer);
   s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   s.environmentIntensity = dark ? 0.15 : 0.35;
   // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas"); aim() moves it (office-camera.ts).
-  const cam = new THREE.PerspectiveCamera(OVERVIEW.fov, 36 / 21.5, 0.1, 200);
+  const cam = new THREE.PerspectiveCamera(OVERVIEW.fov, 36 / 21.5, 0.1, 2500);
   const put = (sh: Shot) => {
     cam.position.set(...sh.pos); cam.lookAt(...sh.look);
-    if (cam.fov !== sh.fov) { cam.fov = sh.fov; cam.updateProjectionMatrix(); }
+    // The city needs depth precision from far away, a desk a near plane at arm's length.
+    const near = Math.hypot(sh.pos[0] - sh.look[0], sh.pos[1] - sh.look[1], sh.pos[2] - sh.look[2]) > 20 ? 2 : 0.1;
+    if (cam.fov !== sh.fov || cam.near !== near) { cam.fov = sh.fov; cam.near = near; cam.updateProjectionMatrix(); }
   };
   put(OVERVIEW);
 
   s.add(new THREE.HemisphereLight(dark ? 0x6a5aa0 : 0xffe8cc, dark ? 0x1a1022 : 0x7a4a3a, dark ? 0.3 : 0.6));
   const key = new THREE.DirectionalLight(dark ? 0x9db0ff : 0xffe0b8, dark ? 0.45 : 2.4);
-  key.position.set(10, 16, 12);
+  key.position.set(14.75, 16, 12); key.target.position.set(4.75, 0, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
   key.shadow.bias = -0.0004;
-  Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 });
-  s.add(key);
+  Object.assign(key.shadow.camera, { left: -19, right: 19, top: 16, bottom: -16, near: 1, far: 60 });
+  s.add(key, key.target);
 
   const kit: Kit = {
     s, dark,
@@ -130,6 +137,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   const room = buildRoom(kit);
   const wall = buildDash(kit);
   const liveMat = kit.E(0x3a3d46, 0);
+  kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
   kit.put(s, new THREE.SphereGeometry(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
 
   // Everyone, as the mockup's figures; a per-person offset keeps them out of step.
@@ -140,6 +148,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     s.add(rig.g);
     people.set(w, { rig, k: i * 1.37, spot: null, walk: null });
   });
+  // The guard by the lifts: not an agent, no card (§12.12.7a).
+  const guard = makeGuard(kit);
+  guard.g.position.set(GUARD.x, 0, GUARD.z); guard.g.rotation.y = GUARD.ry;
   // What an idle agent holds, by person; the poses that hold something (office-idle.ts).
   const props = new Map<OfficeWho, Props>([...people].map(([w, b]) => [w, makeProps(kit, b.rig)] as const));
   const IDLE = new Set<PoseState>(["coffee", "eat", "game", "book", "film", "stretch"]);
@@ -154,14 +165,15 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     g.position.set(p.x, 0, p.z);
     g.rotation.y = sp.kind === "desk" ? DESKS[sp.who].ry : sp.kind === "table" ? Math.atan2(p.x - TABLE.x, p.z - TABLE.z) : 0;
   };
-  /** Send a body to its scene place: from where it sits (or the door, or where it is mid-walk); `arrive` says when it
+  /** Send a body to its scene place: from where it sits (or the lift, or where it is mid-walk); `arrive` says when it
    * may get there at the earliest (seconds from now), so it sets off late enough not to beat the Owner to the table. */
   const send = (b: Body, to: Spot | null, arrive: number, carry: boolean) => {
     const from = b.walk ? b.walk.to : b.spot;
     const path = route(from ?? { kind: "lift" }, to ?? { kind: "lift" });
     if (b.walk) path[0] = { x: b.rig.g.position.x, z: b.rig.g.position.z };
     const len = pathLength(path);
-    b.walk = { path, len, d: 0, wait: b.walk ? 0 : Math.max(0, arrive - len / PACE), to, carry };
+    // A rider steps out once the lift's doors have slid open.
+    b.walk = { path, len, d: 0, wait: b.walk ? 0 : Math.max(from ? 0 : DUR.tween, arrive - len / PACE), to, carry };
   };
   const place = (first: boolean) => {
     // The Owner (and the Approver) first: an agent heading for the table sets off once the Owner would be seated.
@@ -209,11 +221,17 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     // No task on this run: an idle activity at the desk, changing now and then (office-idle.ts).
     return { st: it.place === "desk" && isAgent(w) ? idleAct(w, clock) : "stretch" };
   };
-  // The door opens while someone walks near it and closes behind them.
-  const doorSwing = (dt: number) => {
+  // The lift opens while someone steps out of it or comes near it, and closes behind them (DUR.tween).
+  let open = 0;
+  const lift = (dt: number) => {
     let near = false;
-    for (const b of people.values()) if (b.walk && b.walk.wait <= 0 && Math.hypot(b.rig.g.position.x - DOOR_AT.x, b.rig.g.position.z - DOOR_AT.z) < 1.8) near = true;
-    room.door.rotation.y += ((near ? 1.4 : 0) - room.door.rotation.y) * Math.min(1, dt * 4);
+    for (const b of people.values()) {
+      if (!b.walk) continue;
+      const at = b.walk.wait > 0 ? (b.spot || b.walk.wait > DUR.tween ? null : b.walk.path[0]!) : b.rig.g.position;
+      if (at && Math.hypot(at.x - LIFT_AT.x, at.z - LIFT_AT.z) < 1.2) near = true;
+    }
+    open = Math.max(0, Math.min(1, open + (near ? dt : -dt) / DUR.tween));
+    room.lift(0, open * open * (3 - 2 * open), near);
   };
   // The bubble rides over the speaker's head while they sit or stand at their place.
   const head = new THREE.Vector3();
@@ -307,16 +325,19 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   renderer.domElement.addEventListener("pointerleave", onLeave);
   renderer.domElement.addEventListener("click", onClick);
 
-  let frames = 0, last = 0;
+  // Nothing is drawn until every shader is compiled (off the main thread where the browser can): the compile must not freeze the page.
+  let frames = 0, last = 0, compiled = false, gone = false;
   const frame = (t: number) => {
+    if (!compiled) return;
     const dt = Math.min(0.1, Math.max(0, t - last));
     last = t;
     clock = t;
     outside(t);
     room.tick(t);
+    guard.apply(pose("stand", t, 3.3));
     if (scene) {
       walk(dt);
-      doorSwing(dt);
+      lift(dt);
       for (const w of OFFICE_WHO) {
         const { rig, k } = people.get(w)!;
         if (!rig.g.visible) continue;
@@ -338,7 +359,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
   const loop = () => { raf = requestAnimationFrame(loop); frame(now()); };
   const sync = () => {
-    const run = inView && !document.hidden;
+    const run = compiled && !gone && inView && !document.hidden;
     if (run && !raf) raf = requestAnimationFrame(loop);
     if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
   };
@@ -358,9 +379,10 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   const ro = new ResizeObserver(size);
   ro.observe(host);
   size();
-  sync();
+  const ready = renderer.compileAsync(s, cam).then(() => { if (gone) return; compiled = true; size(); sync(); });
 
   return {
+    ready,
     show(next, said = null) {
       const first = !scene;
       scene = next;
@@ -390,27 +412,33 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
       o.onFollowStart?.();
     },
     dispose() {
+      gone = true;
       cancelAnimationFrame(raf); raf = 0;
       io.disconnect(); ro.disconnect();
       renderer.domElement.removeEventListener("pointermove", onMove);
       renderer.domElement.removeEventListener("pointerleave", onLeave);
       renderer.domElement.removeEventListener("click", onClick);
       document.removeEventListener("visibilitychange", sync);
-      const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(room.materials);
-      s.traverse((x) => {
-        if (!(x instanceof THREE.Mesh)) return;
-        x.geometry.dispose();
-        for (const m of Array.isArray(x.material) ? x.material : [x.material]) materials.add(m);
-      });
-      for (const m of materials) {
-        for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
-        m.dispose();
-      }
-      for (const t of textures) t.dispose();
-      s.environment?.dispose();
-      pmrem.dispose();
-      renderer.dispose();
       renderer.domElement.remove();
+      const free = () => {
+        const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(room.materials);
+        s.traverse((x) => {
+          if (!(x instanceof THREE.Mesh)) return;
+          x.geometry.dispose();
+          if (x instanceof THREE.InstancedMesh) x.dispose();
+          for (const m of Array.isArray(x.material) ? x.material : [x.material]) materials.add(m);
+        });
+        for (const m of materials) {
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+          m.dispose();
+        }
+        for (const t of textures) t.dispose();
+        s.environment?.dispose();
+        pmrem.dispose();
+        renderer.dispose();
+      };
+      // Closed while still compiling: three is polling these materials, so they go once it is done.
+      if (compiled) free(); else void ready.then(free, free);
     },
   };
 }

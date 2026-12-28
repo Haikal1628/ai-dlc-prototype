@@ -26,7 +26,7 @@ const box = (() => {
 })();
 /** The furniture of the idle corners, as half-sizes along and across (PRD §12.12.7a). */
 const CORNER_SIZE: Record<keyof typeof CORNERS, readonly [number, number]> = {
-  arcade: [0.4, 0.35], foosball: [0.4, 0.7], pingpong: [1.37, 0.76], coffee: [1.1, 0.32], water: [0.22, 0.22], reading: [0.65, 0.16],
+  arcade: [0.46, 0.4], foosball: [0.7, 0.42], pingpong: [1.1, 0.6], coffee: [1.35, 0.32], water: [0.22, 0.22], reading: [0.65, 0.16],
 };
 
 /** The fill of each one's figure: an agent in its role colour (--role-*), a person neutral. */

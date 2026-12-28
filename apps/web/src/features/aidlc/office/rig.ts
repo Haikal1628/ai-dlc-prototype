@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Kit } from "./outside";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 /**
@@ -327,4 +328,18 @@ function pose0(state: PoseState, t: number, k: number, o: PoseOpts): Joints {
     J.pitch = 0.32 + 0.03 * Math.sin(t * 0.6 + k); J.yaw = 0.05 * Math.sin(t * 0.3 + k);
   }
   return J;
+}
+
+/** The guard: navy uniform, cap with a badge, a radio on the belt (the mockup's `is`). In the scene, not among the cast. */
+export function makeGuard({ s, M, put, rb }: Kit): Rig {
+  const rig = makeRig({ skin: 0x9a6a48, shirt: 0x1f2a44, collar: "shirt", placket: true, long: true, pants: 0x1a2133, shoes: 0x16161a, kind: "loafer", belt: 0x101114, hair: 0x111111, style: "short" });
+  const navy = M(0x1a2338, { roughness: 0.6 }), brass = M(0xd9b45a, { metalness: 0.6, roughness: 0.35 }), blk = M(0x101114, { roughness: 0.4 });
+  put(rig.head, new THREE.CylinderGeometry(0.225, 0.205, 0.11, 28), navy, 0, 0.19, 0.02);
+  put(rig.head, new THREE.CylinderGeometry(0.23, 0.23, 0.02, 28), blk, 0, 0.14, 0.02);
+  put(rig.head, new THREE.CylinderGeometry(0.15, 0.15, 0.02, 20, 1, false, Math.PI / 2, Math.PI), blk, 0, 0.14, -0.13);
+  put(rig.head, rb(0.06, 0.06, 0.012, 0.01), brass, 0, 0.2, -0.205);
+  put(rig.g, rb(0.07, 0.085, 0.014, 0.012), brass, -0.135, 1.55, -0.205);
+  put(rig.g, rb(0.06, 0.1, 0.04, 0.01), blk, 0.21, 1.04, -0.1);
+  s.add(rig.g);
+  return rig;
 }

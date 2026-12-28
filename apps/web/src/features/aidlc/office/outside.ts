@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { buildCity } from "./city";
+import { buildTower } from "./tower";
 
 /**
- * Around the office (the approved v2 mockup's outside.js): the room is one corner of a floor high up a building, the floors
- * above it lifted off so the room shows. The rest of the building rises behind and to the left, other towers stand around,
- * the street lies far below. Nearly still: a few birds cross; at night some windows and the warning lights are lit.
+ * Around the office: the floors above ours are lifted off so the room shows; the tower goes on below (tower.ts) and stands in
+ * its real neighbourhood (city.ts). Life outside is never about the run: traffic, buses, a few pigeons.
  */
 export interface Kit {
   s: THREE.Scene;
@@ -15,79 +16,9 @@ export interface Kit {
   dark: boolean;
 }
 
-export function buildOutside({ s, M, E, rb, put, G, dark }: Kit): (t: number) => void {
-  const C = dark
-    ? { street: 0x15161b, roof: 0x3a3c44, parapet: 0x4a4c56, plain: 0x2c2f3a, body: [0x2a2d3a, 0x312f42, 0x283139, 0x34303a], glass: 0x1b2030, lit: 0xffd08a }
-    : { street: 0x6a6d76, roof: 0xd9d2c6, parapet: 0xeee6da, plain: 0xe2dace, body: [0xe9e2d6, 0xd9c6e6, 0xc8dcd6, 0xe8c9b8], glass: 0x9fc3e0, lit: 0xbcd8ee };
-  const LOW = -90, FLOOR = 4.4;
-  const flat = (c: number) => M(c, { flatShading: true, roughness: 0.9 });
-  const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
-  // A facade texture: one floor high, three window bays and a slab line; at night some windows lit.
-  const facade = (base: number, seed: number) => {
-    const c = document.createElement("canvas");
-    c.width = 192; c.height = 512;
-    const g = c.getContext("2d")!;
-    g.fillStyle = hex(base); g.fillRect(0, 0, 192, 512);
-    for (let y = 0; y < 4; y++) {
-      for (let x = 0; x < 3; x++) {
-        const r = Math.sin((x + 1) * 12.99 + (y + 1) * 4.13 + seed * 78.2) * 43758.5;
-        g.fillStyle = hex(dark && r - Math.floor(r) > 0.72 ? C.lit : C.glass);
-        g.fillRect(10 + x * 62, y * 128 + 22, 50, 78);
-      }
-      g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(0, y * 128 + 120, 192, 8);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  };
-  const POOL = [0, 1, 2, 3].map((i) => [0, 1, 2].map((j) => facade(C.body[i]!, i * 5 + j)));
-  const faceMat = (i: number, w: number, h: number, j: number, y0: number) => {
-    const t = POOL[i % 4]![j % 3]!.clone();
-    t.needsUpdate = true;
-    t.repeat.set(Math.max(1, Math.round(w / 3.6)), h / FLOOR / 4);
-    t.offset.y = ((y0 + 0.55) / FLOOR / 4) % 1;
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, ...(dark ? { emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 } : {}) });
-  };
-  // A box whose walls are facades; its floors line up with ours (the slab under the room sits at y −0.55).
-  const block = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, i: number, roof = true, plain: number[] = []) => {
-    const w = x1 - x0, d = z1 - z0, h = y1 - y0;
-    const mats: THREE.Material[] = [faceMat(i, d, h, 0, y0), faceMat(i, d, h, 1, y0), roof ? flat(C.roof) : faceMat(i, w, h, 2, y0), flat(C.roof), faceMat(i, w, h, 1, y0), faceMat(i, w, h, 2, y0)];
-    for (const f of plain) mats[f] = flat(C.plain);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    m.receiveShadow = true;
-    s.add(m);
-  };
-  const roofKit = (x: number, z: number, w: number, d: number, top: number, i: number) => {
-    const g = G(x, top, z);
-    put(g, rb(w + 0.3, 0.5, d + 0.3, 0.04), flat(C.parapet), 0, 0.25, 0);
-    put(g, rb(w * 0.3, 1.3, d * 0.3, 0.05), flat(C.parapet), (i % 2 ? 1 : -1) * w * 0.2, 0.65, -d * 0.2);
-  };
-  const street = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), M(C.street, { roughness: 1 }));
-  street.rotation.x = -Math.PI / 2; street.position.y = LOW;
-  s.add(street);
-  // Our building: the floors below the room, and the parts beside and behind it going on up.
-  const BX0 = -22, BZ0 = -17, X1 = 8.0, Z1 = 5.0, TOP = 6 * FLOOR - 0.55;
-  block(BX0, X1, BZ0, Z1, LOW, -0.55, 0, false);
-  block(BX0, X1 + 0.15, BZ0, -5.3, -0.55, TOP, 0, true, [4]);
-  roofKit((BX0 + X1) / 2, (BZ0 - 5.3) / 2, X1 - BX0, -5.3 - BZ0, TOP, 0);
-  block(BX0, -8.3, -5.3, Z1, -0.55, TOP, 0, true, [0]);
-  // Other towers around, some taller than our floor with a warning light.
-  const BLINK: THREE.Mesh[] = [];
-  const tower = (x: number, z: number, w: number, d: number, top: number, i: number) => {
-    block(x - w / 2, x + w / 2, z - d / 2, z + d / 2, LOW, top, i);
-    roofKit(x, z, w, d, top, i);
-    if (top > 14) {
-      const g = G(x, top, z);
-      put(g, new THREE.CylinderGeometry(0.05, 0.05, 3, 6), flat(0x3a3c44), 0, 1.5, 0);
-      BLINK.push(put(g, new THREE.SphereGeometry(0.16, 10, 8), E(0xff4a3a, 3), 0, 3.05, 0));
-    }
-  };
-  const TOWERS: [number, number, number, number, number, number][] = [
-    [30, -26, 14, 14, 30, 1], [33, -4, 12, 12, -10, 2], [34, 16, 14, 12, 8, 3], [16, 26, 14, 12, -18, 2], [-6, 30, 16, 12, -6, 1], [-30, 28, 12, 14, 14, 3],
-    [-40, 4, 12, 14, -24, 2], [-44, -24, 14, 14, 34, 1], [6, -40, 16, 12, 20, 3], [56, 6, 14, 14, 16, 0], [50, 34, 14, 14, -4, 1], [-18, -42, 14, 12, 4, 2],
-  ];
-  for (const a of TOWERS) tower(...a);
+export function buildOutside({ s, M, G, dark }: Kit): (t: number) => void {
+  buildTower({ s, dark });
+  const city = buildCity({ s, dark });
   // A few pigeons: body, head, beak, a fanned tail and two-part wings that flap and glide.
   const bm = (c: number) => M(c, { roughness: 0.85, side: THREE.DoubleSide });
   const shapeGeo = (pts: [number, number][]) => {
@@ -141,7 +72,6 @@ export function buildOutside({ s, M, E, rb, put, G, dark }: Kit): (t: number) =>
       const w = T * 9 + b.i, f = glide ? 0.12 : 0.75 * Math.sin(w), f2 = glide ? 0.05 : 0.55 * Math.sin(w - 0.7);
       for (const x of b.wings) { x.root.rotation.x = x.sd * f; x.tipG.rotation.x = x.sd * f2; }
     }
-    const on = Math.floor(T * 0.8) % 2 === 0;
-    for (const l of BLINK) l.visible = dark ? on : true;
+    city(T);
   };
 }
