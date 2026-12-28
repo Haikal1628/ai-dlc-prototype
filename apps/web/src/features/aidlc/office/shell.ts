@@ -58,9 +58,9 @@ export function buildShell({ s, M, E, rb, put, dark }: Kit): Shell {
     put(s, slab([[a, -rear(a)], [b, -rear(b)], [b, front(b)], [a, front(a)]], 0.08), boards[i % 2]!, 0, -0.06, 0);
   }
 
-  // The back wall, up to the lobby, and its corner post where the glass starts.
+  // The back wall, up to the lobby, and its corner post where the glass starts, flush with the wall: the wall screen hangs over it.
   put(s, rb(LOBBY.x0 - west, H, 0.3, 0.03), wall, (west + LOBBY.x0) / 2, mid, zb);
-  put(s, rb(0.4, H, 0.4, 0.03), wall, west, mid, zb + 0.05);
+  put(s, rb(0.4, H, 0.4, 0.03), wall, west, mid, zb - 0.05);
 
   // The glass half-cylinder: full height at the back, only the low wall in front so the room stays open to the camera.
   const back = arc(2.27, Math.PI * 1.5, 14), low = [...arc(Math.PI / 2, 2.27, 4), ...back.slice(1)];
@@ -117,7 +117,8 @@ export function buildShell({ s, M, E, rb, put, dark }: Kit): Shell {
   return {
     lift(i, open, calling) {
       const c = cars[i]!;
-      c.leaves.forEach((m, k) => { m.position.x = c.x + (k ? 1 : -1) * (0.25 + 0.48 * open); });
+      // Each leaf slides behind the wall and narrows as it goes (two panels, one behind the other), so it never shows past it.
+      c.leaves.forEach((m, k) => { m.position.x = c.x + (k ? 1 : -1) * (0.25 + 0.37 * open); m.scale.x = 1 - 0.44 * open; });
       c.lamp.color.set(calling ? 0xffc070 : 0x4a4c54); c.lamp.emissive.set(0xffc070); c.lamp.emissiveIntensity = calling ? 3.5 : 0;
     },
   };

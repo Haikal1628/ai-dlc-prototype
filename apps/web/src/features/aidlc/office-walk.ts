@@ -13,6 +13,8 @@ type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** `lift`: in the car of the west lift, the only way in and out of floor 14 (§12.12.7a). */
 export type Spot = { kind: "desk"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" } | { kind: "lift" };
 
+/** Walking pace, metres per second. */
+export const PACE = 1.3;
 /** The aisle in front of the back row of desks, the front of the left column, the ring walked round the table. */
 const AISLE_Z = -2.2, LEFT_X = -4.9, RING = 2.4, CLEAR = 2.15;
 /** The glass room's gap (its front wall starts 0.9 m right of its left side), walked through on its middle. */

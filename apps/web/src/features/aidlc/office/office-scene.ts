@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { DESKS, GUARD, LIFTS, LOBBY, TABLE } from "../office-layout";
+import { DESKS, GUARD, LIFTS, LOBBY, TABLE, liftSpot } from "../office-layout";
+import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
 import { DASH, OVERVIEW, autoShot, blend, boxOver, dashShot, deskShot, easeOf, followShot, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
 import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
-import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
+import { PACE, along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
+import { buildCooler } from "./cooler";
 import { buildOutside, type Kit } from "./outside";
 import { CAST, makeGuard, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
 import { buildRoom } from "./room";
@@ -65,9 +67,9 @@ const CAST_OF: Record<OfficeWho, CastKey> = {
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
 const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/** Walking pace, metres per second, and how far apart the agents reach the table after the Owner sits. */
-const PACE = 1.3, SPACING = 0.25;
-const LIFT_AT: Pt = { x: LIFTS[0], z: LOBBY.doors };
+/** How far apart, in seconds, the agents reach the table after the Owner sits. */
+const SPACING = 0.25;
+const CAR = liftSpot(0).inside;
 const sameSpot = (a: Spot | null, b: Spot | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Where a scene puts someone: their desk, their chair at the table, the console, or (null) out of the room. */
 function spotFor(w: OfficeWho, place: OfficeScene["who"][OfficeWho]["place"]): Spot | null {
@@ -77,7 +79,8 @@ function spotFor(w: OfficeWho, place: OfficeScene["who"][OfficeWho]["place"]): S
   return { kind: "desk", who: w as Agent };
 }
 interface Walk { path: Pt[]; len: number; d: number; wait: number; to: Spot | null; carry: boolean }
-interface Body { rig: Rig; k: number; spot: Spot | null; walk: Walk | null }
+/** `riding`: back in the lift's car, seen until its doors have closed. */
+interface Body { rig: Rig; k: number; spot: Spot | null; walk: Walk | null; riding: boolean }
 
 export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEvents): Office {
   const dark = o.dark;
@@ -146,11 +149,12 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     const rig = makeRig(CAST[CAST_OF[w]]);
     rig.g.visible = false;
     s.add(rig.g);
-    people.set(w, { rig, k: i * 1.37, spot: null, walk: null });
+    people.set(w, { rig, k: i * 1.37, spot: null, walk: null, riding: false });
   });
   // The guard by the lifts: not an agent, no card (§12.12.7a).
   const guard = makeGuard(kit);
-  guard.g.position.set(GUARD.x, 0, GUARD.z); guard.g.rotation.y = GUARD.ry;
+  guard.g.rotation.y = GUARD.ry;
+  const cooler = buildCooler(kit);
   // What an idle agent holds, by person; the poses that hold something (office-idle.ts).
   const props = new Map<OfficeWho, Props>([...people].map(([w, b]) => [w, makeProps(kit, b.rig)] as const));
   const IDLE = new Set<PoseState>(["coffee", "eat", "game", "book", "film", "stretch"]);
@@ -169,6 +173,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
    * may get there at the earliest (seconds from now), so it sets off late enough not to beat the Owner to the table. */
   const send = (b: Body, to: Spot | null, arrive: number, carry: boolean) => {
     const from = b.walk ? b.walk.to : b.spot;
+    b.riding = false;
     const path = route(from ?? { kind: "lift" }, to ?? { kind: "lift" });
     if (b.walk) path[0] = { x: b.rig.g.position.x, z: b.rig.g.position.z };
     const len = pathLength(path);
@@ -193,18 +198,27 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     for (const b of people.values()) {
       const wk = b.walk;
       if (!wk) continue;
-      if (wk.wait > 0) { wk.wait -= dt; continue; }
+      if (wk.wait > 0) {
+        wk.wait -= dt;
+        // A rider stands in the car while its doors open.
+        if (!b.spot && wk.wait <= DUR.tween) { b.rig.g.visible = true; b.rig.g.position.set(CAR.x, 0, CAR.z); b.rig.g.rotation.y = Math.PI; }
+        continue;
+      }
+      if (!b.spot && wk.d === 0) greet(b.rig.g);
       wk.d += PACE * dt;
       const at = along(wk.path, wk.d), g = b.rig.g;
       g.visible = true;
       g.position.set(at.x, 0, at.z);
       g.rotation.y += wrap(at.heading - g.rotation.y) * Math.min(1, dt * 10);
-      if (at.done) { b.spot = wk.to; b.walk = null; seat(b); }
+      if (!at.done) continue;
+      b.spot = wk.to; b.walk = null;
+      if (b.spot) seat(b); else b.riding = true;
     }
   };
   // What each body does this frame: walking, standing up to go, or what its place and the scene say.
   const stateOf = (w: OfficeWho): { st: PoseState; yaw?: number; typing?: boolean; carry?: boolean } => {
     const b = people.get(w)!, it = scene!.who[w], sp = b.spot;
+    if (b.riding) return { st: "stand" };
     if (b.walk) return b.walk.wait > 0 ? { st: "stand" } : { st: "walk", carry: b.walk.carry };
     if (sp?.kind === "console") return { st: "console", typing: scene!.ci === "run" };
     if (sp?.kind === "table") {
@@ -221,17 +235,54 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     // No task on this run: an idle activity at the desk, changing now and then (office-idle.ts).
     return { st: it.place === "desk" && isAgent(w) ? idleAct(w, clock) : "stretch" };
   };
-  // The lift opens while someone steps out of it or comes near it, and closes behind them (DUR.tween).
-  let open = 0;
+  // A lift opens while someone steps out of it or comes near it, and closes behind them (DUR.tween).
+  const open = [0, 0];
+  const doors = (i: 0 | 1, near: boolean, dt: number) => {
+    const o = open[i] = Math.max(0, Math.min(1, open[i]! + (near ? dt : -dt) / DUR.tween));
+    room.lift(i, o * o * (3 - 2 * o), near);
+  };
+  const atLift = (i: 0 | 1, p: Pt) => Math.hypot(p.x - LIFTS[i], p.z - LOBBY.doors) < 1.2;
   const lift = (dt: number) => {
     let near = false;
     for (const b of people.values()) {
-      if (!b.walk) continue;
-      const at = b.walk.wait > 0 ? (b.spot || b.walk.wait > DUR.tween ? null : b.walk.path[0]!) : b.rig.g.position;
-      if (at && Math.hypot(at.x - LIFT_AT.x, at.z - LIFT_AT.z) < 1.2) near = true;
+      const wk = b.walk;
+      if (wk && !(wk.wait > 0 && (b.spot || wk.wait > DUR.tween)) && atLift(0, b.rig.g.position)) near = true;
     }
-    open = Math.max(0, Math.min(1, open + (near ? dt : -dt) / DUR.tween));
-    room.lift(0, open * open * (3 - 2 * open), near);
+    doors(0, near, dt);
+    for (const b of people.values()) if (b.riding) {
+      b.rig.g.rotation.y += wrap(Math.PI - b.rig.g.rotation.y) * Math.min(1, dt * 10);
+      if (open[0] === 0) { b.riding = false; b.rig.g.visible = false; }
+    }
+  };
+  // Someone tipped the dispenser over: the water, the cleaner by the east lift, the floor dry again.
+  let spilt: number | null = null, came = false;
+  const spill = (t: number, dt: number) => {
+    const since = spilt === null ? -1 : t - spilt, f = spillAt(since), c = f?.cleaner ?? null;
+    if (spilt !== null && !f) { spilt = null; came = false; }
+    cooler.show(f, since, t);
+    if (c?.act === "walk" && !came) { came = true; greet(cooler.cleaner); }
+    doors(1, !!c && c.act !== "ride" && atLift(1, c), dt);
+  };
+  // The guard: a few steps now and then, and a nod to whoever steps out of a lift.
+  let guest: { g: THREE.Object3D; t0: number } | null = null, round = 0;
+  const greet = (g: THREE.Object3D) => { guest = { g, t0: clock }; };
+  const guardTick = (t: number, dt: number) => {
+    if (guest && t - guest.t0 >= GREET) guest = null;
+    // The round stops while they greet, wherever they are on it.
+    if (!guest) round += dt;
+    const at = guardAt(round), hello = greeting(guest ? t - guest.t0 : -1), walking = at.walking && !guest;
+    let ry = at.ry;
+    if (guest) ry += wrap(Math.atan2(at.x - guest.g.position.x, at.z - guest.g.position.z) - ry) * hello.turn;
+    guard.g.position.set(at.x, 0, at.z);
+    guard.g.rotation.y += wrap(ry - guard.g.rotation.y) * Math.min(1, dt * 10);
+    const J = pose(walking ? "walk" : "stand", walking ? t * 0.75 : t, 3.3);
+    if (!walking) {
+      J.pitch = hello.nod; J.roll = 0.025 * Math.sin(t * 0.8);
+      if (hello.talk) J.mouth = 0.3 * Math.abs(Math.sin(t * 9));
+      // Hands behind the back.
+      for (const sd of [-1, 1] as const) { J.el[sd] = [sd * 0.33, 1.26, 0.1]; J.wr[sd] = [sd * 0.12, 1.02, 0.2]; }
+    }
+    guard.apply(J);
   };
   // The bubble rides over the speaker's head while they sit or stand at their place.
   const head = new THREE.Vector3();
@@ -317,6 +368,8 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   const onLeave = () => { if (hovered) { hovered = null; o.onHover?.(null, null); } renderer.domElement.style.cursor = ""; };
   const onClick = (e: PointerEvent) => {
     const w = hit(e);
+    // hit() left the ray set: the dispenser, when nobody stands before it.
+    if (!w && ray.intersectObject(cooler.root, true).length) { spilt ??= clock; return; }
     if (!w) return;
     if (w === "owner" && owner.walk && owner.walk.wait <= 0) { focus = { kind: "follow" }; move = null; o.onFollowStart?.(); return; }
     o.onPick?.(w);
@@ -334,7 +387,8 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     clock = t;
     outside(t);
     room.tick(t);
-    guard.apply(pose("stand", t, 3.3));
+    spill(t, dt);
+    guardTick(t, dt);
     if (scene) {
       walk(dt);
       lift(dt);

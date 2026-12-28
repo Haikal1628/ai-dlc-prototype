@@ -176,20 +176,6 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
       put(s, new THREE.TorusGeometry(0.13, 0.012, 8, 24), steel, lx, 0.3, -2.2, Math.PI / 2);
     }
   }
-  // The gallon dispenser, its taps towards the room.
-  {
-    const { x: wx, z: wz, ry } = CORNERS.water, g = G(wx, 0, wz, ry), shell = M(0xf4f1ec, { roughness: 0.45 }), dk = M(0x2a2c34, { roughness: 0.5 });
-    put(g, rb(0.44, 0.98, 0.42, 0.09), shell, 0, 0.49, 0);
-    put(g, rb(0.36, 0.42, 0.02, 0.04), M(0xd9dbe0, { roughness: 0.5 }), 0, 0.42, -0.205);
-    put(g, rb(0.34, 0.24, 0.06, 0.05), dk, 0, 0.8, -0.2);
-    for (const [tx, c] of [[-0.075, 0x3d8de0], [0.075, 0xe0453a]] as const) put(g, rb(0.06, 0.05, 0.06, 0.02), M(c, { roughness: 0.35 }), tx, 0.88, -0.235);
-    put(g, cyl(0.15, 0.16, 0.05, 32), shell, 0, 1.0, 0);
-    const lathe = (pts: readonly (readonly [number, number])[]) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 40);
-    put(g, lathe([[0, 0], [0.04, 0], [0.045, 0.04], [0.07, 0.06], [0.16, 0.12], [0.175, 0.2], [0.172, 0.32], [0.176, 0.44], [0.17, 0.52], [0.12, 0.56], [0, 0.565]]),
-      M(0x9fd4ff, { roughness: 0.08, transparent: true, opacity: 0.5 }), 0, 1.015, 0);
-    put(g, cyl(0.046, 0.046, 0.03, 20), M(0x3d8de0), 0, 1.01, 0);
-  }
-
   // Table tennis: a blue top with white lines, the net, two bats and a ball at rest.
   {
     const { x: tx, z: tz } = CORNERS.pingpong, g = G(tx, 0, tz), line = M(0xf4f5f7, { roughness: 0.6 });
