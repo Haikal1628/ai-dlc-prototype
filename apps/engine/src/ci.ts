@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectEnv, sh, type Ran } from "./proc";
@@ -33,12 +33,17 @@ const endedBy = (r: Ran, limitMs: number): string[] =>
  * `signal`: a person stopped the work, so the command at work ends and none follows; what is returned is then no result.
  */
 export async function runCi(dir: string, cfg: ProjectConfig, limitMs = LIMIT_MS, signal?: AbortSignal): Promise<CiRun> {
-  const env = projectEnv(mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-")));
+  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-")), env = projectEnv(home);
   const commands: CiCommand[] = [];
-  for (const cmd of cfg.ci) {
-    const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true, signal });
-    commands.push({ command: cmd.join(" "), exit: r.exit, ms: r.ms, tail: [...r.out.trim().split(/\r?\n/).slice(-20), ...endedBy(r, limitMs)].join("\n").trim() });
-    if (r.exit !== 0) break;
+  try {
+    for (const cmd of cfg.ci) {
+      const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true, signal });
+      commands.push({ command: cmd.join(" "), exit: r.exit, ms: r.ms, tail: [...r.out.trim().split(/\r?\n/).slice(-20), ...endedBy(r, limitMs)].join("\n").trim() });
+      if (r.exit !== 0) break;
+    }
+  } finally {
+    // A package manager keeps its downloads there; a program that would not stop may still hold a file of it open.
+    try { rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the system's own temp folder */ }
   }
   return { pass: commands.every((c) => c.exit === 0), ms: commands.reduce((n, c) => n + c.ms, 0), commands };
 }

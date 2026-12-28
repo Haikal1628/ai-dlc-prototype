@@ -26,6 +26,7 @@ import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
 import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
+import { afterChecks, cleanIgnored, dropIgnored, ignoredIn } from "./leftovers";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
@@ -220,6 +221,8 @@ export class Engine {
     if (this.o.worktrees) await freeLocks(wd, branch(id));
     await git(wd, "reset", "-q", "--hard");
     await git(wd, "clean", "-q", "-fd");
+    // Ignored files too in the run's own folder; the project's own working copy may hold a person's (`.env`, a build).
+    if (this.o.worktrees) await cleanIgnored(wd);
     await git(wd, "checkout", "-q", branch(id));
     await this.o.onPrepared?.(id, wd);
   }
@@ -464,8 +467,13 @@ export class Engine {
       const stopped = await this.openPages(s, ci, cfg.browser?.entry);
       return { ci, stopped: stopped ?? (await this.tryDeploy(s, ci, base)) };
     });
+    // What the checks left in the folder is no part of the change: it passed no gate.
+    await afterChecks(this.wd(s.run.id), s.base, base, ci.pass && !this.stopped);
     // Cut off: no round, whatever it says. The checks cost nothing, so all of them run again once the run goes on.
-    if (this.stopped) return undo(this.wd(s.run.id), base);
+    if (this.stopped) return;
+    // The Software Engineer cannot see why a file it wrote is missing: said where it reads what failed.
+    const last = ci.commands.at(-1);
+    if (!ci.pass && s.leftOut?.length && last) last.tail = `${last.tail}\nThe project's .gitignore leaves these files out, so they are not part of the change and were not there: ${s.leftOut.slice(0, 20).join(", ")}.`.trim();
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
@@ -602,6 +610,8 @@ export class Engine {
     const photos = readPhotos(wd, input.runDir, planned), placed = placePhotos(wd, photos);
     if (placed.length) this.push(s, "Orchestrator", "step", "Photos put in the project", `As the approved plan says: ${placed.map((p) => `${p.from} to ${p.to}`).join(", ")}.`);
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
+    // What git ignores there now: anything more after the step is the agent's, and the gate would not see it.
+    const began = this.o.worktrees ? Date.now() : 0, had = await ignoredIn(wd);
     const t0 = performance.now();
     let out: AgentOut;
     let done: number;
@@ -638,6 +648,8 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
+    const unseen = await dropIgnored(wd, had, began, !!this.o.worktrees);
+    if (actor === "Builder") s.leftOut = unseen;
     placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
     let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, from: s.base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     // A plan whose photos cannot be put in the project is refused before a person reads it (B8), never found out after.

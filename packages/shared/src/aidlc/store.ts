@@ -35,6 +35,8 @@ export interface RunRecord<Ci = unknown, Qa = unknown> {
   relock?: boolean;
   /** The agent that finished last and the files it handed over (for the next agent's handoff event, PRD §4.5.3). */
   handed?: { agent: Agent; files: string[] } | null;
+  /** What the Software Engineer wrote in its last step where the project's .gitignore keeps git from seeing it: thrown away, and named when the checks fail. */
+  leftOut?: string[];
   /** The event log exported with the evidence bundle at G2: up to which event, and its sha256. */
   exported: { seq: number; sha256: string } | null;
   /** A run imported from an engine log (read-only): where it came from and the stage its events show, or why none. */

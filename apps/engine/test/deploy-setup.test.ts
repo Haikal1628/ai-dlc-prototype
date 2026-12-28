@@ -204,9 +204,10 @@ describe("a project from no deploy settings to a live app", () => {
   });
 
   test("settings that start the app only where it was built go back to the Software Engineer with the reason, before QA and the approval", async () => {
-    // The plan's own test is green: it runs in the folder where the package is, which git does not hold.
-    const p = await project("back"), first = { "src/serve.ts": needsIt, [itsFile]: "module.exports = 1;" };
-    const e = p.engine({ good: p.good, builds: [first, {}] });
+    // The plan's own test is green: it runs in the folder where the package is installed, which git does not hold.
+    const p = await project("back");
+    put(p.dir, { [itsFile]: "module.exports = 1;" });
+    const e = p.engine({ good: p.good, builds: [{ "src/serve.ts": needsIt }, {}] });
     let r = await e.advance((await e.submit(RINA, TASK.title, TASK.text)).id);
     await e.decideG1(r.id, RINA, "approve", "");
     r = await e.advance(r.id);
