@@ -1,6 +1,7 @@
 import { cn } from "@starterkit/ui/lib/cn";
 import { useT } from "../i18n/lang";
 import { CABINETS, CONSOLE, CORNERS, DESKS, FLOOR, GLASS, LIFTS, LOBBY, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, tableSeat } from "../office-layout";
+import { stageText } from "../office-nav";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { isDesk, type FolderAt } from "../office-story";
 
@@ -63,7 +64,7 @@ export function OfficeStill({ scene, folder, className }: { scene: OfficeScene; 
     // drawn back to front, so a nearer figure covers a farther one
     .sort((a, b) => a.at.x + a.at.z - (b.at.x + b.at.z));
   return (
-    <svg role="img" aria-label={t("office.picture", { stage: t(`office.stage.${scene.stage}`) })} data-slot="office-still" data-stage={scene.stage}
+    <svg role="img" aria-label={t("office.picture", { stage: stageText(t, scene) })} data-slot="office-still" data-stage={scene.stage}
       viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className={cn("block h-auto w-full", className)}>
       <polygon points={floor} className="fill-tray stroke-line" />
       <polygon points={wall(iso(FLOOR.cx, FLOOR.back), iso(LOBBY.x0, FLOOR.back))} className="fill-sheet stroke-line" />

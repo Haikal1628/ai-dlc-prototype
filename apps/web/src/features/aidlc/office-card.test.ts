@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { costBy, officeCard, officeDetail } from "./office-card";
+import { costBy, officeCard, officeDetail, officeStatus } from "./office-card";
 import { networkOf, type Desk, type Network } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeScene } from "./office-model";
@@ -65,6 +65,16 @@ describe("the card of whoever was chosen (PRD 12.12.7, 1.06)", () => {
     const n: Network = { ...net, columns: net.columns.map((c) => c.map((d) => (d.id === "qa" ? { ...d, state: "unassigned" as const } : d))) };
     expect(desk(n, "qa").state).toBe("unassigned");
     expect(detail("qa", { net: n, cost: 0 })).toMatchObject({ rows: [], work: false, tone: "idle" });
+  });
+  it("one turned off for the project says that, as the 2D network does", () => {
+    const n: Network = { ...net, columns: net.columns.map((c) => c.map((d) => (d.id === "designer" ? { ...d, state: "unassigned" as const, off: true } : d))) };
+    expect(officeDetail(t, { ...scene, who: { ...scene.who, designer: { place: "desk", doing: "idle" } } }, "designer", { net: n, now: "" })).toMatchObject({ doing: t("net.doing.off"), rows: [], work: false });
+  });
+  it("nobody works: whoever had the step is waiting, not working; the others keep their own words", () => {
+    expect(officeStatus(t, net, null).builder).toMatch(/^Working/);
+    const held = officeStatus(t, net, "workerOff");
+    expect(held.builder).toBe("Waiting");
+    expect({ ...held, builder: "" }).toEqual({ ...officeStatus(t, net, null), builder: "" });
   });
   it("without a run, says they are free", () => {
     expect(officeDetail(t, scene, "qa", { now: "" })).toMatchObject({ doing: "No request needs them right now.", rows: [], work: false });

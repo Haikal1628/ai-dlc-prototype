@@ -82,6 +82,26 @@ describe("officeOf: the storyboard stage from the run's step", () => {
   });
 });
 
+describe("nobody works on the request: it waits for its turn, or the worker is off", () => {
+  const held = (at: StepKey | null, why: "queued" | "workerOff", o: { stopped?: boolean } = {}) => { const steps = flow(at, o); return officeOf(steps, networkOf(steps, L()), { held: why }); };
+  const all = (s: OfficeScene) => Object.values(s.who);
+  it("no one is at work, at the console or gathered, and the checks' lamp doesn't blink", () => {
+    for (const why of ["queued", "workerOff"] as const) for (const at of ["triage", "planning", "building", "ci", "qa", "merge"] as const) {
+      const s = held(at, why);
+      expect(s.held, at).toBe(why);
+      expect(all(s).filter((w) => w.doing === "work" || w.place === "console" || w.place === "table"), `${why} ${at}`).toEqual([]);
+      expect([s.ci === "run", s.table], at).toEqual([false, "dim"]);
+    }
+  });
+  it("whoever had the step is free while the request queues, and waits at their desk while the worker is off", () => {
+    expect(held("building", "queued").who.builder).toEqual({ place: "desk", doing: "idle" });
+    expect(held("building", "workerOff").who.builder).toEqual({ place: "desk", doing: "wait" });
+  });
+  it("a person's turn, a pause and an end need no one at work: they stay as they are", () => {
+    for (const [at, o] of [["g1", {}], ["g2", {}], ["ci", { stopped: true }], [null, {}]] as const) expect(held(at, "workerOff", o)).toEqual({ ...office(at, o), held: null });
+  });
+});
+
 describe("office layout: one seat each, none on another", () => {
   it("a decision being applied (the worker's merge or test lock) is no one's turn: the merge is the release stage", () => {
     const steps = flow("g2"), net = networkOf(steps, L());
@@ -94,6 +114,14 @@ describe("office layout: one seat each, none on another", () => {
     expect(locking.chair).toBeNull();
     expect(locking.who.owner.place).toBe("out");
     expect(officeOf(steps, net, { applying: null }).chair).toBe("approver");
+  });
+
+  it("paused while a merge or a test lock still waits: the person's turn is back, their chair lit (Haikal, 28 Dec)", () => {
+    for (const applying of ["merge", "lock"] as const) {
+      const steps = flow("g2", { stopped: true }), s = officeOf(steps, networkOf(steps, L()), { applying });
+      expect([s.stage, s.table, s.turn !== null, s.chair]).toEqual(["parked", "turn", true, s.turn]);
+      expect(s.who[s.turn!]).toEqual({ place: "table", doing: "wait" });
+    }
   });
 
   it("desk seats and table chairs are each at least 0.5 m apart", async () => {

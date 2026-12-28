@@ -1,7 +1,9 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Agent, ParkCause, RunState, Verdict } from "@starterkit/shared/aidlc/run";
 import { TOOK_OVER } from "@starterkit/shared/aidlc/desks";
+import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { T } from "./i18n";
+import { liveWords } from "./live-words";
 import { titleWords } from "./title-words";
 import type { Network } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
@@ -142,7 +144,18 @@ export interface Told {
   /** The lines people and the checks say while something is handed over, by seq (storyLines). */
   lines: Record<number, string>;
   /** The release lamp's line, once there is one. */
-  release: { seq: number; text: string } | null;
+  release: { key: string; text: string } | null;
+}
+/**
+ * The release lamp once the change is live: how that version is doing now, as the worker last saw it, in the words of the
+ * page's "In production" (live-words.ts). Dark by a person's choice, red when it is not well. Null when nobody has looked:
+ * the log's own word stays. `key`: the same while the state is the same, however long ago it says.
+ */
+export function releaseNow(t: T, d: Partial<Pick<AidlcRunDetailDto, "liveCheck" | "liveOff">> | undefined, now: number): { lamp: "live" | "down" | "off"; key: string; text: string } | null {
+  const check = d?.liveCheck ?? null, off = d?.liveOff ?? null, words = liveWords(t, check, now, off);
+  if (!words) return null;
+  const lamp = words.bad ? "down" : off || check?.why === "off" ? "off" : "live";
+  return { lamp, key: `${lamp}:${check?.why ?? ""}:${off?.at ?? check?.since}`, text: words.text };
 }
 export function tellOf(t: T, run: RunState, log: readonly RunEvent[], net: Network, scene: OfficeScene): Told | null {
   if (!log.length) return null;
@@ -150,6 +163,6 @@ export function tellOf(t: T, run: RunState, log: readonly RunEvent[], net: Netwo
   const at = scene.release === "off" ? null : releaseEvent(log);
   return {
     story, tag: folderTag(t, story, net, { parked: scene.stage === "parked", cause: run.parkCause }), table: tableWords(t, run, scene),
-    lines: storyLines(t, log, story), release: at ? { seq: at.seq, text: titleWords(t, at.title).text } : null,
+    lines: storyLines(t, log, story), release: at ? { key: String(at.seq), text: titleWords(t, at.title).text } : null,
   };
 }

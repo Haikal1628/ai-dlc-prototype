@@ -16,7 +16,7 @@ import { useT } from "../i18n/lang";
 import { deskRole, type Network } from "../network";
 import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
 import { dashOf } from "../office-dash";
-import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
+import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
 import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE, type Corner } from "../office-layout";
 import { PLACES, type PlaceState } from "../office-idle";
@@ -47,6 +47,7 @@ const ROLE_DOT: Record<OfficeWho, string> = {
 const TAG: Record<FolderTag["tone"], string> = { wait: "bg-degraded-mark", down: "bg-down-mark", ok: "bg-healthy-mark" };
 /** The checks' rack and the release lamp, when a line of theirs is shown. */
 const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark" };
+const LAMP: Record<OfficeScene["release"], string> = { off: "bg-unknown-mark", live: "bg-healthy-mark", back: "bg-down-mark", down: "bg-down-mark" };
 /** Both bars: 40 px high, the same corners, one flat surface. */
 const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay";
 /** One line under the title, only for what needs someone or a way back. */
@@ -125,7 +126,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [handing, setHanding] = useState<Say | null>(null);
   const talk = bubbleOf(scene, said), speaker = talk?.who ?? null;
   const line = handing && told?.lines[handing.seq], bubble: Spoken | null = line ? { who: handing.who, text: line, key: `say:${handing.seq}` }
-    : handing ? null : talk ?? (told?.release ? { who: "release", text: told.release.text, key: `release:${told.release.seq}` } : null);
+    : handing ? null : talk ?? (told?.release ? { who: "release", text: told.release.text, key: `release:${told.release.key}` } : null);
   const latest = useRef<(() => void) | null>(null);
   useEffect(() => {
     latest.current = pending ? null : () => office.current?.show(scene, { run, speaker, story: told?.story, tag: told?.tag });
@@ -166,7 +167,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const opener = useRef<HTMLElement | null>(null), fullBtn = useRef<HTMLButtonElement>(null);
   // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
   const home = useAidlcHomeData();
-  const dash = dashOf(t, home.data ?? null, { title, project, stage: scene.stage, cost });
+  const dash = dashOf(t, home.data ?? null, { title, project, stage: scene.stage, held: scene.held, cost });
   const dashKey = JSON.stringify(dash);
 
   const toOffice = () => { office.current?.aim({ kind: "auto" }); setCamera(null); };
@@ -286,7 +287,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   return (
     <section ref={setRoot} data-slot="office" data-mode={mode} data-full={full || undefined} aria-labelledby="office-stage" className="relative size-full overflow-hidden bg-tray">
       <div className="sr-only">
-        <h3 id="office-stage">{t(`office.stage.${scene.stage}`)}</h3>
+        <h3 id="office-stage">{stageText(t, scene)}</h3>
         <p aria-live="polite">{t("net.now")} · {narration}</p>
       </div>
       <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
@@ -431,6 +432,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
         {talk && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, talk.who)} · {talk.text}</p>}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
+        {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>
 
       {card && !full && camera !== "dash" && (
@@ -455,7 +457,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 type Speaker = OfficeWho | "rack" | "release";
 interface Spoken { who: Speaker; text: string; key: string }
 const nameOf = (t: T, who: Speaker): string => who === "rack" ? t("net.role.CI") : who === "release" ? t("office.release") : deskRole(t, { role: OFFICE_ROLE[who] });
-const dotOf = (who: Speaker, scene: OfficeScene): string => who === "rack" ? CI[scene.ci] : who === "release" ? (scene.release === "back" ? "bg-down-mark" : "bg-healthy-mark") : ROLE_DOT[who];
+const dotOf = (who: Speaker, scene: OfficeScene): string => who === "rack" ? CI[scene.ci] : who === "release" ? LAMP[scene.release] : ROLE_DOT[who];
 const folderPlace = (t: T, at: FolderAt): string => isDesk(at) ? t("office.folder.desk", { who: deskRole(t, { role: OFFICE_ROLE[at] }) }) : t(`office.folder.${at}`);
 
 /** The bubble over a speaker's head: their role with its dot, then the line, typed one word after another (CSS only). */

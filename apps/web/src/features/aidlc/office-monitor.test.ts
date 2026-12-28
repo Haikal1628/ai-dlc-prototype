@@ -129,6 +129,10 @@ describe("who shows what", () => {
     expect([page!.live, page!.typing, beside!.live].some(Boolean)).toBe(false);
     expect(JSON.stringify([page, beside])).not.toContain("bun test");
   });
+  it("nobody works on the request: the last work stays, nothing is typed", () => {
+    const w = { ...work(building(), [], ["Running bun test"]), held: true };
+    for (const m of monitorsOf(t, "builder", w) ?? []) expect([m.live, m.typing ?? false]).toEqual([false, false]);
+  });
   it("one at work with nothing recorded says it just started, in both languages", () => {
     const at = designing(), bare = { run: at, log: [], blocks: [] };
     expect(lines(monitorsOf(t, "designer", bare)![1])).toEqual([t("work.justStarted")]);
@@ -149,6 +153,12 @@ describe("the rack's console (M6)", () => {
   it("a round the log has not closed says what the run says of it", () => {
     expect(rackOf(t, work(atCi(), [cmd("bun test", 1)]).log, "fail", 3).side).toBe(t("work.ci.result.failed"));
   });
+  it("a round cut off, with nobody at work: what it had so far, and never running", () => {
+    const m = rackOf(t, work(atCi(), [cmd("bun test", 0)]).log, "off", 3), none = rackOf(t, work(atCi()).log, "off", 3);
+    expect([m.side, m.live, m.typing]).toEqual([undefined, false, false]);
+    expect(lines(m).join()).toContain("bun test");
+    expect(lines(none)).toEqual(["Checks not run yet"]);
+  });
   it("running with nothing back yet: one line that says so, with a cursor; never run: it says that", () => {
     expect(rackOf(t, work(atCi()).log, "run", 3)).toMatchObject({ typing: true, rows: [{ dot: "busy" }] });
     expect(lines(rackOf(t, work(building()).log, "off", 3))).toEqual(["Checks not run yet"]);
@@ -160,6 +170,10 @@ describe("an agent at work on another request (M10)", () => {
   it("is found by whose turn it is there; the run on screen and one that waits for a person count for nobody", () => {
     expect(elsewhereOf([row("a", 1, building()), row("b", 2, start()), row("c", 3, atG1()), row("d", 4, atQa()), row("e", 5, { ...building() })], "a"))
       .toEqual({ planner: expect.objectContaining({ runId: "b", number: 2 }), qa: expect.objectContaining({ runId: "d" }), builder: expect.objectContaining({ runId: "e" }) });
+  });
+  it("a request that waits for its turn has nobody at work", () => {
+    const r = atQa(), queued = { ...r, log: [...r.log, { actor: "Orchestrator", title: "Queued", text: "Waiting.", at: 99 }] } as RunState;
+    expect(elsewhereOf([row("d", 4, queued)], "a")).toEqual({});
   });
   it("shows at work at their desk only when this run has nothing for them", () => {
     const scene = tell(building()).scene, away = elsewhereOf([row("d", 4, atQa()), row("e", 5, building())], "a"), next = withElsewhere(scene, away);

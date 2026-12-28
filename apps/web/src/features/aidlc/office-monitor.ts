@@ -76,6 +76,8 @@ export interface MonitorWork {
   blocks: readonly TermBlock[];
   /** The kinds of work on the Software Engineer's desk (pesanan C3), in words. */
   fields?: string | null;
+  /** Nobody works on the run now: every screen keeps its last work. */
+  held?: boolean;
 }
 
 const text = (s: string, ink: Ink = "ink"): Part => ({ text: s.replace(/\t/g, "  "), ink });
@@ -225,7 +227,7 @@ function atWork(t: T, w: MonitorWork, role: Role): Monitor {
  * keeps the wallpaper. `at` in the run's own words (`turnOf`) says who works now: only their screens move.
  */
 export function monitorsOf(t: T, who: OfficeAgent, w: MonitorWork): readonly Monitor[] | null {
-  const turn = turnOf(w.run), live = !!turn && DESK_OF_ROLE[turn] === who, role = live ? turn : ROLE[who];
+  const turn = w.held ? null : turnOf(w.run), live = !!turn && DESK_OF_ROLE[turn] === who, role = live ? turn : ROLE[who];
   if (!live && !w.log.some((e) => e.actor === role && e.title !== "Step started")) return null;
   const mine = live ? w : { ...w, blocks: [] };
   if (who === "qa") return [qaOf(t, mine, live)];
@@ -244,24 +246,28 @@ export function rackOf(t: T, log: readonly RunEvent[], ci: OfficeScene["ci"], ma
   const rounds = ciRounds(log), end = rounds.at(-1), running = ci === "run", open = running && end?.result !== "running";
   const round = open ? { n: rounds.length + 1, result: "running" as const, checks: [] } : end;
   if (!round) return { look: "rack", id: "rack:none", title: t("net.role.CI"), rows: [plain(t("office.ci.off"))] };
+  // Cut off (the worker stopped, or a person paused the run): neither running nor judged.
+  const cut = round.result === "running" && ci === "off";
   const rows: Row[] = round.checks.flatMap((c): Row[] => [
     { dot: c.exit == null ? "busy" : c.exit === 0 ? "pass" : "fail", parts: [text(t(`work.ci.kind.${c.kind}`), "strong"), text(`  ${c.command}`, "mute")], end: text(result(t, c), c.exit ? "fail" : "mute") },
     ...(c.exit ? c.lines.filter((l) => l.trim()).slice(-4).map((l): Row => ({ size: "small", parts: masked(t, l, outputTone(l) === "fail" ? "fail" : "mute") })) : []),
   ]);
   if (running) rows.push({ dot: "busy", parts: [text(t("office.ci.run"))] });
-  else if (!rows.length) rows.push(plain(t("work.ci.noCommands")));
+  else if (!rows.length) rows.push(plain(t(cut ? "office.ci.off" : "work.ci.noCommands")));
   return { look: "rack", id: `rack:${round.n}`, title: max != null && round.n <= max ? t("work.ci.round", { n: round.n, max }) : t("work.ci.roundN", { n: round.n }),
-    side: t(`work.ci.result.${running ? "running" : round.result === "running" && ci !== "off" ? ci === "pass" ? "passed" : "failed" : round.result}`), rows, typing: running, live: running, at: "end" };
+    ...(cut ? {} : { side: t(`work.ci.result.${running ? "running" : round.result === "running" ? ci === "pass" ? "passed" : "failed" : round.result}`) }), rows, typing: running, live: running, at: "end" };
 }
 
 /** The work an agent does on another run than the one on screen (§12.12.7: it shows at work there, not at rest). */
 export interface Elsewhere { runId: string; spaceId: string; number: number; title: string; /** What was asked for, in the requester's words. */ text: string; project: string; role: Role }
 export type AllElsewhere = Partial<Record<OfficeAgent, Elsewhere>>;
+/** The run waits for its turn, so nobody works on it: its last event says so (home-runs.ts `dotState`; a row keeps that one). */
+export const queuedNow = (run: Pick<RunState, "log">): boolean => run.log?.at(-1)?.title === "Queued";
 /** Who works on another run now, by desk; the first run listed for each. `shown`: the run on screen. */
 export function elsewhereOf(rows: readonly AidlcRequestRowDto[], shown: string | null): AllElsewhere {
   const out: AllElsewhere = {};
   for (const x of rows) {
-    const run = x.run as unknown as RunState, role = x.id === shown ? null : turnOf(run), who = role && DESK_OF_ROLE[role];
+    const run = x.run as unknown as RunState, role = x.id === shown || queuedNow(run) ? null : turnOf(run), who = role && DESK_OF_ROLE[role];
     if (who) out[who] ??= { runId: x.id, spaceId: x.spaceId, number: x.number, title: x.title, text: run.text, project: x.projectName, role };
   }
   return out;

@@ -1,7 +1,7 @@
 import type { T } from "./i18n";
-import { deskRole, edgesOf, type Desk, type DeskState, type Network } from "./network";
+import { deskRole, deskStatus, edgesOf, type Desk, type DeskState, type Network } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
-import type { OfficeDoing, OfficeScene, OfficeWho } from "./office-model";
+import { OFFICE_WHO, type Held, type OfficeDoing, type OfficeScene, type OfficeWho } from "./office-model";
 import { usdText } from "./usd";
 
 type Scene = Pick<OfficeScene, "who" | "turn">;
@@ -55,7 +55,13 @@ function doingOf(t: T, d: Desk, net: Network, now: string, role: (id: string) =>
   if (ON.includes(d.state)) return now;
   if (d.sentBack?.by) return t("net.doing.passedBack", { who: role(d.sentBack.by) });
   if (d.again || d.sentBack) return t("net.doing.ranBefore");
-  return d.state === "todo" && net.ended ? t("net.doing.notReached") : t(`net.doing.${d.state as "done"}`);
+  return d.state === "todo" && net.ended ? t("net.doing.notReached") : t(`net.doing.${d.off ? "off" : (d.state as "done")}`);
+}
+
+/** Each one's status in the card and the roster: their desk's words with its counter, as the network says them; whoever has the step while nobody works is waiting. */
+export function officeStatus(t: T, net: Network, held: Held | null | undefined): Partial<Record<OfficeWho, string>> {
+  const desks = new Map(net.columns.flat().map((d) => [d.id, d] as const));
+  return Object.fromEntries(OFFICE_WHO.flatMap((w) => { const d = desks.get(w); return d ? [[w, held && d.state === "working" && !d.sentBack ? upper(t("office.doing.wait")) : deskStatus(t, d)]] : []; }));
 }
 
 /** What each agent has cost on a run, from its log. */

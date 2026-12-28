@@ -1,7 +1,7 @@
 import type { T } from "./i18n";
 import { deskRole } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
-import type { OfficeScene } from "./office-model";
+import type { Held, OfficeScene } from "./office-model";
 import { people, type WaitingFor } from "./who-words";
 
 /**
@@ -11,11 +11,15 @@ import { people, type WaitingFor } from "./who-words";
 
 /** The dot beside the run's title: someone is at work, a person is needed, it is live, or nothing happens. */
 export type StageTone = "work" | "wait" | "done" | "off";
-type Now = Pick<OfficeScene, "stage" | "turn">;
+type Now = Pick<OfficeScene, "stage" | "turn" | "held">;
 export const stageTone = (s: Now): StageTone =>
-  s.stage === "parked" || s.turn ? "wait" : s.stage === "done" ? "done" : s.stage === "ended" || s.stage === "rest" ? "off" : "work";
+  s.stage === "parked" || s.turn ? "wait" : s.stage === "done" ? "done" : s.held || s.stage === "ended" || s.stage === "rest" ? "off" : "work";
+/** Why nobody works on it, in one word: Home's word for a queued request, else that it waits. */
+export const heldWord = (t: T, held: Held): string => t(held === "queued" ? "home4.legend.queued" : "office.word.waiting");
+/** What happens now, in a sentence; while nobody works on it, only that. */
+export const stageText = (t: T, s: Pick<OfficeScene, "stage" | "held">): string => (s.held ? heldWord(t, s.held) : t(`office.stage.${s.stage}`));
 /** The run's state in one word. A person's turn is "Waiting" whatever the step; a paused run says so. */
-export const stageWord = (t: T, s: Now): string => t(`office.word.${s.turn && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
+export const stageWord = (t: T, s: Now): string => s.held ? heldWord(t, s.held) : t(`office.word.${s.turn && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
 
 /** What the run needs a person for, by name where the page knows them ("Waiting for Rina's plan approval"); null: nobody. */
 export function needOf(t: T, s: Now, who: WaitingFor): string | null {

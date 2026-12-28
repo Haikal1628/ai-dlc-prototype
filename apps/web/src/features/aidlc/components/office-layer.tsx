@@ -4,14 +4,16 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react
 import { createPortal } from "react-dom";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { closesOnEsc, leftScreen } from "../office-screen";
-import { deskStatus, type Network } from "../network";
-import { costBy } from "../office-card";
+import type { Network } from "../network";
+import { costBy, officeStatus } from "../office-card";
 import { networkFrom, recentFrom, type RunNetwork } from "../run-network";
 import { useOfficeScreens, type RunPlace } from "../office-live";
-import { OFFICE_WHO, officeOf, type OfficeScene, type OfficeWho } from "../office-model";
+import { officeOf, type OfficeScene } from "../office-model";
+import { queuedNow } from "../office-monitor";
 import { takenBack, tellOf } from "../office-story";
+import { storedText } from "../stored-text";
+import { useWorker } from "../use-worker";
 import { useT } from "../i18n/lang";
-import type { T } from "../i18n";
 import type { OfficeScreenState } from "./office-screen";
 import OfficeView from "./office-view";
 
@@ -66,23 +68,22 @@ export default function OfficeLayer({ screen, from, place, ...office }: Office &
     return () => host.removeEventListener("keydown", onKey);
   }, [host, mode, close]);
   // The run is read into the scene once per read of the run: the screens change far more often (live activity).
+  // Nobody works while the worker is off or the run waits for its turn, whatever its step says (§12.12.8).
+  const workerOff = useWorker().off;
   const at = useMemo(() => {
     if ("scene" in from) return { scene: from.scene, own: null };
     const own = from.net && "run" in from.net ? from.net : null, net = networkFrom(from.net, from.steps, from.limits);
-    const scene = officeOf(from.steps, net, { applying: from.applying, builderLabel: from.builderLabel, parkCause: own?.run.parkCause, back: !!own && takenBack(own.run.log) });
-    return { scene, own, net, told: own && tellOf(t, own.run, own.log, net, scene), status: officeStatus(t, net), costs: own ? costBy(own.run.log) : undefined, said: recentFrom(t, from.net), fields: from.builderLabel, ciMax: from.limits.ci.max };
-  }, [t, from]);
-  const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, fields: at.fields, ciMax: at.ciMax ?? null });
+    const live = own && !own.recorded, queued = live && queuedNow(own.run);
+    const scene = officeOf(from.steps, net, { held: live && workerOff ? "workerOff" : queued ? "queued" : null, applying: from.applying, builderLabel: from.builderLabel, parkCause: own?.run.parkCause, back: !!own && takenBack(own.run.log) });
+    return { scene, own, net, told: own && tellOf(t, own.run, own.log, net, scene), status: officeStatus(t, net, scene.held), held: scene.held === "workerOff" ? t("now.offHelp") : scene.held ? storedText(t, own!.run.log.at(-1)!.text) : null, costs: own ? costBy(own.run.log) : undefined, said: recentFrom(t, from.net), fields: from.builderLabel, ciMax: from.limits.ci.max };
+  }, [t, from, workerOff]);
+  const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, workerOff, fields: at.fields, ciMax: at.ciMax ?? null });
+  const told = useMemo(() => (at.told && now.release ? { ...at.told, release: now.release } : at.told), [at.told, now.release]);
   if (!host) return null;
   return createPortal(
-    <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={at.told} status={at.status} net={at.net} escRef={esc} {...office}
+    <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={told} status={at.status} net={at.net} escRef={esc} {...office}
+      narration={at.held ?? office.narration} note={office.note ?? (scene.held === "workerOff" ? at.held : undefined)}
       costs={office.costs ?? at.costs} said={office.said ?? at.said} />,
     host,
   );
-}
-
-/** Each one's status in the 3D office's card and roster: their desk's words with its counter, as the network says them. */
-function officeStatus(t: T, net: Network): Partial<Record<OfficeWho, string>> {
-  const desks = new Map(net.columns.flat().map((d) => [d.id, d] as const));
-  return Object.fromEntries(OFFICE_WHO.flatMap((w) => { const d = desks.get(w); return d ? [[w, deskStatus(t, d)]] : []; }));
 }

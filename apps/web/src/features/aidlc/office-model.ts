@@ -12,7 +12,11 @@ export type OfficeWho = "owner" | "planner" | "architect" | "designer" | "builde
 /** `console`: the Software Engineer at the rack's console while the checks run; `out`: a person not in the room. */
 export type OfficePlace = "desk" | "table" | "console" | "out";
 export type OfficeDoing = "work" | "wait" | "idle";
+/** Why nobody works on the run although a step is due: it waits for its turn, or the worker is off. */
+export type Held = "queued" | "workerOff";
 export interface OfficeScene {
+  /** Nobody works on it now: no typing, no checks, no one gathered. Null while someone does, or a person decides. */
+  held?: Held | null;
   stage: OfficeStage; light: boolean;
   who: Record<OfficeWho, { place: OfficePlace; doing: OfficeDoing }>;
   /** Whose decision the run waits for. */
@@ -25,8 +29,11 @@ export interface OfficeScene {
   table: "dim" | "lit" | "turn";
   /** The rack's lamp, as the network's gate: checks running, passed (also when a later check sent the work back), or the run sent back by them. */
   ci: "off" | "run" | "pass" | "fail";
-  /** The release lamp beside the wall dashboard (v2 mockup): green once the change is live, red when the release is taken back. */
-  release: "off" | "live" | "back";
+  /**
+   * The release lamp beside the wall dashboard (v2 mockup): green once the change is live, red when the release is taken back
+   * (`back`) or the live app is not well (`down`), dark before the release and once a person turned the app off (`releaseNow`).
+   */
+  release: "off" | "live" | "back" | "down";
   /** The kinds of work on the Software Engineer's desk while it works (pesanan C3), in words; null: none shown. */
   builderLabel?: string | null;
 }
@@ -46,6 +53,8 @@ const TIMED_OUT: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Time
 export interface OfficeFacts {
   applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null;
   parkCause?: ParkCause | null;
+  /** Nobody works on the run although a step is due. */
+  held?: Held | null;
   /** The release is being taken back, or was. */
   back?: boolean;
 }
@@ -53,12 +62,13 @@ export interface OfficeFacts {
 /**
  * `applying`: a decision's git effect the worker has yet to apply (the run's `applying`). The decision is taken, so no chair
  * is lit for it: a G1 being locked has no Owner's turn left, and a G2 being merged is the release stage (§12.12.4 no 11).
+ * Once the run is paused a person decides first, whatever still waits.
  */
 export function officeOf(steps: readonly Step[], network: Network, o: OfficeFacts = {}): OfficeScene {
   const desks = new Map(network.columns.flat().map((d) => [d.id, d] as const));
   const desk = (id: string): Desk | undefined => desks.get(id);
   const at = steps.find((s) => s.state === "current" || s.state === "stopped");
-  const decided = o.applying === "lock" || o.applying === "merge";
+  const decided = at?.state !== "stopped" && (o.applying === "lock" || o.applying === "merge");
   const stage: OfficeStage = o.applying === "merge" && at?.state !== "stopped" ? "merge"
     : !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? (network.ended ? "ended" : "parked") : STAGE[at.key];
   const light = steps.find((s) => s.key === "planning")?.state === "skipped";
@@ -67,26 +77,29 @@ export function officeOf(steps: readonly Step[], network: Network, o: OfficeFact
     : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : waiting("owner") ? "owner" : waiting("approver") ? "approver" : null;
 
   const shelved = stage === "parked" && !!o.parkCause && TIMED_OUT.includes(o.parkCause);
-  const chair = shelved ? null : turn, gathered = !shelved && (GATHERED.includes(stage) || !!chair);
+  const held = turn || stage === "parked" || stage === "ended" || stage === "done" ? null : o.held ?? null;
+  const chair = shelved ? null : turn, gathered = !shelved && !held && (GATHERED.includes(stage) || !!chair);
+  // While it queues, whoever has the step is free, also for another request; with the worker off they wait at their desk.
+  const busy: OfficeDoing = held === "queued" ? "idle" : held ? "wait" : "work";
 
   const who = {} as OfficeScene["who"];
   for (const id of OFFICE_WHO) {
     if (id === "owner" || id === "approver") {
-      const present = chair === id || (id === "owner" && (stage === "arrival" || stage === "gather" || stage === "planning"));
+      const present = chair === id || (id === "owner" && !held && (stage === "arrival" || stage === "gather" || stage === "planning"));
       who[id] = { place: present ? "table" : "out", doing: chair === id ? "wait" : "idle" };
       continue;
     }
     const d = desk(id);
     const onRun = !!d && d.state !== "unassigned" && d.state !== "skipped";
     const working = d?.state === "working";
-    if (id === "builder" && stage === "ci") { who[id] = { place: "console", doing: "work" }; continue; }
+    if (id === "builder" && stage === "ci" && !held) { who[id] = { place: "console", doing: "work" }; continue; }
     if (gathered && onRun) { who[id] = { place: "table", doing: working ? "work" : "wait" }; continue; }
-    who[id] = { place: "desk", doing: working ? "work" : d?.state === "asking" ? "wait" : "idle" };
+    who[id] = { place: "desk", doing: working ? busy : d?.state === "asking" ? "wait" : "idle" };
   }
 
   const gate = desk("ci");
-  const ci: OfficeScene["ci"] = stage === "ci" ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
-  return { stage, light, who, turn, chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off", builderLabel: o.builderLabel ?? null };
+  const ci: OfficeScene["ci"] = stage === "ci" && !held ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
+  return { held, stage, light, who, turn, chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off", builderLabel: o.builderLabel ?? null };
 }
 
 /** The office with no run (PRD 0.93): the agents rest at their desks, the Owner and the Approver are out. */

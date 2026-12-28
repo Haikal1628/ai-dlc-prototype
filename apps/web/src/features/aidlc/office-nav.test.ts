@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { arrowTo, autoDraw, drawOf, escStep, needOf, readQuality, stageTone, stageWord, writeQuality } from "./office-nav";
+import { arrowTo, autoDraw, drawOf, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality } from "./office-nav";
 import type { OfficeScene } from "./office-model";
 
 const s = (stage: OfficeScene["stage"], turn: OfficeScene["turn"] = null) => ({ stage, turn });
@@ -15,6 +15,13 @@ describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
     expect([stageTone(s("done")), stageTone(s("ended")), stageTone(s("rest"))]).toEqual(["done", "off", "off"]);
     for (const x of ["arrival", "gather", "planning", "g1", "build", "ci", "qa", "verified", "g2", "merge", "done", "parked", "ended"] as const)
       for (const t of [en, id]) expect(stageWord(t, s(x, x === "g1" ? "owner" : x === "g2" ? "approver" : null)), x).toMatch(/^\S+$/);
+  });
+  it("nobody works on it: queued says so, with the worker off it waits; the dot is off and the stage is not claimed", () => {
+    const h = (held: "queued" | "workerOff") => ({ ...s("build"), held });
+    expect([en, id].map((t) => [stageWord(t, h("queued")), stageWord(t, h("workerOff"))])).toEqual([["Queued", "Waiting"], ["Antre", "Menunggu"]]);
+    expect([stageTone(h("queued")), stageTone(h("workerOff"))]).toEqual(["off", "off"]);
+    expect(stageText(en, h("queued"))).toBe("Queued");
+    expect(stageText(en, s("build"))).toBe("The Software Engineer builds");
   });
   it("the line for a person names who and what for, or their role when no name is known; nothing without a turn", () => {
     const rina = { you: false, names: ["Rina"] };

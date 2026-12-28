@@ -510,7 +510,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
       room.show(next);
       carried.mark({ stamp: tag?.tone ?? null, paused: next.stage === "parked" });
-      const lit = next.release === "live" ? 0x5fe08a : next.release === "back" ? 0xff5a4a : null;
+      const lit = next.release === "live" ? 0x5fe08a : next.release === "back" || next.release === "down" ? 0xff5a4a : null;
       liveMat.color.set(lit ?? 0x3a3d46);
       liveMat.emissive.set(lit ?? 0x000000);
       liveMat.emissiveIntensity = lit ? 0.7 : 0; // Brighter washes green and red out to white.

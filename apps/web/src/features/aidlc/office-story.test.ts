@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { askQuestion, buildReady, ciResult, decideParked, gateTimeout, humanReview, qaResult, securityResult, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
-import { folderTag, playable, storyLines, storyOf, tableWords, takenBack, tellOf, type Beat, type Story } from "./office-story";
+import { liveWords } from "./live-words";
+import { folderTag, playable, releaseNow, storyLines, storyOf, tableWords, takenBack, tellOf, type Beat, type Story } from "./office-story";
 import { ADMIN, askedBack, atCi, atG1, atQa, building, designing, FULL, green, type Hand, live, M, merged, moves, PO, rolledBack, SEV, start, tell, verified } from "./office-story.test-util";
 
 /** The office's folder through a run's real life (PRD §12.12.4). */
@@ -112,6 +113,30 @@ describe("the branches of the storyboard (§12.12.4)", () => {
     expect([merged(), live(), askedBack(), rolledBack()].map(says)).toEqual(["Added to the app", "Live", "Roll back asked", "Rolled back"]);
     // Taking a release back moves no folder: it stays filed.
     expect(tell(rolledBack()).story.folder).toEqual(tell(live()).story.folder);
+  });
+});
+
+describe("the release lamp once live: how the version in production is doing now (PRD 8.6, §12.12.7a)", () => {
+  const NOW = 10_000_000, seen = { ok: true, at: NOW - 60_000, since: NOW - 600_000, why: null, detail: null, restartedAt: null };
+  const off = { at: NOW - 300_000, byName: "Rina", reason: "Maintenance" };
+  const lamp = (d: Parameters<typeof releaseNow>[1]) => releaseNow(t, d, NOW);
+  it("nobody looked, or another version is in production: the log's own word stays", () => {
+    expect([lamp(undefined), lamp({}), lamp({ liveCheck: null, liveOff: null })]).toEqual([null, null, null]);
+  });
+  it("green while it answers, red when it doesn't, dark once a person turned it off; always in the page's own words", () => {
+    const bad = { ...seen, ok: false, why: "unhealthy" as const };
+    expect(lamp({ liveCheck: seen, liveOff: null })).toMatchObject({ lamp: "live", text: liveWords(t, seen, NOW)!.text });
+    expect(lamp({ liveCheck: bad, liveOff: null })).toMatchObject({ lamp: "down", text: liveWords(t, bad, NOW)!.text });
+    expect(lamp({ liveCheck: { ...bad, why: "off" }, liveOff: off })).toMatchObject({ lamp: "off", text: "Rina turned the live app off 5 min ago." });
+    // Being turned off or on again: not up, by a person's choice.
+    expect([lamp({ liveCheck: seen, liveOff: off })!.lamp, lamp({ liveCheck: { ...bad, why: "off" }, liveOff: null })!.lamp]).toEqual(["off", "off"]);
+    // Nobody looks any more: the page calls that bad too.
+    expect(lamp({ liveCheck: { ...seen, at: NOW - 9e6 }, liveOff: null })!.lamp).toBe("down");
+  });
+  it("the same state keeps its key as time goes, so its line isn't typed again", () => {
+    const a = lamp({ liveCheck: seen, liveOff: null })!, b = releaseNow(t, { liveCheck: { ...seen, at: NOW + 60_000 }, liveOff: null }, NOW + 60_000)!;
+    expect(b.key).toBe(a.key);
+    expect(lamp({ liveCheck: { ...seen, ok: false, why: "failed" }, liveOff: null })!.key).not.toBe(a.key);
   });
 });
 
