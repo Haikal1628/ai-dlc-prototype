@@ -4,7 +4,7 @@ import { DESIGN_LIMITS, type DesignBasis, type DesignCall, type DesignCheck, typ
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { designsFirst, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -66,8 +66,14 @@ export async function planDesign(tx: InTx, run: RunRow): Promise<{ design: typeo
   if (round === null) return null;
   const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(and(eq(p.spaceId, run.spaceId), eq(p.id, run.projectId)));
   if (x?.figma !== "on" || !(await designerOn(tx, x))) return null;
-  const [d] = await tx.select().from(g).where(and(eq(g.spaceId, run.spaceId), eq(g.runId, run.id), eq(g.basis, "design"), eq(g.round, round))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+  const [d] = await tx.select().from(g).where(and(eq(g.spaceId, run.spaceId), eq(g.runId, run.id), eq(g.basis, "design"), eq(g.round, round), ne(g.state, "skipped"))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
   return { design: d ?? null };
+}
+
+/** The design approved with a run's plan, by its last G1 approval; null when that plan was approved without one. */
+export async function approvedDesign(tx: InTx, spaceId: string, runId: string): Promise<string | null> {
+  const [last] = await tx.select({ designId: dec.designId }).from(dec).where(and(eq(dec.spaceId, spaceId), eq(dec.runId, runId), eq(dec.gate, "g1"), eq(dec.choice, "approve"))).orderBy(desc(dec.seq)).limit(1);
+  return last?.designId ?? null;
 }
 
 /**
@@ -76,8 +82,8 @@ export async function planDesign(tx: InTx, run: RunRow): Promise<{ design: typeo
  */
 export async function approvedPictures(on: Tx, spaceId: string, runId: string): Promise<{ name: string; file: string }[]> {
   const rows = await withSpace({ spaceIds: [spaceId], userId: null }, async (tx) => {
-    const [last] = await tx.select({ designId: dec.designId }).from(dec).where(and(eq(dec.spaceId, spaceId), eq(dec.runId, runId), eq(dec.gate, "g1"), eq(dec.choice, "approve"))).orderBy(desc(dec.seq)).limit(1);
-    return last?.designId ? tx.select().from(pic).where(and(eq(pic.spaceId, spaceId), eq(pic.designId, last.designId))).orderBy(asc(pic.position)) : [];
+    const id = await approvedDesign(tx, spaceId, runId);
+    return id ? tx.select().from(pic).where(and(eq(pic.spaceId, spaceId), eq(pic.designId, id))).orderBy(asc(pic.position)) : [];
   }, on);
   const out: { name: string; file: string }[] = [];
   for (const x of rows) {

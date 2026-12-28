@@ -1,4 +1,4 @@
-import { AGENTS, assigned, turnOf, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
+import { AGENTS, assigned, designsFirst, turnOf, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
 import { placed, SIX } from "./run-place";
 
 /**
@@ -22,7 +22,8 @@ export function roleRail(run: RunState, tasks: { done: number; total: number } |
   const halted = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed", asking = r.stage === "needsInput";
   const stage: Stage = asking ? (r.resume ?? "planning") : halted ? (r.from ?? "intake") : r.stage;
   const cur = WORKING.includes(stage) ? turnOf({ ...r, stage }) : null;
-  const pos = cur ? AGENTS.indexOf(cur) : BETWEEN[stage] ?? 0;
+  // A new app's UI/UX Designer worked before the plan's approval too.
+  const pos = (cur ? AGENTS.indexOf(cur) : BETWEEN[stage] ?? 0) + (stage === "g1" && designsFirst(r) ? 1 : 0);
   let nextGiven = false;
   return AGENTS.flatMap((agent, i): RailRole[] => {
     if (!assigned(r, agent)) return SIX.includes(agent) ? [{ agent, state: "skipped", ...(r.roster?.some((e) => e.agent === agent && e.reason === "off") ? { off: true } : {}) }] : [];

@@ -144,6 +144,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
   const designQ = useRunDesign(space, id), design = !!designQ.data?.design || (!!designQ.error && !designQ.data);
+  const [planOpen, setPlanOpen] = useState(false);
   const designNotes = useDesignNotes(designQ.data?.plan === "ready" ? designQ.data.design?.id ?? null : null);
   const [sending, setSending] = useState<string | null>(null);
   const tab = runTab(search);
@@ -318,8 +319,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {working && onward && <PersonNextLine next={onward} source={source} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
       {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
-      {drawing && <div id="decision" className="scroll-mt-24"><ChunkBoundary><DesignCard {...designCard} plan="waiting" /></ChunkBoundary></div>}
-      {gate && !drawing && (
+      {/* While its design is drawn the plan can be read, sent back or rejected; only the approval waits for the pictures. */}
+      {drawing && (
+        <div id={planOpen ? undefined : "decision"} className="grid scroll-mt-24 justify-items-start gap-3 [&>:first-child]:w-full">
+          <ChunkBoundary><DesignCard {...designCard} plan="waiting" /></ChunkBoundary>
+          <Button variant="secondary" aria-expanded={planOpen} onClick={() => setPlanOpen((o) => !o)}>{t(planOpen ? "design.hidePlan" : "design.seePlan")}</Button>
+        </div>
+      )}
+      {gate && (!drawing || planOpen) && (
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
           <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
@@ -329,7 +336,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges} outside={gate === "g1" ? (run.alsoAreas ?? []).map((a) => a.name) : undefined} named={run.namedAreas}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
-            design={plan === "none" ? undefined : { view: <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: noted, onRemove: designNotes.remove }}
+            design={plan === "none" ? undefined : { view: !drawing && <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: noted, onRemove: designNotes.remove }}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             release={gate === "g3" ? {

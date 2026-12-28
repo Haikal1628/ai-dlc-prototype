@@ -42,7 +42,7 @@ import { recordDecision } from "./decisions";
 import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
-import { drawnSince, planDesign, projectFigma } from "./designs";
+import { drawnSince, mergeOf, planDesign, projectFigma } from "./designs";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain, readSettings } from "./parts-git";
@@ -539,8 +539,9 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
   return { actor, project, words };
 }
 
-/** A run at one of these put its change in the app, so the project is no new app any more. */
-const BUILT = ["merged", "staging", "g3", "releasing", "live", "rolledBack"] as const;
+/** Whether a request's change is in the app already, also one that stopped or ended after that: the project is no new app any more. */
+const BUILT: readonly string[] = ["merged", "staging", "g3", "releasing", "live", "rolledBack"], ENDED = ["parked", "rejected", "killed"];
+const inTheApp = (rows: { stage: string; record: unknown }[]) => rows.some((x) => BUILT.includes(x.stage) || !!mergeOf((x.record as { run: RunState }).run));
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -572,7 +573,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const roles = agentsFor(conditionalAgents(x), org);
     const figma = usesFigma(x, roles);
     // Nothing is built yet in a new app: its design comes before the code and is approved with the plan (step 6).
-    const designFirst = figma && x.setupSource !== null && isNewApp(x.setupSource as Source) && !(await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), inArray(r.stage, [...BUILT]))).limit(1)).length;
+    const designFirst = figma && x.setupSource !== null && isNewApp(x.setupSource as Source) && !inTheApp(await tx.select({ stage: r.stage, record: r.record }).from(r).where(and(eq(r.projectId, x.id), inArray(r.stage, [...BUILT, ...ENDED]))));
     const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}) });
     // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
     const out = aiStopped ? (() => {

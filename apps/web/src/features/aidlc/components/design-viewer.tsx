@@ -1,5 +1,5 @@
 "use client";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { DESIGN_STATES, DESIGN_THEMES, type DesignState, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { Segmented } from "@starterkit/ui/ds";
@@ -63,12 +63,7 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
   const foot = [...notes, ...about];
   const count = mine ? noteList(t, design, mine.all).length : 0;
   const counted = t(count === 0 ? "design.notesNone" : count === 1 ? "design.notesOne" : "design.notesN", { n: count });
-  const saveNote = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const box = e.currentTarget.elements.namedItem("note") as HTMLInputElement, text = box.value.trim();
-    if (text && at) { mine!.set(spotParam(at), text); box.value = ""; }
-    box.focus();
-  };
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent closeLabel={t("dialog.close")} onKeyDown={onKeyDown}
@@ -140,20 +135,9 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
         )}
         {mine && (
           <div data-slot="design-notes" className="grid gap-3 border-t border-line px-5 py-4">
-            {at && mine.all[spotParam(at)] && (
-              <p className="m-0 flex animate-fade items-baseline gap-2.5 text-body-sm text-fg-2">
-                <span className="shrink-0 font-semibold text-fg">{t("design.notes.mine")}:</span>
-                <span className="min-w-0 wrap-anywhere">{mine.all[spotParam(at)]}</span>
-                <Button type="button" size="sm" variant="ghost" onClick={() => { mine.remove(spotParam(at)); canvas.current?.focus(); }}>{t("design.notes.remove")}</Button>
-              </p>
-            )}
             <div className="flex flex-wrap items-center gap-3">
               {at && (
-                <form key={spotParam(at)} onSubmit={saveNote} className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <label htmlFor="design-note" className="shrink-0 text-body-sm font-medium text-fg">{t("design.notes.on", { s: spotName(t, design, at) })}</label>
-                  <Input id="design-note" name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder={t("design.notes.example")} className="min-w-0 flex-1" />
-                  <Button type="submit" variant="secondary">{t("design.notes.save")}</Button>
-                </form>
+                <NoteForm key={spotParam(at)} label={t("design.notes.on", { s: spotName(t, design, at) })} saved={mine.all[spotParam(at)] ?? ""} onSave={(text) => mine.set(spotParam(at), text)} onRemove={() => mine.remove(spotParam(at))} />
               )}
               <span role="status" className={cn("text-body-sm text-fg-3", !at && "flex-1")}>{counted}</span>
               <Button type="button" onClick={onClose}>{t("design.notes.back")}</Button>
@@ -162,6 +146,44 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The note on one picture. The field holds the saved note, so saving again changes it instead of replacing it unseen; what
+ * was typed and not saved is saved when the picture or the viewer is left.
+ */
+function NoteForm({ label, saved, onSave, onRemove }: { label: string; saved: string; onSave: (text: string) => void; onRemove: () => void }) {
+  const t = useT();
+  const draft = useRef<string | null>(null), save = useRef(onSave), box = useRef<HTMLInputElement>(null);
+  const keep = () => {
+    const text = draft.current?.trim();
+    draft.current = null;
+    if (text && text !== saved) save.current(text);
+  };
+  const leave = useRef(keep);
+  useEffect(() => { save.current = onSave; leave.current = keep; });
+  useEffect(() => () => leave.current(), []);
+  const remove = () => {
+    draft.current = null;
+    if (box.current) { box.current.value = ""; box.current.focus(); }
+    onRemove();
+  };
+  return (
+    <>
+      {saved && (
+        <p className="m-0 flex w-full animate-fade items-baseline gap-2.5 text-body-sm text-fg-2">
+          <span className="shrink-0 font-semibold text-fg">{t("design.notes.mine")}:</span>
+          <span className="min-w-0 wrap-anywhere">{saved}</span>
+          <Button type="button" size="sm" variant="ghost" onClick={remove}>{t("design.notes.remove")}</Button>
+        </p>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); keep(); box.current?.focus(); }} className="flex min-w-0 flex-1 items-center gap-2.5">
+      <label htmlFor="design-note" className="shrink-0 text-body-sm font-medium text-fg">{label}</label>
+      <Input ref={box} id="design-note" name="note" defaultValue={saved} onChange={(e) => { draft.current = e.target.value; }} maxLength={NOTE_MAX} autoComplete="off" placeholder={t("design.notes.example")} className="min-w-0 flex-1" />
+      <Button type="submit" variant="secondary">{t("design.notes.save")}</Button>
+    </form>
+    </>
   );
 }
 

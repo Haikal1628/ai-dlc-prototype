@@ -52,8 +52,9 @@ export function useDesignNotes(design: string | null) {
   };
   return {
     notes,
-    set: (key: string, text: string) => save({ ...notes, [key]: text }),
-    remove: (key: string) => save(Object.fromEntries(Object.entries(notes).filter(([k]) => k !== key))),
+    // From what is kept now, not from the last render: a picture left with an unsaved note saves it as the next one opens.
+    set: (key: string, text: string) => save({ ...kept(design), [key]: text }),
+    remove: (key: string) => save(Object.fromEntries(Object.entries(kept(design)).filter(([k]) => k !== key))),
     clear: () => save(NO_NOTES),
   };
 }

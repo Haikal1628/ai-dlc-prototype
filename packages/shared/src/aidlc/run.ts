@@ -1109,8 +1109,9 @@ export function stepCutOff<R extends RunState>(r: R, at: number, agent: Agent | 
  * Planner's artifacts or default answers. Only a person may retire a locked test, so the Owner sees it before deciding.
  */
 export function lockedTestsNamed<R extends RunState>(r: R, files: string[], at: number): R {
-  // Or while the Solution Architect still reviews the plan before G1 (PRD §4.5.2): the Owner sees it at G1 all the same.
-  if ((!only(r, "g1") && !(only(r, "planning") && r.turn === "Architect")) || !files.length) return r;
+  // Or while the Solution Architect still reviews the plan before G1 (PRD §4.5.2), or a new app's Designer works before it:
+  // the Owner sees it at G1 all the same.
+  if ((!only(r, "g1") && !(only(r, "planning") && (r.turn === "Architect" || r.turn === "Designer"))) || !files.length) return r;
   return add(r, ev("Orchestrator", "Locked tests named in the plan",
     `The plan mentions existing locked tests: ${files.join(", ")}. No agent may change them; only a person can retire one.`, at));
 }

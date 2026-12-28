@@ -15,7 +15,7 @@
 import { DESIGN_LIMITS, DESIGN_OFF, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -28,11 +28,11 @@ import { log } from "../../kernel/log";
 import { isSpaceArchived, spaces as spaceTable, withSpace } from "../spaces";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
-import { designBegun, designerOn, designsRoot, mergedAs, mergeOf, pictureFile, planDesign, planRound } from "./designs";
+import { approvedDesign, designBegun, designerOn, designsRoot, mergedAs, mergeOf, pictureFile, planDesign, planRound } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
 import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
-import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
+import { aidlcDecisions as dec, aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, deployHome, inSpace, manager, orgKilled, reposRoot, runRow } from "./service";
 import { AFTER_MERGE, SWEEP_DAYS } from "./source-push";
 
@@ -87,8 +87,9 @@ export async function designAfterMerge(on: Tx, spaceId: string, runId: string): 
     const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId))).for("update");
     if (!run?.figma || run.source === "recorded" || !mergeOf((run.record as { run: RunState }).run)) return false;
     const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
-    // A design approved with the plan stands for the app built from it; one that was never finished does not.
-    const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId), or(eq(g.basis, "app"), eq(g.state, "done")))).limit(1);
+    // The design approved with the plan stands for the app built from it; one of an earlier plan, or never finished, does not.
+    const approved = await approvedDesign(tx, spaceId, runId);
+    const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId), or(eq(g.basis, "app"), approved ? eq(g.id, approved) : undefined))).limit(1);
     if (!x || had) return false;
     const row = { id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [] };
     if (x.figma !== "on" || !(await designerOn(tx, x))) {
@@ -118,16 +119,16 @@ export async function designBeforePlan(on: Tx, spaceId: string, runId: string): 
 }
 
 /**
- * The minute's sweep: a plan that waits for its design (its worker stopped before asking, or Figma was turned on since), a recent merge whose worker stopped before its design was asked for (also while Figma is off, so it
- * is written down as not drawn), and every project with a
- * design that waits (a kill switch was on) or was left half way. One queued job per project, so asking again is free.
+ * The minute's sweep: a plan that waits for its design (its worker stopped before asking, or Figma was turned on since), a
+ * recent merge whose worker stopped before its design was asked for (also while Figma is off, so it is written down as not
+ * drawn), and every project with a design that waits (a kill switch was on) or was left half way. One queued job per project, so asking again is free.
  */
 export async function designSweep(on: Tx, now: () => number = Date.now): Promise<void> {
   const ids = (await on.select({ id: spaceTable.id }).from(spaceTable).where(ne(spaceTable.status, "archived"))).map((x) => x.id);
   if (!ids.length) return;
   const scope = { spaceIds: ids, userId: null };
   const due = await withSpace(scope, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId }).from(r)
-    .leftJoin(g, and(eq(g.spaceId, r.spaceId), eq(g.runId, r.id)))
+    .leftJoin(g, and(eq(g.spaceId, r.spaceId), eq(g.runId, r.id), or(eq(g.basis, "app"), exists(tx.select({ id: dec.id }).from(dec).where(and(eq(dec.spaceId, r.spaceId), eq(dec.runId, r.id), eq(dec.designId, g.id)))))))
     .where(and(inArray(r.spaceId, ids), eq(r.figma, true), isNull(g.id), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, new Date(now() - SWEEP_DAYS * 86_400_000)))).orderBy(r.updatedAt), on);
   const asked = new Set<string>();
   for (const x of due) if (await designAfterMerge(on, x.spaceId, x.id)) asked.add(x.projectId);
@@ -198,11 +199,12 @@ export async function drawNext(on: typeof db, data: unknown, deps: FigmaDeps): P
     await withSpace(at(spaceId), (tx) => tx.update(g).set({ state: "failed", reason: "interrupted", costLowerBound: true, finishedAt: new Date() }).where(and(mine, eq(g.state, "running"))), on);
     if (!(deps.live ?? aidlcLive())) return null;
     const next = await withSpace(at(spaceId), async (tx) => {
-      if (!(await mayDraw(tx, spaceId, projectId))) return null;
+      // Closed also while nothing may be drawn: a design whose plan moved on is not waiting for anything.
+      const may = await mayDraw(tx, spaceId, projectId);
       let d: Design | undefined;
       for (const x of await tx.select().from(g).where(and(mine, eq(g.state, "pending"))).orderBy(asc(g.createdAt), asc(g.id)).for("update")) {
         const waits = await planWaits(tx, x), now = new Date();
-        if (waits === "draw") { d = x; break; }
+        if (waits === "draw" && may) { d = x; break; }
         if (waits === "gone") await tx.update(g).set({ state: "skipped", startedAt: now, finishedAt: now }).where(eq(g.id, x.id));
       }
       if (!d) return null;

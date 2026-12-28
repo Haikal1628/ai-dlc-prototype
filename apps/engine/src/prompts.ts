@@ -450,7 +450,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (early) {
     parts.push(block("Your design is approved together with the plan", [
-      "This app is not built yet, and the plan was not approved yet: the person who decides reads both at once, and your design is what the",
+      "This is a new app: little or nothing of it is built, and the plan was not approved yet: the person who decides reads both at once, and your design is what the",
       "Software Engineer builds afterwards. Design inside the plan as it is written now.",
       "After you, every screen is drawn in Figma from design.md alone, so give design.md also a section \"## Screens\" (these words, in English):",
       `each page or dialog people see as a whole, by the name people will call it, at most ${DESIGN_LIMITS.screens}, and for each what it shows with data, while`,

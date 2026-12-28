@@ -104,6 +104,11 @@ describe("a new app: the plan is approved with its design (Figma step 6)", () =>
     expect(server).not.toContain('data-slot="waiting-you"');
     await settle(() => expect(document.querySelector("#decision")?.textContent).toContain("The UI/UX Designer is drawing the design"));
     expect(document.querySelector("[data-slot='decision-card']")).toBeNull();
+    // A way on meanwhile: the plan can be read, sent back or rejected, and only its approval waits.
+    const press = (name: string) => act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!.click());
+    await press("See the plan now");
+    await settle(() => expect(document.querySelector("[data-slot='decision-card']")?.textContent).toContain("You can approve once the design can be seen."));
+    expect([...document.querySelectorAll("[data-slot='decision-card'] button")].map((b) => b.textContent)).toEqual(expect.arrayContaining(["Ask for changes", "Reject the request"]));
     planDesign = { design, plan: "ready" };
     await open("");
     await settle(() => expect(document.querySelector("[data-slot='decision-card'] [data-slot='run-design']")).not.toBeNull());

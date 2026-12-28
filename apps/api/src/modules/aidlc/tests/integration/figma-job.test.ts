@@ -461,7 +461,7 @@ describe("a new app: its design is drawn before the plan is approved (step 6)", 
     return { id: run!.id, sha };
   }
   const put = async (n: number, x: Partial<RunState>) => {
-    const rec = (await store.load(n))!, out = recordWith(rec, { ...rec.run, ...x, log: [...rec.run.log, { actor: "Orchestrator", title: "Step", text: "", at: 2 }] });
+    const rec = (await store.load(n))!, out = recordWith(rec, { ...rec.run, ...x, log: [...(x.log ?? rec.run.log), { actor: "Orchestrator", title: "Step", text: "", at: 2 }] });
     await store.save(out.record, out.events, rec.seq);
   };
   const seen = async (id: string) => (await (await call("GET", `${f.base}/runs/${id}/design`, { token: f.token.obi })).json()) as AidlcRunDesignDto;
@@ -566,8 +566,37 @@ describe("a new app: its design is drawn before the plan is approved (step 6)", 
     const run = await waiting(), { deps: d } = deps();
     await designBeforePlan(db, f.spaceId, run.id);
     await drawNext(db, job(), d);
+    expect((await decide(run.id, { choice: "approve", design: (await designs())[0]!.id })).status).toBe(200);
     await put(1, { stage: "merged", log: [...(await store.load(1))!.run.log, { actor: "Orchestrator", title: EVENT_TITLES.merged, text: "Merged into main as abcdef1.", at: 3 }] });
     expect(await designAfterMerge(db, f.spaceId, run.id)).toBe(false);
+  });
+
+  it("a design of a plan that was sent back does not stand for the app: approved without one, the merge is drawn, also by the sweep", async () => {
+    const run = await waiting(), { deps: d } = deps();
+    await designBeforePlan(db, f.spaceId, run.id);
+    await drawNext(db, job(), d);
+    expect((await decide(run.id, { choice: "change", reason: "Another look" })).status).toBe(200);
+    await put(1, { stage: "g1", designRound: 2, applying: null });
+    await designBeforePlan(db, f.spaceId, run.id);
+    await set({ figma: "off" });
+    // Its plan is approved without a design, so the drawing that waited is closed even while nothing may be drawn.
+    expect((await decide(run.id, { choice: "approve" })).status).toBe(200);
+    expect(await drawNext(db, job(), d)).toBeNull();
+    expect((await designs()).map((x) => x.state)).toEqual(["done", "skipped"]);
+    await set({ figma: "on" });
+    await put(1, { stage: "merged", log: [...(await store.load(1))!.run.log, { actor: "Orchestrator", title: EVENT_TITLES.merged, text: "Merged into main as abcdef1.", at: 3 }] });
+    await designSweep(db);
+    expect((await designs()).map((x) => [x.basis, x.state])).toEqual([["design", "done"], ["design", "skipped"], ["app", "pending"]]);
+  });
+
+  it("a closed drawing does not hold its plan for ever: back at the same round, a new one is asked for", async () => {
+    const run = await waiting(), { deps: d } = deps();
+    await designBeforePlan(db, f.spaceId, run.id);
+    await put(1, { stage: "planning" });
+    await drawNext(db, job(), d);
+    await put(1, { stage: "g1" });
+    expect(await designBeforePlan(db, f.spaceId, run.id)).toBe(true);
+    expect((await designs()).map((x) => x.state)).toEqual(["skipped", "pending"]);
   });
 
   it("only a request to a new app nothing was built in yet is designed first", async () => {
@@ -581,6 +610,10 @@ describe("a new app: its design is drawn before the plan is approved (step 6)", 
     const x = await first();
     expect(x.first).toBe(true);
     await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ stage: "live" }).where(eq(aidlcRuns.id, x.id)));
+    expect((await first()).first).toBe(false);
+    // Merged and then closed: its change is in the app all the same.
+    const rec = (await store.load(x.number))!, closed = recordWith(rec, { ...rec.run, stage: "rejected", log: [...rec.run.log, { actor: "Orchestrator", title: EVENT_TITLES.merged, text: "Merged into main as abcdef1.", at: 3 }] });
+    await store.save(closed.record, closed.events, rec.seq);
     expect((await first()).first).toBe(false);
     await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ stage: "building" }).where(eq(aidlcRuns.id, x.id)));
     await set({ figma: "off" });

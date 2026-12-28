@@ -73,11 +73,11 @@ Sudah ditulis dan dites dengan agent tiruan. Satu run nyata menunggu izin Alvien
 
 - **Kapan:** project app baru, Figma dan UI/UX Designer menyala, dan belum ada request yang masuk ke aplikasinya. Request sesudah itu mengikuti cara app lama. Pilihannya dibaca saat request dikirim (`RunState.designFirst`).
 - **Urutan:** UI/UX Designer menjadi giliran terakhir perencanaan dan menulis `design.md`. Run lalu menunggu di G1, dan job Figma menggambar dari branch run itu (`basis: "design"`). Setiap putaran rencana punya satu gambar (`round`). "Ask for changes" membuat putaran baru dan gambar baru.
-- **G1:** rencana dan desain disetujui dalam satu tombol, dan hanya desain yang dilihat orang itu yang bisa disetujui. Selama digambar, halaman request hanya menampilkan bahwa desainnya sedang dibuat. API menolak persetujuan sebelum gambarnya ada; minta perubahan dan menolak tidak menunggu gambar.
+- **G1:** rencana dan desain disetujui dalam satu tombol, dan hanya desain yang dilihat orang itu yang bisa disetujui. Selama digambar, halaman request menampilkan bahwa desainnya sedang dibuat, dengan tombol "See the plan now" untuk membaca rencananya, minta perubahan, atau menolak (tambahan di luar mockup: tanpa itu orang tidak punya jalan keluar bila gambarnya tertahan). API menolak persetujuan sebelum gambarnya ada.
 - **Figma atau UI/UX Designer dimatikan di tengah jalan:** G1 tidak ditahan, dan rencananya diputuskan tanpa gambar.
 - **Catatan per gambar** disimpan di browser orang yang menulisnya dan hanya terkirim lewat "Ask for changes", paling panjang 2.000 karakter bersama catatan lainnya.
 - **Sesudah disetujui:** Software Engineer dan QA menerima gambarnya di `approved-design/` selama panggilannya saja. Desain itu tidak digambar lagi sesudah merge.
-- **Yang diketahui:** pemberitahuan dan batas waktu keputusan mulai saat run sampai di G1, jadi beberapa menit pertama masih dipakai menggambar.
+- **Yang diketahui:** request kedua yang dikirim sebelum yang pertama masuk ke aplikasi juga digambar dulu, walau yang pertama masuk lebih dulu sesudahnya. pemberitahuan dan batas waktu keputusan mulai saat run sampai di G1, jadi beberapa menit pertama masih dipakai menggambar.
 
 ## Risiko
 

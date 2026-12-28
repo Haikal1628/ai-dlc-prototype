@@ -82,7 +82,11 @@ describe("a new app: the design is approved with its plan", () => {
   it("waiting: not asked for yet, and the design of the plan before it, both read as waiting; then as being drawn", async () => {
     for (const d of [null, done]) expect(await show(d, "waiting")).toContain("The design waits to be drawn");
     const text = await show({ ...done, state: "running", pictures: [] }, "waiting");
-    expect([text.includes("is drawing the design"), text.includes("The plan is decided together with it.")]).toEqual([true, true]);
+    expect([text.includes("is drawing the design"), text.includes("The plan is approved together with it.")]).toEqual([true, true]);
+  });
+  it("a design made for a plan and not finished says nothing once that plan is decided", async () => {
+    for (const state of ["pending", "failed", "skipped"] as const) expect(await card({ ...done, basis: "design", state, pictures: [] })).toBe("");
+    expect(await card({ ...done, basis: "design" })).toContain("The design");
   });
   it("a part of the Decision card: no card of its own, a mark on the screen with a note", async () => {
     expect(await show(done, "part", { "cart.loading": "Too dark" })).toContain("The design");
@@ -127,7 +131,7 @@ describe("the viewer", () => {
     await press("ArrowRight", document.querySelector("[aria-label='Cart, with data']")!);
     expect(moves).toEqual([]);
   });
-  it("a note on each picture, only for who decides: kept by place, its field empty and focused for the next one", async () => {
+  it("a note on each picture, only for who decides: saving again changes it, and what was typed is kept when the picture is left", async () => {
     await show({ screen: "cart", state: "data" });
     expect(document.querySelector("[data-slot=design-notes]")).toBeNull();
     const set: [string, string][] = [], removed: string[] = [];
@@ -136,15 +140,28 @@ describe("the viewer", () => {
     await withNotes({ screen: "cart", state: "loading" }, {});
     const box = document.querySelector<HTMLInputElement>("#design-note")!;
     expect([document.querySelector("label[for=design-note]")!.textContent, text().includes("No notes yet")]).toEqual(["Note on Cart, loading", true]);
-    await act(async () => { box.value = "  "; button("Save note")!.click(); });
-    await act(async () => { box.value = " Too dark "; button("Save note")!.click(); });
-    expect([set, box.value, document.activeElement === box]).toEqual([[["cart.loading", "Too dark"]], "", true]);
+    const write = (v: string) => act(async () => {
+      const now = document.querySelector<HTMLInputElement>("#design-note")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(now, v);
+      now.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await write("  ");
+    await act(async () => button("Save note")!.click());
+    await write(" Too dark ");
+    await act(async () => button("Save note")!.click());
+    expect([set, document.activeElement === box]).toEqual([[["cart.loading", "Too dark"]], true]);
     await press("ArrowRight", box);
     expect(moves).toEqual([]);
     await withNotes({ screen: "cart", state: "loading" }, { "cart.loading": "Too dark", "gone.data": "An older screen" });
     expect([text().includes("Too dark"), text().includes("1 note"), text().includes("An older screen")]).toEqual([true, true, false]);
     await act(async () => button("Remove")!.click());
-    expect(removed).toEqual(["cart.loading"]);
+    expect([removed, document.querySelector<HTMLInputElement>("#design-note")!.value]).toEqual([["cart.loading"], ""]);
+    // Another picture: its field holds its own note. Left with something typed and not saved, that is saved to it.
+    await withNotes({ screen: "pay", state: "data" }, { "pay.data": "Bigger total" });
+    expect(document.querySelector<HTMLInputElement>("#design-note")!.value).toBe("Bigger total");
+    await write("Bigger total and change");
+    await withNotes(null, { "pay.data": "Bigger total" });
+    expect(set.at(-1)).toEqual(["pay.data", "Bigger total and change"]);
     await withNotes(null, { "cart.loading": "Too dark" });
     expect(button("Open large: Cart, loading. Your note")).toBeDefined();
   });

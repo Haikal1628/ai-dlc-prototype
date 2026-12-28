@@ -44,7 +44,8 @@ export default function DesignCard({ space, id, project, figmaUrl, agentOff, pla
   const d = q.data?.design;
   // The plan waits and its drawing is not asked for yet: what is there, if anything, is the design of the plan before it.
   if (plan === "waiting" && d?.state !== "pending" && d?.state !== "running") return <div data-slot="run-design" data-state="pending">{waits(false)}</div>;
-  if (!d) return null;
+  // One made for a plan and not finished says nothing once that plan is decided or changed.
+  if (!d || (d.basis === "design" && !plan && d.state !== "done")) return null;
 
   const go = (v: string | null, how: "pushState" | "replaceState") => {
     const p = new URLSearchParams(window.location.search);
