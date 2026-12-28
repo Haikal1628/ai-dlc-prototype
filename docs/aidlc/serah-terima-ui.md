@@ -23,8 +23,8 @@ Akun demo (kata sandinya konstanta `SEED_PASSWORD` di `apps/api/src/db/seed/demo
 | `ana.kusuma` | Admin aplikasi | semua halaman Admin |
 
 Request demo di "Tasks app" mewakili tiap keadaan: #1 selesai, #2 menunggu persetujuan rencana, #3 pertanyaan AI,
-#4 sedang dibangun, #5 menunggu persetujuan akhir, #6 dijeda, #7 ditolak, #8 dihentikan, #9 rekaman run nyata. Biaya di
-request simulasi hanya contoh.
+#4 sedang dibangun, #5 menunggu persetujuan akhir, #6 diparkir, #7 ditolak, #8 dihentikan, #9 rekaman run nyata. Biaya di
+request simulasi hanya contoh, dan Insights tidak menghitungnya: hanya request nyata dan rekaman (#9) yang masuk angkanya.
 
 ## 2. Halaman dan filenya
 
@@ -41,6 +41,7 @@ bertanda (lokal) hanya ada di laptop Alvien: minta bila perlu.
 | New request (dialog) | tombol di setiap halaman | `f/new-request-dialog.tsx` | `teks-ringkas/teks-ringkas.html` |
 | Detail request: Flow, Activity, Files | `/aidlc/requests/<id>` | `f/run-screen.tsx`, `f/components/{run-kpis,decision-card,flow-stepper,network-view,activity-tab,files-tab}.tsx` | `run-rapi/run-rapi.html` |
 | See the work (dialog) | `/aidlc/requests/<id>?work=<agent>` | `f/components/{work-dialog,work-view,qa-view,security-view}.tsx` | `see-the-work-v2/see-the-work-v4.html` |
+| Check the QA result (dialog) | menu `...` di detail request, sesudah QA selesai (bukan #9, itu rekaman) | `f/components/review-dialog.tsx` | belum ada |
 | Projects | `/aidlc/projects` | `f/projects-screen.tsx`, `f/new-project-dialog.tsx` | `tampilan-kosong.html` |
 | Project: Requests, Members, Parts, Settings | `/aidlc/projects/<id>?tab=...` | `f/project-screen.tsx`, `f/project-*.tsx` | `teks-ringkas/teks-ringkas.html` (Settings) |
 | Help | `/aidlc/help`, atau tombol `?` | `f/help-screen.tsx`, `f/components/help-panel.tsx` | `help-v2.html`, `bantuan.png` |
@@ -60,6 +61,21 @@ bertanda (lokal) hanya ada di laptop Alvien: minta bila perlu.
 | Settings: AI helpers | `/aidlc/admin/agents` | `f/admin/ai-helpers-screen.tsx` | `ground-rules-results.html` |
 | Settings: Kill switch history | `/aidlc/admin/kill-history` | `f/admin/kill-history-screen.tsx` | `ground-rules-results.html` |
 
+### Bila mockup dan layar berbeda
+
+Layar yang sekarang yang benar. Keputusan ini datang sesudah sebagian mockup dibuat, jadi jangan dikembalikan ke mockup:
+
+- Batas biaya per request dan per hari sudah dihapus (PRD 1.27). Angka seperti "of $10" dan kolom batas tidak ada lagi.
+- Sidebar mengikuti `sidebar-seragam.html` di semua halaman. Mockup Admin masih menggambar sidebar dan bar atas yang lama.
+- Mode "Practice" tidak ada lagi. Judul request menyebut Live atau Recorded (rekaman).
+- Persetujuan rencana dan persetujuan akhir punya tiga tombol: setuju, minta perubahan, dan tolak.
+
+Yang sudah terlihat dan boleh diperbaiki tim UI/UX:
+
+- Untuk Admin di layar setinggi 900 px, "Stop AI" dan daftar project ada di bawah lipatan sidebar dan perlu digulir.
+- Di lebar 1280 px, judul See the work pecah dua baris dalam bahasa Indonesia.
+- Di lebar 1280 px, kolom "AI suggestion" di Audit perlu digulir ke samping, dan tanggal di App activity pecah empat baris.
+
 ## 3. Yang boleh diubah
 
 | Boleh langsung | Tanya Alvien dulu |
@@ -77,8 +93,10 @@ Kalau tampilan butuh data baru, tulis permintaannya ke Alvien.
 - Tanpa gradasi warna. Tanpa badge, pill, atau chip di tabel dan isi: pakai teks dengan titik kecil.
 - Tidak ada data karangan di layar. Daerah kosong memakai tampilan kosong yang menyebut kapan isinya muncul.
 - Kata mengikuti `docs/standards/copy-guide.md`: kapital di awal kalimat saja, tanpa tanda seru, tanpa tanda pisah panjang.
-- Satu kata untuk satu hal: request, Triage, small change / larger change, paused, added to the app, checks. Tes
-  `f/i18n/plain-gates.test.ts` gagal bila istilah lama muncul lagi.
+- Satu kata untuk satu hal: request, Triage, small change / larger change, paused (diparkir), added to the app (masuk ke
+  aplikasi), checks (pengecekan), QA's result (hasil QA). Keputusan yang menunggu bernama sama di semua halaman: Plan
+  approval, Final approval, Release approval, Question from the AI, Paused. Tes `f/i18n/plain-gates.test.ts` gagal bila
+  istilah lama muncul lagi.
 - Hormati `prefers-reduced-motion`. Semua tombol bisa dipakai dengan keyboard.
 - Berat halaman dibatasi (`bun run budget`). Yang paling sempit: detail request, halaman project, dan `/audit/activity`.
   Tambahan di sana harus dimuat belakangan dengan `next/dynamic`.
