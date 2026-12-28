@@ -161,6 +161,13 @@ jobs:
       - run: bunx playwright test --shard=${{ matrix.shard }}/4
         working-directory: apps/web
 
+      # AI-DLC as it is deployed: what people do there, on a fresh database and the build made above.
+      - run: bunx playwright test -c playwright.aidlc.config.ts
+        if: matrix.shard == 2
+        working-directory: apps/web
+        env:
+          E2E_PREBUILT: "1"
+
       - name: Bundle budget (300 KiB gzipped first-load JS per reported route, excluding deferred chunks)
         if: matrix.shard == 1
         run: bun run budget

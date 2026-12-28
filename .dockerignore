@@ -21,5 +21,6 @@ apps/engine/test
 **/*.test.tsx
 # Test-only configs that import tests/e2e (type-checked by next build when present).
 apps/web/playwright.config.ts
+apps/web/playwright.aidlc.config.ts
 apps/web/playwright.capture.config.ts
 **/.report-files
