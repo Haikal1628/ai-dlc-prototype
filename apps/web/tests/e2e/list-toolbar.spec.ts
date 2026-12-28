@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, expectNoHorizontalScroll, hydrated, settleAnimations, smallTouchTargets } from "./helpers";
+import { csrfOf, expectFocusKept, expectNoHorizontalScroll, hydrated, settleAnimations, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
@@ -92,7 +92,7 @@ test("resting actions, phone refresh and selection preserve the base geometry", 
   if (isMobile) await checkbox.locator("..").tap(); else await checkbox.check();
   expect((await first.boundingBox())!.y).toBe(row!.y);
   await page.getByRole("button", { name: "Clear selection", exact: true }).click();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  await expectFocusKept(page);
 });
 
 test("threefold bulk labels collapse at every width without overlap, scroll or unreachable actions", async ({ page, isMobile }, info) => {

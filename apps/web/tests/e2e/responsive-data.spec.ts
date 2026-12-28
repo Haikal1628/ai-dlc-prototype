@@ -14,6 +14,7 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
+  await hydrated(page); // a quiet network is not yet a page that answers a tap
 }
 
 /** Every server table: route, table name. */

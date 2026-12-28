@@ -3,7 +3,7 @@ import { BRAND } from "../../../../packages/shared/src/brand";
 import { desktopOnly } from "../../src/lib/shared/desktop-only";
 import { NAV as ALL_NAV } from "../../src/lib/shared/nav";
 import { AUTH_STATE } from "./global-setup";
-import { expectNoHorizontalScroll, pending2faState, settleAnimations, smallTouchTargets, withIds } from "./helpers";
+import { expectNoHorizontalScroll, hydrated, pending2faState, settleAnimations, smallTouchTargets, withIds } from "./helpers";
 
 /**
  * Responsive (design-system §0), on the desktop, tablet and mobile projects (playwright.config.ts): no page scrolls
@@ -26,6 +26,7 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
+  if (await page.locator("#content h1").count()) await hydrated(page); // the sign-in pages have no shell
 }
 
 /** At the project's width; a phone also at 360 px, the narrowest supported. */

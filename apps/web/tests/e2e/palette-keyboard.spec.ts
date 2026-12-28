@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { settleAnimations, signIn } from "./helpers";
+import { hydrated, settleAnimations, signIn } from "./helpers";
 
 /**
  * Keyboard path through the page palette (cmdk) and arrival focus after a route change (components/shell/arrival-focus.tsx).
@@ -18,7 +18,8 @@ const searchButton = (page: Page) => page.getByRole("button", { name: "Go to a p
 async function load(page: Page, path: string, title: string) {
   await page.goto(path);
   await expect(h1(page, title)).toBeVisible();
-  await page.waitForLoadState("networkidle"); // hydrated: the shortcuts listen from then on
+  await page.waitForLoadState("networkidle");
+  await hydrated(page); // the shortcuts listen from then on
 }
 
 /** Focus is on the page heading, drawn (focus-visible), in the viewport and on top (no sticky layer over it, 2.4.11). */

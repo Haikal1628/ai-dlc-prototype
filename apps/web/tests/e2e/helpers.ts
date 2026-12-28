@@ -87,6 +87,9 @@ export async function axeSerious(page: Page): Promise<string[]> {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
+/** The keyboard is on something, not lost to the page: a menu or a bar that closes gives its focus back one tick later. */
+export const expectFocusKept = (page: Page) => expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
+
 /**
  * Waits until React runs the open page: before that a press or a tick on it is lost. `goto` ends at `load`, which is
  * enough for most pages, but the starter kit's Users page comes in a chunk of its own and is ready later.

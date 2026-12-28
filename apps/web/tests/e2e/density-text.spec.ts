@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { ActivityDto, AuthLogDto } from "@starterkit/shared/contracts/audit";
 import { AUTH_STATE } from "./global-setup";
-import { expectNoHorizontalScroll, hydrated, smallTouchTargets } from "./helpers";
+import { expectFocusKept, expectNoHorizontalScroll, hydrated, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
@@ -36,7 +36,7 @@ test("density changes immediately, persists, and keeps toolbar and bulk geometry
     await page.getByRole("button", { name: /, account menu$/ }).filter({ visible: true }).click();
     await page.getByRole("menuitemradio", { name: density, exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-density", density.toLowerCase());
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+    await expectFocusKept(page);
     if (isMobile) {
       await page.getByRole("button", { name: "Close navigation", exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0); // until it is gone the page behind it is 4 px narrower
@@ -51,7 +51,7 @@ test("density changes immediately, persists, and keeps toolbar and bulk geometry
     expect(await first.boundingBox()).toEqual(before);
     expect(await page.locator('[data-slot="toolbar"]').last().boundingBox()).toEqual(toolbar);
     await page.getByRole("button", { name: "Clear selection", exact: true }).click();
-    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+    await expectFocusKept(page);
     expect(await first.boundingBox()).toEqual(before);
     if (isMobile) expect(await smallTouchTargets(page)).toEqual([]);
     await page.reload();

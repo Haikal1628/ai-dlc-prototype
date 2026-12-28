@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
+import { csrfOf, expectFocusKept, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 const LONG_SPACE_NAME = "A space with a deliberately long name for operations and collaboration across departments and teams";
@@ -109,7 +109,7 @@ test("space labels follow client-side switching and retain the full long name", 
     await expect(text).toHaveCSS("white-space", "normal");
     await expect(text).toHaveCSS("overflow", "visible");
   }
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  await expectFocusKept(page);
   await expectNoHorizontalScroll(page);
   const more = page.getByRole("button", { name: "More actions", exact: true });
   await more.click();
@@ -214,5 +214,5 @@ test("shortcut help names the page palette consistently", async ({ page }) => {
   await page.keyboard.press("?");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
   await expect(shortcuts.getByText("Go to a page or task", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
 });

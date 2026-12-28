@@ -36,13 +36,9 @@ export async function evidence(page: Page, state: string, criterion: string, fai
 
 /** All A/AA impacts, no exclusion. P2 is recorded separately only inside a modal Radix menu. */
 export async function audit(page: Page, state: string, sweep = false) {
-  // Home's segmented control animates after hydration; wait through its late indicator before contrast sampling.
-  if (state.startsWith("home-") || state.startsWith("queue-")) await settleAnimations(page);
-  // Callers await the actual state; reduced-motion contexts only need current finite animations to finish.
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})));
-    await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
-  });
+  // Not only the animations of this moment: a control that waits for React (Refresh now, its interval) stands at 40%
+  // until the page runs and then fades in, so the contrast is sampled once the page has been still for a while.
+  await settleAnimations(page);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   const menuOpen = await page.getByRole("menu").isVisible();
   const findings: string[] = [];
