@@ -157,7 +157,7 @@ describe("engine CLI: what a person reads", () => {
     let r = buildReady(triaged(intakeDone(newRun({ id: 4, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, M);
     r = ciResult(buildReady(ciResult(r, false, T, 10), T, M), false, T, 10, POLICY);
     const out = describeRun(r);
-    expect(out).toMatch(/Now: Parked: /);
+    expect(out).toMatch(/Now: Paused: /);
     for (const line of ["What failed:", "Cause:", "Caused by: agent", "Impact:", "Attempts:", "Next:"]) expect(out).toContain(line);
     expect(describeRun(buildReady(triaged(intakeDone(newRun({ id: 5, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M))).not.toContain("What failed:");
     // A parked run says who acts on it, once, beside the card's own "Next:".
