@@ -47,6 +47,18 @@ function office(drawn = false) {
 }
 const until = (o: ReturnType<typeof office>, ok: () => boolean, max = 60) => { let n = 0; while (!ok() && n++ < max / DT) o.step(); return ok(); };
 
+describe("a replay's scene (PRD §12.12)", () => {
+  it("is played only once its hand-over is over; settled at once, the next one plays its own", () => {
+    const o = office();
+    o.show(atCi(), FULL, true); o.step();
+    expect(o.crew.played()).toBe(true);
+    o.show(atQa(), FULL); o.step();
+    expect(o.crew.played()).toBe(false);
+    expect(until(o, () => o.crew.played(), 120)).toBe(true);
+    expect(o.crew.folderAt()).toBe("qa");
+  });
+});
+
 describe("the crew (PRD §12.12.4)", () => {
   it("a run opened midway: everyone is in their place and the folder lies where it is, nothing is played", () => {
     const o = office();

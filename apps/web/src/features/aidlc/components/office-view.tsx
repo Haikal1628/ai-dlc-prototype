@@ -76,6 +76,11 @@ export interface OfficeRuns {
   urgent: { name: string; show: () => void } | null;
 }
 
+/** The replay of the whole request (§12.12.9): which scene it is at, the next one (none after the last), and the way out. */
+export interface OfficeReplay { at: number; total: number; next: (() => void) | null; leave: () => void }
+/** How many times as fast as it happens a replay can go. */
+const SPEEDS = [1, 2, 4] as const;
+
 /**
  * The 3D office (PRD §12.12), opened only by "View in 3D" (this file reaches the page through next/dynamic, ssr: false,
  * and the scene's three.js only through import() once it mounts). Over the scene, or its still picture, sits the clean
@@ -89,7 +94,7 @@ export interface OfficeRuns {
  * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
  * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, gap, escRef, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, gap, replay, onReplay, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
   told?: Told | null;
@@ -114,6 +119,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   note?: ReactNode;
   /** Some of the run's events could not be read. */
   gap?: { text: string; retry?: () => void };
+  /** The replay under way, or how to start one where the request can be replayed. */
+  replay?: OfficeReplay; onReplay?: () => void;
   /** Esc, taken back one step; false when nothing was open and the office may close. */
   escRef?: RefObject<(() => boolean) | null>;
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
@@ -132,11 +139,12 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   /** While nobody speaks at the table: the last line said while the folder changed hands, for whoever reads the roster. */
   const handed = told?.story.beats.findLast((b) => b.kind === "carry" && b.line !== null && !!told.lines[b.line]);
   const last = talk ?? (handed?.kind === "carry" ? { who: handed.by, text: told!.lines[handed.line!]! } : null);
+  const past = !!replay;
   const latest = useRef<(() => void) | null>(null);
   useEffect(() => {
-    latest.current = pending ? null : () => office.current?.show(scene, { run, speaker, story: told?.story, tag: told?.tag });
+    latest.current = pending ? null : () => office.current?.show(scene, { run: past ? `${run} replay` : run, speaker, story: told?.story, tag: told?.tag });
     latest.current?.();
-  }, [scene, told, speaker, run, pending]);
+  }, [scene, told, speaker, run, past, pending]);
   // The first run is here: from then on another one on its way leaves the office on screen.
   const [begun, setBegun] = useState(!pending);
   if (!begun && !pending) setBegun(true);
@@ -195,8 +203,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   };
   const watch = (w: Agent) => { setCamera("desk"); office.current?.aim({ kind: "desk", who: w }); };
   const leaveFull = () => { setFull(false); requestAnimationFrame(() => fullBtn.current?.focus()); };
+  // The replay (§12.12.9): it starts with the Owner bringing the request in, and goes on by itself once a scene is played.
+  const [paused, setPaused] = useState(false), [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const opening = replay?.at === 1, rest = useRef<(() => void) | null>(null);
+  useEffect(() => { rest.current = replay?.next ?? null; });
+  useEffect(() => { if (live) office.current?.tour(past); }, [live, past]);
+  useEffect(() => { if (live) office.current?.pace(!past ? 1 : paused ? 0 : speed); }, [live, past, paused, speed]);
+  useEffect(() => { if (live && opening) office.current?.replay(); }, [live, opening]);
   /** Another run on screen: nothing of the one before stays open. */
   const change = (go: () => void) => { toOffice(); setCard(null); go(); };
+  const leaveReplay = () => { change(replay!.leave); root?.parentElement?.focus(); };
   const back = (): boolean => {
     // Whoever is held up goes back first.
     if (office.current?.letGo()) return true;
@@ -206,6 +222,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
     else if (step === "full") leaveFull();
     else if (step === "camera") { const from = camera; toOffice(); if (from !== "desk") refocus(); }
     else if (step === "card") closeCard();
+    else if (replay) { leaveReplay(); return true; }
     return step !== "leave";
   };
   useEffect(() => { if (!escRef) return; escRef.current = back; return () => { escRef.current = null; }; });
@@ -232,6 +249,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         onPick: (who) => pick.current(who),
         onFollowStart: () => { setCard(null); setCamera("follow"); },
         onFollowEnd: () => setCamera(null),
+        onRest: () => rest.current?.(),
         onSay: setHanding,
         onAway: (who, place) => setAway((a) => ({ ...a, [who]: place ?? undefined })),
         onBusy: setBusy,
@@ -290,12 +308,12 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 
   const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const need = needOf(t, scene, waiting), tone = stageTone(scene);
-  const opens = mode === "loading" || pending, canReplay = live && scene.who.owner.place === "table";
+  const opens = mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
   const hidden = full && "invisible";
   const others = runs?.others ?? [];
   /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
   const tunable = !reduced && gl && loaded !== "failed";
-  const items = tunable || others.length > 0 || !!runs?.auto;
+  const items = tunable || !!onReplay || others.length > 0 || !!runs?.auto;
   const otherItems = runs && others.map((r) => <DropdownMenuItem key={r.runId} onSelect={() => change(() => runs.pick(r.runId))}><span className="truncate">{r.name}</span></DropdownMenuItem>);
   const otherWords = t(others.length === 1 ? "office.otherRun" : "office.otherRuns", { n: others.length });
   return (
@@ -319,7 +337,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           <div data-slot="office-following" className={LINE}>{t("office.following")}<Button type="button" size="sm" variant="secondary" onClick={toOffice}>{t("office.skip")}</Button></div>
         ) : live && camera === "dash" ? (
           <div data-slot="office-dash-back" className={LINE}>{t("office.dash.title")}<BackButton onBack={back} label={t("office.back")} /></div>
-        ) : need && !opens ? (
+        ) : need && !opens && !replay ? (
           <div data-slot="office-need" className={LINE}>
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-degraded-mark" />
             <span className={onOpenDecision ? undefined : "pr-2"}>{need}</span>
@@ -357,6 +375,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
               {/* Inside the office: a full-screen element shows nothing that sits in <body>. */}
               {listing && others.length > 0 ? <DropdownMenuContent container={root} align="end" data-slot="office-others" className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">{otherItems}</DropdownMenuContent> : <DropdownMenuContent container={root} align="end" className="w-56">
                 {canReplay && <DropdownMenuItem onSelect={() => office.current?.replay()}><Icon icon={RefreshIcon} />{t("office.replay")}</DropdownMenuItem>}
+                {onReplay && <DropdownMenuItem onSelect={() => { setPaused(false); setSpeed(1); change(onReplay); }}>{t("office.film.start")}</DropdownMenuItem>}
                 {tunable && (
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>{t("office.quality")}<span className="text-fg-3">{t(`office.quality.${quality}`)}</span></DropdownMenuSubTrigger>
@@ -389,6 +408,18 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 
       <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible", live && !load.gone && NEAR)} />
       {!still && !load.gone && <OfficeLoader step={load.step} slow={load.slow} leaving={live} onGone={parted} />}
+      {replay && !opens && (
+        <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 -translate-x-1/2 pl-3", hidden)}>
+          <span className="max-w-64 truncate text-label text-fg" title={narration}>{narration}</span>
+          <span className="mr-1 shrink-0 text-body-sm text-fg-3">{t("office.runOf", { n: replay.at, total: replay.total })}</span>
+          {live && <>
+            <Button type="button" variant="ghost" onClick={() => setPaused(!paused)} data-slot="office-replay-pause">{t(paused ? "office.film.play" : "office.film.pause")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} data-slot="office-replay-speed" aria-label={t("office.film.speed", { n: speed })} title={t("office.film.speed", { n: speed })}>{speed}×</Button>
+          </>}
+          {replay.next && <Button type="button" variant="ghost" onClick={() => { office.current?.settle(); setPaused(false); replay.next!(); }} data-slot="office-replay-next">{t("office.film.next")}<Icon icon={ChevronRightIcon} /></Button>}
+          <Button type="button" variant="ghost" size="icon" onClick={leaveReplay} data-slot="office-replay-leave" aria-label={t("office.film.leave")} title={t("office.film.leave")}><Icon icon={CloseIcon} /></Button>
+        </div>
+      )}
       {live && load.gone && camera === "intro" && !full && (
         <Button type="button" variant="secondary" onClick={toOffice} data-slot="office-intro-skip" className="absolute right-5 bottom-5 z-10 animate-fade">{t("office.intro.skip")}</Button>
       )}

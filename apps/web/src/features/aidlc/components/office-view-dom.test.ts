@@ -17,15 +17,15 @@ import { inApp } from "./render.test-util";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The scene, seen from the view: every one built, what it was handed, and whether it was given back. */
-interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void; pick: (who: string) => void }
+interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void; pick: (who: string) => void; rest: () => void }
 const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, runs: { runs: null as unknown, failed: false }, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
-  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void; onPick: (who: string) => void }) => {
-    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd, pick: o.onPick }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
+  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void; onPick: (who: string) => void; onRest: () => void }) => {
+    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd, pick: o.onPick, rest: o.onRest }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
     at.built.push(one);
     return {
       ready: at.ready ?? Promise.resolve(), dispose: () => { one.disposed = true; },
-      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "pile", "screens", "letGo", "places", "fly"].map((k) => [k, take(k)])),
+      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "pile", "screens", "letGo", "places", "fly", "tour", "pace", "settle", "replay"].map((k) => [k, take(k)])),
     };
   },
 }));
@@ -199,5 +199,26 @@ describe("the other requests' papers on the round table (PRD 12.12.5)", () => {
     expect(items.map((x) => x.textContent)).toEqual(["#8 Sort the list", "#9 Add a cart"]);
     await act(async () => { items[1]!.focus(); items[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
     expect(picked).toEqual(["r3"]);
+  });
+});
+
+describe("the replay in the scene (PRD 12.12)", () => {
+  it("it starts with the Owner coming in, goes on by itself, and can be paused, sped up, skipped and left", async () => {
+    const went: string[] = [];
+    const show = (at1: number, next = true) => put(inApp(h(OfficeView, { scene, screens, narration: "The checks run.", onClose: () => {}, replay: at1 ? { at: at1, total: 3, next: next ? () => { went.push("next"); } : null, leave: () => { went.push("leave"); } } : undefined })));
+    mount(); await show(0); await later(2.5);
+    const got = at.built[0]!.got;
+    expect([got.get("tour"), got.get("pace"), got.has("replay")]).toEqual([[false], [1], false]);
+    await show(1);
+    expect([got.get("tour"), got.get("pace"), got.has("replay")]).toEqual([[true], [1], true]);
+    await act(async () => el("office-replay-speed")!.click()); expect(got.get("pace")).toEqual([2]);
+    await act(async () => el("office-replay-pause")!.click()); expect(got.get("pace")).toEqual([0]);
+    await act(async () => at.built[0]!.rest()); expect(went).toEqual(["next"]);
+    await act(async () => el("office-replay-next")!.click()); expect([went.length, got.has("settle"), got.get("pace")]).toEqual([2, true, [2]]);
+    await show(3, false);
+    expect(el("office-replay-next")).toBeNull();
+    await act(async () => at.built[0]!.rest());
+    await act(async () => el("office-replay-leave")!.click()); expect(went).toEqual(["next", "next", "leave"]);
+    await show(0); expect([got.get("tour"), got.get("pace")]).toEqual([[false], [1]]);
   });
 });

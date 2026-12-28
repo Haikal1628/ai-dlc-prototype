@@ -392,6 +392,8 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     seated: (w: OfficeWho) => { const b = people.get(w)!; return b.spot?.kind === "table" && !b.walk && b.sit === 1; },
     /** Nothing is being played or waits to be. */
     calm: () => !play && !queue.length && due === null && bodies.every((b) => !b.walk && (!b.spot || settled(b))),
+    /** What there was to play is played, and whoever has a part in it is where they belong; the others' free time goes on. */
+    played: () => !!scene && !play && !queue.length && due === null && (!told?.folder || folder.at === told.folder.at) && bodies.every((b) => free(b.w) || (!b.walk && (!b.spot || settled(b)))),
     /** Whether the viewer may send them somewhere: they have no task on this run. */
     free: (w: OfficeWho): w is Worker => !!scene && due === null && free(w),
     /** Held up while the viewer drags them; null: let go, back where they were. */

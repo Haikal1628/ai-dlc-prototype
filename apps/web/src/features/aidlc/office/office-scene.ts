@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { PLACES, type PlaceState } from "../office-idle";
 import { DESKS, GUARD, LIFTS, LOBBY, PILE, deskSeat, type Corner } from "../office-layout";
 import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
-import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, clearOf, dashShot, deskShot, easeOf, followShot, type Label, type Shot } from "../office-camera";
+import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, clearOf, dashShot, deskShot, easeOf, followShot, paperShot, type Label, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
 import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
@@ -58,6 +58,12 @@ export interface Office {
   fly(): void;
   /** "Replay arrival": the Owner walks in from the lift to their chair again, the camera behind them. */
   replay(): void;
+  /** The whole request is replayed (§12.12.9): the camera stays with its paper, and `onRest` says when a scene is over. */
+  tour(on: boolean): void;
+  /** How fast the office's own time goes: 0 stands still, 1 as it happens. The camera's does not change. */
+  pace(n: number): void;
+  /** What is still being played is over at once: everyone at their place, the folder where it goes. */
+  settle(): void;
   /** Keep this element (the hover name) over someone's head, their desk when they are out, or the wall screen. */
   tag(el: HTMLElement | null, who: Pickable | null): void;
   /** How sharp it is drawn (the menu's Quality). */
@@ -98,6 +104,8 @@ export interface OfficeEvents {
   onBusy?(who: Agent): void;
   /** Whether agents can be dragged now (not in the full view). */
   mayDrag?(): boolean;
+  /** On a tour: everything new in the scene shown last has been played, and has stood for a moment. */
+  onRest?(): void;
   /** The cinematic ended (the Owner sat down, or the drone landed): the view goes back to its own shot. */
   onFollowEnd?(): void;
 }
@@ -105,6 +113,8 @@ export interface OfficeEvents {
 type Agent = keyof typeof DESKS;
 /** How far a press moves before it is a drag and no longer a click (§12.12.7a). */
 const DRAG_PX = 6;
+/** On a tour, in seconds of the office's time: how long a scene stands once it is played, and the longest one may take. */
+const STANDS = 3, LONGEST = 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The release lamp beside the wall dashboard, and the checks' lamp on the rack: a line of theirs sits over it. */
 const LAMPS: Record<"release" | "rack", [number, number, number]> = { release: [-2.45, 3.5, -4.88], rack: [-0.4, 2.3, -3.95] };
@@ -307,6 +317,10 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
   const ease = easeOf(EASE.standard);
   let focus: Focus | { kind: "intro" } = { kind: o.intro ? "intro" : "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
+  /** The camera's own time goes on while the office stands still. */
+  let real = 0, pace = 1;
+  /** On a tour: when the scene was shown and since when nothing is left to play; null once that was said. */
+  let touring = false, shownAt = 0, restAt: number | null = null, said: OfficeWho | null = null, told: Story | null = null;
   // Down to the table once someone sits there, to the lit chair once its person does: never to wait on an empty one.
   const seated = () => ({
     chair: scene?.chair && crew.seated(scene.chair) ? scene.chair : null, shelved: scene?.shelved,
@@ -317,7 +331,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(seated());
   const aimAt = (to: Shot) => {
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
-    move = { from: shot, to, t0: clock };
+    move = { from: shot, to, t0: real };
   };
   // The drone's way in: by the time of the frames drawn, so a slow start or a hidden tab never skips a part of it.
   let start: Shot = OVERVIEW, flown: number | null = null;
@@ -345,8 +359,15 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
         return;
       }
     }
+    if (touring && focus.kind === "auto") {
+      const at = seated(), paper = !at.chair && !at.shelved && !at.gathered && carried.above(head);
+      shot = blend(shot, paper ? paperShot(paper) : autoShot(at), Math.min(1, dt / DUR.flash));
+      move = null;
+      put(shot);
+      return;
+    }
     if (!move) return;
-    const p = Math.min(1, (clock - move.t0) / DUR.flash);
+    const p = Math.min(1, (real - move.t0) / DUR.flash);
     shot = blend(move.from, move.to, ease(p));
     if (p >= 1) move = null;
     put(shot);
@@ -452,18 +473,22 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   let frames = 0, last = 0, compiled = false, gone = false;
   const frame = (t: number) => {
     if (!compiled) return;
-    const ms = (t - last) * 1000, dt = Math.min(0.1, Math.max(0, t - last));
-    last = t;
-    clock = t;
-    outside.tick(t);
-    room.tick(t, crew.corners());
-    spill(t, dt);
-    guardTick(t, dt);
-    if (scene) { crew.tick(dt, t, focus.kind === "desk" ? focus.who : null, spilt !== null); lift(dt); }
+    const since = Math.max(0, t - last), ms = since * 1000, step = Math.min(0.1, since), dt = step * pace;
+    last = real = t;
+    clock += since * pace;
+    outside.tick(clock);
+    room.tick(clock, crew.corners());
+    spill(clock, dt);
+    guardTick(clock, dt);
+    if (scene) { crew.tick(dt, clock, focus.kind === "desk" ? focus.who : null, spilt !== null); lift(dt); }
     // Work came for whoever was held up, or the camera moved off.
     if (press?.drag && (!crew.free(press.who) || focus.kind !== "auto")) letGo();
     carried.tick(dt);
-    camera(dt);
+    camera(step);
+    if (touring && restAt !== null) {
+      if (focus.kind === "follow" || !crew.played()) restAt = clock;
+      if (clock - restAt > STANDS || clock - shownAt > LONGEST) { restAt = null; o.onRest?.(); }
+    }
     anchor();
     name();
     for (const { rig } of people.values()) rig.head.visible = rig.neck.visible = rig.head.getWorldPosition(head).distanceTo(cam.position) > HEAD_CLEAR;
@@ -511,6 +536,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       if (other) letGo();
       scene = next;
       shownRun = run;
+      said = speaker; told = story; shownAt = restAt = clock;
       crew.show(next, speaker, story, first || other, run);
       if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
       room.show(next);
@@ -551,6 +577,13 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       turnTo({ kind: "follow" }); move = null;
       o.onFollowStart?.();
     },
+    tour(on) {
+      if (on === touring) return;
+      touring = on; shownAt = restAt = clock;
+      if (!on && focus.kind === "auto") aimAt(target());
+    },
+    pace(n) { pace = n; },
+    settle() { if (scene) crew.show(scene, said, told, true, shownRun); },
     dispose() {
       gone = true;
       cancelAnimationFrame(raf); raf = 0;

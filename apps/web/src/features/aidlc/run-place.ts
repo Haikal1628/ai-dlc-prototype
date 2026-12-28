@@ -31,7 +31,7 @@ function resumedAt(from: Stage, what: string | undefined): Stage {
   return what === "Changed after the decision." ? (from === "verified" ? "ci" : "g1") : from;
 }
 /** The last stage the log entered (its first `end` entries), with the entry that did; null for a log with none. */
-function entered(r: RunState, end = r.log.length): { stage: Stage; i: number } | null {
+export function entered(r: RunState, end = r.log.length): { stage: Stage; i: number } | null {
   for (let i = end - 1; i >= 0; i--) {
     const title = r.log[i]!.title;
     if (title === "Run resumed") {
@@ -47,12 +47,12 @@ function entered(r: RunState, end = r.log.length): { stage: Stage; i: number } |
 }
 /** The agents of a working stage in order, by what started it: a retry goes straight to its last one, a replan to the first (a
  * person's new plan for one G1 never approved is reviewed too). */
-function agentsFrom(stage: Stage, title: string): readonly Agent[] {
+export function agentsFrom(stage: Stage, title: string): readonly Agent[] {
   if (stage === "planning") return /^Replan/.test(title) ? ["Planner"] : /^(G1:|Manual replan)/.test(title) ? ["Planner", "Architect"] : ["BusinessAnalyst", "Planner", "Architect"];
   if (stage === "building") return title === "G1 approved" ? ["Designer", "TestAutomation", "Builder"] : ["Builder"];
   return stage === "qa" ? ["Security", "QA"] : [];
 }
-const RESULT = /(ready|no blocking finding)$/;
+export const RESULT = /(ready|no blocking finding)$/;
 
 export function placed(run: RunState): RunState {
   const listed = run.roster ? undefined : run.log.findLast((e) => e.roster)?.roster;

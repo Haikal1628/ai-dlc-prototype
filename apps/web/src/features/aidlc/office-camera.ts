@@ -48,8 +48,10 @@ export function followShot(p: Pt, heading: number): Shot {
   return { pos: [p.x - fx * 2.4, 2.1, p.z - fz * 2.4], look: [p.x + fx * 2, 1, p.z + fz * 2], fov: 40 };
 }
 
-/** The whole round table and everyone at it (§12.12.4, steps 2, 3 and 9), from the top view's side, so the way down is short. */
-export const GATHER: Shot = { pos: [TABLE.x + 4.6, 5.2, TABLE.z + 4.7], look: [TABLE.x, 0.9, TABLE.z], fov: 34 };
+/** The whole round table and everyone at it (§12.12.4, steps 2, 3 and 9), from the top view's side, so the way down is short; the replay of a request
+ * keeps the same shot over its paper, wherever that goes (§12.12.9). */
+export const paperShot = (p: Pt): Shot => ({ pos: [p.x + 4.6, 5.2, p.z + 4.7], look: [p.x, 0.9, p.z], fov: 34 });
+export const GATHER: Shot = paperShot(TABLE);
 /** The waiting shelf with the run whose decision ran out of time, from inside the room. */
 export const SHELF: Shot = { pos: [WAIT_SHELF.x + 2.2, 2.4, WAIT_SHELF.z - 3.4], look: [WAIT_SHELF.x, 1.05, WAIT_SHELF.z], fov: 34 };
 

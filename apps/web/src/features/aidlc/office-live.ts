@@ -34,14 +34,14 @@ const DESKS: readonly OfficeAgent[] = ["planner", "architect", "designer", "buil
  * left out on the run's own page, whose address says the id. A recorded run has neither. `release`: once live, how that
  * version is doing now, read as the run page's "In production" reads it.
  */
-export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: { place?: RunPlace; workerOff: boolean; /** No run is on screen: whoever works on another one still shows it. */ resting?: boolean; fields?: string | null; ciMax: number | null }): {
+export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: { place?: RunPlace; workerOff: boolean; /** No run is on screen: whoever works on another one still shows it. */ resting?: boolean; /** A scene of a replay: nothing of now belongs in it, neither live activity, nor other requests, nor how the live version is doing. */ past?: boolean; fields?: string | null; ciMax: number | null }): {
   scene: OfficeScene; screens: Screens | null; elsewhere: Partial<Record<OfficeAgent, string>>; release: { key: string; text: string } | null;
 } {
   const t = useT();
   const id = useParams<{ id?: string }>()?.id ?? "", ask = aidlcRunPlace(id), at = !o.place && !!own && !!id;
   const found = useQuery({ queryKey: ask.key, queryFn: () => api<AidlcRunPlaceDto>(ask.url), enabled: at, retry: retryUnlessNotFound, staleTime: Number.POSITIVE_INFINITY });
   const space = o.place?.space ?? (at ? found.data?.spaceId : undefined) ?? "", run = o.place?.id ?? (at ? id : "");
-  const turn = own && !own.recorded && !scene.held ? turnOf(own.run) : null;
+  const turn = own && !own.recorded && !o.past && !scene.held ? turnOf(own.run) : null;
   const read = useLiveActivity(space, run, turn ?? "", !!turn && !!space && !!run);
   // The browser keeps an agent's newest blocks only; what QA told of a goal stays once seen, as in See the work (adjusted during render).
   const [kept, setKept] = useState<{ run: string; blocks: ReadonlyMap<number, AidlcActivityDto> }>({ run, blocks: NONE });
@@ -50,11 +50,11 @@ export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: 
   if (fresh.length || kept.run !== run) setKept({ run, blocks: new Map([...seen, ...fresh.map((b) => [b.seq, b] as const)]) });
 
   const detail = aidlcRun(space, run);
-  const version = useQuery({ queryKey: detail.key, queryFn: () => api<AidlcRunDetailDto>(detail.url), enabled: scene.release === "live" && !!own && !own.recorded && !!space && !!run, retry: retryUnlessNotFound,
+  const version = useQuery({ queryKey: detail.key, queryFn: () => api<AidlcRunDetailDto>(detail.url), enabled: scene.release === "live" && !o.past && !!own && !own.recorded && !!space && !!run, retry: retryUnlessNotFound,
     refetchInterval: (x) => { const d = x.state.data; return d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
 
   const { workerOff, fields, ciMax } = o;
-  const list = aidlcWorkingNow(), known = run !== "" || !!own || !!o.resting;
+  const list = aidlcWorkingNow(), known = !o.past && (run !== "" || !!own || !!o.resting);
   const working = useQuery({ queryKey: list.key, queryFn: () => api<Page<AidlcRequestRowDto>>(list.url), enabled: known, placeholderData: (prev) => prev, refetchInterval: OTHERS_MS });
   const others = useMemo((): AllElsewhere => {
     const all = known && !workerOff ? elsewhereOf(working.data?.items ?? [], run || null) : {};
@@ -79,7 +79,7 @@ export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: 
     })),
     rack: own?.log.length ? rackOf(t, own.log, scene.ci, ciMax) : null,
   } : null), [t, own, others, away.length, told, blocks, fields, ciMax, scene.ci, scene.held]);
-  const live = scene.release === "live" ? releaseNow(t, version.data, version.dataUpdatedAt) : null, { lamp, key, text } = live ?? { lamp: scene.release, key: "", text: "" };
+  const live = scene.release === "live" && !o.past ? releaseNow(t, version.data, version.dataUpdatedAt) : null, { lamp, key, text } = live ?? { lamp: scene.release, key: "", text: "" };
   // One object for as long as it says the same: the scene is drawn again only for another one.
   const release = useMemo(() => (key ? { key, text } : null), [key, text]);
   const shown = useMemo(() => withElsewhere(lamp === scene.release ? scene : { ...scene, release: lamp }, others), [scene, others, lamp]);

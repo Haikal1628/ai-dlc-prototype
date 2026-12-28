@@ -4,9 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { limits, steps, type RunState } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
+import { menuLoader } from "@starterkit/ui/ui/dropdown-menu";
 import { getT } from "../i18n";
 import { restScene } from "../office-model";
-import { atG1, atG3, building, live, logOf } from "../office-story.test-util";
+import { atG1, atG3, building, live, logOf, merged } from "../office-story.test-util";
 import { stood } from "../run-place";
 import OfficeLayer from "./office-layer";
 import type { OfficeScreenState } from "./office-screen";
@@ -30,13 +31,13 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 const WORKER = "/api/aidlc/worker", RUN = "/aidlc/runs/r1";
-async function open(run: RunState, o: { recorded?: boolean } = {}) {
+async function open(run: RunState, o: { recorded?: boolean; own?: boolean } = {}) {
   const host = document.createElement("div"), el = document.createElement("div");
   document.body.append(host, el);
   const screen: OfficeScreenState = { host, mode: "layer", open: () => {}, close: () => {} }, policy = ruledBy({ ci: 2, rework: 2, replan: 1 }), log = logOf(run);
   root = createRoot(el);
   await act(async () => root!.render(inApp(h(OfficeLayer, {
-    screen, place: { space: "s1", id: "r1" }, narration: "The Software Engineer builds it.", run: "#7 Add a date filter", title: "Add a date filter", onClose: () => {},
+    screen, ...(o.own ? { logState: "ready" as const } : { place: { space: "s1", id: "r1" } }), narration: "The Software Engineer builds it.", run: "#7 Add a date filter", title: "Add a date filter", onClose: () => {},
     from: { steps: steps(stood(run)), limits: limits(run, policy), net: { run, log, mine: false, recorded: !!o.recorded, policy, newest: true } },
   }))));
   await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
@@ -84,6 +85,36 @@ describe("what a screen reader and the still picture say too", () => {
   it("the last line said while the folder changed hands", async () => {
     const s = await open(building());
     expect(s.said).toMatch(new RegExp(`^${t("office.said")} · UI/UX Designer · .+`));
+  });
+});
+
+describe("the replay of a whole request, as still pictures (reduced motion)", () => {
+  const slot = (s: string) => document.querySelector<HTMLElement>(`[data-slot="${s}"]`), stage = () => slot("office-still")!.getAttribute("data-stage");
+  const start = async () => {
+    await act(async () => { await menuLoader.load(); });
+    await act(async () => { slot("office-more")!.focus(); slot("office-more")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await new Promise((r) => setTimeout(r, 30)); });
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent === t("office.film.start"))!;
+    await act(async () => { item.click(); await new Promise((r) => setTimeout(r, 30)); });
+  };
+  it("from its arrival to its end, a scene at a time, then back to now", async () => {
+    const s = await open(merged(), { own: true });
+    expect(stage()).toBe("done");
+    await start();
+    expect([stage(), slot("office-replay")!.textContent!.includes(t("office.stage.gather"))]).toEqual(["gather", true]);
+    // Nothing of now in it, and nothing that moves to pause.
+    expect([slot("office-need"), slot("office-replay-pause"), s.text.includes(t("office.stage.done"))]).toEqual([null, null, true]);
+    const seen: string[] = [stage()!];
+    while (slot("office-replay-next")) { await act(async () => slot("office-replay-next")!.click()); seen.push(stage()!); }
+    expect(seen).toEqual(["gather", "planning", "planning", "g1", "build", "build", "ci", "qa", "qa", "g2", "merge", "done"]);
+    await act(async () => slot("office-replay-leave")!.click());
+    expect([slot("office-replay"), stage()]).toEqual([null, "done"]);
+  });
+  it("not offered while the request is under way, nor away from its own page", async () => {
+    await open(building(), { own: true });
+    expect(slot("office-more")).toBeNull();
+    await act(async () => root?.unmount()); document.body.innerHTML = "";
+    await open(merged());
+    expect(slot("office-more")).toBeNull();
   });
 });
 
