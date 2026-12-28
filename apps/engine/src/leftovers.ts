@@ -1,4 +1,5 @@
-import { lstat, readdir, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { git, gitRun, names } from "./git";
 
@@ -19,6 +20,15 @@ export async function cleanIgnored(dir: string): Promise<void> {
   await gitRun(["clean", "-q", "-ffdx", ...PACKAGES.flatMap((p) => ["-e", p])], dir);
 }
 
+/**
+ * Now, by the clock files are stamped with: the system's timer tick, which runs some milliseconds behind `Date.now()`, so a
+ * file written right after `Date.now()` can look older than it.
+ */
+export async function fileClock(): Promise<number> {
+  const probe = await mkdtemp(path.join(tmpdir(), "aidlc-clock-"));
+  try { return (await lstat(probe)).mtimeMs; } finally { await rm(probe, { recursive: true, force: true }); }
+}
+
 /** Whether a file under `dir` was written at `since` or later. A link is not followed: what it leads to is listed where it lies. */
 async function writtenSince(dir: string, since: number): Promise<boolean> {
   const inside = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -32,7 +42,7 @@ async function writtenSince(dir: string, since: number): Promise<boolean> {
 
 /**
  * Throws away what an agent wrote where git does not look, and names it. `had`: what was ignored there before its step, which
- * began at `since`. In a run's own folder (`own`) installed packages an agent wrote in go whole, for the project's checks to
+ * began at `since` (`fileClock`). In a run's own folder (`own`) installed packages an agent wrote in go whole, for the project's checks to
  * install again; in a person's working copy only files that were not there before go.
  */
 export async function dropIgnored(dir: string, had: readonly string[], since: number, own: boolean): Promise<string[]> {

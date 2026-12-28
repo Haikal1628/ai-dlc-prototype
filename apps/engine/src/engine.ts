@@ -26,7 +26,7 @@ import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
 import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
-import { afterChecks, cleanIgnored, dropIgnored, ignoredIn } from "./leftovers";
+import { afterChecks, cleanIgnored, dropIgnored, fileClock, ignoredIn } from "./leftovers";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
@@ -611,7 +611,7 @@ export class Engine {
     if (placed.length) this.push(s, "Orchestrator", "step", "Photos put in the project", `As the approved plan says: ${placed.map((p) => `${p.from} to ${p.to}`).join(", ")}.`);
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     // What git ignores there now: anything more after the step is the agent's, and the gate would not see it.
-    const began = this.o.worktrees ? Date.now() : 0, had = await ignoredIn(wd);
+    const began = this.o.worktrees ? await fileClock() : 0, had = await ignoredIn(wd);
     const t0 = performance.now();
     let out: AgentOut;
     let done: number;
