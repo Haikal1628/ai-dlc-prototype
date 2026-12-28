@@ -6,13 +6,12 @@ import { isDeployEffect, limits, steps, type RunState } from "@starterkit/shared
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { builderFields } from "../detail-model";
 import { stood } from "../run-place";
-import { PICK_START, officeFocus, pickAuto, pickNext, pickOf, pickRun, pickTop, urgentOf } from "../office-focus";
+import { PICK_START, pickAuto, pickNext, pickOf, pickRun, urgentOf, walkOf } from "../office-focus";
 import { OFFICE_ROLE } from "../office-layout";
 import { restScene } from "../office-model";
-import { useOfficeRun } from "../office-run";
+import { useOfficeRun, useOfficeRuns } from "../office-run";
 import { useT } from "../i18n/lang";
-import { useAidlcHomeData } from "../use-aidlc-home";
-import { useAidlcLive, useAidlcWorkingNow } from "../use-aidlc";
+import { useAidlcLive } from "../use-aidlc";
 import type { OfficeScreenState } from "./office-screen";
 import type { OfficeRuns } from "./office-view";
 import OfficeLayer from "./office-layer";
@@ -25,35 +24,31 @@ import OfficeLayer from "./office-layer";
  */
 export default function OfficeEntry({ screen, project }: { screen: OfficeScreenState; project: string | null }) {
   const t = useT(), router = useRouter();
-  const home = useAidlcHomeData(project ?? undefined);
-  const running = useAidlcWorkingNow();
-  const [chosen, setChosen] = useState(PICK_START);
-  const loaded = !!home.data && !!running.data;
-  const list = loaded ? officeFocus({ cards: home.data!.needsAction.items, running: running.data!.items, project }) : [];
-  const ids = list.map((x) => x.runId);
-  // Settled at render: the run on screen stays until the viewer moves it; one that ended hands back to automatic.
-  const pick = pickOf(chosen, ids);
-  const at = list.find((x) => x.runId === pick.shown) ?? null;
+  const { runs: active, failed: unread } = useOfficeRuns(project), list = active ?? [], loaded = !!active || unread;
+  const [chosen, setPick] = useState(PICK_START);
+  // Kept as soon as the runs are here (adjusted during render): from then on the run on screen stays until the viewer moves it.
+  const pick = active ? pickOf(chosen, list) : chosen, at = pick.shown;
+  if (pick !== chosen) setPick(pick);
   const { data: d, words, log, project: projectName, pending, failed } = useOfficeRun(at);
   // A run that became more urgent: a small notice, never a jump (§12.12.5).
-  const urgent = list.find((x) => x.runId === urgentOf(pick, ids));
+  const urgent = urgentOf(pick, list), walk = walkOf(pick, list);
   const runs: OfficeRuns | undefined = at ? {
-    at: ids.indexOf(at.runId) + 1, total: list.length, next: () => setChosen(pickNext(pick, ids)),
-    others: list.filter((x) => x !== at), pick: (id) => setChosen(pickRun(pick, ids, id)),
-    auto: pick.manual ? () => setChosen(pickAuto(pick, ids)) : null,
-    urgent: urgent ? { name: urgent.name, show: () => setChosen(pickTop(pick, ids)) } : null,
+    at: walk.findIndex((x) => x.runId === at.runId) + 1, total: walk.length, next: () => setPick(pickNext(pick, list)),
+    others: list.filter((x) => x.runId !== at.runId), pick: (id) => setPick(pickRun(pick, list, id)),
+    auto: pick.manual && list.length ? () => setPick(pickAuto(list)) : null,
+    urgent: urgent ? { name: urgent.name, show: () => setPick(pickAuto(list)) } : null,
   } : undefined;
   const common = { screen, runs, onClose: screen.close, title: at?.title ?? "", run: at?.name ?? "" };
   // Always beside the layer, so that a run arriving never builds the office again.
   const live = at && <Live key={at.spaceId} space={at.spaceId} />;
   if (!at || !d || !words) {
-    return <>{live}<OfficeLayer {...common} from={{ scene: restScene() }} pending={!loaded || pending} note={failed ? t("office.failed") : undefined} narration={!loaded || pending ? t("office.loading") : failed ? "" : t("office.stage.rest")} /></>;
+    return <>{live}<OfficeLayer {...common} from={{ scene: restScene() }} pending={!loaded || pending} note={failed || unread ? t("office.failed") : undefined} narration={!loaded || pending ? t("office.loading") : failed || unread ? "" : t("office.stage.rest")} /></>;
   }
   const run = d.run as unknown as RunState;
   const recorded = d.source === "recorded", policy = ruledBy(d.rules), s = steps(stood(run, recorded));
   const go = (query = "") => { screen.close(); router.push(`/aidlc/requests/${encodeURIComponent(at.runId)}${query}`); };
   return (
-    <>{live}<OfficeLayer {...common} place={{ space: at.spaceId, id: at.runId }} pending={pending} from={{ steps: s, limits: limits(run, policy), net: { run, log, mine: false, recorded, policy, newest: log.length > 0 }, applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
+    <>{live}<OfficeLayer {...common} place={{ space: at.spaceId, id: at.runId }} pending={pending} logState={log.failed ? "failed" : log.missing ? "partial" : log.items.length ? "ready" : "loading"} onRetryLog={log.retry} from={{ steps: s, limits: limits(run, policy), net: { run, log: log.items, mine: false, recorded, policy, newest: log.items.length > 0 && !log.missing }, applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
       narration={words.line.text} project={projectName} waiting={d.waitingFor}
       cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0) }}

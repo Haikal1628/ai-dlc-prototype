@@ -2,27 +2,48 @@
 
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
-import type { AidlcEventDto, AidlcProjectDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRequestRowDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { Page } from "@starterkit/shared/contracts/common";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { aidlcEvents, aidlcProject, aidlcRun } from "@/lib/shared/queries";
+import { aidlcEvents, aidlcHome, aidlcOpenRequests, aidlcProject, aidlcRun } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { runWords } from "./localize";
-import type { FocusRun } from "./office-focus";
+import { officeFocus, type FocusRun } from "./office-focus";
 import { eventPages } from "./event-pages";
 
+/** The run's events that are here. `missing`: a page of them failed; `failed`: not even the first is here. */
+interface OfficeLog { items: readonly RunEvent[]; missing: boolean; failed: boolean; retry: () => void }
 /**
- * The run's log, as the run page reads it and under its keys (use-run-events.ts): the office carries the run's folder by it
- * (office-story.ts). Empty until every page asked for is here, so the story never starts in its middle; from then on a new
- * page on its way takes nothing from the others.
+ * The run's log, as the run page reads it and under its keys (use-run-events.ts, which is not imported: office-weight.test.ts):
+ * the office carries the run's folder by it (office-story.ts). Empty until every page asked for has come or failed, so the
+ * story never starts in its middle; from then on a page that is not here takes nothing from the others.
  */
-function useOfficeLog(at: FocusRun | null): readonly RunEvent[] {
+function useOfficeLog(at: FocusRun | null): OfficeLog {
   const page = (n: number) => { const e = aidlcEvents(at?.spaceId ?? "", at?.runId ?? "", n); return { queryKey: e.key, queryFn: () => api<Page<AidlcEventDto>>(e.url), enabled: !!at }; };
   const first = useQuery(page(1)), rest = useQueries({ queries: eventPages(first.data?.total ?? 0).map(page) });
-  const [begun, setBegun] = useState<string | null>(null), id = at?.runId ?? null, whole = !!first.data && rest.every((q) => q.data);
-  if (whole && begun !== id) setBegun(id);
-  return first.data && (whole || begun === id) ? [first.data, ...rest.flatMap((q) => q.data ?? [])].flatMap((p) => p.items.map((x) => x.event as unknown as RunEvent)) : [];
+  const [begun, setBegun] = useState<string | null>(null), id = at?.runId ?? null, settled = !!first.data && rest.every((q) => q.data || q.isError);
+  if (settled && begun !== id) setBegun(id);
+  const here = !!first.data && (settled || begun === id);
+  return {
+    items: here ? [first.data!, ...rest.flatMap((q) => q.data ?? [])].flatMap((p) => p.items.map((x) => x.event as unknown as RunEvent)) : [],
+    missing: here && rest.some((q) => !q.data && q.isError), failed: first.isError && !first.data,
+    retry: () => { for (const q of [first, ...rest]) if (!q.data) void q.refetch(); },
+  };
+}
+
+/** The active runs are read again this often: under the open office the page's own reads wait, and only one space's stream is open. */
+const LIST_MS = 15_000;
+/**
+ * The runs the sidebar's office goes round, most urgent first (`officeFocus`): the decisions waiting for the viewer, as Home
+ * reads them, and every request not finished yet, whoever it waits for. Null while they load.
+ */
+export function useOfficeRuns(project: string | null): { runs: FocusRun[] | null; failed: boolean } {
+  const h = aidlcHome(project ?? undefined), o = aidlcOpenRequests(project);
+  const home = useQuery({ queryKey: h.key, queryFn: () => api<AidlcHomeDto>(h.url), refetchInterval: LIST_MS });
+  const open = useQuery({ queryKey: o.key, queryFn: () => api<Page<AidlcRequestRowDto>>(o.url), refetchInterval: LIST_MS });
+  const runs = useMemo(() => (open.data && (home.data || home.isError) ? officeFocus({ cards: home.data?.needsAction.items ?? [], active: open.data.items, project }) : null), [home.data, home.isError, open.data, project]);
+  return { runs, failed: open.isError && !open.data };
 }
 
 /**

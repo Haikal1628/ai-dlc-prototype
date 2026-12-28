@@ -2,22 +2,22 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { closesOnEsc, leftScreen } from "../office-screen";
-import type { Network } from "../network";
 import { costBy, officeStatus } from "../office-card";
-import { networkFrom, recentFrom, type RunNetwork } from "../run-network";
+import { networkFrom, recentFrom } from "../run-network";
 import { useOfficeScreens, type RunPlace } from "../office-live";
-import { officeOf, type OfficeScene } from "../office-model";
+import { officeOf } from "../office-model";
 import { queuedNow } from "../office-monitor";
+import { sameFrom, type OfficeFrom } from "../office-steady";
 import { takenBack, tellOf } from "../office-story";
 import { storedText } from "../stored-text";
 import { useWorker } from "../use-worker";
 import { useT } from "../i18n/lang";
+import type { LogState } from "./network-view";
 import type { OfficeScreenState } from "./office-screen";
 import OfficeView from "./office-view";
 
-type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net" | "told" | "escRef" | "screens" | "elsewhere">;
+type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net" | "told" | "escRef" | "screens" | "elsewhere" | "gap">;
 
 /**
  * What the office's screen does once open, loaded with the office: it is a dialog, takes the focus, and as the fallback
@@ -25,12 +25,13 @@ type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net"
  * office. In full screen that key is the browser's and ends full screen: with something open, the office takes that one step
  * back and stays, over the whole window.
  */
-/** `run`: a run's steps and network, as on the run page; `scene`: a ready one (the resting office, PRD 0.93). */
-export default function OfficeLayer({ screen, from, place, ...office }: Office & {
+export default function OfficeLayer({ screen, from: drawn, place, logState, onRetryLog, ...office }: Office & {
   screen: OfficeScreenState;
   /** Where that run lives; left out on the run's own page. */
   place?: RunPlace;
-  from: { steps: readonly Step[]; limits: { ci: Limit; rework: Limit; replan: Limit }; net?: Network | RunNetwork; applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } | { scene: OfficeScene };
+  from: OfficeFrom;
+  /** Whether the run's events are all here, and how to ask for the missing ones again. */
+  logState?: LogState; onRetryLog?: () => void;
 }) {
   const t = useT();
   const label = t("office.title");
@@ -67,7 +68,10 @@ export default function OfficeLayer({ screen, from, place, ...office }: Office &
     host.addEventListener("keydown", onKey);
     return () => host.removeEventListener("keydown", onKey);
   }, [host, mode, close]);
-  // The run is read into the scene once per read of the run: the screens change far more often (live activity).
+  // The run is read into the scene once per read of the run: the page's clock draws this every second, and the screens change
+  // far more often than the run (live activity). The one kept stands until another says something else (adjusted during render).
+  const [kept, setKept] = useState(drawn), from = kept === drawn || sameFrom(kept, drawn) ? kept : drawn;
+  if (from !== kept) setKept(from);
   // Nobody works while the worker is off or the run waits for its turn, whatever its step says (§12.12.8).
   const workerOff = useWorker().off;
   const at = useMemo(() => {
@@ -79,9 +83,11 @@ export default function OfficeLayer({ screen, from, place, ...office }: Office &
   }, [t, from, workerOff]);
   const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, workerOff, fields: at.fields, ciMax: at.ciMax ?? null });
   const told = useMemo(() => (at.told && now.release ? { ...at.told, release: now.release } : at.told), [at.told, now.release]);
+  // Some of the log is not here: what the office tells may leave something out, and says so, as the run page does.
+  const gap = logState === "failed" || (logState === "partial" && at.own && !at.own.newest) ? { text: t("run.eventsMissing"), retry: onRetryLog } : undefined;
   if (!host) return null;
   return createPortal(
-    <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={told} status={at.status} net={at.net} escRef={esc} {...office}
+    <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={told} status={at.status} net={at.net} escRef={esc} gap={gap} {...office}
       narration={at.held ?? office.narration} note={office.note ?? (scene.held === "workerOff" ? at.held : undefined)}
       costs={office.costs ?? at.costs} said={office.said ?? at.said} />,
     host,

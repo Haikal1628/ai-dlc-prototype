@@ -355,11 +355,13 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     /** Draw this scene. `atOnce`: the first one, or another run's: everyone is at their place and the folder lies where it
      * is, nothing is played (§12.12.8). The story comes with the log; without it nobody hands anything over. */
     show(next: OfficeScene, said: OfficeWho | null, story: Story | null, atOnce: boolean, seed: string | null = null) {
+      const before = scene;
       scene = next; speaker = said;
       // `seed`: the run whose free time this is; without one nobody leaves their desk by themselves.
       if (atOnce) { idle.reset(seed, clock); lifted = null; for (const b of bodies) b.st = null; }
       if (atOnce) { place(true); queue = []; told = null; due = null; folder.at = folder.held = folder.by = null; if (play) { play = null; on.say?.(null); } }
-      else due ??= clock + SETTLE;
+      // Told again what is known already (another line, how long ago the worker looked): nobody is about to set off.
+      else if (JSON.stringify([next.who, story?.folder?.at]) !== JSON.stringify([before?.who, (told ?? story)?.folder?.at])) due ??= clock + SETTLE;
       if (!story) return;
       if (!told) { since = story.last; folder.at = story.folder?.at ?? null; folder.by = story.folder?.by ?? null; }
       else {

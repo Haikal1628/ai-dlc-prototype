@@ -89,7 +89,7 @@ export interface OfficeRuns {
  * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
  * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, escRef, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, gap, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
   told?: Told | null;
@@ -112,6 +112,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   pending?: boolean;
   /** Why the scene is not the run asked for. */
   note?: ReactNode;
+  /** Some of the run's events could not be read. */
+  gap?: { text: string; retry?: () => void };
   /** Esc, taken back one step; false when nothing was open and the office may close. */
   escRef?: RefObject<(() => boolean) | null>;
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
@@ -318,6 +320,11 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           </div>
         )}
         {(note ?? why) && <p data-slot="office-note" className={cn(LINE, "m-0 pr-3 text-fg-2")}>{note ?? why}</p>}
+        {gap && !opens && (
+          <div role="alert" data-slot="office-gap" className={LINE}><span className={gap.retry ? undefined : "pr-2"}>{gap.text}</span>
+            {gap.retry && <Button type="button" size="sm" variant="secondary" onClick={gap.retry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
+          </div>
+        )}
       </div>
 
       {(items || (runs && runs.total > 1)) && (

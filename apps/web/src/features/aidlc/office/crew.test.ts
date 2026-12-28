@@ -241,6 +241,16 @@ describe("free time (PRD §12.12.7, §12.12.7a)", () => {
     expect(o.crew.sendTo("qa", "water")).toBe(true);
   });
 
+  it("the same run shown again every second: they can still be sent somewhere and held up; a change of theirs settles first", () => {
+    const o = office();
+    o.show(atG1(), FULL.slice(0, 1), true);
+    const security = (r: RunState) => { o.show(r, FULL.slice(0, 2)); o.step(); return o.crew.free("security"); };
+    expect(security(designing())).toBe(false);
+    o.rest();
+    for (let i = 0; i < 20; i++) expect(security(designing()), `second ${i}`).toBe(true);
+    expect(o.crew.sendTo("security", "arcade")).toBe(true);
+  });
+
   it("held up by the viewer they stay where they were, and set off when let go", () => {
     const o = office();
     o.crew.show(restScene(), null, null, true);
