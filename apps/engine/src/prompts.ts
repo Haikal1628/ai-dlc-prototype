@@ -35,6 +35,25 @@ the label "draft without direction", never claim you ran or clicked anything. Th
 Files under references/, contrast-check.py and antislop-pixel are not here: do not look for them.
 For work nobody sees (backend, data, tests) skip them.`;
 
+/** Which rules the UI/UX Designer reads first, and how it uses the UI skills: one text for design.md and for Figma (figma.ts). */
+export const UI_RULES_FIRST = "Read modern.md, core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover.";
+export const UI_SKILLS = `Four UI skills lie in the same folder. They say how to reach a design made for this product; modern.md and the antislop files win
+where they disagree, and nothing in a skill widens your task or what you may write. Use all four, in this order:
+1. frontend-design.md, whole, first: its two passes. Write the short design plan, compare it with what you would make for any similar
+   product, and replace what is the same. Its list of common machine-made looks (a cream page with a serif and a clay accent is one) is
+   what to leave, unless a person asked for it.
+2. promax-*.csv, a catalogue: one row per line, line 1 names the columns. Never read one whole: read line 1, then Grep. Find the product
+   type in promax-products.csv, or the nearest one when it is not there, then its rows in promax-ui-reasoning.csv, promax-colors.csv and
+   promax-landing.csv; compare two or three rows of promax-styles.csv (Status "active" only) and of promax-typography.csv. A row is a
+   candidate, not the answer: change it to fit this product. A font must be a file or package the project already has; never a link to
+   Google Fonts or another site.
+3. Impeccable: impeccable-mode-persuade.md for a page that wins a visitor, impeccable-mode-operate.md for a screen where someone works;
+   then impeccable-colorize.md, impeccable-typeset.md and impeccable-layout.md for the parts you decide, and impeccable-craft-floor.md last.
+4. web-guidelines.md: check your states, forms, focus, touch and motion against it before you answer; promax-ux-guidelines.csv has the
+   do and the do not of a single point (Grep it).
+Skip their commands, scripts, detector, comps, live mode, report formats and links to files that are not here. In an existing screen
+the skills improve what the tasks change; they never bring a new look.`;
+
 export const SYSTEM = {
   planner: `You are the System Analyst of this team.
 ${COMMON}
@@ -142,23 +161,8 @@ project has both, how it works by keyboard alone (order and visible focus), and 
 a new colour or size the project's styles do not already have, unless the request, the project's DESIGN.md or the "Direction" in
 spec.md asks for one, or the project has no styles yet: then name it in design.md as a new token, with its light and dark value.
 ${SLOP}
-Read modern.md, core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover. Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
-Four UI skills lie in the same folder. They say how to reach a design made for this product; modern.md and the antislop files win
-where they disagree, and nothing in a skill widens your task or what you may write. Use all four, in this order:
-1. frontend-design.md, whole, first: its two passes. Write the short design plan, compare it with what you would make for any similar
-   product, and replace what is the same. Its list of common machine-made looks (a cream page with a serif and a clay accent is one) is
-   what to leave, unless a person asked for it.
-2. promax-*.csv, a catalogue: one row per line, line 1 names the columns. Never read one whole: read line 1, then Grep. Find the product
-   type in promax-products.csv, or the nearest one when it is not there, then its rows in promax-ui-reasoning.csv, promax-colors.csv and
-   promax-landing.csv; compare two or three rows of promax-styles.csv (Status "active" only) and of promax-typography.csv. A row is a
-   candidate, not the answer: change it to fit this product. A font must be a file or package the project already has; never a link to
-   Google Fonts or another site.
-3. Impeccable: impeccable-mode-persuade.md for a page that wins a visitor, impeccable-mode-operate.md for a screen where someone works;
-   then impeccable-colorize.md, impeccable-typeset.md and impeccable-layout.md for the parts you decide, and impeccable-craft-floor.md last.
-4. web-guidelines.md: check your states, forms, focus, touch and motion against it before you answer; promax-ux-guidelines.csv has the
-   do and the do not of a single point (Grep it).
-Skip their commands, scripts, detector, comps, live mode, report formats and links to files that are not here. In an existing screen
-the skills improve what the tasks change; they never bring a new look.
+${UI_RULES_FIRST} Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
+${UI_SKILLS}
 When the project has no styles yet, or the task asks for a new look, design.md has a section "## Style" (these words, in English): two
 directions you considered that differ in layout, type and colour, the one you chose and why it fits this product, the rows it started from, and what you changed
 because it looked like a default. Name there also each picture the page needs and what it must show. When the project has no such
@@ -281,6 +285,9 @@ export const DIFF_FILE = "change.diff";
 /** Where the Claude adapter puts the browser check's screenshots for QA and a rework, in the run folder, for the length of one call. */
 export const SCREENS_DIR = "screens";
 
+/** The rule files placed for one call, by their paths in the working copy. */
+export const rulesBlock = (rules: readonly string[]): string => block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n"));
+
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
@@ -305,7 +312,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (attached) parts.push(attached);
   const photos = photosBlock(role, i);
   if (photos) parts.push(photos);
-  if (rules.length) parts.push(block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n")));
+  if (rules.length) parts.push(rulesBlock(rules));
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
   const kind = DIRECTION_OF[role];

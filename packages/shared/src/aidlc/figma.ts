@@ -25,3 +25,30 @@ export function designKeys(screens: readonly DesignScreen[]): string[] {
     ...screens.flatMap((s) => DESIGN_STATES.flatMap((state) => DESIGN_THEMES.map((theme) => screenKey(s.id, state, theme)))),
   ];
 }
+
+/** "cart/stale": a screen's state, light and dark together. */
+export const stateKey = (screen: string, state: DesignState): string => `${screen}/${state}`;
+
+/** Places in one picture's frame: how many, and the first few of them as Figma node ids. */
+export interface DesignSpot { key: string; count: number; nodes: string[] }
+/** Two colours next to each other that are too close: `on` is what lies behind the text, button or field. */
+export interface DesignContrast { kind: "text" | "control"; colours: string[]; on: string; ratio: number; needs: number; places: DesignSpot[] }
+/**
+ * What the engine itself read in Figma after the drawing: notes on the design, never a reason to drop its pictures.
+ * "Not certain" is neither passed nor failed. `controls`: the buttons and fields it recognised by their component's name;
+ * 0 means their contrast was not looked at.
+ */
+export type DesignCheck =
+  | { done: false; why: string }
+  | { done: true; loose: DesignSpot[]; unsure: DesignSpot[]; contrast: DesignContrast[]; contrastUnsure: DesignSpot[]; controls: number };
+/** WCAG 2.2: 1.4.3 for text (its lower bar for large text is not used), 1.4.11 for the edge of a button or a field. */
+export const CONTRAST_NEEDS = { text: 4.5, control: 3 } as const;
+/** The contrast of two "#rrggbb" colours, 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+  const light = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [light(a), light(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}

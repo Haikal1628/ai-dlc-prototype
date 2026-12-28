@@ -22,15 +22,21 @@ const need = (k: "dir" | "out" | "project" | "brief" | "screens"): string => { c
 if (v.file ? v.plan || v.name : !v.plan || !v.name) throw new Error("Give --file, or --plan and --name for a project without a file.");
 
 const out = path.resolve(need("out"));
+const before = v.again ? (JSON.parse(readFileSync(v.again, "utf8")) as { frames?: Record<string, string>; notInCode?: string[] }) : null;
 const r = await drawDesign({
-  runner: claudeCli, download, dir: path.resolve(need("dir")), outDir: out, project: need("project"), brief: need("brief"),
+  runner: claudeCli, download, dir: path.resolve(need("dir")), runDir: ".aidlc/runs/figma/", outDir: out, project: need("project"), brief: need("brief"),
   file: v.file ? { key: v.file } : { planKey: v.plan!, name: v.name! },
   screens: need("screens").split(";").map((s) => { const [id = "", name = ""] = s.split("=", 2); return { id: id.trim(), name: name.trim() || id.trim() }; }),
-  ...(v.again ? { frames: (JSON.parse(readFileSync(v.again, "utf8")) as { frames: Record<string, string> }).frames ?? {} } : {}),
+  ...(before ? { frames: before.frames ?? {}, notInCode: before.notInCode ?? [] } : {}),
   ...(v["max-usd"] !== undefined ? { maxUsd: Number(v["max-usd"]) } : {}),
 });
 writeFileSync(`${out}.json`, JSON.stringify(r, null, 2));
 console.log(r.ok ? `Done: ${r.pictures.length} pictures in ${out}` : `Not used: ${r.message}`);
 console.log(`Cost ${r.costLowerBound ? "at least " : ""}$${r.cost.toFixed(2)}, ${Math.round(r.ms / 1000)} s, ${r.calls.length} tool calls (${r.calls.filter((c) => !c.ok).length} failed)`);
+if (r.ok) {
+  const n = (l: { count: number }[]) => l.reduce((s, x) => s + x.count, 0), c = r.check;
+  console.log(c.done ? `Checked in Figma: ${n(c.loose)} not from a variable or style, ${n(c.unsure)} not certain; contrast too low in ${c.contrast.length} colour pairs, not certain in ${n(c.contrastUnsure)} places` : `Not checked in Figma: ${c.why}`);
+  if (r.notInCode.length) console.log(`Drawn, but not in the code yet: ${r.notInCode.join(", ")}`);
+}
 if (r.fileKey) console.log(`File: https://www.figma.com/design/${r.fileKey}`);
 process.exitCode = r.ok ? 0 : 1;
