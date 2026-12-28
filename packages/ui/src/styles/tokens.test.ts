@@ -30,8 +30,8 @@ describe("task text and opt-in density", () => {
   }
   it("11 px remains only on redundant plot annotations outside the vendored examples", () => {
     const roots = [path.resolve(import.meta.dirname, ".."), path.resolve(import.meta.dirname, "../../../../apps/web/src")];
-    const small = roots.flatMap(root => readdirSync(root, { recursive: true }).map(String)
-      .filter(file => /\.(tsx?|css)$/.test(file) && !file.includes(".test.") && !file.startsWith(`affect${path.sep}`))
+    const small = roots.flatMap(root => readdirSync(root, { recursive: true }).map(file => String(file).replaceAll(path.sep, "/"))
+      .filter(file => /\.(tsx?|css)$/.test(file) && !file.includes(".test.") && !file.startsWith("affect/"))
       .filter(file => smallType(readFileSync(path.join(root, file), "utf8"))));
     expect(small.sort()).toEqual(["charts/chart-theme.ts", "charts/time-series-chart.tsx"]);
   });

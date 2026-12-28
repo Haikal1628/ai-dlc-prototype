@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -567,7 +567,22 @@ const desktopOnlyViolations = (specs: { r: string; src: string }[]) => specs.fla
   ...(/\bNAV\b/.test(src) && !/\bdesktopOnly\(/.test(src) ? [`${r}: walks NAV without dropping desktop-only pages (desktopOnly)`] : []),
 ]);
 
+/** A browser test that starts `bun` or `bunx` by name: on Windows that is npm's wrapper, which node can't start (`BUN` in tests/e2e/helpers.ts). */
+const bunByName = (specs: { r: string; src: string }[]) =>
+  specs.flatMap(({ r, src }) => [...src.matchAll(/\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*["'`]bunx?["'`]/g)].map((m) => `${r}: ${m[0]}`));
+
 describe("architecture", () => {
+  it("no browser test starts bun by name", () => {
+    const specs = readdirSync(path.join(REPO, "apps/web/tests/e2e")).filter((r) => r.endsWith(".ts")).map((r) => ({ r, src: read(path.join(REPO, "apps/web/tests/e2e", r)) }));
+    expect(specs.length).toBeGreaterThan(20);
+    expect(bunByName(specs)).toEqual([]);
+  });
+
+  it("fixture: bun or bunx by name is caught; the bun that runs the tests and another program pass", () => {
+    expect(bunByName([{ r: "a.spec.ts", src: 'execFileSync("bun", ["-e", x]); spawn(\n  "bunx", []);' }])).toHaveLength(2);
+    expect(bunByName([{ r: "b.spec.ts", src: 'execFileSync(BUN, ["-e", x]); spawn("git", ["bun"]);' }])).toEqual([]);
+  });
+
   it("the phone and tablet specs never visit a desktop-only page (/aidlc, DEC-066)", () => {
     const specs = RESPONSIVE_SPECS.map((r) => ({ r, src: read(path.join(REPO, "apps/web", r)) }));
     expect(desktopOnlyViolations(specs)).toEqual([]);

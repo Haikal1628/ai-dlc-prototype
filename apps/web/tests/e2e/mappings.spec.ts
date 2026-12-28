@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, demoIds, expectNoHorizontalScroll, settleAnimations, signIn, smallTouchTargets } from "./helpers";
+import { BUN, csrfOf, demoIds, expectNoHorizontalScroll, settleAnimations, signIn, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 const repo = path.resolve(import.meta.dirname, "../../../..");
@@ -25,14 +25,14 @@ test.afterEach(() => {
       for(const id of f.connectors) await tx\`delete from connectors where id=\${id} and name like 'Local mapping %'\`;
       for(const id of f.roles) await tx\`delete from roles where id=\${id} and name like 'Mapping reader %'\`;
     });await db.close();`;
-  execFileSync("bun", ["-e", cleanup], { env: { ...process.env, MAPPING_FIXTURES: JSON.stringify(fixtures) } });
+  execFileSync(BUN, ["-e", cleanup], { env: { ...process.env, MAPPING_FIXTURES: JSON.stringify(fixtures) } });
   fixtures.spaces.length = fixtures.connectors.length = fixtures.roles.length = 0;
 });
 async function provider() {
   const clientId = crypto.randomUUID(),
     clientSecret = crypto.randomUUID();
   const worker = spawn(
-    "bun",
+    BUN,
     [
       "-e",
       `import {fakeProvider} from "./apps/api/test/helpers/fake-provider";const p=fakeProvider({clientId:process.env.LOCAL_ID,clientSecret:process.env.LOCAL_SECRET,onToken:async()=>console.log("token"),onOperation:async()=>console.log("operation")});console.log(JSON.stringify({url:p.url,publicKey:p.publicKey,cert:p.cert}));`,

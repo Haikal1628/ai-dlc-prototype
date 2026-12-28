@@ -127,9 +127,8 @@ Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi. Yang menguba
   | `apps/api`, modul lain | 1.028 | 61 di `reports`, 3 di `boundaries.test.ts`, 1 di `mappings`, 3 di `audit` (mengisi 200 ribu baris butuh lebih dari 5 detik di laptop ini) |
 
   Yang di `boundaries` dan `mappings` karena Bun di Windows menolak karakter tertentu pada perintah `bun.cmd`. Tes yang gagal hanya
-  saat laptop berat sudah diulang dan lulus. Dua hal yang perlu diketahui kalau tes API dibagi beberapa bagian:
-  `kernel/tests/integration/jobs.test.ts` di Windows meninggalkan dua proses, dan worker di dalamnya mengambil pekerjaan tes lain di
-  database yang sama; `approvals/tests/integration/recipient-jobs.test.ts` baru lulus sesudah ada tes lain yang menyalakan aplikasinya.
+  saat laptop berat sudah diulang dan lulus. Dua hal yang perlu diketahui kalau tes API dibagi beberapa bagian: worker di dalam
+  `kernel/tests/integration/jobs.test.ts` mengambil pekerjaan tes lain di database yang sama; `approvals/tests/integration/recipient-jobs.test.ts` baru lulus sesudah ada tes lain yang menyalakan aplikasinya.
 - Connect GitHub: yang dicoba di browser baru alamat yang ditolak. Jalur berhasilnya baru dites dengan jawaban GitHub tiruan.
 - Undangan lewat email, sumber GitHub privat, dan batas unggahan lambat belum pernah dibuktikan.
 - B1 dan B9 sudah dipakai di satu run nyata dengan Claude (project "Daftar tugas", bagian 2). B8 (foto) belum: dites dengan agent

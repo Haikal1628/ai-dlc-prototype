@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { signIn } from "./helpers";
+import { BUN, signIn } from "./helpers";
 
 /**
  * The project's touch rule (AGENTS.md §7, design-system §0): under a coarse pointer each control answers a tap anywhere
@@ -51,7 +51,7 @@ test("More bulk actions and Clear selection each have their own 44 px touch area
 function sql(statement: string) {
   const db = URL.parse(process.env.E2E_DB ?? "");
   if (!db?.pathname.endsWith("_e2e")) throw new Error("runs only against the E2E database (E2E_DB, name ending in _e2e)");
-  execFileSync("bun", ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.TOUCH_SQL); await db.close();"], { env: { ...process.env, TOUCH_SQL: statement }, stdio: "inherit" });
+  execFileSync(BUN, ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.TOUCH_SQL); await db.close();"], { env: { ...process.env, TOUCH_SQL: statement }, stdio: "inherit" });
 }
 const TAG = "touch-cap";
 

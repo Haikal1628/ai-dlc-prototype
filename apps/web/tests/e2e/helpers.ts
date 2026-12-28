@@ -11,6 +11,9 @@ import { AUTH_STATE, PENDING_2FA } from "./global-setup";
  */
 export const SEED = { password: "Password123!", ldapPassword: "LdapPass123!", totpSecret: "JBSWY3DPEHPK3PXP" } as const;
 
+/** The bun that started the tests (`bun run e2e`): the name `bun` may be npm's wrapper on Windows, which node can't start. */
+export const BUN = /bun(\.exe)?$/i.test(process.env.npm_execpath ?? "") ? process.env.npm_execpath! : "bun";
+
 function base32(s: string): Buffer {
   const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
@@ -37,7 +40,7 @@ export function ageReauth(email: string) {
   if (!db?.pathname.endsWith("_e2e")) throw new Error("ageReauth runs only against the E2E database (E2E_DB, name ending in _e2e).");
   const script = "const db = new Bun.SQL(process.env.E2E_DB); await db`update sessions set reauth_at = now() - interval '11 minutes' "
     + "where user_id in (select id from users where lower(email) = lower(${process.env.AGE_EMAIL}))`; await db.close();";
-  execFileSync("bun", ["-e", script], { env: { ...process.env, AGE_EMAIL: email }, stdio: "inherit" });
+  execFileSync(BUN, ["-e", script], { env: { ...process.env, AGE_EMAIL: email }, stdio: "inherit" });
 }
 
 /**
