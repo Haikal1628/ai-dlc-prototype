@@ -225,8 +225,9 @@ test("pages that are not about approvals ask nothing of the inbox, on a document
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
   const menu = page.getByRole("navigation", { name: "Menu" });
-  for (const name of ["Users", "Projects", "Activity log", "Profile"]) {
-    await menu.getByRole("link", { name, exact: true }).click();
+  for (const href of ["/users", "/projects", "/audit/activity", "/me"]) { // by address: AI-DLC has a Projects of its own
+    await menu.locator(`a[href="${href}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
   await page.waitForLoadState("networkidle");
