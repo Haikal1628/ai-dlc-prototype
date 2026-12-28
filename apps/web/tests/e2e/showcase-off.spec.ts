@@ -30,6 +30,8 @@ test.beforeAll(async () => {
   // config.ts reads it as unset, so this still runs the production default.
   env.DESIGN_SYSTEM_PAGES = "";
   delete env.OAUTH_MOCK;
+  // The kit's own menu and search, as the suite's first server: this spec is about the catalog alone.
+  env.STARTER_MODULES = "true";
   const started = Date.now();
   server = spawn("node", [path.join(web, "scripts/start-e2e-web.mjs")], { cwd: web, env, stdio: "ignore", detached: true });
   for (;;) {

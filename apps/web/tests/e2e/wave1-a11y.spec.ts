@@ -118,7 +118,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     await settleAnimations(page);
     // W1-2 B3 / Gate 6 P5c: Back uses native restoration, exposed announcer and a content Tab start.
     // W2-9: the page's title is its name, as its heading says ("Create user" was the action's verb).
-    await expect.poll(() => announced(page)).toBe("New user · SunnyGo");
+    await expect.poll(() => announced(page)).toBe("New user · New Order");
     await tab(page);
     expect(await page.locator("#content").evaluate(el => el.contains(document.activeElement))).toBe(true);
     await audit(page, "back-arrival");
@@ -137,7 +137,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     // W1-2 / Gate 6 P5d: the phone drawer returns to its trigger; the announcer names the route.
     if (isMobile) {
       await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
-      await expect.poll(() => announced(page)).toBe("Users · SunnyGo");
+      await expect.poll(() => announced(page)).toBe("Users · New Order");
     } else await expect(users).toBeFocused();
     await audit(page, "sidebar-arrival");
   });

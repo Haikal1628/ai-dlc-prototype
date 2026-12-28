@@ -408,7 +408,7 @@ test.describe("desktop: persistent sidebar", () => {
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved project");
     const roles = nav(page).getByRole("link", { name: "Roles", exact: true });
     await roles.focus();
-    await page.keyboard.press("g"); await page.keyboard.press("u");
+    await page.keyboard.press("g"); await page.keyboard.press("v");
     const leave = page.getByRole("dialog", { name: "Leave without saving" });
     await leave.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(leave).toHaveCount(0);
@@ -416,8 +416,8 @@ test.describe("desktop: persistent sidebar", () => {
     // A later route change to the same place, asked for by code that marks nothing, with focus on the same link.
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("");
     await roles.focus();
-    await page.evaluate(() => (window as unknown as { next: { router: { push: (h: string) => void } } }).next.router.push("/users"));
-    await expect(h1(page, "Users")).toBeVisible();
+    await page.evaluate(() => (window as unknown as { next: { router: { push: (h: string) => void } } }).next.router.push("/approvals")); // the same route group: the sidebar, and the link, stay
+    await expect(h1(page, "Approvals")).toBeVisible();
     await page.waitForTimeout(500); // arrival looks for the heading on each frame
     await expect(roles).toBeFocused();
   });

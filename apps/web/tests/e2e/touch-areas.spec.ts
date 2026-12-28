@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { signIn } from "./helpers";
+import { hydrated, signIn } from "./helpers";
 
 /**
  * The project's touch rule (AGENTS.md §7, design-system §0): under a coarse pointer each control answers a tap anywhere
@@ -29,6 +29,7 @@ test("More bulk actions and Clear selection each have their own 44 px touch area
   const page = await context.newPage();
   try {
     await page.goto("/users");
+    await hydrated(page);
     const table = page.getByRole("table", { name: "Users", exact: true });
     const frame = page.locator('[data-slot="bulk-toolbar"]').first();
     await expect(table.getByRole("checkbox", { name: "Select Admin User", exact: true })).toBeVisible();

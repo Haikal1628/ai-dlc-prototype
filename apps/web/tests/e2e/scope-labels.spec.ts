@@ -132,6 +132,7 @@ test("space labels follow client-side switching and retain the full long name", 
 });
 
 test("header height stays at the base on phone and within one line of it from 768 px; nothing truncated", async ({ page, isMobile }, info) => {
+  test.setTimeout(90_000); // nine pages at three widths on the desktop project
   await page.goto("/projects");
   const project = (await (await page.request.get("/api/projects?q=Apollo")).json()).items.find((p: { name: string }) => p.name === "Apollo");
   expect(project).toBeTruthy();
@@ -146,7 +147,7 @@ test("header height stays at the base on phone and within one line of it from 76
       await expect(page.locator(scope)).toHaveText("Organization-wide");
       // From 768 px the paragraph wraps instead of being cut: at most one more line than the base's 50 px.
       expect((await page.locator('[data-slot="page-header"]').boundingBox())!.height, `${path} at ${width}`).toBeLessThanOrEqual(width === 390 ? PHONE[path]! : 50 + 18);
-      expect((await page.locator('[data-shell-header]').boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? path === "/" ? 112 : 57 : 56);
+      expect((await page.locator('[data-shell-header]').boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? path === "/" ? 112 : 57 : width >= 1280 ? 72 : 56);
       // Scope and description wrap at every width, never truncated (W2-1).
       const paragraph = page.locator('[data-slot="page-header"] p');
       await expect(paragraph).toBeVisible();

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { collectErrors, expectNoHorizontalScroll, settleAnimations, smallTouchTargets } from "./helpers";
+import { collectErrors, expectNoHorizontalScroll, hydrated, settleAnimations, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE });
 for (const theme of ["light", "dark"] as const) test(`DS filter menu: groups, table-only chips, keyboard, URL and clear in ${theme}`, async ({ page, isMobile }) => {
@@ -9,6 +9,7 @@ for (const theme of ["light", "dark"] as const) test(`DS filter menu: groups, ta
   await page.emulateMedia({ colorScheme: theme, reducedMotion: theme === "dark" ? "reduce" : "no-preference" });
   await page.addInitScript(value => localStorage.setItem("theme", value), theme);
   await page.goto("/users?pageSize=25&sort=-createdAt");
+  await hydrated(page);
   const trigger = page.locator('[data-slot="filter-panel-trigger"]');
   await trigger.click();
   const menu = page.getByRole("dialog", { name: "Filters", exact: true });

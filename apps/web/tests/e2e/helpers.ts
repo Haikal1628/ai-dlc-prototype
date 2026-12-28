@@ -87,6 +87,15 @@ export async function axeSerious(page: Page): Promise<string[]> {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 
+/**
+ * Waits until React runs the open page: before that a press or a tick on it is lost. `goto` ends at `load`, which is
+ * enough for most pages, but the starter kit's Users page comes in a chunk of its own and is ready later.
+ */
+export async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(() => Object.keys(document.querySelector("#content h1") ?? {}).some((k) => k.startsWith("__reactProps$")));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
 /** Console errors and uncaught page errors from now on (CSP violations and hydration errors land here too). */
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];

@@ -54,9 +54,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         // The page itself, not the shell around it (the account row differs per signed-in user).
         // CSS pixels (`scale: "css"`): the phone baseline (3× screen) stays the size of the page, as the desktop one.
         // The sticky top bar is hidden for the shot: it would be drawn over the page wherever the capture had scrolled to.
+        // On the phone the first shot of an element taller than the screen drops the emulated touch screen, so the page is
+        // laid out again and two equal shots need three at least, up to 2 s each: more than the 5 s an expect has.
         const hideTopBar = await page.addStyleTag({ content: "[data-shell-header] { visibility: hidden !important; }" });
         await expect(page.locator("#content > div").first()).toHaveScreenshot(`ds-${p.id}-${colorScheme}.png`,
-          { animations: "disabled", maxDiffPixelRatio: 0.002, scale: "css", mask: [page.locator("[data-affect-group]")] });
+          { animations: "disabled", maxDiffPixelRatio: 0.002, scale: "css", timeout: 30_000, mask: [page.locator("[data-affect-group]")] });
         await hideTopBar.evaluate((el) => (el as Element).remove());
         if (p.id !== "data") return;
         // A viewport capture keeps the changed filter example readable beside the very tall page baseline.

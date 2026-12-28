@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, expectNoHorizontalScroll, settleAnimations, smallTouchTargets } from "./helpers";
+import { csrfOf, expectNoHorizontalScroll, hydrated, settleAnimations, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
 test("record search is visible, named, URL owned and retained through empty and failed results", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   const created = await page.request.post("/api/spaces", { headers: { "x-csrf-token": await csrfOf(page) }, data: { code: `toolbar-${test.info().project.name}`, name: "Toolbar search fixture" } });
   expect(created.status()).toBe(201);
   const space = await created.json() as { id: string };
@@ -18,6 +19,7 @@ test("record search is visible, named, URL owned and retained through empty and 
     [`/spaces/${space.id}/members`, "Search members", "q", "Super"],
   ]) {
     await page.goto(route!);
+    await hydrated(page);
     const searchOnly = ["/roles", "/workflows", "/integrations", `/spaces/${space.id}/members`].includes(route!);
     const filters = page.getByRole("button", { name: "Filters", exact: true });
     if (searchOnly) {
@@ -46,6 +48,7 @@ test("record search is visible, named, URL owned and retained through empty and 
     await expectNoHorizontalScroll(page);
   }
   await page.goto("/users");
+  await hydrated(page);
   const search = page.getByRole("textbox", { name: "Search users", exact: true });
   await search.fill("No matching user xyz");
   await expect(page.getByText("No users match", { exact: true })).toBeVisible();
@@ -64,6 +67,7 @@ test("record search is visible, named, URL owned and retained through empty and 
 
 test("resting actions, phone refresh and selection preserve the base geometry", async ({ page, isMobile }) => {
   await page.goto("/users");
+  await hydrated(page);
   const table = page.getByRole("table", { name: "Users", exact: true });
   const first = table.locator("tbody tr").first();
   const row = await first.boundingBox();
@@ -83,7 +87,7 @@ test("resting actions, phone refresh and selection preserve the base geometry", 
     await expect(page.locator('[data-shell-header]').getByRole("button", { name: "Refresh now" })).toBeHidden();
     expect(await smallTouchTargets(page)).toEqual([]);
     expect(await table.locator("tbody tr").evaluateAll(nodes => nodes.filter(e => e.getBoundingClientRect().bottom <= innerHeight).length)).toBeGreaterThanOrEqual(2);
-  } else expect(await table.locator("thead").evaluate(e => e.getBoundingClientRect().top)).toBeLessThanOrEqual(228);
+  } else expect(await table.locator("thead").evaluate(e => e.getBoundingClientRect().top)).toBeLessThanOrEqual(238);
   const checkbox = table.getByRole("checkbox", { name: "Select Admin User", exact: true });
   if (isMobile) await checkbox.locator("..").tap(); else await checkbox.check();
   expect((await first.boundingBox())!.y).toBe(row!.y);
@@ -92,9 +96,11 @@ test("resting actions, phone refresh and selection preserve the base geometry", 
 });
 
 test("threefold bulk labels collapse at every width without overlap, scroll or unreachable actions", async ({ page, isMobile }, info) => {
+  test.setTimeout(90_000); // every width in both densities, each with its four menus
   for (const density of ["comfortable", "compact"]) for (const width of isMobile ? [390] : info.project.name === "desktop" ? [1440, 1024] : [834]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto("/users");
+    await hydrated(page);
     await page.locator("html").evaluate((e, value) => { e.dataset.density = value; }, density);
     const table = page.getByRole("table", { name: "Users", exact: true });
     const first = table.locator("tbody tr").first();

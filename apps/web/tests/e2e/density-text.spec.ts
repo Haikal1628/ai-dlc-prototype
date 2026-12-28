@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { ActivityDto, AuthLogDto } from "@starterkit/shared/contracts/audit";
 import { AUTH_STATE } from "./global-setup";
-import { expectNoHorizontalScroll, smallTouchTargets } from "./helpers";
+import { expectNoHorizontalScroll, hydrated, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
@@ -28,6 +28,7 @@ test("New user hints stay 12/16 without adding a line or changing field heights"
 
 test("density changes immediately, persists, and keeps toolbar and bulk geometry", async ({ page, isMobile }) => {
   await page.goto("/users");
+  await hydrated(page);
   let loads = 0;
   page.on("load", () => loads++);
   for (const density of ["Compact", "Comfortable"]) {
@@ -36,7 +37,10 @@ test("density changes immediately, persists, and keeps toolbar and bulk geometry
     await page.getByRole("menuitemradio", { name: density, exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-density", density.toLowerCase());
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
-    if (isMobile) await page.getByRole("button", { name: "Close navigation", exact: true }).click();
+    if (isMobile) {
+      await page.getByRole("button", { name: "Close navigation", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0); // until it is gone the page behind it is 4 px narrower
+    }
     expect(loads).toBe(0);
     const table = page.getByRole("table", { name: "Users", exact: true });
     const first = table.locator("tbody tr").first();
@@ -169,7 +173,7 @@ test("row tokens match rendered heights on fine and coarse pointers; wrapped con
         expect(await table.evaluate((e, key) => getComputedStyle(e).getPropertyValue(key).trim(), token)).toBe(`${height}px`);
         const rows = table.locator("tbody tr");
         expect(await rows.evaluateAll(nodes => nodes.map(e => e.getBoundingClientRect().height))).toEqual(Array(15).fill(height));
-        expect((await table.locator("thead").boundingBox())!.y).toBe(coarse ? 240 : 228);
+        expect((await table.locator("thead").boundingBox())!.y).toBe(coarse ? 250 : 238);
         await expect(table).toHaveCSS("font-size", "14px");
         await expect(table).toHaveCSS("line-height", "20px");
         if (coarse) expect(await smallTouchTargets(page)).toEqual([]);

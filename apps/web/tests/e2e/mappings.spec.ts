@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf, demoIds, expectNoHorizontalScroll, settleAnimations, signIn, smallTouchTargets } from "./helpers";
+import { csrfOf, demoIds, expectNoHorizontalScroll, hydrated, settleAnimations, signIn, smallTouchTargets } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 const repo = path.resolve(import.meta.dirname, "../../../..");
@@ -441,6 +441,7 @@ test("map a member, review the redacted payload, publish and send one developmen
       await r.goto(version.replace(f.space, other));
       await expect(r.getByRole("heading", { name: "Page not found" })).toBeVisible();
       await r.goto(version);
+      await hydrated(r);
       expect((await page.request.delete(member, { headers: f.headers })).ok()).toBe(true);
       await r.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect(r.getByText("You no longer have access to this mapping.")).toBeVisible();

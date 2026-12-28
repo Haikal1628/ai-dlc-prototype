@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { csrfOf } from "./helpers";
+import { csrfOf, hydrated } from "./helpers";
 
 /**
  * The interaction standards of docs/standards/ui-standard.md §5b, end to end as the seed Superadmin: a reversible
@@ -40,6 +40,7 @@ test("a press before the JS arrives acts once the page can: a toggle toggles onc
 
 test("deactivating one user confirms from the row menu; the toast's Undo makes them active again", async ({ page }) => {
   await page.goto("/users?q=citra.17%40example.com");
+  await hydrated(page);
   const table = page.getByRole("table");
   const row = table.getByRole("row", { name: /Citra Utama/ });
   await expect(row).toContainText("Active");
@@ -66,6 +67,7 @@ const VIEW = "/users?sort=-createdAt&status=inactive";
 
 test("a list reopens with its last filters and sort from the sidebar and the breadcrumb, not its page or search", async ({ page }) => {
   await page.goto("/users?status=inactive&sort=-createdAt&page=2&q=a");
+  await hydrated(page);
   const menu = page.getByRole("navigation", { name: "Menu" });
   const usersLink = menu.getByRole("link", { name: "Users", exact: true });
   await expect.poll(async () => norm((await usersLink.getAttribute("href")) ?? "")).toBe(VIEW);
@@ -81,6 +83,7 @@ test("a list reopens with its last filters and sort from the sidebar and the bre
   await expect.poll(async () => norm((await crumb.getAttribute("href")) ?? "")).toBe(VIEW);
   // Back on the defaults, the link is plain again.
   await page.goto("/users");
+  await hydrated(page);
   await expect(menu.getByRole("link", { name: "Users", exact: true })).toHaveAttribute("href", "/users");
 });
 
@@ -99,6 +102,7 @@ test("new-password requirements are listed before typing and tick off while typi
 
 test("? lists the keyboard shortcuts; turning single-key shortcuts off stops G then a letter", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   await page.locator("main h1").click(); // focus in the page, outside a text field
   await page.keyboard.press("Shift+Slash");
   const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -116,6 +120,7 @@ test("? lists the keyboard shortcuts; turning single-key shortcuts off stops G t
 
 test("columns: a hidden column stays hidden after a reload until Reset to default", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   const headers = page.getByRole("table").getByRole("columnheader");
   await expect(headers.filter({ hasText: "Created" })).toHaveCount(1);
   await openMenu(page.getByRole("button", { name: "Columns", exact: true }), page.getByRole("menuitemcheckbox", { name: "Created" }));
@@ -137,6 +142,7 @@ test("saved views: save the list as it is, open it from another view, delete it 
   for (const v of left.items) expect((await page.request.delete(`/api/me/views/${v.id}`, { headers })).ok()).toBe(true);
   const name = "Inactive people";
   await page.goto("/users?status=inactive");
+  await hydrated(page);
   await openMenu(page.getByRole("button", { name: "Views", exact: true }), page.getByRole("menuitem", { name: "Save view as…" }));
   await page.getByRole("menuitem", { name: "Save view as…" }).click();
   const dialog = page.getByRole("dialog", { name: "Save view" });
@@ -144,6 +150,7 @@ test("saved views: save the list as it is, open it from another view, delete it 
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(page.getByRole("button", { name: `Views, ${name} open` })).toBeVisible();
   await page.goto("/users");
+  await hydrated(page);
   await openMenu(page.getByRole("button", { name: "Views", exact: true }), page.getByRole("menuitemradio", { name }));
   await page.getByRole("menuitemradio", { name }).click();
   await expect(page).toHaveURL(/\/users\?status=inactive$/);
@@ -157,6 +164,7 @@ test("saved views: save the list as it is, open it from another view, delete it 
 
 test("select all: after the page, every user that matches; the bulk dialog names the total", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   await page.getByRole("checkbox", { name: /^Select all 15 on this page$/ }).first().check();
   const all = page.getByRole("button", { name: /^Select all \d+ users$/ });
   const total = (await all.textContent())!.match(/\d+/)![0];

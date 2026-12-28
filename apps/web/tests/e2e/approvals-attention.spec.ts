@@ -45,10 +45,10 @@ async function as(browser: Browser, state: string): Promise<Page> {
 const home = (page: Page) => page.getByRole("region", { name: "Waiting for me" });
 const waitingPanel = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Waiting for me" }) });
 /**
- * The visible Waiting for me panel's count badge, read through retrying assertions only: the panel filter goes by the
+ * The visible Waiting for me panel's count, read through retrying assertions only: the panel filter goes by the
  * heading's role, so a page still held hidden by the page transition (rows and count already in the DOM) never matches.
  */
-const countBadge = (page: Page) => waitingPanel(page).locator("header [data-slot=count-badge]");
+const countBadge = (page: Page) => waitingPanel(page).locator("header [data-slot=panel-count]");
 /** The row the focused element sits in (its data-key), or the focused element's tag when it is not in a row. */
 const focusedRow = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("tr[data-key]")?.dataset.key ?? document.activeElement?.tagName ?? null);
 const rowOf = (page: Page, label: string) => page.locator("tr[data-key]").filter({ hasText: label });

@@ -13,7 +13,7 @@ test("viewer: menu, direct API call and direct page", async ({ page, baseURL }) 
 
   const menu = page.getByRole("navigation", { name: "Menu" });
   for (const name of ["Dashboard", "Users", "Activity log", "Sign-in log", "Profile"]) await expect(menu.getByRole("link", { name })).toBeVisible();
-  for (const name of ["Roles", "Permissions", "Projects"]) await expect(menu.getByRole("link", { name })).toHaveCount(0);
+  for (const href of ["/roles", "/permissions", "/projects"]) await expect(menu.locator(`a[href="${href}"]`)).toHaveCount(0); // by address: AI-DLC has a Projects of its own
 
   const user = { name: "Not Created", username: "not.created", email: "not.created@example.com", roles: [], password: "Password123!x" };
   const post = (token: string) => page.request.post("/api/users", { headers: { "x-csrf-token": token }, data: user });

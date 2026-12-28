@@ -107,8 +107,9 @@ for (const { height, active, motion } of [
 
 
 test("early keyboard expansion survives a delayed primitive without moving the rail or losing focus", async ({ page }) => {
+  // The panel's own chunk, by its collapse button (its words come with the page since they are in two languages).
   const directory = path.resolve(import.meta.dirname, "../../", process.env.NEXT_DIST_DIR ?? ".next-e2e", "static/chunks");
-  const chunks = new Set(readdirSync(directory).filter(file => file.endsWith(".js") && readFileSync(path.join(directory, file), "utf8").includes("Your selections are kept.")));
+  const chunks = new Set(readdirSync(directory).filter(file => file.endsWith(".js") && readFileSync(path.join(directory, file), "utf8").includes("data-filter-collapse")));
   expect(chunks.size).toBeGreaterThan(0);
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
