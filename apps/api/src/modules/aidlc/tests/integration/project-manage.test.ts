@@ -13,6 +13,7 @@ import { activity } from "../../../audit";
 import type { Ctx } from "../../../auth";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
 import { attachmentsRoot } from "../../attachments";
+import { designsRoot } from "../../designs";
 import { setupProjectJob } from "../../new-project";
 import { connectProject, serverRuns } from "../../project-manage";
 import { aidlcProjects, aidlcRuns } from "../../schema";
@@ -130,14 +131,14 @@ describe("Delete", () => {
   it("the Admin deletes it with its name typed: history, members, folder, work folders and files go; other projects stay", async () => {
     const x = await project(), other = await project();
     await run(x, "merged");
-    const folder = path.join(reposRoot()!, x.slug), files = path.join(attachmentsRoot(), x.spaceId), home = deployHome(x.id);
-    for (const d of [files, home]) { mkdirSync(d, { recursive: true }); writeFileSync(path.join(d, "a.txt"), "a"); }
+    const folder = path.join(reposRoot()!, x.slug), files = path.join(attachmentsRoot(), x.spaceId), designs = path.join(designsRoot(), x.spaceId), home = deployHome(x.id);
+    for (const d of [files, designs, home]) { mkdirSync(d, { recursive: true }); writeFileSync(path.join(d, "a.txt"), "a"); }
     const wrong = await post(x, "delete", f.token.ana, { name: "something else" });
     expect([wrong.status, await message(wrong)]).toEqual([400, "The name doesn't match. Type the project's name as it is shown."]);
     expect((await post(x, "delete", f.token.ana, { name: x.name })).status).toBe(204);
     expect(await gone(x)).toBe(true);
     expect((await inIt(x, (tx) => tx.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, x.id)))).length).toBe(0);
-    for (const d of [folder, files, home]) expect(existsSync(d)).toBe(false);
+    for (const d of [folder, files, designs, home]) expect(existsSync(d)).toBe(false);
     expect((await log("aidlc.project_delete"))[0]).toMatchObject({ before: { name: x.name, requests: 1 } });
     expect(await gone(other)).toBe(false);
     expect(existsSync(path.join(reposRoot()!, other.slug, ".git"))).toBe(true);

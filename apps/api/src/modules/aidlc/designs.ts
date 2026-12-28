@@ -1,0 +1,80 @@
+// A project's design in Figma as the web reads it (docs/aidlc/rancangan-figma.md, step 3): the project's choice and its
+// file, a run's newest design and its stored pictures. Nothing here calls Figma; the job that draws is step 4.
+import { DESIGN_LIMITS, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
+import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { InTx } from "../../kernel/db";
+import { notFound } from "../../kernel/errors";
+import { log } from "../../kernel/log";
+import type { Ctx } from "../auth";
+import { dbFolder } from "./attachments";
+import { aidlcDesignPictures as pic, type aidlcProjects, aidlcDesigns as g } from "./schema";
+import { inSpace, iso, reposRoot, runRow } from "./service";
+
+/** Where stored pictures live: beside the projects, one folder per database, space and design, never in a repository. */
+export const designsRoot = () => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-designs", dbFolder());
+export const pictureFile = (x: { spaceId: string; designId: string; id: string }) => path.join(designsRoot(), x.spaceId, x.designId, `${x.id}.png`);
+
+/** The project's Figma choice, its file, the design system's version with its screens, and how its newest job went. */
+export async function projectFigma(tx: InTx, x: typeof aidlcProjects.$inferSelect): Promise<AidlcProjectDto["figma"]> {
+  const of = and(eq(g.spaceId, x.spaceId), eq(g.projectId, x.id));
+  const [last] = await tx.select({ state: g.state, created: g.createdAt, finished: g.finishedAt }).from(g).where(of).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+  const [done] = await tx.select({ version: g.version, screens: g.screens }).from(g).where(and(of, eq(g.state, "done"))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+  return {
+    choice: x.figma as FigmaChoice, url: x.figmaFileKey ? figmaUrl(x.figmaFileKey) : null,
+    version: done?.version ?? null, screens: done ? (done.screens as DesignScreen[]).length : 0,
+    last: last ? { state: last.state as DesignJobState, at: iso(last.finished ?? last.created) } : null,
+  };
+}
+
+/** The engine's notes without Figma's own node ids. */
+function notes(c: DesignCheck | null): AidlcDesignCheckDto | null {
+  if (!c?.done) return c && { done: false };
+  const spots = (xs: readonly DesignSpot[]) => xs.map(({ key, count }) => ({ key, count }));
+  return {
+    done: true, loose: spots(c.loose), unsure: spots(c.unsure), contrastUnsure: spots(c.contrastUnsure), controls: c.controls,
+    contrast: c.contrast.map(({ kind, colours, on, ratio, needs, places }) => ({ kind, colours, on, ratio, needs, places: spots(places) })),
+  };
+}
+
+/** The run's newest design, whatever its state, with its pictures once done; null: none was ever asked for. */
+export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
+  return inSpace(ctx, async (tx) => {
+    const run = await runRow(tx, ctx.space!.id, runId);
+    const [x] = await tx.select().from(g).where(and(eq(g.spaceId, run.spaceId), eq(g.runId, run.id))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+    if (!x) return { design: null };
+    const pictures = x.state === "done"
+      ? await tx.select({ id: pic.id, key: pic.key, width: pic.width, height: pic.height }).from(pic).where(and(eq(pic.spaceId, x.spaceId), eq(pic.designId, x.id))).orderBy(asc(pic.position))
+      : [];
+    return {
+      design: {
+        id: x.id, state: x.state as DesignJobState, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
+      },
+    };
+  });
+}
+
+/**
+ * One stored picture of a done design. Its bytes must still be the ones the engine stored: people approve a plan by these
+ * pictures, so a file that is gone or was changed on disk is not shown.
+ */
+export async function designPicture(ctx: Ctx, designId: string, id: string): Promise<Response> {
+  const x = await inSpace(ctx, async (tx) => {
+    const [row] = await tx.select({ id: pic.id, spaceId: pic.spaceId, designId: pic.designId, size: pic.size, sha256: pic.sha256 }).from(pic)
+      .innerJoin(g, and(eq(g.spaceId, pic.spaceId), eq(g.id, pic.designId)))
+      .where(and(eq(pic.id, id), eq(pic.designId, designId), eq(pic.spaceId, ctx.space!.id), eq(g.state, "done")));
+    return row;
+  });
+  if (!x) throw notFound("picture");
+  const file = Bun.file(pictureFile(x));
+  const bytes = file.size === x.size && x.size <= DESIGN_LIMITS.bytes ? await readFile(pictureFile(x)).catch(() => null) : null;
+  if (!bytes || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== x.sha256) {
+    log.error({ picture: x.id, design: x.designId }, "aidlc: a stored design picture is missing or was changed");
+    throw notFound("picture");
+  }
+  return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
+}

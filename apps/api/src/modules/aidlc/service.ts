@@ -32,11 +32,12 @@ import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
-import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, usesFigma, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
+import { projectFigma } from "./designs";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain } from "./parts-git";
@@ -74,6 +75,7 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     agentRoles: projectAgents(conditionalAgents(x)),
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
+    figma: await projectFigma(tx, x),
     archived: await isSpaceArchived(tx, x.spaceId),
     createdAt: iso(x.createdAt),
   };
@@ -134,9 +136,9 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    const now: Required<UpdateAidlcProjectBody> = {
+    const now: Record<keyof UpdateAidlcProjectBody, unknown> = {
       name: x.name, slaHours: x.slaHours, highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
-      agentRoles: projectAgents(conditionalAgents(x)),
+      agentRoles: projectAgents(conditionalAgents(x)), figma: x.figma,
     };
     if (b.agentRoles) b = { ...b, agentRoles: projectAgents(b.agentRoles) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
@@ -251,7 +253,7 @@ export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
   });
 }
 
-async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
+export async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
   const [x] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, id)));
   if (!x) throw notFound("run");
   return x;
@@ -530,7 +532,8 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const number = Math.max(last?.n ?? 0, "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
     // A new request works under the newest ground rules (Q12) to its end.
     const org = await latestOrgPolicy(tx);
-    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles: agentsFor(conditionalAgents(x), org), ...(area ? { area } : {}) });
+    const roles = agentsFor(conditionalAgents(x), org);
+    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}) });
     // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
     const out = aiStopped ? (() => {
       const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
@@ -538,7 +541,8 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     })() : asked;
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
-    if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
+    const figma = usesFigma(x, roles);
+    if (area || figma) await tx.update(r).set({ area, figma }).where(eq(r.id, made!.id));
     // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
     await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });

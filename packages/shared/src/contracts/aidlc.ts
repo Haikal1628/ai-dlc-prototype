@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
+import { DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FIGMA_CHOICES } from "../aidlc/figma";
 import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
 import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -40,6 +41,11 @@ export const AidlcProjectDto = z.object({
   orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
   setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
+  /**
+   * Its design in Figma (PRD 1.27): whether the project keeps one ("unasked": nobody has answered yet, so nothing is
+   * drawn), its file, the design system's version and how many screens it has, and how the newest drawing went.
+   */
+  figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable() }),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
   createdAt: z.string(),
@@ -75,6 +81,8 @@ export const UpdateAidlcProjectBody = z.strictObject({
   lightMaxLines: z.int().min(1).nullable().optional(),
   /** The agents to turn on (the rest off), each once; stored in `PROJECT_AGENTS` order. */
   agentRoles: z.array(z.enum(PROJECT_AGENTS)).refine((a) => new Set(a).size === a.length, "Each agent once.").optional(),
+  /** Keep the design in Figma or not, for the requests sent from now on; it can't go back to "unasked". */
+  figma: z.enum(["on", "off"]).optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
@@ -198,6 +206,35 @@ export const AidlcAttachmentDto = z.strictObject({
 });
 export type AidlcAttachmentDto = z.infer<typeof AidlcAttachmentDto>;
 export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
+
+/** Places in one picture ("cart/loading-dark") that a check noticed. */
+const spots = z.array(z.object({ key: z.string(), count: z.int() }));
+/** What the engine read in Figma itself, as notes: colours and texts not from a variable or a style, and contrast that is too low. */
+export const AidlcDesignCheckDto = z.discriminatedUnion("done", [
+  z.object({ done: z.literal(false) }),
+  z.object({
+    done: z.literal(true), loose: spots, unsure: spots, contrastUnsure: spots, controls: z.int(),
+    contrast: z.array(z.object({ kind: z.enum(["text", "control"]), colours: z.array(z.string()), on: z.string(), ratio: z.number(), needs: z.number(), places: spots })),
+  }),
+]);
+export type AidlcDesignCheckDto = z.infer<typeof AidlcDesignCheckDto>;
+/** A design in Figma, drawn for a run (rancangan-figma.md): `pictures` once done, each read at `designs/{id}/pictures/{id}`. */
+export const AidlcDesignDto = z.object({
+  id: z.uuid(), state: z.enum(DESIGN_JOB_STATES),
+  /** Why it failed, as a code. */
+  reason: z.string().nullable(),
+  version: z.string().nullable(),
+  screens: z.array(z.object({ id: z.string(), name: z.string() })).max(DESIGN_LIMITS.screens),
+  /** The states ("cart/stale") that were drawn but that the app's code does not have. */
+  notInCode: z.array(z.string()),
+  check: AidlcDesignCheckDto.nullable(),
+  pictures: z.array(z.object({ id: z.uuid(), key: z.string(), width: z.int(), height: z.int() })).max(DESIGN_PICTURES_MAX),
+  createdAt: z.string(), finishedAt: z.string().nullable(),
+});
+export type AidlcDesignDto = z.infer<typeof AidlcDesignDto>;
+/** A run's newest design; null when none was asked for. */
+export const AidlcRunDesignDto = z.object({ design: AidlcDesignDto.nullable() });
+export type AidlcRunDesignDto = z.infer<typeof AidlcRunDesignDto>;
 
 const reason = z.string().trim().max(2000).default("");
 const needsReason = (b: { choice: string; reason: string }) => b.choice !== "reject" || b.reason.length > 0;

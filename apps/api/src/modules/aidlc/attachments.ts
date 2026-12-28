@@ -108,7 +108,7 @@ export async function copyRunAttachments(wd: string, n: number, files: readonly 
  * and a purge that judged another database's files by its own rows would delete them. The name comes from DATABASE_URL,
  * which the API and the worker both connect with, kept to a plain folder name.
  */
-const dbFolder = () => (decodeURIComponent(new URL(process.env.DATABASE_URL ?? "postgres://x/db").pathname.slice(1)).replace(/[^A-Za-z0-9_-]/g, "_") || "db");
+export const dbFolder = () => (decodeURIComponent(new URL(process.env.DATABASE_URL ?? "postgres://x/db").pathname.slice(1)).replace(/[^A-Za-z0-9_-]/g, "_") || "db");
 export const attachmentsRoot = () => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-attachments", dbFolder());
 const fileOf = (spaceId: string, id: string) => path.join(attachmentsRoot(), spaceId, id);
 const remove = (spaceId: string, id: string) => {

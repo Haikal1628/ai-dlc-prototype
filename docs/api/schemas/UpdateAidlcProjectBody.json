@@ -63,6 +63,13 @@
           "Security"
         ]
       }
+    },
+    "figma": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off"
+      ]
     }
   },
   "additionalProperties": false

@@ -26,6 +26,20 @@ export function designKeys(screens: readonly DesignScreen[]): string[] {
   ];
 }
 
+/**
+ * The most one design may hold, the same in the engine's download and the database's checks: screens, and one picture's
+ * bytes and side in pixels. 20 screens are 202 pictures.
+ */
+export const DESIGN_LIMITS = { screens: 20, bytes: 10 * 1024 * 1024, side: 20_000 } as const;
+export const DESIGN_PICTURES_MAX = DESIGN_THEMES.length * (1 + DESIGN_LIMITS.screens * DESIGN_STATES.length);
+
+/** Whether a project keeps its design in Figma (PRD 1.27, Alvien, 28 Dec 2026). Not asked yet is no "on": no call, no cost. */
+export const FIGMA_CHOICES = ["on", "off", "unasked"] as const;
+export type FigmaChoice = (typeof FIGMA_CHOICES)[number];
+export const DESIGN_JOB_STATES = ["pending", "running", "failed", "done"] as const;
+export type DesignJobState = (typeof DESIGN_JOB_STATES)[number];
+export const figmaUrl = (fileKey: string): string => `https://www.figma.com/design/${fileKey}`;
+
 /** "cart/stale": a screen's state, light and dark together. */
 export const stateKey = (screen: string, state: DesignState): string => `${screen}/${state}`;
 

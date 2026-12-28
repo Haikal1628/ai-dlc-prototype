@@ -143,7 +143,7 @@ describe("the Figma call's options", () => {
   });
   test("an unusable job is refused before anything is spent", async () => {
     const { calls, runner } = fake(drawn());
-    for (const over of [{ screens: [] }, { screens: [{ id: "../x", name: "X" }] }, { screens: [...SCREENS, ...SCREENS] }, { file: { key: "short" } }, { file: { planKey: "nope", name: "Tasks" } }, { maxUsd: 0 }, { runDir: "../" }, { runDir: "" }, { runDir: "a/../../b/" }] as Partial<FigmaJob>[])
+    for (const over of [{ screens: [] }, { screens: [{ id: "../x", name: "X" }] }, { screens: [...SCREENS, ...SCREENS] }, { screens: Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" })) }, { file: { key: "short" } }, { file: { planKey: "nope", name: "Tasks" } }, { maxUsd: 0 }, { runDir: "../" }, { runDir: "" }, { runDir: "a/../../b/" }] as Partial<FigmaJob>[])
       await expect(drawDesign(job({ runner, ...over }))).rejects.toThrow();
     const taken = job({ runner });
     mkdirSync(taken.outDir);

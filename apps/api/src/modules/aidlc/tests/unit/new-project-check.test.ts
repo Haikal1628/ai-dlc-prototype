@@ -140,8 +140,8 @@ describe("a GitHub address", () => {
 
 describe("a new app (Alvien, 28 Dec 2026)", () => {
   const gh = (empty: boolean): Source => ({ kind: "github", url: "https://github.com/new-order-aidlc/shop", owner: "new-order-aidlc", repo: "shop", empty });
-  it("starting empty or from an empty GitHub repository is one, and starts with the UI/UX Designer only; code that exists is not", () => {
-    for (const s of [{ kind: "empty" } as const, gh(true)]) expect([isNewApp(s), newAppSettings(s)]).toEqual([true, { agentRoles: ["Designer"] }]);
+  it("starting empty or from an empty GitHub repository is one, and starts with the UI/UX Designer, no other agent, and Figma on; code that exists is not", () => {
+    for (const s of [{ kind: "empty" } as const, gh(true)]) expect([isNewApp(s), newAppSettings(s)]).toEqual([true, { agentRoles: ["Designer"], figma: "on" }]);
     for (const s of [{ kind: "folder", path: "C:/shop" } as const, gh(false)]) expect([isNewApp(s), newAppSettings(s)]).toEqual([false, {}]);
   });
 });

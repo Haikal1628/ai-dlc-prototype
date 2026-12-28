@@ -249,6 +249,73 @@
           ],
           "additionalProperties": false
         },
+        "figma": {
+          "type": "object",
+          "properties": {
+            "choice": {
+              "type": "string",
+              "enum": [
+                "on",
+                "off",
+                "unasked"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "screens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "failed",
+                        "done"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "choice",
+            "url",
+            "version",
+            "screens",
+            "last"
+          ],
+          "additionalProperties": false
+        },
         "archived": {
           "type": "boolean"
         },
@@ -269,6 +336,7 @@
         "agentRoles",
         "orgAgentsOff",
         "setup",
+        "figma",
         "archived",
         "createdAt"
       ],

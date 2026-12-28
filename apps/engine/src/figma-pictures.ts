@@ -1,3 +1,4 @@
+import { DESIGN_LIMITS } from "@starterkit/shared/aidlc/figma";
 import { crc32 } from "node:zlib";
 
 /**
@@ -9,8 +10,8 @@ export type Download = (url: string, signal: AbortSignal) => Promise<Response>;
 /** No cookie or token goes along, and a redirect comes back to be checked instead of followed. */
 export const download: Download = (url, signal) => fetch(url, { redirect: "manual", credentials: "omit", signal });
 
-export const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
-const MAX_SIDE = 20_000, REDIRECTS = 3, DOWNLOAD_MS = 60_000;
+export const PICTURE_MAX_BYTES = DESIGN_LIMITS.bytes;
+const MAX_SIDE = DESIGN_LIMITS.side, REDIRECTS = 3, DOWNLOAD_MS = 60_000;
 
 /** The address when it is https on figma.com or a host under it, without a sign-in or a port of its own; else null. */
 export function figmaAddress(text: string): URL | null {

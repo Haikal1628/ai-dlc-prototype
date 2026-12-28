@@ -26,6 +26,7 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { isSpaceArchived, removeSpaceFor, setSpaceArchivedFor } from "../spaces";
 import { attachmentsRoot } from "./attachments";
+import { designsRoot } from "./designs";
 import { checkGithub, type LsRemote, type Source } from "./new-project-check";
 import { removeSetupFolder, setAsideSetupFolder } from "./new-project-setup";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
@@ -153,7 +154,7 @@ export async function deleteProject(ctx: Ctx, b: DeleteAidlcProjectBody): Promis
     });
     if (x.root) await removeSetupFolder({ root: x.root, slug: x.repoPath, projectId: x.id });
     // Each path is made of the app's own folder and an id from the database, never of a name a person typed.
-    for (const dir of [x.aside, deployHome(x.id), path.join(tmpdir(), "aidlc-worker", x.id), path.join(attachmentsRoot(), x.spaceId)]) {
+    for (const dir of [x.aside, deployHome(x.id), path.join(tmpdir(), "aidlc-worker", x.id), path.join(attachmentsRoot(), x.spaceId), path.join(designsRoot(), x.spaceId)]) {
       // The project is gone already: a file still held is left for a cleanup by hand, never an error for the caller.
       try {
         if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });

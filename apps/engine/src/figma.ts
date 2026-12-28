@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DESIGN_STATES, DESIGN_THEMES, designKeys, screenIdOk, screenKey, stateKey, systemKey, type DesignCheck, type DesignScreen, type DesignState, type DesignTheme } from "@starterkit/shared/aidlc/figma";
+import { DESIGN_LIMITS, DESIGN_STATES, DESIGN_THEMES, designKeys, screenIdOk, screenKey, stateKey, systemKey, type DesignCheck, type DesignScreen, type DesignState, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import type { Runner } from "./claude";
@@ -230,6 +230,7 @@ function addressIn(text: string): { address: string } | { why: string } {
 function check(j: FigmaJob): void {
   const ids = j.screens.map((s) => s.id);
   if (!ids.length || new Set(ids).size !== ids.length || !ids.every(screenIdOk)) throw new Error("A Figma job needs screens with different, plain ids.");
+  if (ids.length > DESIGN_LIMITS.screens) throw new Error(`A Figma job draws at most ${DESIGN_LIMITS.screens} screens.`);
   if ("key" in j.file ? !FILE_KEY.test(j.file.key) : !/^(team|organization)::\d+$/.test(j.file.planKey)) throw new Error("A Figma job needs the project's file key, or the plan to create it in.");
   if (j.frames) {
     const nodes = Object.values(j.frames), keys = Object.keys(j.frames), all = designKeys(j.screens);

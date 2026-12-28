@@ -29,6 +29,12 @@ export const SETTINGS_DEFAULTS = { policyVersion: POLICY_VERSION, highRiskPaths:
 /** The conditional agents a project's new runs may call (owner, 22 Dec 2026; the terminal's `--roles`). The database's
  * check keeps the list to Architect, Designer and Security. */
 export const conditionalAgents = (x: { agentRoles: string[] | null }): ConditionalAgent[] => (x.agentRoles ?? []) as ConditionalAgent[];
+/**
+ * Whether a new run works with Figma (Alvien, 28 Dec 2026), kept on the run when the request is sent: the project keeps
+ * its design there, its UI/UX Designer is on and not turned off everywhere (`agents` is what the run may call), and the
+ * run is live. A simulated run never calls Figma.
+ */
+export const usesFigma = (x: { figma: string; live: boolean }, agents: readonly ConditionalAgent[]): boolean => x.figma === "on" && x.live && agents.includes("Designer");
 /** A list of the project's agents in `PROJECT_AGENTS` order, so the same choice is stored and answered one way. */
 export const projectAgents = (a: readonly string[]): ProjectAgent[] => PROJECT_AGENTS.filter((x) => a.includes(x));
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { ACCESS_RECHECK_MS, accessCheckDue, AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { ACCESS_RECHECK_MS, accessCheckDue, AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, usesFigma, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -24,6 +24,15 @@ describe("conditionalAgents: the agents a project's runs may call (owner, 22 Dec
   it("none unless the project names them", () => {
     expect(conditionalAgents({ agentRoles: null })).toEqual([]);
     expect(conditionalAgents({ agentRoles: ["Security", "Designer"] })).toEqual(["Security", "Designer"]);
+  });
+});
+
+describe("usesFigma: whether a new run works with Figma (Alvien, 28 Dec 2026)", () => {
+  it("only a live run of a project that said yes, with its UI/UX Designer on; not asked yet is no", () => {
+    expect(usesFigma({ figma: "on", live: true }, ["Designer"])).toBe(true);
+    for (const figma of ["off", "unasked"]) expect(usesFigma({ figma, live: true }, ["Designer"])).toBe(false);
+    expect(usesFigma({ figma: "on", live: false }, ["Designer"])).toBe(false);
+    expect(usesFigma({ figma: "on", live: true }, ["Architect", "Security"])).toBe(false);
   });
 });
 

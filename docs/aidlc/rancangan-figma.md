@@ -46,6 +46,14 @@ Belum diuji: design system penuh, layar penuh, login yang kedaluwarsa, dua pangg
 
 App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 mengubah urutan itu di `run.ts` (area Haikal), jadi perlu dikabarkan ke Haikal lebih dulu.
 
+## Data (langkah 3)
+
+- **Pilihan per project** (`aidlc_projects.figma`): menyala, mati, atau belum dijawab. App baru mulai menyala; project lain dan project yang sudah ada mulai belum dijawab, dan itu sama dengan tidak ada panggilan Figma. Yang bisa mengubah: Product Owner project dan Admin, tercatat di activity log. Mematikannya tidak menghapus gambar, alamat file, atau file di Figma.
+- **Run menyimpan pilihan saat request dikirim** (`aidlc_runs.figma`): menyala hanya bila project menyala, UI/UX Designer menyala dan tidak dimatikan Admin untuk semua project, dan run-nya bukan simulasi.
+- **Satu baris per penggambaran** (`aidlc_designs`), dengan gambarnya di `aidlc_design_pictures` dan berkas PNG di luar repo. Desain yang selesai tidak pernah berubah; menggambar lagi, juga sesudah "Ask for changes", membuat baris baru. Paling banyak 20 layar per desain (202 gambar), 10 MB per gambar.
+- **Yang harus dikerjakan langkah 4:** job yang menulis baris itu, "Try again" (`aidlc.manage`, karena memakai biaya), pemulihan bila worker mati saat `running` (dilihat dari `started_at`; tanpa itu project terkunci), pembersihan berkas gambar tanpa baris, dan **biaya gambar dijumlahkan ke Spending dari `aidlc_designs.cost_usd`**, tidak pernah sebagai kejadian di log run yang sudah selesai, karena itu menggeser waktu run.
+- **Yang harus dikerjakan langkah 6:** persetujuan rencana mencatat id desain yang disetujui.
+
 ## Risiko
 
 - Login Figma lepas atau kedaluwarsa: pekerjaan Figma berhenti dengan pesan "Figma is not connected", run lain tidak terganggu.

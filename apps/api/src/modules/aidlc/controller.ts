@@ -3,6 +3,7 @@ import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMem
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
+import { designPicture, runDesign } from "./designs";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
 import { archiveProject, connectProject, deleteProject } from "./project-manage";
 import { pushAgain } from "./source-push";
@@ -174,6 +175,13 @@ export const aidlcController = () =>
     .get(
       "/v1/spaces/:spaceId/aidlc/runs/:id/attachments/:fileId",
       (c) => downloadAttachment(c.ctx, idParam(c.params.id, "run"), idParam(c.params.fileId, "attached file")),
+      { guard: { space: "aidlc.view" } },
+    )
+    // The run's newest design in Figma and its stored pictures (rancangan-figma.md, step 3), seen without a Figma account.
+    .get("/v1/spaces/:spaceId/aidlc/runs/:id/design", (c) => runDesign(c.ctx, idParam(c.params.id, "run")), { guard: { space: "aidlc.view" } })
+    .get(
+      "/v1/spaces/:spaceId/aidlc/designs/:id/pictures/:pictureId",
+      (c) => designPicture(c.ctx, idParam(c.params.id, "design"), idParam(c.params.pictureId, "picture")),
       { guard: { space: "aidlc.view" } },
     )
     .post(

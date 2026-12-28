@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { DESIGN_LIMITS, DESIGN_PICTURES_MAX } from "@starterkit/shared/aidlc/figma";
+import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
 import { users } from "../users/schema";
@@ -65,9 +66,17 @@ export const aidlcProjects = pgTable(
     setupError: text("setup_error"),
     /** Where its code came from (F-A5: empty, a folder on this computer or GitHub); null for a project made before. */
     setupSource: jsonb("setup_source"),
+    /**
+     * Figma (PRD 1.27; Alvien, 28 Dec 2026): on, off, or not asked yet, which makes no call either. A new app starts on
+     * (`newAppSettings`). The key of the project's one file, written by the worker only and kept while Figma is off.
+     */
+    figma: text("figma").notNull().default("unasked"),
+    figmaFileKey: text("figma_file_key").unique(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check("aidlc_projects_figma", sql`${t.figma} in ('on', 'off', 'unasked')`),
+    check("aidlc_projects_figma_file_key", sql`${t.figmaFileKey} ~ '^[0-9A-Za-z]{22,128}$'`),
     check("aidlc_projects_setup", sql`${t.setup} in ('ready', 'pending', 'failed')`),
     check("aidlc_projects_parts_write", sql`${t.partsWrite} in ('idle', 'pending', 'failed', 'written')`),
     check("aidlc_projects_parts_suggests", sql`${t.partsSuggests} between 0 and 5`),
@@ -133,6 +142,8 @@ export const aidlcRuns = pgTable(
     /** Events stored so far; a save names the seq it read (`StaleWrite` otherwise). */
     seq: integer("seq").notNull().default(0),
     record: jsonb("record").notNull(),
+    /** Whether this run works with Figma, as it was when the request was sent (`usesFigma`); a later change leaves it. */
+    figma: boolean("figma").notNull().default(false),
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },
@@ -409,5 +420,90 @@ export const aidlcAttachments = pgTable(
     check("aidlc_attachments_size", sql`${t.size} between 1 and 10485760`),
     check("aidlc_attachments_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check("aidlc_attachments_name", sql`length(${t.name}) between 1 and 120`),
+  ],
+);
+
+/**
+ * One drawing of a project's design in Figma (rancangan-figma.md, step 3): its job, what came out of it and what it cost.
+ * Drawing again, also after "Ask for changes", makes a new row: a done one never changes (trigger in
+ * drizzle/0057_aidlc_designs.sql), so a plan's approval can name the design it was given for. One runs at a time per
+ * project, since two would write the same file.
+ */
+export const aidlcDesigns = pgTable(
+  "aidlc_designs",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    projectId: uuid("project_id").notNull(),
+    /** The run it was drawn for; null for an existing app's first reading. */
+    runId: uuid("run_id"),
+    state: text("state").notNull().default("pending"),
+    /** Why it failed, the engine's code. */
+    reason: text("reason"),
+    /** The design system's version (docs/standards/figma-versioning.md), once done. */
+    version: text("version"),
+    /** The screens drawn, `{ id, name }`, and the states ("cart/stale") the app's code does not have. */
+    screens: jsonb("screens").notNull(),
+    notInCode: text("not_in_code").array(),
+    /** What the engine read in Figma itself (`DesignCheck`), and each picture's frame, for taking them again. */
+    checked: jsonb("checked"),
+    frames: jsonb("frames"),
+    /** Every try's cost added up; counted in Insights / Spending from here, never as an event of a run that has ended. */
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull().default(0),
+    /** A call was cut before it said its cost, so the real one is higher. */
+    costLowerBound: boolean("cost_lower_bound").notNull().default(false),
+    ms: integer("ms").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    /** No foreign key: emptying it when the person goes would change a done design, and the trigger would refuse that. */
+    requestedBy: uuid("requested_by"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    /** When the worker took it: a worker that died leaves it running, and this tells how long ago. */
+    startedAt: time("started_at"),
+    finishedAt: time("finished_at"),
+  },
+  (t) => [
+    unique().on(t.spaceId, t.id),
+    unique("aidlc_designs_version").on(t.projectId, t.version),
+    uniqueIndex("aidlc_designs_running").on(t.projectId).where(sql`${t.state} = 'running'`),
+    index("aidlc_designs_project").on(t.spaceId, t.projectId, t.createdAt),
+    index("aidlc_designs_run").on(t.spaceId, t.runId),
+    foreignKey({ name: "aidlc_designs_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    foreignKey({ name: "aidlc_designs_run_fkey", columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    check("aidlc_designs_state", sql`${t.state} in ('pending', 'running', 'failed', 'done')`),
+    check("aidlc_designs_reason", sql`(${t.reason} is not null) = (${t.state} = 'failed') and ${t.reason} ~ '^[A-Za-z]{1,40}$'`),
+    check("aidlc_designs_version_shape", sql`(${t.version} is not null) = (${t.state} = 'done') and ${t.version} ~ '^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$'`),
+    check("aidlc_designs_screens", sql`case when jsonb_typeof(${t.screens}) = 'array' then jsonb_array_length(${t.screens}) between 1 and ${sql.raw(String(DESIGN_LIMITS.screens))} else false end`),
+    check("aidlc_designs_times", sql`(${t.finishedAt} is not null) = (${t.state} in ('failed', 'done')) and (${t.startedAt} is not null or ${t.state} in ('pending', 'failed'))`),
+    check("aidlc_designs_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0 and ${t.attempts} >= 0`),
+  ],
+);
+
+/**
+ * A design's stored pictures: the row here, the PNG on disk under the row's id (`designsRoot`). `position` counts from 0 in
+ * a design, so the database itself holds the most a design may have. Written before the design is done and never after.
+ */
+export const aidlcDesignPictures = pgTable(
+  "aidlc_design_pictures",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    designId: uuid("design_id").notNull(),
+    position: integer("position").notNull(),
+    /** "design-system/light", "cart/loading-dark" (packages/shared/src/aidlc/figma.ts). */
+    key: text("key").notNull(),
+    sha256: text("sha256").notNull(),
+    size: integer("size").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+  },
+  (t) => [
+    unique("aidlc_design_pictures_key").on(t.designId, t.key),
+    unique("aidlc_design_pictures_position").on(t.designId, t.position),
+    foreignKey({ name: "aidlc_design_pictures_design_fkey", columns: [t.spaceId, t.designId], foreignColumns: [aidlcDesigns.spaceId, aidlcDesigns.id] }).onDelete("cascade"),
+    check("aidlc_design_pictures_count", sql`${t.position} >= 0 and ${t.position} < ${sql.raw(String(DESIGN_PICTURES_MAX))}`),
+    check("aidlc_design_pictures_key_shape", sql`${t.key} ~ '^(design-system/(light|dark)|(?!design-system/)[a-z0-9][a-z0-9-]{0,39}/(data|loading|empty|error|stale)-(light|dark))$'`),
+    check("aidlc_design_pictures_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check("aidlc_design_pictures_size", sql`${t.size} between 1 and ${sql.raw(String(DESIGN_LIMITS.bytes))}`),
+    check("aidlc_design_pictures_sides", sql`${t.width} between 1 and ${sql.raw(String(DESIGN_LIMITS.side))} and ${t.height} between 1 and ${sql.raw(String(DESIGN_LIMITS.side))}`),
   ],
 );
