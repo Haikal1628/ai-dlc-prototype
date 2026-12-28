@@ -8,8 +8,8 @@ import {
   DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
-import { usePrefersReducedMotion } from "@starterkit/ui/motion";
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
@@ -18,7 +18,8 @@ import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
 import { dashOf } from "../office-dash";
 import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
 import { useAidlcHomeData } from "../use-aidlc-home";
-import { OFFICE_ROLE } from "../office-layout";
+import { OFFICE_ROLE, type Corner } from "../office-layout";
+import { PLACES, type PlaceState } from "../office-idle";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
 import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
 import { bubbleOf, type Said } from "../office-walk";
@@ -129,7 +130,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   /** Where the camera was sent: the chosen one's desk, the wall screen, or behind the Owner walking in. */
   const [camera, setCamera] = useState<"desk" | "dash" | "follow" | null>(null);
   const [full, setFull] = useState(false);
-  const [menu, setMenu] = useState(false);
+  /** Which menu is open: the bar's, or the card's "Send to". */
+  const [menu, setMenu] = useState<"more" | "send" | null>(null);
+  /** Which idle agents are at a corner or on a stroll now, and whoever was dragged although they have work: said for a moment. */
+  const [away, setAway] = useState<Partial<Record<Agent, Corner | "stroll">>>({});
+  const [busy, setBusy] = useState<Agent | null>(null);
+  useEffect(() => {
+    if (!busy) return;
+    const id = setTimeout(() => setBusy(null), DUR.flash * 1000);
+    return () => clearTimeout(id);
+  }, [busy]);
   const opener = useRef<HTMLElement | null>(null), fullBtn = useRef<HTMLButtonElement>(null);
   // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
   const home = useAidlcHomeData();
@@ -156,16 +166,18 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   /** Another run on screen: nothing of the one before stays open. */
   const change = (go: () => void) => { toOffice(); setCard(null); go(); };
   const back = (): boolean => {
-    const step = escStep({ menu, full, camera: camera !== null, card: card !== null });
-    if (step === "menu") setMenu(false);
+    // Whoever is held up goes back first.
+    if (office.current?.letGo()) return true;
+    const step = escStep({ menu: menu !== null, full, camera: camera !== null, card: card !== null });
+    if (step === "menu") setMenu(null);
     else if (step === "full") leaveFull();
     else if (step === "camera") { const from = camera; toOffice(); if (from !== "desk") refocus(); }
     else if (step === "card") closeCard();
     return step !== "leave";
   };
   useEffect(() => { if (!escRef) return; escRef.current = back; return () => { escRef.current = null; }; });
-  const pick = useRef(choose);
-  useEffect(() => { pick.current = choose; });
+  const pick = useRef(choose), drags = useRef(!full);
+  useEffect(() => { pick.current = choose; drags.current = !full; });
 
   const firstQuality = useRef(quality);
   useEffect(() => { firstQuality.current = quality; office.current?.quality(quality); }, [quality]);
@@ -181,11 +193,14 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         onFollowStart: () => { setCard(null); setCamera("follow"); },
         onFollowEnd: () => setCamera(null),
         onSay: setHanding,
+        onAway: (who, place) => setAway((a) => ({ ...a, [who]: place ?? undefined })),
+        onBusy: setBusy,
+        mayDrag: () => drags.current,
       });
       latest.current?.();
       return office.current.ready.then(() => { if (on) setLoaded("scene"); });
     }).catch(() => { if (on) setLoaded("failed"); });
-    return () => { on = false; office.current?.dispose(); office.current = null; setHanding(null); };
+    return () => { on = false; office.current?.dispose(); office.current = null; setHanding(null); setAway({}); };
   }, [reduced, gl, dark]);
 
   // Draw the wall screen once the scene is up, and again whenever its words change.
@@ -195,8 +210,13 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
 
+  /** Whom the card can send to a corner: an agent this run has nothing for. Work takes the open menu away with it. */
+  const idle = live && !full && camera !== "dash" && card && isAgent(card) && scene.who[card].place === "desk" && scene.who[card].doing === "idle" ? card : null;
+  if (menu === "send" && !idle) setMenu(null);
+  /** What they do on the run, in the network's words; away from the desk, where they are taking a break. */
+  const statusOf = (w: OfficeWho) => { const at = isAgent(w) ? away[w] : undefined; return at ? t(at === "stroll" ? "office.stroll" : "office.break", { place: at === "stroll" ? "" : t(`office.spot.${at}`).toLowerCase() }) : status[w]; };
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
-  const named: Pickable | null = live && !full && !camera ? keyed ?? hover : null;
+  const named: Pickable | null = live && !full && !camera ? busy ?? keyed ?? hover : null;
   useEffect(() => { office.current?.tag(tagEl.current, named); }, [named]);
   const [stop, setStop] = useState<OfficeWho | null>(null);
   const at = stop && present.includes(stop) ? stop : present[0]!;
@@ -253,7 +273,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           </>}
           {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
-            <DropdownMenu open={menu} onOpenChange={setMenu}>
+            <DropdownMenu open={menu === "more"} onOpenChange={(on) => setMenu(on ? "more" : null)}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="icon" data-slot="office-more" aria-label={t("office.more")} title={t("office.more")}><Icon icon={MoreIcon} /></Button>
               </DropdownMenuTrigger>
@@ -316,6 +336,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             <span className={cn("flex items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label whitespace-nowrap text-fg shadow-overlay", keyed === named && "outline-2 outline-primary")}>
               {named !== "dash" && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
               {named === "dash" ? t("office.dash.hover") : deskRole(t, { role: OFFICE_ROLE[named] })}
+              {busy === named && <span className="font-normal text-fg-3">{t("office.busy")}</span>}
             </span>
           )}
         </div>
@@ -336,7 +357,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           e.currentTarget.querySelector<HTMLElement>(`[data-who="${to}"]`)?.focus();
         }}>
         {present.map((w) => {
-          const c = officeCard(t, scene, w, { status: status[w], run });
+          const c = officeCard(t, scene, w, { status: statusOf(w), run });
           return (
             <button key={w} type="button" data-who={w} tabIndex={w === at ? 0 : -1} aria-label={t("office.inspect", { who: c.title })} aria-describedby={`office-who-${w}`} aria-pressed={card === w}
               className={cn("-mx-1.5 grid rounded-sm px-1.5 py-0.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", card === w && "bg-tray")}
@@ -353,8 +374,12 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       </div>
 
       {card && !full && camera !== "dash" && (
-        <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: status[card], net, now: narration, cost: costs?.[card] })} onClose={closeCard}
-          watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
+        <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: statusOf(card), net, now: narration, cost: costs?.[card] })} onClose={closeCard}
+          watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" && !away[card] ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
+          send={idle ? {
+            root, open: menu === "send", onOpen: (on) => setMenu(on ? "send" : null), away: away[idle] ?? null,
+            places: () => office.current?.places(idle) ?? null, to: (place) => { if (!office.current?.send(idle, place)) setBusy(idle); },
+          } : undefined}
           onSeeWork={onSeeWork ? () => onSeeWork(card) : undefined}
           onOpenDecision={scene.turn === card && onOpenDecision ? () => onOpenDecision(card) : undefined} />
       )}
@@ -383,8 +408,8 @@ function SpeechBubble({ dot, name, text }: { dot: string; name: string; text: st
 }
 
 /** The card of whoever was chosen (§12.12.7, 1.06), bottom left: who, what they do, whose work reached them and who gets theirs, the cost, and the two ways on. */
-function WhoCard({ who, detail: d, watching, onClose, onWatch, onSeeWork, onOpenDecision }: {
-  who: OfficeWho; detail: OfficeDetail; watching: boolean; onClose: () => void; onWatch?: () => void; onSeeWork?: () => void; onOpenDecision?: () => void;
+function WhoCard({ who, detail: d, watching, send, onClose, onWatch, onSeeWork, onOpenDecision }: {
+  who: OfficeWho; detail: OfficeDetail; watching: boolean; send?: SendTo; onClose: () => void; onWatch?: () => void; onSeeWork?: () => void; onOpenDecision?: () => void;
 }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
@@ -402,14 +427,41 @@ function WhoCard({ who, detail: d, watching, onClose, onWatch, onSeeWork, onOpen
           {d.rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 text-fg">{v}</dd></div>)}
         </dl>
       )}
-      {(onOpenDecision || onWatch || (d.work && onSeeWork)) && (
+      {(onOpenDecision || onWatch || send || (d.work && onSeeWork)) && (
         <div className="mt-1 flex flex-wrap gap-2">
           {onOpenDecision && <Button type="button" onClick={onOpenDecision}>{t("office.openDecision")}</Button>}
           {onWatch && <Button type="button" onClick={onWatch} data-slot="office-watch">{t(watching ? "office.back" : "office.watch")}</Button>}
+          {send && !watching && <SendMenu {...send} />}
           {d.work && onSeeWork && <Button type="button" variant="secondary" onClick={onSeeWork}>{t("net.panel.seeWork")}<Icon icon={ArrowRightIcon} /></Button>}
         </div>
       )}
     </div>
+  );
+}
+
+interface SendTo {
+  root: HTMLElement | null; open: boolean; onOpen: (on: boolean) => void;
+  /** The corner or stroll they are at or on the way to: "Back to their desk" is one of the ways then. */
+  away: Corner | "stroll" | null;
+  /** Which corners are free, asked as the menu opens; null: they have work after all. */
+  places: () => Record<Corner, PlaceState> | null;
+  to: (place: Corner | null) => void;
+}
+/** The same as dragging them there, for the keyboard (§12.12.7a). */
+function SendMenu({ root, open, onOpen, away, places, to }: SendTo) {
+  const t = useT();
+  const [at, setAt] = useState<Record<Corner, PlaceState> | null>(null);
+  return (
+    <DropdownMenu open={open} onOpenChange={(on) => { if (on) setAt(places()); onOpen(on); }}>
+      <DropdownMenuTrigger asChild><Button type="button" variant="secondary" data-slot="office-send">{t("office.send")}<Icon icon={ChevronDownIcon} /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent container={root} align="start" side="top" className="w-56">
+        {PLACES.map((p) => {
+          const why = !at ? t("office.busy") : p === away ? t("office.spot.here") : at[p] === "open" ? null : t(`office.spot.${at[p]}`);
+          return <DropdownMenuItem key={p} disabled={!!why} onSelect={() => to(p)}>{t(`office.spot.${p}`)}{why && <span className="ml-auto text-fg-3">{why}</span>}</DropdownMenuItem>;
+        })}
+        {away && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => to(null)}>{t("office.spot.desk")}</DropdownMenuItem></>}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

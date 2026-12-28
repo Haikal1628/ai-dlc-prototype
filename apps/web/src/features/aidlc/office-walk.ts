@@ -1,4 +1,6 @@
-import { CABINET_STAND, CONSOLE, CORRIDOR, DESKS, GLASS, SHELF_STAND, TABLE, TABLE_ANGLE, WAIT_SHELF, besideDesk, deskSeat, liftSpot, tableSeat } from "./office-layout";
+import {
+  CABINET_STAND, CONSOLE, CORNERS, CORRIDOR, DESKS, GLASS, SHELF_STAND, STROLL, TABLE, TABLE_ANGLE, WAIT_SHELF, besideDesk, deskSeat, liftSpot, tableSeat, type Corner,
+} from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 
 /**
@@ -11,8 +13,11 @@ import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 export interface Pt { x: number; z: number }
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** `lift`: in the car of the west lift, the only way in and out of floor 14 (§12.12.7a). `beside`: standing at a colleague's
- * desk to hand something over; `shelf` and `cabinet`: before the waiting shelf and the archive (§12.12.4). */
-export type Spot = { kind: "desk" | "beside"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" | "shelf" | "cabinet" | "lift" };
+ * desk to hand something over; `shelf` and `cabinet`: before the waiting shelf and the archive (§12.12.4). `corner` and
+ * `stroll`: where idle agents go (§12.12.7), the nth spot of a corner or of the stroll. */
+export type Spot =
+  | { kind: "desk" | "beside"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" | "shelf" | "cabinet" | "lift" }
+  | { kind: "corner"; at: Corner; n: number } | { kind: "stroll"; n: number };
 
 /** Walking pace, metres per second. */
 export const PACE = 1.3;
@@ -25,6 +30,23 @@ const CORNER: Pt = { x: 2.6, z: -0.7 };
 /** From the waiting shelf back into the room, past the round table's chairs. */
 const SHELF_WAY: Pt = { x: 3.05, z: 2.4 };
 const LIFT = liftSpot(0);
+/** The ways to the corners (the approved mockup's walks): the west end's in front of the arcade and round the designer's desk,
+ * the hall to the pantry, and past the table tennis to the reading nook. Each list goes outward from its corner. */
+const WEST: Pt = { x: -5.9, z: AISLE_Z }, ARCADE_FRONT: Pt = { x: -7.55, z: AISLE_Z }, FOOS: Pt = { x: -7.7, z: 0.9 };
+const EAST = CORRIDOR.at(-1)!, HALL: readonly Pt[] = [{ x: 12.1, z: -1.4 }, CORRIDOR[1]!, EAST], PANTRY: Pt = { x: 12.1, z: -3.6 };
+const spotAt = (at: Corner, n: number): Pt & { ry: number } => { const l: readonly (Pt & { ry: number })[] = CORNERS[at].spots; return l[n] ?? l[0]!; };
+const cornerWay = (at: Corner, n: number): Pt[] => {
+  const { x, z } = spotAt(at, n), here = { x, z };
+  const first = () => { const p = spotAt(at, 0); return { x: p.x, z: p.z }; };
+  switch (at) {
+    case "arcade": return [here, ARCADE_FRONT, WEST];
+    case "foosball": return [here, ...(n ? [{ x, z: 0.5 }, { x: -8.3, z: 0.45 }] : []), FOOS, ARCADE_FRONT, WEST];
+    case "pingpong": return n ? [here, ...HALL] : [here, EAST];
+    case "water": return [here, PANTRY, ...HALL];
+    case "coffee": return [here, ...(n ? [first()] : []), PANTRY, ...HALL];
+    case "reading": { const take = spotAt(at, 1); return [here, ...(n ? [] : [{ x: 9.62, z: 2.78 }, { x: take.x, z: take.z }]), { x: 10, z: 1.6 }, { x: 7.9, z: 1.4 }]; }
+  }
+};
 
 export function spotOf(s: Spot): Pt {
   if (s.kind === "desk") return deskSeat(s.who);
@@ -33,10 +55,14 @@ export function spotOf(s: Spot): Pt {
   if (s.kind === "console") return { x: CONSOLE.x, z: CONSOLE.z };
   if (s.kind === "shelf") return { ...SHELF_STAND };
   if (s.kind === "cabinet") return { ...CABINET_STAND };
+  if (s.kind === "corner") return cornerWay(s.at, s.n)[0]!;
+  if (s.kind === "stroll") return { ...STROLL[s.n ? 1 : 0] };
   return LIFT.inside;
 }
 /** The places with a chair: whoever is there sits. */
-export const seated = (s: Spot | null): boolean => s?.kind === "desk" || s?.kind === "table";
+export const seated = (s: Spot | null): boolean => s?.kind === "desk" || s?.kind === "table" || (s?.kind === "corner" && s.at === "reading" && s.n === 0);
+/** Where idle agents go for a while, away from their desk. */
+export const isAway = (s: Spot | null): boolean => s?.kind === "corner" || s?.kind === "stroll";
 const toward = (a: Pt, b: Pt) => Math.atan2(a.x - b.x, a.z - b.z);
 /** Which way someone at a place faces: their desk, the table's middle, the console, the colleague they hand something to. */
 export function facing(s: Spot): number {
@@ -45,6 +71,9 @@ export function facing(s: Spot): number {
   if (s.kind === "table") return toward(at, TABLE);
   if (s.kind === "beside") return toward(at, deskSeat(s.who));
   if (s.kind === "shelf") return toward(at, WAIT_SHELF);
+  if (s.kind === "corner") return spotAt(s.at, s.n).ry;
+  // On to the next leg, never turned to anyone's monitor (§12.12.7).
+  if (s.kind === "stroll") return toward(at, s.n ? { x: LEFT_X, z: AISLE_Z } : STROLL[1]);
   return s.kind === "lift" ? Math.PI : 0;
 }
 
@@ -55,6 +84,7 @@ function wayOut(s: Spot): Pt[] {
   if (s.kind === "console") return [at, { x: CONSOLE.x, z: AISLE_Z }];
   if (s.kind === "shelf") return [at, SHELF_WAY];
   if (s.kind === "cabinet") return [at, { x: 8.25, z: GLASS.z1 }, CORRIDOR.at(-1)!];
+  if (s.kind === "corner") return cornerWay(s.at, s.n);
   if (s.kind === "table") {
     const a = TABLE_ANGLE[s.who];
     return [at, { x: TABLE.x + Math.cos(a) * RING, z: TABLE.z + Math.sin(a) * RING }];
@@ -106,7 +136,9 @@ export function route(from: Spot, to: Spot): Pt[] {
   const start = spotOf(from), end = spotOf(to);
   if (same(start, end)) return [start];
   const out = wayOut(from), into = wayOut(to).reverse();
-  const pts = [...out, ...across(out.at(-1)!, into[0]!), ...into];
+  // Two places on the same way: only as far out as where their ways meet.
+  const i = out.findIndex((p) => into.some((q) => same(p, q)));
+  const pts = i >= 0 ? [...out.slice(0, i), ...into.slice(into.findIndex((q) => same(q, out[i]!)))] : [...out, ...across(out.at(-1)!, into[0]!), ...into];
   return pts.filter((p, i) => i === 0 || !same(p, pts[i - 1]!));
 }
 

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { DESKS, GUARD, LIFTS, LOBBY } from "../office-layout";
+import { PLACES, type PlaceState } from "../office-idle";
+import { DESKS, GUARD, LIFTS, LOBBY, deskSeat, type Corner } from "../office-layout";
 import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
 import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, clearOf, dashShot, deskShot, easeOf, followShot, type Label, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
@@ -16,6 +17,7 @@ import { buildCooler } from "./cooler";
 import { createCrew, type Say } from "./crew";
 import { buildOutside, type Kit } from "./outside";
 import { makeGuard, pose } from "./rig";
+import { buildRings, type Drop } from "./rings";
 import { TABLET, buildRoom } from "./room";
 
 /**
@@ -54,6 +56,12 @@ export interface Office {
   tag(el: HTMLElement | null, who: Pickable | null): void;
   /** How sharp it is drawn (the menu's Quality). */
   quality(q: Quality): void;
+  /** Which corners an idle agent could be sent to now (§12.12.7a "Send to"); null: they have work. */
+  places(who: Agent): Record<Corner, PlaceState> | null;
+  /** Send them there, or back to their desk (null). False: not now. */
+  send(who: Agent, to: Corner | null): boolean;
+  /** Put whoever is being dragged back where they were; false: nobody is. */
+  letGo(): boolean;
   /** Draw today's summary on the wall screen (office-dash.ts). */
   dash(d: Dash): void;
   dispose(): void;
@@ -72,11 +80,19 @@ export interface OfficeEvents {
   onFollowStart?(): void;
   /** Someone says a line of the log while handing over the folder, or the checks say how they ended; null once it is done. */
   onSay?(s: Say | null): void;
+  /** An idle agent goes to a corner or for a stroll (null: back to their desk). */
+  onAway?(who: Agent, place: Corner | "stroll" | null): void;
+  /** Someone with work was dragged: they stay where they are. */
+  onBusy?(who: Agent): void;
+  /** Whether agents can be dragged now (not in the full view). */
+  mayDrag?(): boolean;
   /** The cinematic ended (the Owner sat down): the view goes back to its own shot. */
   onFollowEnd?(): void;
 }
 
 type Agent = keyof typeof DESKS;
+/** How far a press moves before it is a drag and no longer a click (§12.12.7a). */
+const DRAG_PX = 6;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The release lamp beside the wall dashboard, and the checks' lamp on the rack: a line of theirs sits over it. */
 const LAMPS: Record<"release" | "rack", [number, number, number]> = { release: [-2.45, 3.5, -4.88], rack: [-0.4, 2.3, -3.95] };
@@ -154,6 +170,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     enter: (g) => greet(g),
     say: (x) => o.onSay?.(x),
     film: (w, on) => room.film(w, on),
+    away: (w, place) => o.onAway?.(w, place),
   });
   const people = crew.people;
 
@@ -271,6 +288,8 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
   for (const [w, b] of people) owners.set(b.rig.g, w);
   for (const [w, g] of room.deskGroup) owners.set(g, w);
   owners.set(wall.mesh, "dash");
+  /** Whether the last hit was on the person, not on their desk. */
+  let onBody = false;
   const hit = (e: PointerEvent): Pickable | null => {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -279,7 +298,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     for (const h of ray.intersectObjects(roots, true)) {
       let x: THREE.Object3D | null = h.object;
       while (x && !owners.has(x)) x = x.parent;
-      if (x) return owners.get(x)!;
+      if (x) { const w = owners.get(x)!; onBody = w !== "dash" && x === people.get(w)!.rig.g; return w; }
     }
     return null;
   };
@@ -293,21 +312,64 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     over(label, labelled === "dash" || !!g);
   };
   let hovered: Pickable | null = null;
-  const onMove = (e: PointerEvent) => {
-    const w = hit(e);
-    renderer.domElement.style.cursor = w ? "pointer" : "";
+  const point = (w: Pickable | null, cursor: string) => {
+    renderer.domElement.style.cursor = cursor;
     if (w === hovered) return;
     hovered = w;
     o.onHover?.(w);
   };
-  const onLeave = () => { if (hovered) { hovered = null; o.onHover?.(null); } renderer.domElement.style.cursor = ""; };
+  // Dragging an idle agent to a corner (§12.12.7a): a press on them, or on the desk they sit at, that moves past DRAG_PX lifts
+  // them and lights up where they can go. Less than that stays a click.
+  const rings = buildRings(kit);
+  let press: { who: Agent; x: number; y: number; drag: boolean; over: Drop | null } | null = null, swallow = false;
+  const letGo = (): boolean => {
+    const held = !!press?.drag;
+    press = null;
+    if (held) { crew.lift(null); rings.close(); renderer.domElement.style.cursor = ""; }
+    return held;
+  };
+  const onDown = (e: PointerEvent) => {
+    swallow = false;
+    letGo();
+    if (e.button !== 0 || focus.kind !== "auto" || o.mayDrag?.() === false) return;
+    const w = hit(e);
+    if (!w || w === "dash" || w === "owner" || w === "approver") return;
+    if (onBody || people.get(w)!.spot?.kind === "desk") press = { who: w, x: e.clientX, y: e.clientY, drag: false, over: null };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (press && !press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_PX) {
+      swallow = true;
+      if (!crew.free(press.who)) { o.onBusy?.(press.who); press = null; }
+      else {
+        press.drag = true;
+        crew.lift(press.who);
+        rings.open(deskSeat(press.who), (at) => crew.place(press!.who, at));
+        renderer.domElement.setPointerCapture(e.pointerId);
+      }
+    }
+    const w = hit(e);
+    if (press?.drag) { press.over = rings.over(ray.ray); point(null, "grabbing"); return; }
+    const grab = w && w !== "dash" && focus.kind === "auto" && crew.free(w) && (onBody || people.get(w)!.spot?.kind === "desk") && o.mayDrag?.() !== false;
+    point(w, grab ? "grab" : w ? "pointer" : "");
+  };
+  const onUp = () => {
+    const { who, over = null, drag } = press ?? {};
+    letGo();
+    if (drag && who && over) crew.sendTo(who, over === "desk" ? null : over);
+  };
+  const onCancel = () => { letGo(); };
+  const onLeave = () => { if (!press?.drag) point(null, ""); };
   const onClick = (e: PointerEvent) => {
+    if (swallow) { swallow = false; return; }
     const w = hit(e);
     // hit() left the ray set: the dispenser, when nobody stands before it.
     if (!w && ray.intersectObject(cooler.root, true).length) { spilt ??= clock; return; }
     if (w === "owner" && owner.walk && owner.walk.wait <= 0 && owner.walk.to) { focus = { kind: "follow" }; move = null; o.onFollowStart?.(); return; }
     o.onPick?.(w);
   };
+  renderer.domElement.addEventListener("pointerdown", onDown);
+  renderer.domElement.addEventListener("pointerup", onUp);
+  renderer.domElement.addEventListener("pointercancel", onCancel);
   renderer.domElement.addEventListener("pointermove", onMove);
   renderer.domElement.addEventListener("pointerleave", onLeave);
   renderer.domElement.addEventListener("click", onClick);
@@ -320,10 +382,12 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     last = t;
     clock = t;
     outside(t);
-    room.tick(t);
+    room.tick(t, crew.corners());
     spill(t, dt);
     guardTick(t, dt);
-    if (scene) { crew.tick(dt, t, focus.kind === "desk" ? focus.who : null); lift(dt); }
+    if (scene) { crew.tick(dt, t, focus.kind === "desk" ? focus.who : null, spilt !== null); lift(dt); }
+    // Work came for whoever was held up, or the camera moved off.
+    if (press?.drag && (!crew.free(press.who) || focus.kind !== "auto")) letGo();
     carried.tick(dt);
     camera(dt);
     anchor();
@@ -369,9 +433,10 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
     ready,
     show(next, { speaker = null, run = "", story = null, tag = null } = {}) {
       const first = !scene, other = run !== shownRun;
+      if (other) letGo();
       scene = next;
       shownRun = run;
-      crew.show(next, speaker, story, first || other);
+      crew.show(next, speaker, story, first || other, run);
       if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
       room.show(next);
       carried.mark({ stamp: tag?.tone ?? null, paused: next.stage === "parked" });
@@ -396,6 +461,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
       renderer.setPixelRatio(drawn.ratio);
       size();
     },
+    places: (w) => (scene && crew.free(w) ? (Object.fromEntries(PLACES.map((at) => [at, crew.place(w, at)])) as Record<Corner, PlaceState>) : null),
+    send: (w, to) => { letGo(); return crew.sendTo(w, to); },
+    letGo,
     dash: (d) => wall.draw(d),
     replay() {
       if (!scene || scene.who.owner.place !== "table") return;
@@ -407,6 +475,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Qua
       gone = true;
       cancelAnimationFrame(raf); raf = 0;
       io.disconnect(); ro.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
+      renderer.domElement.removeEventListener("pointercancel", onCancel);
       renderer.domElement.removeEventListener("pointermove", onMove);
       renderer.domElement.removeEventListener("pointerleave", onLeave);
       renderer.domElement.removeEventListener("click", onClick);

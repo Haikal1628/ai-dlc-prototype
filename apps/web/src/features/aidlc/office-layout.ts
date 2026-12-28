@@ -75,14 +75,17 @@ export const CORNERS = {
   arcade: { x: -9.5, z: -2.2, ry: Math.PI / 2, spots: [{ x: -8.55, z: -2.2, ry: Math.PI / 2 }] },
   foosball: { x: -9.2, z: 1.6, ry: Math.PI / 2, spots: [{ x: -8.25, z: 1.6, ry: Math.PI / 2 }, { x: -10.15, z: 1.6, ry: -Math.PI / 2 }] },
   pingpong: { x: 10.4, z: 0, ry: 0, spots: [{ x: 8.62, z: 0.05, ry: -Math.PI / 2 }, { x: 12.18, z: -0.05, ry: Math.PI / 2 }] },
+  // At the machine, then leaning on the bar.
   coffee: { x: 14.3, z: -4.45, ry: 0, spots: [{ x: 14.3, z: -3.75, ry: 0 }, { x: 14.15, z: -3.3, ry: Math.PI }] },
   water: { x: 11.85, z: -4.5, ry: Math.PI, spots: [{ x: 11.85, z: -3.72, ry: 0 }] },
-  reading: { x: 10.95, z: 3.18, ry: 0.548, spots: [{ x: 9.25, z: 3.45, ry: Math.atan2(-(10.6 - 9.25), -(1 - 3.45)) }] },
+  // The armchair, then before the shelf, where a reader takes a book first and puts it back after.
+  reading: { x: 10.95, z: 3.18, ry: 0.548, spots: [{ x: 9.25, z: 3.45, ry: Math.atan2(-(10.6 - 9.25), -(1 - 3.45)) }, { x: 10.62, z: 2.64, ry: Math.atan2(10.62 - 10.95, 2.64 - 3.18) }] },
 } as const;
 export type Corner = keyof typeof CORNERS;
-/** The reading nook's floor lamp, and the book a reader takes from the shelf first. */
+/** The reading nook's floor lamp. */
 export const READING_LAMP = { x: 8.45, z: 3.95 } as const;
-export const READING_TAKE = { x: 10.62, z: 2.64 } as const;
+/** The System Analyst's stroll between the desks (§12.12.7 "Planner berkeliling"): along the aisle, then back past the table. */
+export const STROLL = [{ x: 2.3, z: -2.2 }, { x: -4.9, z: 1.2 }] as const;
 
 /** The orange-lit waiting shelf for parked runs (front, facing the room), and the two grey cabinets on the back wall. */
 export const WAIT_SHELF = { x: 3.6, z: 4.2, ry: Math.PI } as const;

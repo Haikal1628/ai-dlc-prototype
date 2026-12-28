@@ -1,21 +1,23 @@
 import type * as THREE from "three";
 import { DUR } from "@starterkit/ui/motion";
-import { liftSpot } from "../office-layout";
-import { idleAct, type IdleAct } from "../office-idle";
+import { liftSpot, type Corner } from "../office-layout";
+import { createIdle, type AwayAct, type IdleAct } from "../office-idle";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { isDesk, playable, type Beat, type FolderAt, type Story, type Worker } from "../office-story";
-import { PACE, along, facing, pathLength, reroute, route, seated, spotOf, type Pt, type Spot } from "../office-walk";
+import { PACE, along, facing, isAway, pathLength, reroute, route, seated, spotOf, type Pt, type Spot } from "../office-walk";
 import type { Carried } from "./carried";
+import { swingAt, type Play as CornerPlay } from "./corners";
 import type { Kit } from "./outside";
-import { makeProps, type Props } from "./props";
-import { CAST, blendPose, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
+import { BATS, makeProps, type Held, type Props } from "./props";
+import { CAST, blendPose, makeRig, pose, type CastKey, type Joints, type PoseOpts, type PoseState, type Rig } from "./rig";
 
 /**
  * The people of the 3D office and how they move (PRD §12.12.3, §12.12.4 "Pola serah terima", §12.12.6 "Detail gerak"). They
  * go where the scene puts them, and play the story's beats: the giver takes the folder, walks to the receiver, stands
  * beside them and says their line of the log while the receiver turns chair and body to them, the folder lands on the
  * desk, the giver goes on. Getting up, the chair rolls back first; the whole body turns before the first step; sitting
- * down is the reverse. Nothing here draws: it moves the rigs, the chairs and what is carried, so a test can run it.
+ * down is the reverse. Whoever has no task goes where office-idle.ts says, or where the viewer drags them, until work calls.
+ * Nothing here draws: it moves the rigs, the chairs and what is carried, so a test can run it.
  */
 export interface Chairs { desk: ReadonlyMap<Worker, THREE.Object3D>; table: ReadonlyMap<OfficeWho, THREE.Object3D> }
 /** Who a line belongs to while something is handed over: the giver, or the checks at the rack. */
@@ -28,14 +30,18 @@ export interface CrewEvents {
   say?(s: Say | null): void;
   /** An idle agent's monitors play a film. */
   film?(w: Worker, on: boolean): void;
+  /** An idle agent goes to a corner or for a stroll (null: back to the desk). */
+  away?(w: Worker, place: Corner | "stroll" | null): void;
 }
 /** `from`: where the path starts, unless they were sent elsewhere on the way; `left`: they have taken the first step. */
 interface Walk { path: Pt[]; from?: Spot; len: number; d: number; wait: number; to: Spot | null; left: boolean; paper: boolean }
 interface Chair { g: THREE.Object3D; spot: Spot; x: number; z: number; ry: number; side: number; out: number }
 /** `sit`: 0 standing, 1 seated; `swivel`: turned away from the desk or the table's middle, chair and all; `riding`: back in
  * the lift's car, seen until its doors have closed. */
-export interface Body { w: OfficeWho; rig: Rig; props: Props; k: number; spot: Spot | null; walk: Walk | null; riding: boolean; sit: number; swivel: number; chairs: Chair[]; was: State }
-interface State { st: PoseState; yaw?: number; typing?: boolean; speak?: boolean }
+export interface Body { w: OfficeWho; rig: Rig; props: Props; k: number; spot: Spot | null; walk: Walk | null; riding: boolean; sit: number; swivel: number; chairs: Chair[]; was: State;
+  /** What the body looked like last, and where the change to another pose starts from and how far it is. */
+  shown: Joints | null; from: Joints | null; mix: number; st: PoseState | null }
+interface State extends PoseOpts { st: PoseState }
 type Play = { beat: Extract<Beat, { kind: "carry" }>; b: Body; stage: "fetch" | "go" | "meet" | "tell" | "put"; t: number } | { beat: Extract<Beat, { kind: "checks" }>; b: null; stage: "tell"; t: number };
 
 const CAST_OF: Record<OfficeWho, CastKey> = {
@@ -45,6 +51,10 @@ const CAST_OF: Record<OfficeWho, CastKey> = {
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
 const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const IDLE: ReadonlySet<PoseState> = new Set(["coffee", "eat", "game", "book", "film", "stretch"]);
+/** What someone does at a corner, as a pose; the arcade's controls are held as the rack's console is. */
+const AWAY: Record<AwayAct, PoseState> = {
+  arcade: "console", foos: "foos", pong: "pong", brew: "brew", sip: "coffeeStand", reach: "reach", book: "book", yawn: "yawn", shrug: "shrug", pass: "stand",
+};
 /** How far apart, in seconds, the agents reach the table after the Owner sits. */
 const SPACING = 0.25;
 /** How long the news of a moment may take to come in (the run and its log are two answers) before anyone sets off. */
@@ -83,11 +93,14 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     // At a desk the chair rolls back and aside, out of the way; the table's chairs stand too close together for that.
     const seat = (g: THREE.Object3D | undefined, spot: Spot, side: number): Chair[] => (g ? [{ g, spot, x: g.position.x, z: g.position.z, ry: g.rotation.y, side, out: 0 }] : []);
     people.set(w, {
-      w, rig, props: makeProps(k, rig), k: i * 1.37, spot: null, walk: null, riding: false, sit: 0, swivel: 0, was: { st: "read" },
+      w, rig, props: makeProps(k, rig, BATS[i % 2]!), k: i * 1.37, spot: null, walk: null, riding: false, sit: 0, swivel: 0, was: { st: "read" }, shown: null, from: null, mix: 1, st: null,
       chairs: [...(isAgent(w) ? seat(chairs.desk.get(w), { kind: "desk", who: w }, 0.45) : []), ...seat(chairs.table.get(w), { kind: "table", who: w }, 0)],
     });
   });
-  const bodies = [...people.values()], owner = people.get("owner")!;
+  const bodies = [...people.values()], owner = people.get("owner")!, idle = createIdle();
+  /** Held up by the viewer, who is dragging them somewhere. */
+  let lifted: Worker | null = null;
+  const places = new Map<Worker, Corner | "stroll" | null>();
 
   let scene: OfficeScene | null = null, speaker: OfficeWho | null = null, clock = 0, watched: OfficeWho | null = null;
   let told: Story | null = null, since = 0, queue: Beat[] = [], play: Play | null = null, due: number | null = null;
@@ -110,18 +123,24 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     const w = b.walk?.left ? b.walk : null, from = b.spot ?? LIFT, goal = to ?? LIFT;
     b.riding = false;
     const path = w ? reroute({ from: w.from, to: w.to ?? LIFT, path: w.path, d: w.d }, goal) : route(from, goal), len = pathLength(path);
-    // A rider steps out once the lift's doors have slid open.
-    b.walk = { path, from: w ? undefined : from, len, d: 0, wait: w ? 0 : Math.max(b.spot ? 0 : DUR.tween, arrive - len / PACE), to, left: !!w, paper: paper || !!b.walk?.paper };
+    // A rider steps out once the lift's doors have slid open; whoever is on the way already stops where they are if it is too soon.
+    b.walk = { path, from: w ? undefined : from, len, d: 0, wait: Math.max(b.spot || w ? 0 : DUR.tween, arrive - len / PACE), to, left: !!w, paper: paper || !!b.walk?.paper };
   };
   /** They have a part in what is being handed over: the scene's own place waits until it is done. */
-  const taken = (w: OfficeWho) => play?.b?.w === w || (play?.beat.kind === "checks" && w === "builder") || queue.some((b) => b.kind === "carry" && b.by === w);
+  const taken = (w: OfficeWho): boolean => play?.b?.w === w || (play?.beat.kind === "checks" && w === "builder") || queue.some((b) => b.kind === "carry" && b.by === w);
+  /** The folder is on its way to them, or soon will be. */
+  const awaited = (w: OfficeWho) => (play?.beat.kind === "carry" && play.beat.to === w) || queue.some((b) => b.kind === "carry" && b.to === w);
+  /** No task on this run, and no part in what is being handed over: theirs to spend (§12.12.7). */
+  const free = (w: OfficeWho): w is Worker => isAgent(w) && scene!.who[w].place === "desk" && scene!.who[w].doing === "idle" && !taken(w) && !awaited(w);
+  /** Where someone is to be now: where their free time has taken them, else the scene's place. */
+  const goal = (w: OfficeWho): Spot | null => (isAgent(w) ? idle.spot(w) : null) ?? spotFor(w, scene!.who[w].place);
   /** The request's paper comes in with the Owner only while the request itself does. */
   const bringing = () => scene!.stage === "arrival" || scene!.stage === "gather" || scene!.stage === "planning";
   const place = (atOnce: boolean) => {
     // The Owner (and the Approver) first: an agent heading for the table gets there once the Owner sits.
     let first = 0, nth = 0;
     for (const w of ["owner", "approver", ...OFFICE_WHO.filter(isAgent)] as OfficeWho[]) {
-      const b = people.get(w)!, to = spotFor(w, scene!.who[w].place);
+      const b = people.get(w)!, to = goal(w);
       if (atOnce) { b.spot = to; b.walk = null; b.riding = false; seat(b); for (const c of b.chairs) c.out = 0; continue; }
       const human = !isAgent(w);
       if (!taken(w) && !sameSpot(b.walk ? b.walk.to : b.spot, to)) {
@@ -135,9 +154,14 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
   // The story (§12.12.4): one beat at a time, each to its end.
   const isAt = (b: Body, s: Spot) => !b.walk && sameSpot(b.spot, s);
   /** Standing there turned to it, or seated. */
-  const settled = (b: Body) => !b.walk && !!b.spot && Math.abs(wrap(facing(b.spot) + b.swivel - b.rig.g.rotation.y)) < 0.15 && (!seated(b.spot) || b.sit === 1);
+  const settled = (b: Body): boolean => !b.walk && !!b.spot && Math.abs(wrap(facing(b.spot) + b.swivel - b.rig.g.rotation.y)) < 0.15 && (!seated(b.spot) || b.sit === 1);
   const put = (at: FolderAt, by: Worker | null) => { folder.at = at; folder.held = null; if (by) folder.by = by; };
-  const done = () => { play = null; on.say?.(null); if (scene) place(false); };
+  const done = () => {
+    // Whoever has just handed their work over may go and play straight from there (§12.12.7).
+    if (play?.beat.kind === "carry" && play.beat.to !== play.beat.by) idle.passed(play.beat.by);
+    play = null; on.say?.(null);
+    if (scene) place(false);
+  };
   const start = (beat: Beat) => {
     if (beat.kind === "assign") { carried.assign(beat.to); return; }
     if (beat.kind === "checks") { play = { beat, b: null, stage: "tell", t: 0 }; on.say?.({ who: "rack", seq: beat.seq }); return; }
@@ -175,7 +199,7 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     } else if (play.stage === "meet") {
       const r = people.get(beat.to as Worker)!, desk: Spot = { kind: "desk", who: beat.to as Worker };
       // Someone on their way back to the desk is waited for; whoever has to be elsewhere finds the folder there later.
-      if (!settled(r) && play.t < MEET && (r.walk ? sameSpot(r.walk.to, desk) : scene!.who[r.w].place === "desk")) return;
+      if (!(settled(r) && !isAway(r.spot)) && play.t < MEET && (r.walk ? sameSpot(r.walk.to, desk) : scene!.who[r.w].place === "desk")) return;
       play.t = 0;
       play.stage = "tell";
       if (beat.line !== null) on.say?.({ who: beat.by, seq: beat.line });
@@ -195,6 +219,7 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
   const move = (dt: number) => {
     for (const b of bodies) {
       const wk = b.walk, g = b.rig.g;
+      if (b.w === lifted) continue;
       if (!wk) {
         if (b.spot && turn(g, facing(b.spot) + b.swivel, dt) && seated(b.spot) && b.sit < 1) {
           b.sit = Math.min(1, b.sit + dt / DUR.tween);
@@ -205,7 +230,7 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
       if (wk.wait > 0) {
         wk.wait -= dt;
         // A rider stands in the car while its doors open.
-        if (!b.spot && wk.wait <= DUR.tween) { g.visible = true; g.position.set(CAR.x, 0, CAR.z); g.rotation.y = Math.PI; }
+        if (!b.spot && !wk.left && wk.wait <= DUR.tween) { g.visible = true; g.position.set(CAR.x, 0, CAR.z); g.rotation.y = Math.PI; }
         continue;
       }
       if (b.sit > 0) { b.sit = Math.max(0, b.sit - dt / DUR.tween); continue; }
@@ -240,6 +265,19 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     }
   };
 
+  /** Free time (§12.12.7): off to a corner and back, and home at once when the folder is on its way to them. */
+  const spend = (cleaning: boolean) => {
+    idle.tick(clock, (w) => { const b = people.get(w)!; return { free: free(w), here: settled(b) && sameSpot(b.spot, goal(w)), kept: watched === w }; }, cleaning);
+    for (const b of bodies) {
+      if (!isAgent(b.w)) continue;
+      const at = b.walk ? b.walk.to : b.spot, to = goal(b.w), place = idle.place(b.w);
+      if (places.get(b.w) !== place) { places.set(b.w, place); on.away?.(b.w, place); }
+      if (b.w === lifted || taken(b.w) || sameSpot(at, to) || !(isAway(at) || isAway(to))) continue;
+      // Called to work: they stop at once, and set off with the others (place).
+      if (due === null || isAway(to)) send(b, to);
+    }
+  };
+
   const yawTo = (b: Body, x: Body) => Math.atan2(b.rig.g.position.x - x.rig.g.position.x, b.rig.g.position.z - x.rig.g.position.z);
   /** Turn a sitter part of the way to someone, chair and body, and the head the rest. */
   const towards = (b: Body, x: Body, part: number): { swivel: number; yaw: number } => {
@@ -249,8 +287,15 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
   // What each body does this frame: walking, handing over, or what its place and the scene say.
   const stateOf = (b: Body): State & { swivel?: number } => {
     const { w, spot: sp, walk: wk } = b, it = scene!.who[w], mine = play?.b === b, holds = folder.held === b;
-    if (wk && wk.wait <= 0 && b.sit === 0) return { st: wk.d > 0 ? "walk" : holds ? "give" : "stand" };
+    if (wk && (wk.left || wk.wait <= 0) && b.sit === 0) return { st: wk.d > 0 ? "walk" : holds ? "give" : "stand" };
     if (b.riding || !sp) return { st: "stand" };
+    if (sp.kind === "stroll") return { st: "stand" };
+    if (sp.kind === "corner") {
+      const a = isAgent(w) ? idle.away(w) : null;
+      // Called away, not gone yet.
+      if (!a || a.act === "pass") return { st: seated(sp) ? "book" : "stand" };
+      return { st: AWAY[a.act], since: clock - a.since, typing: true, swing: a.game === null ? 0 : a.act === "pong" ? swingAt(clock - a.game, a.seat) : 1 };
+    }
     if (!seated(sp)) {
       if (holds || (mine && play!.stage === "tell")) return { st: holds ? "give" : "stand", speak: play?.stage === "tell" };
       return sp.kind === "console" ? { st: "console", typing: scene!.ci === "run" } : { st: "stand" };
@@ -269,21 +314,36 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     if (it.doing === "wait") return { st: "read" };
     // No task on this run: an idle activity at the desk, changing now and then (office-idle.ts). Watched from their own
     // eyes, raised arms would cover the picture.
-    const idle = isAgent(w) ? idleAct(w, clock) : "stretch";
-    return { st: idle === "stretch" && watched === w ? "coffee" : idle };
+    const act = isAgent(w) ? idle.desk(w) : "stretch";
+    return { st: act === "stretch" && watched === w ? "coffee" : act };
+  };
+  /** What an idle one has in their hands: at the desk or in the reading chair, at a corner, or on the way. */
+  const heldBy = (b: Body, st: PoseState): Held | null => {
+    if (!isAgent(b.w) || folder.held === b) return null;
+    if (b.walk?.left) { const h = idle.holds(b.w); return h === "book" ? "carryBook" : h ? "sip" : null; }
+    if (b.sit === 1) return IDLE.has(st) ? (st as IdleAct) : null;
+    return st === "coffeeStand" ? "sip" : st === "pong" ? "pong" : null;
   };
   const draw = (dt: number) => {
     for (const b of bodies) {
-      if (!b.rig.g.visible) { b.props.show(null); continue; }
+      if (!b.rig.g.visible) { b.props.show(null); b.shown = null; b.st = null; continue; }
       const { swivel = 0, ...s } = stateOf(b);
       if (seated(b.spot) && !b.walk) { b.was = s; b.swivel += (b.sit === 1 ? swivel - b.swivel : -b.swivel) * Math.min(1, dt * 5); }
-      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper });
+      const held = heldBy(b, s.st);
+      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper || (!!b.walk?.left && !!held) });
       // The one who gets the folder nods as it lands on their desk: the log holds no answer of theirs to say (§12.12.8).
       if (play?.b && play.stage === "tell" && play.beat.to === b.w) { const u = (play.t - TELL * GIVEN) / DUR.flash; if (u > 0 && u < 1) J.pitch = (J.pitch ?? 0) + 0.2 * Math.sin(u * Math.PI * 2) ** 2; }
-      b.rig.apply(b.sit > 0 && b.sit < 1 ? blendPose(pose(folder.held === b ? "give" : "stand", clock, b.k), J, smooth(b.sit)) : J);
-      const idle = b.sit === 1 && IDLE.has(s.st) ? (s.st as IdleAct) : null;
-      b.props.show(idle);
-      if (isAgent(b.w)) on.film?.(b.w, idle === "film");
+      const now = b.sit > 0 && b.sit < 1 ? blendPose(pose(folder.held === b ? "give" : "stand", clock, b.k), J, smooth(b.sit)) : J;
+      // From one thing to the next the body moves over, it does not jump.
+      if (b.st !== s.st) { b.from = b.st && b.shown; b.mix = b.from ? 0 : 1; b.st = s.st; }
+      b.mix = Math.min(1, b.mix + dt / DUR.slow);
+      b.shown = b.from && b.mix < 1 ? blendPose(b.from, now, smooth(b.mix)) : now;
+      b.rig.apply(b.shown);
+      // Held up by the viewer: off the floor, dangling a little (the mockup's).
+      const up = b.w === lifted;
+      b.rig.g.position.y = up ? 0.32 + 0.03 * Math.sin(clock * 6) : 0; b.rig.g.rotation.z = up ? 0.06 * Math.sin(clock * 3.1) : 0;
+      b.props.show(held);
+      if (isAgent(b.w)) on.film?.(b.w, b.sit === 1 && b.spot?.kind === "desk" && s.st === "film");
     }
     carried.folder(folder.at, folder.held, folder.by, dt);
     const { stage } = scene!, paper = !!owner.walk?.paper;
@@ -294,8 +354,10 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     people,
     /** Draw this scene. `atOnce`: the first one, or another run's: everyone is at their place and the folder lies where it
      * is, nothing is played (§12.12.8). The story comes with the log; without it nobody hands anything over. */
-    show(next: OfficeScene, said: OfficeWho | null, story: Story | null, atOnce: boolean) {
+    show(next: OfficeScene, said: OfficeWho | null, story: Story | null, atOnce: boolean, seed: string | null = null) {
       scene = next; speaker = said;
+      // `seed`: the run whose free time this is; without one nobody leaves their desk by themselves.
+      if (atOnce) { idle.reset(seed, clock); lifted = null; for (const b of bodies) b.st = null; }
       if (atOnce) { place(true); queue = []; told = null; due = null; folder.at = folder.held = folder.by = null; if (play) { play = null; on.say?.(null); } }
       else due ??= clock + SETTLE;
       if (!story) return;
@@ -307,12 +369,14 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
       }
       told = story;
     },
-    /** One frame, `dt` seconds after the last; `eyes`: whoever's desk the camera looks from. */
-    tick(dt: number, t: number, eyes: OfficeWho | null = null) {
+    /** One frame, `dt` seconds after the last; `eyes`: whoever's desk the camera looks from; `cleaning`: the cleaner is at the pantry. */
+    tick(dt: number, t: number, eyes: OfficeWho | null = null, cleaning = false) {
       clock = t; watched = eyes;
       if (!scene) return;
       act(dt);
       if (due !== null && t >= due) { due = null; place(false); }
+      spend(cleaning);
+      if (lifted && !free(lifted)) lifted = null;
       move(dt);
       roll(dt);
       draw(dt);
@@ -326,6 +390,25 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
     seated: (w: OfficeWho) => { const b = people.get(w)!; return b.spot?.kind === "table" && !b.walk && b.sit === 1; },
     /** Nothing is being played or waits to be. */
     calm: () => !play && !queue.length && due === null && bodies.every((b) => !b.walk && (!b.spot || settled(b))),
+    /** Whether the viewer may send them somewhere: they have no task on this run. */
+    free: (w: OfficeWho): w is Worker => !!scene && due === null && free(w),
+    /** Held up while the viewer drags them; null: let go, back where they were. */
+    lift(w: Worker | null) { lifted = w; },
+    /** Whether they could be sent to a corner now, and send them there (null: back to their desk); false: not now. */
+    place: idle.state,
+    sendTo: (w: Worker, place: Corner | null): boolean => !!scene && due === null && free(w) && idle.send(w, place),
+    /** What the corners show of who is there (corners.ts). */
+    corners(): CornerPlay {
+      const out: CornerPlay = { arcade: false, foos: null, pong: null, bats: false, brew: null };
+      for (const b of bodies) {
+        const a = isAgent(b.w) && b.spot?.kind === "corner" && !b.walk ? idle.away(b.w) : null;
+        if (a?.act === "arcade") out.arcade = true;
+        else if (a?.act === "foos" && a.game !== null) out.foos = clock - a.game;
+        else if (a?.act === "pong") { out.bats = true; if (a.game !== null) out.pong = clock - a.game; }
+        else if (a?.act === "brew" && b.spot?.kind === "corner" && b.spot.at === "coffee") out.brew = clock - a.since;
+      }
+      return out;
+    },
     folderAt: () => folder.held?.w ?? folder.at,
   };
 }

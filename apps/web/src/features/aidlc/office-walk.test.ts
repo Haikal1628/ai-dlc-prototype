@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CABINETS, CORNERS, DESKS, GLASS, LIFTS, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, frontZ, onFloor, tableSeat } from "./office-layout";
+import { CABINETS, CORNERS, DESKS, GLASS, LIFTS, RACK, READING_LAMP, STROLL, TABLE, WAIT_SHELF, deskSeat, floorOutline, frontZ, onFloor, tableSeat, type Corner } from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 import { along, bubbleOf, facing, pathLength, reroute, route, spotOf, type Pt, type Spot } from "./office-walk";
 
@@ -9,6 +9,7 @@ const SPOTS: Spot[] = [
   ...AGENTS.map((who) => ({ kind: "desk", who }) as const),
   ...OFFICE_WHO.map((who) => ({ kind: "table", who }) as const),
   { kind: "console" }, { kind: "lift" }, { kind: "shelf" }, { kind: "cabinet" }, ...AGENTS.map((who) => ({ kind: "beside", who }) as const),
+  ...(Object.keys(CORNERS) as Corner[]).flatMap((at) => CORNERS[at].spots.map((_, n) => ({ kind: "corner", at, n }) as const)), { kind: "stroll", n: 0 }, { kind: "stroll", n: 1 },
 ];
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
 /** The closest a segment comes to a point. */
@@ -30,6 +31,10 @@ const seatOf = (s: Spot): Pt | null => s.kind === "table" ? tableSeat(s.who) : n
 const BOXES: [string, { x: number; z: number; ry: number }, number, number][] = [
   ...Object.entries(DESKS).map(([w, d]) => [w, d, 0.95, 0.43] as [string, typeof d, number, number]),
   ["rack", { ...RACK, ry: 0 }, 0.4, 0.4], ["shelf", WAIT_SHELF, 0.8, 0.25], ["archive", { ...CABINETS, ry: 0 }, 0.65, 0.3],
+  // The corners' furniture as it is built (office/corners.ts, cooler.ts).
+  ["arcade", CORNERS.arcade, 0.45, 0.6], ["foosball", CORNERS.foosball, 0.72, 0.62], ["table tennis", CORNERS.pingpong, 1.1, 0.65],
+  ["pantry", { x: 13.65, z: -4.66, ry: 0 }, 1.4, 0.35], ["bar", { x: 13.8, z: -2.75, ry: 0 }, 1.2, 0.2], ["dispenser", CORNERS.water, 0.22, 0.25],
+  ["bookshelf", CORNERS.reading, 0.65, 0.16], ["lamp", { ...READING_LAMP, ry: 0 }, 0.2, 0.2],
 ];
 const furniture = (p: Pt): string | undefined => BOXES.find(([, c, hw, hd]) => {
   const dx = p.x - c.x, dz = p.z - c.z, k = Math.cos(c.ry), n = Math.sin(c.ry);
@@ -129,6 +134,29 @@ describe("office routes (PRD §12.12.4)", () => {
     expect(p[1]!.x).toBeCloseTo(from.x);
     expect(p[1]!.z).toBeGreaterThan(from.z);
     expect(p.at(-2)!.x).toBeCloseTo(to.x);
+  });
+
+  it("to a corner: past the arcade to the foosball, along the hall to the pantry, by the shelf to the armchair; between two of one corner straight there", () => {
+    const via = (from: Spot, to: Spot, p: Pt) => route(from, to).some((q) => near(q, p));
+    const foos = { kind: "corner", at: "foosball", n: 1 } as const, sip = { kind: "corner", at: "coffee", n: 1 } as const, chair = { kind: "corner", at: "reading", n: 0 } as const;
+    const take = { kind: "corner", at: "reading", n: 1 } as const, brew = { kind: "corner", at: "coffee", n: 0 } as const, water = { kind: "corner", at: "water", n: 0 } as const;
+    expect(via({ kind: "desk", who: "planner" }, foos, { x: -7.55, z: -2.2 })).toBe(true);
+    expect(via({ kind: "desk", who: "qa" }, sip, { x: 12.1, z: -3.6 })).toBe(true);
+    expect(via({ kind: "desk", who: "qa" }, chair, spotOf(take))).toBe(true);
+    expect(route(brew, sip)).toHaveLength(2);
+    expect(route(water, brew)).toHaveLength(3); // round the hall's corner, not back to the room
+    // Whoever plays stands turned to their opponent, the reader before the shelf to it.
+    for (const at of ["foosball", "pingpong"] as const) {
+      const [a, b] = [spotOf({ kind: "corner", at, n: 0 }), spotOf({ kind: "corner", at, n: 1 })], ry = facing({ kind: "corner", at, n: 0 });
+      expect(-Math.sin(ry) * (b.x - a.x)).toBeGreaterThan(0.5);
+      expect(-Math.sin(facing({ kind: "corner", at, n: 1 })) * (a.x - b.x)).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("the stroll goes between the desks and past the table, and back to the desk it started from", () => {
+    const [a, b] = STROLL.map((_, n) => ({ kind: "stroll", n }) as const), desk = { kind: "desk", who: "planner" } as const;
+    const all = [route(desk, a!), route(a!, b!), route(b!, desk)];
+    expect(all.reduce((n, p) => n + pathLength(p), 0)).toBeGreaterThan(15);
   });
 
   it("the same place is no walk", () => {

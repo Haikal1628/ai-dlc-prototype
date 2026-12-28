@@ -205,7 +205,7 @@ export function makeRig(o: Look): Rig {
 }
 
 // Poses: forward is −z; t in seconds; k a per-character offset, so no two move in step.
-export type PoseState = "walk" | "stand" | "give" | "console" | "coffeeStand" | "type" | "mouse" | "talk" | "coffee" | "eat" | "game" | "film" | "book" | "stretch" | "listen" | "read" | "sit";
+export type PoseState = "walk" | "stand" | "give" | "console" | "coffeeStand" | "foos" | "pong" | "brew" | "reach" | "yawn" | "shrug" | "type" | "mouse" | "talk" | "coffee" | "eat" | "game" | "film" | "book" | "stretch" | "listen" | "read" | "sit";
 const TOP = 0.96; // the desk's and the round table's top
 const both = (l: V3, r: V3): Record<Side, V3> => ({ [-1]: l, 1: r }) as Record<Side, V3>;
 const sitLegs = (J: Joints) => { J.hipY = 0.52; J.knee = both([-0.13, 0.54, -0.44], [0.13, 0.54, -0.44]); J.ank = both([-0.13, 0.09, -0.48], [0.13, 0.09, -0.48]); };
@@ -233,7 +233,8 @@ function eyesBreath(J: Joints, t: number, k: number, state: PoseState): Joints {
   if (state === "type" || state === "read") J.brow = Math.sin(t * 0.37 + k) > 0.93 ? -0.7 : 0;
   return J;
 }
-export interface PoseOpts { yaw?: number; carry?: boolean; typing?: boolean; speak?: boolean }
+/** `swing`: how far a bat has come through (0 to 1), or whether the rods are being worked; `since`: seconds into a shrug or a stretch. */
+export interface PoseOpts { yaw?: number; carry?: boolean; typing?: boolean; speak?: boolean; swing?: number; since?: number }
 export function pose(state: PoseState, t: number, k = 0, o: PoseOpts = {}): Joints { return eyesBreath(pose0(state, t, k, o), t, k, state); }
 function pose0(state: PoseState, t: number, k: number, o: PoseOpts): Joints {
   const zero: V3 = [0, 0, 0];
@@ -261,6 +262,34 @@ function pose0(state: PoseState, t: number, k: number, o: PoseOpts): Joints {
     return J;
   }
   if (state === "coffeeStand") { const J2 = pose("stand", t, k, o); sip(J2, ((t + k) % 6) / 6); return J2; }
+  if (state === "foos" || state === "pong" || state === "brew" || state === "reach" || state === "yawn" || state === "shrug") {
+    // Standing at a corner (the approved mockup's poses).
+    const J2 = pose0("stand", t, k, {}), r = o.swing ?? 0;
+    if (state === "foos") {
+      const a = r * 0.04 * Math.sin(t * 11 + k);
+      for (const s of SIDES) { J2.el[s] = [s * 0.34, 1.12, -0.2]; J2.wr[s] = [s * 0.24 + a * s, 0.95, -0.5 + a]; }
+      J2.pitch = 0.35;
+    } else if (state === "pong") {
+      J2.hipY = 0.93;
+      for (const s of SIDES) { J2.knee[s] = [s * 0.16, 0.5, -0.09]; J2.ank[s] = [s * 0.19, 0.1, 0]; }
+      J2.el[-1] = [-0.33, 1.28, -0.12]; J2.wr[-1] = [-0.2, 1.18, -0.38];
+      J2.el[1] = lerp3([0.42, 1.24, 0.1], [0.26, 1.3, -0.26], r); J2.wr[1] = lerp3([0.55, 1.1, 0.05], [0.04, 1.24, -0.56], r);
+      J2.pitch = 0.15; J2.yaw = 0.15 * Math.sin(t * 0.9 + k);
+    } else if (state === "yawn") {
+      const u = Math.sin(Math.min(1, Math.max(0, (o.since ?? 0) / 2.6)) * Math.PI);
+      for (const s of SIDES) { J2.el[s] = lerp3(J2.el[s], [s * 0.34, 1.9, 0.02], u); J2.wr[s] = lerp3(J2.wr[s], [s * 0.1, 2.24, 0], u); }
+      J2.pitch = -0.2 * u; J2.mouth = u > 0.6 ? 0.6 : 0;
+    } else if (state === "shrug") {
+      const u = Math.sin(Math.min(1, Math.max(0, (o.since ?? 0) / 1.2)) * Math.PI);
+      for (const s of SIDES) { J2.el[s] = [s * 0.4, 1.24 + 0.06 * u, -0.08]; J2.wr[s] = [s * (0.39 + 0.16 * u), 0.9 + 0.3 * u, -0.03 - 0.25 * u]; }
+      J2.pitch = -0.1 * u;
+    } else {
+      const a = Math.max(0, Math.sin(t * 5 + k)) ** 4 * 0.03;
+      J2.el[1] = [0.3, 1.32, -0.2]; J2.wr[1] = [0.14, (state === "reach" ? 1 : 1.3) - a, -0.55];
+      J2.pitch = state === "reach" ? 0.4 : 0.25;
+    }
+    return J2;
+  }
   if (state === "stand" || state === "give" || state === "console") {
     J.hipY = 0.98;
     for (const s of SIDES) { J.knee[s] = [s * 0.12, 0.52, -0.01]; J.ank[s] = [s * 0.12, 0.1, 0]; J.el[s] = [s * 0.35, 1.24, 0.03]; J.wr[s] = [s * 0.39, 0.9, -0.03]; }

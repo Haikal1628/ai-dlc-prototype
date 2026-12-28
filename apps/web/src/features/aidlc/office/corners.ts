@@ -1,13 +1,21 @@
 import * as THREE from "three";
 import { CORNERS, READING_LAMP } from "../office-layout";
 import type { Kit } from "./outside";
+import { BATS, makeBat } from "./props";
 
 /**
  * The corners where idle agents go (PRD §12.12.2, §12.12.7a), from the approved mockups: the upright arcade and the foosball
- * table (kantor-3d-enam/office3d.js), the pantry, table tennis and the reading nook (tower-k3d7). Furniture only: who uses
- * it is the scene's to say.
+ * table (kantor-3d-enam/office3d.js), the pantry, table tennis and the reading nook (tower-k3d7). Who uses it
+ * is the crew's to say (`Play`); what they use moves with them: the ball, the rods, the stick, the cup under the machine.
  */
-export interface Corners { tick(t: number): void }
+export interface Corners { tick(t: number, play: Play): void }
+/** What goes on at the corners: seconds since each game began (null: nobody plays), whether someone holds a bat, seconds
+ * into filling a cup at the coffee machine. */
+export interface Play { arcade: boolean; foos: number | null; pong: number | null; bats: boolean; brew: number | null }
+/** One stroke and its return at the table tennis, in seconds: the ball's flight and the players' swings keep to it. */
+export const RALLY = 1.1;
+/** How far a player's bat has come through, `since` seconds into the game (the mockup's). */
+export const swingAt = (since: number, seat: number): number => Math.max(0, Math.cos(2 * Math.PI * ((since / RALLY + (seat ? 0.5 : 0)) % 1))) ** 3;
 export interface Small {
   plant(p: THREE.Object3D, x: number, y: number, z: number, k?: number): void;
   mug(p: THREE.Object3D, x: number, y: number, z: number, c?: number): void;
@@ -41,6 +49,10 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     x.font = "bold 16px monospace"; x.fillStyle = "#ffd24a"; x.fillText("SCORE " + String(1200 + ((f * 10) % 9000)).padStart(5, "0"), 10, 22);
     game.needsUpdate = true;
   };
+
+  let stick: THREE.Group, foosBall: THREE.Mesh, cup: THREE.Mesh;
+  const bars: THREE.Group[] = [], rest = G(), ball = put(s, new THREE.SphereGeometry(0.024, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0, 1, 0);
+  ball.visible = false;
 
   // Upright arcade cabinet: stepped side panels with a trim along their edges, marquee, speaker grille, leaning screen,
   // tilted controls (ball-top stick, six buttons), coin door, kick plate.
@@ -77,8 +89,9 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(cp, rb(0.86, 0.05, 0.26, 0.012), blk, 0, 0, 0);
     put(cp, new THREE.PlaneGeometry(0.82, 0.22), M(dark ? 0x3b2a7a : 0x4a39a8, { roughness: 0.6 }), 0, 0.026, 0, -Math.PI / 2);
     put(cp, cyl(0.035, 0.035, 0.01), blk, -0.22, 0.03, 0.01);
-    put(cp, cyl(0.008, 0.008, 0.08, 8), steel, -0.22, 0.07, 0.01);
-    put(cp, new THREE.SphereGeometry(0.03, 16, 12), M(0xe23b3b, { roughness: 0.25 }), -0.22, 0.115, 0.01);
+    stick = G(-0.22, 0.03, 0.01, 0, cp);
+    put(stick, cyl(0.008, 0.008, 0.08, 8), steel, 0, 0.04, 0);
+    put(stick, new THREE.SphereGeometry(0.03, 16, 12), M(0xe23b3b, { roughness: 0.25 }), 0, 0.085, 0);
     ([[0, -0.04, 0xffd24a], [0.075, -0.05, 0x5fe08a], [0.15, -0.04, 0x5fb8ff], [0, 0.035, 0xff5d8f], [0.075, 0.025, 0xffffff], [0.15, 0.035, 0xff9a30]] as const).forEach(([bx, bz, c]) => {
       put(cp, cyl(0.026, 0.026, 0.012), blk, bx + 0.02, 0.028, bz);
       put(cp, cyl(0.02, 0.022, 0.018), M(c, { roughness: 0.3 }), bx + 0.02, 0.038, bz);
@@ -123,19 +136,20 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
       for (const sz of [-1, 1]) put(g, rb(0.06, 0.03, 0.06, 0.008), oak, sx * (L / 2 - 0.03), FY + 0.005, sz * (W / 2 - 0.03), 0, Math.PI / 4);
     }
     ([["b", 1], ["b", 2], ["r", 3], ["b", 5], ["r", 5], ["b", 3], ["r", 2], ["r", 1]] as const).forEach(([t, n], i) => {
-      const rx = -0.57 + i * (1.14 / 7), side = t === "b" ? 1 : -1;
-      put(g, cyl(0.0085, 0.0085, W + 0.36, 10), rod, rx, FY + 0.1, side * 0.1, Math.PI / 2);
-      for (const sz of [-1, 1]) put(g, cyl(0.017, 0.017, 0.02, 12), rubber, rx, FY + 0.1, sz * (W / 2 - 0.03), Math.PI / 2);
-      put(g, cyl(0.022, 0.026, 0.13, 14), grip, rx, FY + 0.1, side * (W / 2 + 0.2), Math.PI / 2);
-      put(g, cyl(0.027, 0.027, 0.012, 14), rubber, rx, FY + 0.1, side * (W / 2 + 0.13), Math.PI / 2);
+      const side = t === "b" ? 1 : -1, bar = G(-0.57 + i * (1.14 / 7), FY + 0.1, 0, 0, g);
+      bars.push(bar);
+      put(bar, cyl(0.0085, 0.0085, W + 0.36, 10), rod, 0, 0, side * 0.1, Math.PI / 2);
+      for (const sz of [-1, 1]) put(bar, cyl(0.017, 0.017, 0.02, 12), rubber, 0, 0, sz * (W / 2 - 0.03), Math.PI / 2);
+      put(bar, cyl(0.022, 0.026, 0.13, 14), grip, 0, 0, side * (W / 2 + 0.2), Math.PI / 2);
+      put(bar, cyl(0.027, 0.027, 0.012, 14), rubber, 0, 0, side * (W / 2 + 0.13), Math.PI / 2);
       for (let m = 0; m < n; m++) {
-        const man = G(rx, FY + 0.1, n === 1 ? 0 : -(W - 0.16) / 2 + (m * (W - 0.16)) / (n - 1), 0, g);
+        const man = G(0, 0, n === 1 ? 0 : -(W - 0.16) / 2 + (m * (W - 0.16)) / (n - 1), 0, bar);
         put(man, rb(0.03, 0.07, 0.045, 0.01), team[t], 0, -0.01, 0);
         put(man, new THREE.SphereGeometry(0.019, 12, 10), skin, 0, 0.045, 0);
         put(man, rb(0.024, 0.06, 0.03, 0.008), boot, 0, -0.065, 0);
       }
     });
-    put(g, new THREE.SphereGeometry(0.017, 14, 10), M(0xffffff, { roughness: 0.3 }), 0.04, FY + 0.012, 0.05);
+    foosBall = put(g, new THREE.SphereGeometry(0.017, 14, 10), M(0xffffff, { roughness: 0.3 }), 0.04, FY + 0.012, 0.05);
     for (const lx of [-0.56, 0.56]) for (const lz of [-0.28, 0.28]) {
       put(g, rb(0.08, FY - 0.07, 0.08, 0.012), oak, lx, (FY - 0.07) / 2 + 0.03, lz);
       put(g, cyl(0.035, 0.04, 0.03, 14), rubber, lx, 0.015, lz);
@@ -160,6 +174,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(s, rb(0.3, 0.12, 0.05, 0.02), grey, 14.3, 1.3, -4.49);
     put(s, rb(0.26, 0.02, 0.14, 0.008), grey, 14.3, 0.98, -4.54);
     put(s, new THREE.SphereGeometry(0.025, 10, 8), E(0xff6a3a, 3), 14.46, 1.4, -4.51);
+    cup = put(s, cyl(0.045, 0.04, 0.1, 18), M(0xf4f1ec, { roughness: 0.5 }), 14.3, 1.04, -4.54);
     put(s, rb(1.3, 0.04, 0.26, 0.01), wood, 13.45, 1.72, -4.86);
     [0xf4f1ec, 0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a, 0xf4f1ec].forEach((c, i) => mug(s, 12.95 + i * 0.2, 1.74, -4.86, c));
     mug(s, 13.55, 0.97, -4.54, 0xe8573f); mug(s, 13.72, 0.97, -4.6, 0x4a7fd4);
@@ -187,13 +202,13 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     for (const z of [-0.65, 0.65]) put(g, rb(0.03, 0.16, 0.03, 0.01), ink, 0, 0.82, z);
     for (const lx of [-0.9, 0.9]) for (const z of [-0.45, 0.45]) put(g, rb(0.06, 0.7, 0.06, 0.01), ink, lx, 0.35, z);
     put(g, rb(1.9, 0.05, 0.05, 0.01), ink, 0, 0.25, 0);
-    for (const [c, bx, bz, ry] of [[0xd8403a, -0.35, 0.3, 0.4], [0x2a2b30, 0.45, -0.28, -0.3]] as const) {
-      const bat = G(bx, 0.775, bz, 0, g);
-      bat.rotation.set(-Math.PI / 2, 0, ry);
-      put(bat, cyl(0.08, 0.08, 0.014, 24), M(c, { roughness: 0.6 }), 0, 0.09, 0, Math.PI / 2);
-      put(bat, rb(0.03, 0.1, 0.022, 0.008), wood, 0, 0, 0);
-    }
-    put(g, new THREE.SphereGeometry(0.022, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0.1, 0.79, 0.35);
+    // Put down between games, in a player's hand during one.
+    rest.position.set(tx, 0, tz);
+    ([[-0.35, 0.3, 0.4], [0.45, -0.28, -0.3]] as const).forEach(([bx, bz, ry], i) => {
+      const bat = makeBat(k, BATS[i]!, rest);
+      bat.position.set(bx, 0.775, bz); bat.rotation.set(-Math.PI / 2, 0, ry);
+    });
+    put(rest, new THREE.SphereGeometry(0.022, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0.1, 0.79, 0.35);
   }
 
   // The reading nook: a low bookshelf along the curved front, an armchair turned to the room, a floor lamp.
@@ -228,6 +243,26 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(l, new THREE.SphereGeometry(0.05, 10, 8), E(0xffe0a0, 2), 0, 1.5, 0);
   }
 
-  drawGame(0);
-  return { tick: drawGame };
+  /** The ball across the net and back, once a RALLY: down to the far half, up again to the other bat (the mockup's arc). */
+  const fly = (since: number) => {
+    const { x: tx, z: tz } = CORNERS.pingpong, u = (since / RALLY) % 1, n = u < 0.5 ? 1 : -1, i = (u % 0.5) / 0.5;
+    const from = tx - 1.25 * n, to = tx + 1.25 * n, bounce = tx + 0.6 * n, c = i < 0.68 ? i / 0.68 : (i - 0.68) / 0.32;
+    const [bx, by] = i < 0.68 ? [from + (bounce - from) * c, 1.05 - 0.265 * c + 0.28 * Math.sin(Math.PI * c)] : [bounce + (to - bounce) * c, 0.785 + 0.295 * c + 0.2 * Math.sin(Math.PI * c)];
+    ball.position.set(bx, by, tz + 0.18 * Math.sin(since * 2.3) * n);
+  };
+  const tick = (t: number, p: Play) => {
+    drawGame(t);
+    stick.rotation.set(p.arcade ? 0.2 * Math.sin(t * 5.3) : 0, 0, p.arcade ? 0.3 * Math.sin(t * 3.7) : 0);
+    cup.visible = p.brew !== null && p.brew > 0.6;
+    rest.visible = !p.bats;
+    ball.visible = p.pong !== null;
+    if (p.pong !== null) fly(p.pong);
+    if (p.foos === null) return;
+    // Each rod is turned and slid by its player, now and then with a flick; the ball goes from one to the next.
+    const f = p.foos;
+    bars.forEach((b, i) => { b.rotation.z = 0.35 * Math.sin(f * (4.1 + (i % 3)) + i * 2) + 1.1 * Math.max(0, Math.sin(f * 2.2 + i * 1.7)) ** 12; b.position.z = 0.035 * Math.sin(f * 2.7 + i * 1.3); });
+    foosBall.position.x = 0.55 * Math.sin(f * 1.9) * Math.cos(f * 0.7); foosBall.position.z = 0.26 * Math.sin(f * 2.6 + 0.4);
+  };
+  tick(0, { arcade: false, foos: null, pong: null, bats: false, brew: null });
+  return { tick };
 }

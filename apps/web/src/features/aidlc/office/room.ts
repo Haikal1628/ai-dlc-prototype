@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CABINETS, DESKS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
-import { buildCorners } from "./corners";
+import { buildCorners, type Play } from "./corners";
 import type { Kit } from "./outside";
 import { buildShell, type Shell } from "./shell";
 
@@ -29,7 +29,7 @@ export const TABLET = { x: TABLE.x + 0.1, z: TABLE.z - 0.7, ry: -0.3 } as const;
 
 export interface Room {
   /** Per frame: scrolling screens, the clock, the rack console while the checks run. */
-  tick(t: number): void;
+  tick(t: number, play: Play): void;
   show(scene: OfficeScene): void;
   /** The round table's chairs, by whose they are, and the ones at the desks: they roll as their sitter gets up (crew.ts). */
   tableChair: Map<OfficeWho, THREE.Group>;
@@ -350,11 +350,11 @@ export function buildRoom(k: Kit): Room {
       if (on) filming.add(who); else filming.delete(who);
       d.screens.forEach((m, i) => { m.material = on ? filmMat : d.idle[i]!; });
     },
-    tick(t) {
+    tick(t, play) {
       now = t;
       for (const sc of scroll) if (sc.on) sc.t.offset.y = (1 - sc.t.repeat.y) - ((t * sc.speed) % (1 - sc.t.repeat.y));
       tickClock();
-      corners.tick(t);
+      corners.tick(t, play);
       if (writing !== null) { if (writing < 0) writing = t; bars.forEach((b, i) => { b.visible = page.visible && t - writing! > i * 1.6; }); }
       // The rack's lamp blinks while the checks run (§12.12.4 "Pola serah terima").
       ciLamp.emissiveIntensity = ci === "off" || (ci === "run" && Math.floor(t * 3) % 2) ? 0 : 0.7;

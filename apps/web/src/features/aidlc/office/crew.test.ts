@@ -26,19 +26,19 @@ function office(drawn = false) {
   const desk = new Map((Object.keys(DESKS) as Worker[]).map((w) => { const g = kit.G(0, 0, 0.7, 0, kit.G(DESKS[w].x, 0, DESKS[w].z, DESKS[w].ry)); return [w, g as THREE.Object3D]; }));
   const table = new Map(OFFICE_WHO.map((w) => { const c = tableSeat(w); return [w, kit.G(c.x, 0, c.z, Math.atan2(c.x - TABLE.x, c.z - TABLE.z)) as THREE.Object3D]; }));
   const base = [...desk.values(), ...table.values()].map((g) => [g, g.position.clone(), g.rotation.y] as const);
-  const said: Say[] = [], jumps: string[] = [], carried = buildCarried(kit), at = new THREE.Vector3();
-  const crew = createCrew(kit, { desk, table }, carried, { say: (x) => { if (x) said.push(x); } });
+  const went: string[] = [], said: Say[] = [], jumps: string[] = [], carried = buildCarried(kit), at = new THREE.Vector3();
+  const crew = createCrew(kit, { desk, table }, carried, { say: (x) => { if (x) said.push(x); }, away: (w, place) => went.push(`${w}:${place}`) });
   if (!drawn) for (const b of crew.people.values()) b.rig.apply = () => undefined;
-  let t = 0;
+  let t = 0, cleaning = false;
   const step = () => {
     const was = new Map([...crew.people].map(([w, b]) => [w, b.rig.g.visible ? b.rig.g.position.clone() : null]));
     t += DT;
-    crew.tick(DT, t); carried.tick(DT);
+    crew.tick(DT, t, null, cleaning); carried.tick(DT);
     for (const [w, b] of crew.people) { const p = was.get(w); if (p && b.rig.g.visible && p.distanceTo(b.rig.g.position) > PACE * DT + 0.02) jumps.push(`${w} at ${t.toFixed(1)}`); }
   };
   return {
-    crew, said, jumps, carried, base, step,
-    show(r: RunState, hands?: readonly Hand[], atOnce = false) { const x = tell(r, hands); crew.show(x.scene, null, x.story, atOnce); return x; },
+    crew, went, said, jumps, carried, base, step, clean(on: boolean) { cleaning = on; },
+    show(r: RunState, hands?: readonly Hand[], atOnce = false, seed: string | null = null) { const x = tell(r, hands); crew.show(x.scene, null, x.story, atOnce, seed); return x; },
     /** Until nothing moves any more; the seconds it took. */
     rest(max = 180) { const from = t; for (let i = 0; i < 3; i++) step(); while (t - from < max && !(crew.calm() && carried.still())) step(); return t - from; },
     folder: () => carried.above(at)?.clone().setY(0) ?? null,
@@ -148,5 +148,109 @@ describe("the crew (PRD §12.12.4)", () => {
       const b = o.crew.people.get(w)!;
       if (b.spot?.kind === "table") expect(Math.hypot(b.rig.g.position.x - TABLE.x - Math.cos(a) * TABLE.seat, b.rig.g.position.z - TABLE.z - Math.sin(a) * TABLE.seat)).toBeLessThan(1e-6);
     }
+  });
+});
+
+describe("free time (PRD §12.12.7, §12.12.7a)", () => {
+  const AGENTS = OFFICE_WHO.filter((w): w is Worker => w !== "owner" && w !== "approver");
+  const on = (o: ReturnType<typeof office>, w: Worker) => o.crew.people.get(w)!;
+  const corner = (at: string, n = 0) => ({ kind: "corner", at, n });
+
+  it("a quarter of an hour without a run: agents go to the corners and back by themselves, nobody jumps, every chair is back in its place", () => {
+    const o = office(), free = new Set<string>();
+    o.crew.show(restScene(), null, null, true, "resting");
+    for (let i = 0; i < 900 / DT; i++) {
+      o.step();
+      // Nobody stands where someone else is.
+      const there = AGENTS.map((w) => on(o, w)).filter((b) => b.spot && !b.walk).map((b) => JSON.stringify(b.spot));
+      expect(new Set(there).size).toBe(there.length);
+    }
+    for (const x of o.went) if (!x.endsWith(":null")) free.add(x.split(":")[1]!);
+    expect(free.size).toBeGreaterThan(3);
+    expect(o.jumps).toEqual([]);
+    for (const w of AGENTS) o.crew.sendTo(w, null);
+    expect(until(o, () => o.crew.calm(), 90)).toBe(true);
+    for (const w of AGENTS) expect(on(o, w)).toMatchObject({ spot: { kind: "desk", who: w }, sit: 1 });
+    for (const [g, at] of o.base) expect(g.position.distanceTo(at)).toBeLessThan(1e-6);
+  }, 60_000);
+
+  it("work wins: called to the table from the corners, they stop at once and all get there after the Owner", () => {
+    const o = office();
+    o.crew.show(restScene(), null, null, true);
+    o.step();
+    expect([o.crew.sendTo("builder", "arcade"), o.crew.sendTo("qa", "coffee"), o.crew.sendTo("designer", "reading")]).toEqual([true, true, true]);
+    expect(until(o, () => o.crew.corners().arcade)).toBe(true);
+    const { scene } = o.show(triaged(intakeDone(newRun({ id: 7, title: "Add a date filter", text: "New filter", requester: "rina", at: 0 }), 1), 2), []);
+    o.step();
+    expect(o.crew.free("builder")).toBe(false);
+    expect(o.crew.sendTo("builder", "coffee")).toBe(false);
+    expect(o.crew.corners().arcade).toBe(false);
+    expect(until(o, () => AGENTS.some((w) => o.crew.seated(w)))).toBe(true);
+    expect(o.crew.seated("owner")).toBe(true);
+    o.rest();
+    // Whoever this request needs is where it wants them; the others may go on with what they were doing.
+    for (const w of AGENTS) if (scene.who[w].doing !== "idle") expect(on(o, w).spot!.kind, w).toBe(scene.who[w].place);
+    expect(AGENTS.filter((w) => scene.who[w].place === "table").length).toBeGreaterThan(2);
+    expect(o.jumps).toEqual([]);
+  });
+
+  it("a folder on its way calls the one it is for back to their desk; it is handed over there, never at the arcade", () => {
+    const o = office();
+    o.show(green(), FULL.slice(0, 4), true);
+    o.step();
+    expect(o.crew.sendTo("qa", "arcade")).toBe(true);
+    expect(until(o, () => o.crew.corners().arcade)).toBe(true);
+    o.show(atQa(), FULL);
+    expect(until(o, () => o.said.length > 0)).toBe(true);
+    expect(on(o, "qa")).toMatchObject({ spot: { kind: "desk", who: "qa" }, sit: 1 });
+    o.rest();
+    expect(o.crew.folderAt()).toBe("qa");
+    expect(o.jumps).toEqual([]);
+  });
+
+  it("two sent to the table tennis play opposite each other with a bat in hand, then go back", () => {
+    const o = office();
+    o.crew.show(restScene(), null, null, true);
+    o.step();
+    o.crew.sendTo("qa", "pingpong"); o.crew.sendTo("security", "pingpong");
+    expect(until(o, () => o.crew.corners().pong !== null)).toBe(true);
+    expect([on(o, "qa").spot, on(o, "security").spot]).toEqual([corner("pingpong", 0), corner("pingpong", 1)]);
+    expect(o.crew.corners().bats).toBe(true);
+    expect(o.crew.place("builder", "pingpong")).toBe("taken");
+    expect(until(o, () => !o.crew.corners().bats, 90)).toBe(true);
+    expect(until(o, () => on(o, "qa").spot?.kind === "desk" && on(o, "qa").sit === 1)).toBe(true);
+  });
+
+  it("the reader takes a book from the shelf, sits down in the armchair with it, and puts it back", () => {
+    const o = office(), seen: string[] = [];
+    o.crew.show(restScene(), null, null, true);
+    o.step();
+    o.crew.sendTo("planner", "reading");
+    until(o, () => { const b = on(o, "planner"), at = b.walk ? null : JSON.stringify(b.spot); if (at && seen.at(-1) !== at) seen.push(at); return seen.length > 1 && b.spot?.kind === "desk" && !b.walk; }, 200);
+    expect(seen.map((x) => { const p = JSON.parse(x); return p.kind === "corner" ? p.n : p.kind; })).toEqual(["desk", 1, 0, 1, "desk"]);
+  });
+
+  it("while the cleaner is at the dispenser nobody is let near the pantry", () => {
+    const o = office();
+    o.crew.show(restScene(), null, null, true);
+    o.clean(true); o.step();
+    expect(o.crew.place("qa", "coffee")).toBe("closed");
+    expect(o.crew.sendTo("qa", "water")).toBe(false);
+    o.clean(false); o.step();
+    expect(o.crew.sendTo("qa", "water")).toBe(true);
+  });
+
+  it("held up by the viewer they stay where they were, and set off when let go", () => {
+    const o = office();
+    o.crew.show(restScene(), null, null, true);
+    o.step();
+    const b = on(o, "qa"), at = b.rig.g.position.clone();
+    o.crew.lift("qa"); o.crew.sendTo("qa", "arcade");
+    for (let i = 0; i < 2 / DT; i++) o.step();
+    expect([b.rig.g.position.x, b.rig.g.position.z]).toEqual([at.x, at.z]);
+    expect(b.rig.g.position.y).toBeGreaterThan(0.25);
+    o.crew.lift(null); o.step();
+    expect(b.rig.g.position.y).toBe(0);
+    expect(until(o, () => b.rig.g.position.distanceTo(at) > 1)).toBe(true);
   });
 });
