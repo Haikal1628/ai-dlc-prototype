@@ -272,6 +272,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path and SLA |
 | `aidlc.setup_retry` | AI-DLC project setup tried again | aidlc_project | – | retry |
 | `aidlc.run_push` | AI-DLC change sent to its source again | aidlc_run | – | again |
+| `aidlc.run_design` | AI-DLC design in Figma tried again | aidlc_run | – | attempt |
 | `aidlc.setup_push` | AI-DLC source folder set to take pushes to main | aidlc_project | – | source folder |
 | `aidlc.project_remove` | AI-DLC project removed after its setup failed | aidlc_project | name and where the code came from | – |
 | `aidlc.project_connect` | AI-DLC project connected to a GitHub repository | aidlc_project | – | GitHub repository |
@@ -521,6 +522,7 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/attachments` | `aidlc.view` in the space | – | `{ items: AidlcAttachmentDto[] }`, at most 5, for the run's Files tab | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/attachments/{fileId}` | `aidlc.view` in the space | – | the file as a download (`Content-Disposition: attachment`, `nosniff`) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/design` | `aidlc.view` in the space | none | [AidlcRunDesignDto](schemas/AidlcRunDesignDto.json): the run's newest design in Figma, whatever its state, with its stored pictures once done; `skipped`: the merge changed no screen; `begun` with `keptVersion`: a drawing that did not end `done` may have left a page in the Figma file, and which version of it to go back to; `design` is null when none was asked for | `forbidden`, `not_found` |
+| POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/design/retry` | `aidlc.manage` in the space | none | 202, no body: the run's failed design in Figma is drawn again by a job, one at a time per project; its outcome is the run's newest design. It costs money, so nothing tries again by itself. Pictures alone are taken again when the drawing itself was finished | `forbidden`, `not_found`, `space_archived`, `invalid_state` (the newest design did not fail, one is waiting or being drawn, or Figma is off for the project) |
 | GET | `/api/spaces/{spaceId}/aidlc/designs/{id}/pictures/{pictureId}` | `aidlc.view` in the space | none | the picture (`image/png`, `nosniff`), only of a done design and only while its bytes are the stored ones | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/import` | `aidlc.manage` in the space | [ImportAidlcRunBody](schemas/ImportAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |

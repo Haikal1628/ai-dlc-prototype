@@ -67,6 +67,7 @@ export const ACTION_LABEL = {
   "aidlc.project_create": "AI-DLC project created",
   "aidlc.setup_retry": "AI-DLC project setup tried again",
   "aidlc.run_push": "AI-DLC change sent to its source again",
+  "aidlc.run_design": "AI-DLC design in Figma tried again",
   "aidlc.setup_push": "AI-DLC source folder set to take pushes to main",
   "aidlc.project_remove": "AI-DLC project removed after its setup failed",
   "aidlc.project_connect": "AI-DLC project connected to a GitHub repository",

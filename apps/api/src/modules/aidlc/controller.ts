@@ -4,6 +4,7 @@ import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBo
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { designPicture, runDesign } from "./designs";
+import { designAgain } from "./figma-job";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
 import { archiveProject, connectProject, deleteProject } from "./project-manage";
 import { pushAgain } from "./source-push";
@@ -120,6 +121,11 @@ export const aidlcController = () =>
     }, { guard: { space: "aidlc.manage", archivedToo: true } })
     .post("/v1/spaces/:spaceId/aidlc/runs/:id/push", async (c) => {
       await pushAgain(c.ctx, idParam(c.params.id, "run"));
+      c.set.status = 202;
+      return null;
+    }, { guard: { space: "aidlc.manage" } })
+    .post("/v1/spaces/:spaceId/aidlc/runs/:id/design/retry", async (c) => {
+      await designAgain(c.ctx, idParam(c.params.id, "run"));
       c.set.status = 202;
       return null;
     }, { guard: { space: "aidlc.manage" } })

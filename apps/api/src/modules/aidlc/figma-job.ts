@@ -15,21 +15,24 @@ import { DESIGN_LIMITS, designKeys, type DesignBasis, type DesignCall, type Desi
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { runDir } from "@starterkit/shared/aidlc/events";
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { and, asc, desc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from "drizzle-orm";
 import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { aidlcFigmaPlan, aidlcLive } from "../../kernel/config";
 import type { db, InTx, Tx } from "../../kernel/db";
+import { ApiError } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { log } from "../../kernel/log";
 import { isSpaceArchived, spaces as spaceTable, withSpace } from "../spaces";
-import { designsRoot, pictureFile } from "./designs";
+import { recordActivity } from "../audit";
+import type { Ctx } from "../auth";
+import { designBegun, designsRoot, pictureFile } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
 import { resolveRepo } from "./repos";
 import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
-import { APP_ROOT, deployHome, orgKilled, reposRoot } from "./service";
+import { APP_ROOT, deployHome, inSpace, manager, orgKilled, reposRoot, runRow } from "./service";
 import { AFTER_MERGE, SWEEP_DAYS } from "./source-push";
 
 type Spent = { cost: number; ms: number; costLowerBound: boolean };
@@ -94,6 +97,35 @@ export async function designSweep(on: Tx, now: () => number = Date.now): Promise
   for (const x of due) if (await designAfterMerge(on, x.spaceId, x.id)) asked.add(x.projectId);
   const waiting = await withSpace(scope, (tx) => tx.selectDistinct({ spaceId: g.spaceId, projectId: g.projectId }).from(g).where(and(inArray(g.spaceId, ids), inArray(g.state, ["pending", "running"]))), on);
   for (const x of waiting) if (!asked.has(x.projectId)) await enqueue(QUEUES.aidlcFigma, x, { key: x.projectId });
+}
+
+/**
+ * Try again (the Product Owner's, `aidlc.manage`, since it costs money): a new design for a run whose newest one failed.
+ * It keeps the screens already read, and the frames already drawn when only their pictures were missing, unless another
+ * design of the project came after: that one may have used the same page of the file.
+ */
+export function designAgain(ctx: Ctx, runId: string) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await manager(tx, ctx);
+    const run = await runRow(tx, ctx.space!.id, runId);
+    // The run's row is held, as a merge's own design holds it: two presses make one design.
+    await tx.select({ id: r.id }).from(r).where(eq(r.id, run.id)).for("update");
+    const mine = and(eq(g.spaceId, run.spaceId), eq(g.projectId, run.projectId));
+    const [last] = await tx.select().from(g).where(and(mine, eq(g.runId, run.id))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+    if (last?.state === "pending" || last?.state === "running") throw new ApiError("invalid_state", "This request's design in Figma is already waiting or being drawn. Wait for its outcome on this page.");
+    if (last?.state !== "failed") throw new ApiError("invalid_state", "This request has no failed design in Figma to try again.");
+    const [x] = await tx.select({ figma: p.figma }).from(p).where(eq(p.id, run.projectId));
+    if (x?.figma !== "on") throw new ApiError("invalid_state", "This project doesn't work with Figma now. Turn Figma on in the project's settings, then try again.");
+    // Not itself: the database's time is finer than the one read here, so its own row would count as later.
+    const later = await tx.select({ state: g.state, calls: g.calls }).from(g).where(and(mine, ne(g.id, last.id), gt(g.createdAt, last.createdAt)));
+    const reused = later.some((y) => y.state === "pending" || y.state === "running" || designBegun(y.calls));
+    await tx.insert(g).values({
+      id: Bun.randomUUIDv7(), spaceId: run.spaceId, projectId: run.projectId, runId: run.id, basis: last.basis, screens: last.screens, attempts: last.attempts + 1, requestedBy: ctx.user.id,
+      ...(reused ? {} : { frames: last.frames, notInCode: last.notInCode }),
+    });
+    await recordActivity(tx, actor, { action: "aidlc.run_design", target: { type: "aidlc_run", id: run.id, label: `#${run.number} ${run.title}` }, after: { attempt: last.attempts + 1 } });
+    await enqueue(QUEUES.aidlcFigma, { spaceId: run.spaceId, projectId: run.projectId }, { key: run.projectId, tx });
+  });
 }
 
 /** Git reading the project's folder; its words never reach a log. */
@@ -175,7 +207,9 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     if (!key && !plan) return await end("failed", { reason: "noPlan" });
 
     copy = { repo: repo.path, dir: path.join(deployHome(d.projectId), "design") };
-    await deps.tools.checkout(copy.repo, copy.dir, merge.sha);
+    // Tried again: later merges may have been drawn meanwhile, so the app as it is now, never the file back to an older look.
+    const sha = d.attempts > 1 ? (await git(repo.path, "rev-parse", "--verify", "--quiet", "refs/heads/main"))?.trim() || merge.sha : merge.sha;
+    await deps.tools.checkout(copy.repo, copy.dir, sha);
     const brief = `${state.title}\n\n${state.text}`;
     // A second try keeps the list the first one read.
     let screens = d.screens as DesignScreen[];

@@ -43,6 +43,9 @@ export async function drawnSince(tx: InTx, projectIds: string[], since: Date, pa
     .where(and(inArray(g.projectId, projectIds), gte(drawnAt, since), part ? eq(r.area, part) : undefined)).groupBy(g.projectId);
 }
 
+/** Whether the drawing touched the Figma file: from the first call that writes in it. */
+export const designBegun = (calls: unknown) => (calls as DesignCall[]).some((c) => c.step === "file" || c.step === "version");
+
 /** The engine's notes without Figma's own node ids. */
 function notes(c: DesignCheck | null): AidlcDesignCheckDto | null {
   if (!c?.done) return c && { done: false };
@@ -64,7 +67,7 @@ export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
       : [];
     return {
       design: {
-        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: (x.calls as DesignCall[]).some((c) => c.step === "file" || c.step === "version"), keptVersion: x.keptVersion, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
         check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
       },
     };

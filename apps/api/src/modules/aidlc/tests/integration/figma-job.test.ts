@@ -13,6 +13,7 @@ import { call } from "../../../../../test/helpers/app";
 import { asAppRole } from "../../../../../test/helpers/app-role";
 import { db } from "../../../../kernel/db";
 import { trySessionLock } from "../../../../kernel/locks";
+import { activity } from "../../../audit";
 import { spaces, withSpace } from "../../../spaces";
 import { designsRoot, purgeDesigns } from "../../designs";
 import { designAfterMerge, designSweep, drawNext, type FigmaDeps, type FigmaTools, nextVersion } from "../../figma-job";
@@ -256,6 +257,78 @@ describe("when it does not work", () => {
     await designAfterMerge(db, f.spaceId, (await merged()).id);
     const { end, d } = await one({ draw: async (j) => { await withSpace(at(), (tx) => tx.update(aidlcDesigns).set({ state: "failed", reason: "interrupted", finishedAt: new Date() }).where(eq(aidlcDesigns.projectId, projectId))); return drawAll(j); } });
     expect([end, d.reason, folders()]).toEqual(["failed", "interrupted", []]);
+  });
+});
+
+describe("Try again", () => {
+  const retry = (id: string, token = f.token.owen) => call("POST", `/v1/spaces/${f.spaceId}/aidlc/runs/${id}/design/retry`, { token });
+  const frames = { "cart/light": "1:0" };
+  const pictures = async (j: Draw): Promise<Drawn> => { await j.onCall({ step: "version", ...paid(0) }); return { ok: false, reason: "pictures", frames, notInCode: ["cart/stale"] }; };
+  const activityOf = (id: string) => db.select({ action: activity.action, after: activity.after }).from(activity).where(and(eq(activity.targetId, id), eq(activity.action, "aidlc.run_design")));
+
+  it("a Product Owner only; no session is 401, an unknown run 404; a refused press writes nothing", async () => {
+    const run = await merged();
+    await designAfterMerge(db, f.spaceId, run.id);
+    await drawNext(db, job(), deps({ draw: pictures }).deps);
+    expect((await call("POST", `/v1/spaces/${f.spaceId}/aidlc/runs/${run.id}/design/retry`, {})).status).toBe(401);
+    for (const who of ["rina", "obi", "mira"] as const) expect((await retry(run.id, f.token[who])).status, who).toBe(403);
+    expect((await retry(Bun.randomUUIDv7())).status).toBe(404);
+    expect((await retry("nope")).status).toBe(404);
+    expect(await designs()).toHaveLength(1);
+    expect(await activityOf(run.id)).toEqual([]);
+  });
+
+  it("only a failed one: none yet, waiting, done and skipped are refused, and so is a project that left Figma", async () => {
+    const run = await merged();
+    const code = async () => { const x = await retry(run.id); return [x.status, ((await x.json()) as { error?: { code: string } }).error?.code]; };
+    expect(await code()).toEqual([409, "invalid_state"]);
+    await designAfterMerge(db, f.spaceId, run.id);
+    expect(await code()).toEqual([409, "invalid_state"]);
+    await drawNext(db, job(), deps().deps);
+    expect(await code()).toEqual([409, "invalid_state"]);
+    const skipped = await merged(2);
+    await designAfterMerge(db, f.spaceId, skipped.id);
+    expect(await drawNext(db, job(), deps({ screens: async () => ({ ok: true, screens: [], ...paid(0.1) }) }).deps)).toBe("skipped");
+    expect((await retry(skipped.id)).status).toBe(409);
+    const failed = await merged(3);
+    await designAfterMerge(db, f.spaceId, failed.id);
+    expect(await drawNext(db, job(), deps({ draw: pictures }).deps)).toBe("failed");
+    await set({ figma: "off" });
+    expect((await retry(failed.id)).status).toBe(409);
+    expect(await designs()).toHaveLength(3);
+    await set({ figma: "on" });
+    expect((await retry(failed.id)).status).toBe(202);
+  });
+
+  it("pictures that were missing are taken again of the same frames, screens not read again; two presses make one", async () => {
+    const run = await merged();
+    await designAfterMerge(db, f.spaceId, run.id);
+    await drawNext(db, job(), deps({ draw: pictures }).deps);
+    await set({ figmaFileKey: KEY });
+    const both = await Promise.all([retry(run.id), retry(run.id)]);
+    expect(both.map((x) => x.status).sort()).toEqual([202, 409]);
+    expect(await activityOf(run.id)).toEqual([{ action: "aidlc.run_design", after: { attempt: 2 } }]);
+    const { seen, deps: d } = deps();
+    expect(await drawNext(db, job(), d)).toBe("done");
+    expect(seen.read).toHaveLength(0);
+    expect(seen.drawn[0]).toMatchObject({ frames, notInCode: ["cart/stale"], screens: [CART] });
+    expect((await designs()).map((x) => [x.state, x.attempts, x.requestedBy])).toEqual([["failed", 1, null], ["done", 2, f.ids.owen]]);
+  });
+
+  it("once a later design came between, it is drawn anew from the app as it is now, never of frames that may be gone", async () => {
+    const first = await merged();
+    await designAfterMerge(db, f.spaceId, first.id);
+    await drawNext(db, job(), deps({ draw: pictures }).deps);
+    await set({ figmaFileKey: KEY });
+    const second = await merged(2);
+    await designAfterMerge(db, f.spaceId, second.id);
+    expect(await drawNext(db, job(), deps().deps)).toBe("done");
+    expect((await retry(first.id)).status).toBe(202);
+    let now = "";
+    const { seen, deps: d } = deps({ draw: async (j) => { now = readFileSync(path.join(j.dir, "cart-2.txt"), "utf8"); return drawAll(j); } });
+    expect(await drawNext(db, job(), d)).toBe("done");
+    expect(seen.drawn[0]).not.toHaveProperty("frames");
+    expect([now, seen.drawn[0]!.version]).toEqual(["run 2", { now: "1.0.1", before: "1.0.0" }]);
   });
 });
 
