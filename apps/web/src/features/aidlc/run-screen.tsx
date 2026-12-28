@@ -112,6 +112,8 @@ const EventsNote = dynamic(() => import("./components/events-note").then((m) => 
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
+// PRD 11.1: the check of QA's result, also from the ⋯ menu and only when the API offers it (viewer.review).
+const CheckQaDialog = dynamic(() => import("./components/check-qa-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 // So does the Activity tab's, with its wording of every event (bundle budget, lazy-parts.test.ts).
@@ -148,6 +150,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const workFrom = useRef<HTMLElement | null>(null);
   // Q20: the ⋯ menu's "Move to the full path", offered only to someone the API says may (viewer.moveFull).
   const [moving, setMoving] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -257,7 +260,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
-        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : [])]}
+        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : []),
+          ...(d.viewer.review ? [{ label: t("review.menu"), menuOnly: true, onSelect: () => setChecking(true) }] : [])]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -375,6 +379,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
+      {checking && d.viewer.review && <CheckQaDialog space={space} id={id} verdictSeq={d.viewer.review.verdictSeq} pass={d.viewer.review.pass} mine={d.viewer.review.mine} onClose={() => setChecking(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

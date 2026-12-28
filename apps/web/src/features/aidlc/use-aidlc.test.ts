@@ -26,7 +26,7 @@ const DETAIL: AidlcRunDetailDto = {
   id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "live", seq: 12,
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
   path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, rules: { ci: 2, rework: 2, replan: 1 }, run: parked as unknown as Record<string, unknown>,
-  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false },
+  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false, review: null },
   waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
@@ -82,6 +82,19 @@ describe("actions", () => {
     await act(async () => { ok = await a.moveFull(R, "It touches sign-in too."); });
     expect(ok).toEqual(after);
     expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/path`, init: { method: "POST", body: JSON.stringify({ to: "full", reason: "It touches sign-in too." }) } });
+    expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
+  });
+  it("PRD 11.1: a check of QA's result posts to the run's review route with the verdict it read, keeps the answer as the run", async () => {
+    const after = { ...DETAIL, viewer: { ...DETAIL.viewer, review: { verdictSeq: 12, pass: true, mine: "qaMissed" as const } } };
+    answer = (url, init) => (init?.method === "POST" ? after : ROUTES[url]);
+    await mount("en", () => ({ run: hooks.useAidlcRun(S, R), act: hooks.useAidlcActions(S) }));
+    calls.length = 0;
+    const a = out.act as ReturnType<typeof hooks.useAidlcActions>;
+    const body = { label: "qaMissed" as const, blind: true, note: "No header row.", verdictSeq: 12 };
+    let ok: unknown;
+    await act(async () => { ok = await a.review(R, body); });
+    expect(ok).toEqual(after);
+    expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/review`, init: { method: "POST", body: JSON.stringify(body) } });
     expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
   });
   it("a decision posts the gate's body to the run, keeps the answer as the run and refreshes every AI-DLC read", async () => {

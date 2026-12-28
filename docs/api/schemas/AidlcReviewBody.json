@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcReviewBody",
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "acGap",
+        "qaMissed",
+        "retracted"
+      ]
+    },
+    "blind": {
+      "type": "boolean"
+    },
+    "note": {
+      "default": "",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "verdictSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "label",
+    "blind",
+    "verdictSeq"
+  ],
+  "additionalProperties": false
+}

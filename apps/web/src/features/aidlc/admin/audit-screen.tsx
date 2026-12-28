@@ -48,25 +48,25 @@ const DECISION_PARAM = "decision";
 /** "All decisions" (Q11): when, the request, the kind, what it did, who, their words and whether it followed the AI. */
 export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: AdminDecisionDto) => string | null): Column<AdminDecisionDto>[] {
   return [
-    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", className: "w-40", cell: (r) => {
+    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", className: "w-36", cell: (r) => {
       const ago = live(r);
       return ago
         ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm font-medium text-primary"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />{ago}</span>
         : <span className="whitespace-nowrap text-body-sm text-fg">{t.dateTime(Date.parse(r.decidedAt))}</span>;
     } },
-    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, cell: (r) => (
+    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
         <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
-    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", className: "w-40", cell: (r) => (
+    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", className: "w-36", cell: (r) => (
       <span className="inline-flex items-baseline gap-1.5 text-body-sm text-fg"><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${SERIES_DOT[seriesOf(r.gate)]}`} />{gateName(t, r.gate)}</span>
     ) },
-    { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", className: "w-32", cell: (r) => (r.outcome
+    { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", className: "w-28", cell: (r) => (r.outcome
       ? <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.audit.outcome.${r.outcome}`)}</span>
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },
-    { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", className: "w-48", cell: (r) => (
+    { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", className: "w-44", cell: (r) => (
       <span className="flex items-center gap-2">
         <Avatar name={deciderName(t, r.personName)} seed={r.personId} size={28} />
         <span className="grid min-w-0">
@@ -75,11 +75,11 @@ export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live:
         </span>
       </span>
     ) },
-    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "w-72", cell: (r) => <ReasonText t={t} r={r} /> },
+    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "w-52 min-w-40", cell: (r) => <ReasonText t={t} r={r} /> },
     { key: "suggestion", header: t("admin.audit.col.suggestion"), mobile: "hidden", className: "w-32", cell: (r) => (
       <span className={`whitespace-nowrap text-body-sm ${r.suggestion === "none" ? "text-fg-3" : "text-fg"}`}>{t(`admin.audit.suggestion.${r.suggestion}`)}</span>
     ) },
-    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", className: "w-24", cell: (r) => (
+    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", className: "w-20", cell: (r) => (
       <button type="button" data-slot="decision-view" onClick={() => open(r)} aria-label={t("admin.audit.openOne", { n: String(r.number) })}
         className="inline-flex cursor-pointer items-center gap-1 text-body-sm font-medium text-fg hover:underline">
         {t("admin.view")}<Icon icon={ArrowRightIcon} className="size-4" />
@@ -90,8 +90,9 @@ export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live:
 
 /** The option picked for the AI's question; else the person's words in quotes; none, said so, and for an approval also that it went through quickly. */
 function ReasonText({ t, r }: { t: T; r: Pick<AdminDecisionDto, "reason" | "gate" | "outcome" | "answer"> }) {
-  if (r.answer !== null) return <span className="text-body-sm text-fg">{t("admin.audit.answered", { text: r.answer })}</span>;
-  if (r.reason) return <span className="text-body-sm text-fg">{t("admin.audit.quoted", { text: r.reason })}</span>;
+  // Three lines at most, so one long reason never stretches its row; View shows it whole.
+  const words = r.answer !== null ? t("admin.audit.answered", { text: r.answer }) : r.reason ? t("admin.audit.quoted", { text: r.reason }) : null;
+  if (words) return <span className="line-clamp-3 text-body-sm text-fg" title={words}>{words}</span>;
   const approval = (r.gate === "g1" || r.gate === "g2") && r.outcome === "approved";
   return (
     <span className="grid">

@@ -24,7 +24,7 @@ describe("the combined network's drawing (F-B5, PRD §12.10.3)", () => {
     expect(lines.map((l) => [l.text, l.count])).toEqual([
       ["Automatic checks sent work back to Software Engineer", "5 times, in 2 requests"],
       ["Product Owner to Software Engineer", "3 requests"],
-      ["Parked at Automatic checks", "Once, in 1 request"],
+      ["Paused at Automatic checks", "Once, in 1 request"],
     ]);
     expect(lines.every((l) => l.d.startsWith("M "))).toBe(true);
     expect(lines[0]?.width).toBe(8);
