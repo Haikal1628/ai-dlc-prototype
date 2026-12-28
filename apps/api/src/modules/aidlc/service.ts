@@ -9,6 +9,7 @@ import {
   blockCode, blockText, type BlockCode,
   APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, newRun, pathChangeProblem, stopProblem, stopRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
+import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
@@ -427,6 +428,10 @@ async function busyParts(tx: InTx, x: Run) {
     return by && by.id !== x.id ? [{ part: a.name, run: by.number }] : [];
   });
 }
+/** How this run's version is doing now; null when the worker has not looked at it yet. */
+function seenLive(c: LiveCheck | null, run: number) {
+  return c?.run === run ? { ok: c.ok, at: c.at, since: c.since, why: c.why, detail: c.detail, restartedAt: c.restartedAt } : null;
+}
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
@@ -443,6 +448,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
+    ...(x.stage === "live" && live === x.number ? { liveCheck: seenLive(own.liveCheck, x.number) } : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };

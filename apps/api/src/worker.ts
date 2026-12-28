@@ -4,7 +4,7 @@ import { loadWorkerConfig, mailConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, DIGEST_CRON, digestHandlers, startNoticeSweep, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, startLiveWatch, startNoticeSweep, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -40,6 +40,8 @@ await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
 await scheduleEvery(QUEUES.notificationSweep, "notification-sweep", "*/5 * * * *", {});
 // Who must act on an AI-DLC run now, and Stop AI, read from what is stored (F-A12).
 const stopNotices = startNoticeSweep(workerDb);
+// The live apps (PRD 8.6): one that ended with the computer is started again, and each is asked how it is doing.
+const stopLiveWatch = startLiveWatch(workerDb);
 // Requests sent while AI was stopped start once both kill switches are off: checked every minute, so a crash loses none.
 await scheduleEvery(QUEUES.aidlcStart, "aidlc-start", "* * * * *", {});
 // Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
@@ -64,7 +66,7 @@ async function shutdown(signal: string) {
   stopping = true;
   log.info({ signal }, "shutting down");
   // Together: Docker gives a container 10 s, and both only finish the notice or the job they are at.
-  await Promise.all([stopNotices(), stopWorker()]);
+  await Promise.all([stopNotices(), stopLiveWatch(), stopWorker()]);
   await server.stop(true);
   await closeJobs();
   await workerClient.close();

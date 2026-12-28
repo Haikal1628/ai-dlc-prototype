@@ -254,7 +254,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Whether AI works on this request at all: nobody is at work on a recorded or sample one, or on one still queued.
   const working = mode === "live" && queued === undefined;
   const atWork = working && events && !gate && !ended ? turnOf(run) : null;
-  const source = project.data?.setup.sentTo, onward = personNext(run, source, clockNow);
+  const source = project.data?.setup.sentTo, onward = d.liveCheck?.ok === false ? null : personNext(run, source, clockNow);
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
@@ -353,7 +353,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <ChunkBoundary><InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} check={d.liveCheck} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {

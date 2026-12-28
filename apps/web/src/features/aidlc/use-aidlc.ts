@@ -6,6 +6,7 @@ import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestP
 import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
+import { LIVE_LOOK_MS } from "@starterkit/shared/aidlc/live-check";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcOpenRequests, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
@@ -147,7 +148,8 @@ export function useAidlcWaitingForMe() {
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);
-  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound });
+  // The live version's state changes without a change of the run, which is all the stream tells of.
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => (x.state.data?.liveCheck !== undefined ? LIVE_LOOK_MS * 2 : false) });
   const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }

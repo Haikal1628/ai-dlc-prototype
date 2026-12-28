@@ -10,6 +10,7 @@ import { inApp } from "./render.test-util";
 let root: Root | undefined;
 afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
 type Props = Parameters<typeof InProduction>[0];
+type Check = NonNullable<Props["check"]>;
 async function mount(p: Partial<Props> = {}) {
   const el = document.createElement("div");
   document.body.append(el);
@@ -55,6 +56,34 @@ describe("In production (kontrak G3 section 3)", () => {
     expect(el.textContent).not.toContain("This version is live");
     expect(button("Roll back")).toBeUndefined();
     expect(el.querySelector("a")).toBeNull();
+  });
+
+  const seen = (c: Partial<Check>): Check => ({ ok: true, at: Date.now(), since: Date.now() - 3_600_000, why: null, detail: null, restartedAt: null, ...c });
+  const says = async (c: Partial<Check>) => (await mount({ check: seen(c) })).querySelector('[data-slot="in-production"]')!.textContent;
+  const AGO = Date.now() - 5 * 60_000;
+
+  it("says how the version is doing now, not only that it answered at its release", async () => {
+    expect(await says({})).toContain("This version is live. Production answered healthy less than a minute ago.");
+    expect(await says({ restartedAt: AGO })).toContain("It had stopped, so the worker started it again 5 min ago.");
+  });
+
+  it.each([
+    [{ why: "unhealthy", detail: "500" }, "This version is live, but it stopped answering as healthy 5 min ago.", "Answer: 500"],
+    [{ why: "failed", detail: "bun run serve exited with code 1." }, "The live app is down: it stopped 5 min ago, and it did not stay up when the worker started it again.", "bun run serve exited with code 1."],
+    [{ why: "taken" }, "The live app is down: another program on this computer uses its address.", "Close that program."],
+    [{ why: "key", detail: "SHOP_TOKEN" }, "The live app is down: the deploy key SHOP_TOKEN is not set.", "Once the key is set"],
+  ] as const)("one that is down says so, why, and what to do: %o", async (c, text, more) => {
+    const all = await says({ ok: false, since: AGO, ...c });
+    expect(all).toContain(text);
+    expect(all).toContain(more);
+    expect(all).not.toContain("answered healthy");
+    expect(button("Roll back")).toBeTruthy();
+  });
+
+  it("nobody looked for a while: it does not claim to know", async () => {
+    const all = await says({ at: AGO });
+    expect(all).toContain("nobody knows whether it still answers: the worker last looked 5 min ago.");
+    expect(all).not.toContain("answered healthy");
   });
 
   it("the dialog refuses without a reason and keeps a refused request open with the reason typed", async () => {

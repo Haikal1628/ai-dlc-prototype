@@ -1,11 +1,14 @@
 "use client";
 import { useId, useState } from "react";
+import { type LiveCheck, liveStale } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { BlockedButton, Field, Panel } from "@starterkit/ui/ds";
+import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ExternalLinkIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
+import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { productionHealth, releaseSha } from "../run-page";
 import { useNow } from "../store";
@@ -15,10 +18,24 @@ import { agoText } from "./status-line";
  * A live run's release (kontrak G3 section 3, PRD 8.6 step 3): the version in production, when it last answered healthy
  * and its address, and Roll back, which an Owner or an Admin asks with a reason in a confirm dialog (the previous version
  * goes back, then its health is checked). Only the latest release may roll back: the API says which run is live instead.
+ * `check`: how that version is doing now, as the worker last saw it; without one, the release's own check is all there is.
  * While the rollback runs, the panel says so and nothing can be pressed.
  */
-export function InProduction({ run, blocked, busy, problem, replacedBy = null, released = null, onRollback }: {
-  run: RunState; blocked: string | null; busy: boolean; problem: string | null;
+type Check = Pick<LiveCheck, "ok" | "at" | "since" | "why" | "detail" | "restartedAt">;
+/** What the last look says: the sentence, what to do about it, and the bare facts behind it. */
+export function liveWords(t: T, c: Check, now: number): { text: string; help: string | null; detail: string | null; bad: boolean } {
+  const ago = (at: number) => agoText(t, Math.max(0, now - at));
+  if (liveStale(c, now)) return { text: t("liveNow.stale", { ago: ago(c.at) }), help: t("liveNow.staleHelp"), detail: null, bad: true };
+  if (c.ok) return { text: t("rollback.live", { ago: ago(c.at) }), help: c.restartedAt === null ? null : t("liveNow.restarted", { ago: ago(c.restartedAt) }), detail: null, bad: false };
+  const why = c.why ?? "unhealthy";
+  return {
+    text: t(`liveNow.${why}`, { ago: ago(c.since), names: c.detail ?? "" }), help: t(`liveNow.${why}Help`), bad: true,
+    detail: why === "failed" ? c.detail : why === "unhealthy" && c.detail ? t("liveNow.status", { status: c.detail }) : null,
+  };
+}
+
+export function InProduction({ run, check = null, blocked, busy, problem, replacedBy = null, released = null, onRollback }: {
+  run: RunState; check?: Check | null; blocked: string | null; busy: boolean; problem: string | null;
   /** A newer release is in production now: this run's version is no longer live, and nothing here acts on production. */
   replacedBy?: number | null;
   /** The release command and the version it replaced (PRD 8.6), once the events are read. */
@@ -35,12 +52,15 @@ export function InProduction({ run, blocked, busy, problem, replacedBy = null, r
   const rolling = run.applying?.kind === "rollback";
   // A first release has no earlier version: the engine stops production instead (PRD 8.6).
   const first = released !== null && released.before === null;
+  const seen = check && !rolling && replacedBy == null ? liveWords(t, check, now || check.at) : null;
   return (
     <Panel title={t("rollback.title")}>
       <div data-slot="in-production" className="grid justify-items-start gap-3">
-        <p role="status" className="m-0 text-body text-fg">
-          {replacedBy != null ? t("rollback.replaced", { run: replacedBy }) : rolling ? t(first ? "rollback.rollingFirst" : "rollback.rolling") : health ? t("rollback.live", { ago: agoText(t, Math.max(0, (now || health.at) - health.at)) }) : t("rollback.liveUnknown")}
+        <p role="status" className={cn("m-0 text-body", seen?.bad ? "text-down-ink" : "text-fg")}>
+          {seen ? seen.text : replacedBy != null ? t("rollback.replaced", { run: replacedBy }) : rolling ? t(first ? "rollback.rollingFirst" : "rollback.rolling") : health ? t("rollback.live", { ago: agoText(t, Math.max(0, (now || health.at) - health.at)) }) : t("rollback.liveUnknown")}
         </p>
+        {seen?.help && <p data-slot="live-help" className="m-0 text-body-sm text-fg-2">{seen.help}</p>}
+        {seen?.detail && <p data-slot="live-detail" className="m-0 font-mono text-body-sm break-words text-fg-3">{seen.detail}</p>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-fg-2">
           {sha && <span className="font-mono text-fg-3">{sha.slice(0, 12)}</span>}
           {origin && replacedBy == null && (

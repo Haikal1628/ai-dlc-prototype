@@ -8,8 +8,9 @@ import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, syst
 import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
-import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { homeSecrets, readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
+import { checkLive } from "@starterkit/engine/src/live-watch";
 import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
@@ -30,6 +31,7 @@ import { conditionalAgents } from "./rules";
 import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { watchFor } from "./watch";
+import { liveWatch } from "./live-watch";
 import { activitySink } from "./activity";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
@@ -327,7 +329,9 @@ async function logQueued(on: typeof db, spaceId: string, projectId: string, numb
 const LOOK_MS = 2_000;
 const CHANGED = "A person changed this run while it was at work.";
 
-async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Advanced> {
+const LOOKED_AT = "The worker is looking at the project's live app; this step goes on in a moment.";
+
+async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Turn> {
   const at = { spaceIds: [spaceId], userId: null };
   const now = deps.now ?? Date.now;
   const found = await withSpace(at, async (tx) => {
@@ -469,9 +473,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     onPrepared: copyAttached, signal: cut.signal,
   });
   const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
+  // A release or a rollback has production to itself: the watch may be starting the version that goes (`live-watch.ts`).
+  const step = () => engine.step(run.number), alone = applying?.kind === "release" || applying?.kind === "rollback";
   let out: Awaited<ReturnType<Engine["step"]>>;
   try {
-    out = await engine.step(run.number);
+    const did = alone ? await trySessionLock(on.$client, "aidlcProduction", project.id, step) : { held: true as const, value: await step() };
+    if (!did.held) return { ...skip(LOOKED_AT), retry: true };
+    out = did.value;
   } catch (e) {
     // What the person did stands. A change this step already put on the run's branch is undone, and told, by the next one.
     if (e instanceof StaleWrite) return { stepped: false, more: true, why: CHANGED };
@@ -495,6 +503,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   }
   return { stepped: true, more: out.more };
 }
+
+/** The worker's loop over the live apps (`live-watch.ts`), with the engine's look; returns stop. */
+export const startLiveWatch = (on: typeof db) => liveWatch(on, (x) => checkLive({ ...x, secrets: homeSecrets(x.home), now: Date.now }));
 
 /** The minute's sweep (`aidlc.start`): the runs sent while AI was stopped start once both switches are off (`wakeWaiting`). */
 export const startSweep = (on: typeof db): Promise<string[]> => wakeWaiting(on);

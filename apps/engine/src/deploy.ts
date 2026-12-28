@@ -222,19 +222,25 @@ export async function processStart(pid: number): Promise<number | null> {
 }
 /** How far the operating system's start time may be from the one the engine wrote and still be the same process. */
 const SAME_PROCESS_MS = 60_000;
+type Started = { pid: number | null; startedAt: number | null };
 /**
  * Stops the server a slot names when it is still the process the engine started: a PID whose start time differs (the
  * server ended and the number went to another program, after a restart for instance) is left alone, as already gone.
  * False when the engine's own server is still running afterwards, or when whether it is ours cannot be told.
  */
-export async function stopOwn(s: { pid: number | null; startedAt: number | null }): Promise<boolean> {
-  if (s.pid == null || !alive(s.pid)) return true;
-  if (s.startedAt != null) {
-    const started = await processStart(s.pid);
-    if (started == null) return !alive(s.pid);
-    if (Math.abs(started - s.startedAt) > SAME_PROCESS_MS) return true;
-  }
-  return stopPid(s.pid);
+export async function stopOwn(s: Started): Promise<boolean> {
+  const own = await ownProcess(s);
+  return own === null ? false : own ? stopPid(s.pid!) : true;
+}
+/** Whether what the engine started there still runs; one whose start time cannot be read counts as running. */
+export const isOwn = async (s: Started): Promise<boolean> => (await ownProcess(s)) !== false;
+/** Null: a process of that number runs, and whether it is the engine's cannot be told. */
+async function ownProcess(s: Started): Promise<boolean | null> {
+  if (s.pid == null || !alive(s.pid)) return false;
+  if (s.startedAt == null) return true;
+  const started = await processStart(s.pid);
+  if (started == null) return alive(s.pid) ? null : false;
+  return Math.abs(started - s.startedAt) <= SAME_PROCESS_MS;
 }
 
 /** Whether an address is this computer's own (a production the engine runs here, as the local deploy does). */
@@ -248,6 +254,8 @@ export function listenEnv(url: string, target: HealthTarget): Record<string, str
   return { PORT: port, ...(local ? { HOST: "127.0.0.1" } : {}) };
 }
 
+/** How `launch` begins to say that another program has the address. */
+export const ADDRESS_TAKEN = "Something already answers at";
 const tailOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim().split(/\r?\n/).slice(-20).join("\n") : "");
 export async function answers(url: string, signal?: AbortSignal): Promise<number | null> {
   const limit = AbortSignal.timeout(5_000);
@@ -284,7 +292,7 @@ export async function launch(o: {
     const taken = await answers(o.url);
     if (taken != null) {
       writeFileSync(o.logFile, "");
-      return done(`Something already answers at ${new URL(o.url).href} (${taken}): the address is taken, so its health would not be this version's. Stop it, then try again.`, health(taken, 0, 1), null, null, null);
+      return done(`${ADDRESS_TAKEN} ${new URL(o.url).href} (${taken}): the address is taken, so its health would not be this version's. Stop it, then try again.`, health(taken, 0, 1), null, null, null);
     }
   }
   mkdirSync(o.homeDir, { recursive: true });
@@ -353,7 +361,7 @@ export async function serveRun(o: {
     if (own && out.run.exit !== null) await stopRest(own.pid, own.at);
     await stopRunPreview(o.repo, o.home, o.id);
   }
-  const taken = !running && out.failed?.startsWith("Something already answers") === true;
+  const taken = !running && out.failed?.startsWith(ADDRESS_TAKEN) === true;
   const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
   return { url, healthy, why, status: taken ? null : out.health.status, taken, run: out.run };
 }

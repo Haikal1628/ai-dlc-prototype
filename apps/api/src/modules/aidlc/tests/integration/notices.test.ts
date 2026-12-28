@@ -344,10 +344,10 @@ describe("one request a person stopped", () => {
 });
 
 it("no type is left without a rule for the app's Admin, and the obsolete cost notice still reads", () => {
-  expect(aidlcNotifications.map((d) => d.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.request_stopped", "aidlc.run_cost_over_cap", "aidlc.runs_waiting", "aidlc.step_failed"]);
+  expect(aidlcNotifications.map((d) => d.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.live_down", "aidlc.request_stopped", "aidlc.run_cost_over_cap", "aidlc.runs_waiting", "aidlc.step_failed"]);
   expect(aidlcNotifications.every((d) => d.spaces)).toBe(true);
   const mailed = aidlcNotifications.filter((d) => d.email).map((d) => d.type).sort();
-  expect(mailed).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.request_stopped", "aidlc.runs_waiting"]);
+  expect(mailed).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.daily_digest", "aidlc.decision_waiting", "aidlc.gate_overdue", "aidlc.live_down", "aidlc.request_stopped", "aidlc.runs_waiting"]);
 });
 
 /** Every notice breaks: its audience throws, or the queue is down. */

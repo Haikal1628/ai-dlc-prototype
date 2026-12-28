@@ -182,6 +182,24 @@ Review of step 3 (18 Dec 2026), fixed:
 Step 4: the sample project `.superpowers/scratch/contoh-tasks-app` (test server 127.0.0.1:4801, production :4802), run
 through G2, G3, release and rollback in the browser.
 
+## 11. The live app between releases (28 Dec 2026, PRD 1.33)
+A server the engine started for a release ends with the computer, so the worker looks at every project's production: when
+the worker starts, then every 30 seconds (`apps/engine/src/live-watch.ts` `checkLive`, `apps/api/src/modules/aidlc/live-watch.ts`).
+- It asks the health address the version was released with. Healthy: nothing happens.
+- Its own process is gone (PID and start time): the same commit is started again in production's folder, with its release's
+  command, settings and keys, and its health is checked. Its data is still there. When that fails, it is tried again after
+  1, 2, 5, 10, then every 30 minutes; 10 minutes up count as well again.
+- Its process runs and does not answer as healthy: said from the second look in a row on, and left alone. The engine never
+  stops a live app by itself.
+- Another program has its address, or one of its deploy keys is gone: said as that, and it starts by itself once that is put
+  right.
+- What a deploy script put live is only asked, never started: the engine has no process of it.
+- A release, a rollback or one left unfinished has production to itself: the look skips the project, and both hold the same
+  lock (`aidlcProduction`). The kill switch does not end the look: it releases nothing new and no AI works in it.
+- What it saw is `aidlc_projects.live_check` (`packages/shared/src/aidlc/live-check.ts`). "In production" on the request's
+  page says it, also when nobody has looked for 3 minutes (the worker is off). Down for 3 minutes: the project's Product
+  Owners and the Admins are told once (`aidlc.live_down`), in the app and by email.
+
 ## Who builds
 - Shared contract (this file, as code + tests): Haikal, reviewed by design, before anything else.
 - Engine effects, the readiness check (section 8) and CLI hints: Haikal. `.aidlc/` in `DEFAULT_HIGH_RISK_PATHS`: with the shared contract. API worker, Decisions, G3 card, Test server/Release/Live steps, Roll back button, the G3 card's "Ready to release" block and "Set up deploy": code.

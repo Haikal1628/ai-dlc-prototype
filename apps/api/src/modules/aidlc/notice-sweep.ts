@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { GATE } from "@starterkit/shared/aidlc/home";
+import { type LiveCheck, liveDown } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { db, InTx } from "../../kernel/db";
@@ -135,7 +136,7 @@ async function newcomersIn(tx: InTx, all: Settled[]): Promise<[string, Todo][]> 
 
 /** What is missing in every project, by space, from one read of them all. */
 async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boolean) {
-  const projects = await tx.select({ id: p.id, spaceId: p.spaceId, name: p.name, killedAt: p.killedAt, killedBy: p.killedBy }).from(p)
+  const projects = await tx.select({ id: p.id, spaceId: p.spaceId, name: p.name, killedAt: p.killedAt, killedBy: p.killedBy, liveCheck: p.liveCheck }).from(p)
     .innerJoin(spaces, eq(spaces.id, p.spaceId)).where(and(inArray(p.spaceId, spaceIds), ne(spaces.status, "archived")));
   const rows = await tx.select({
     id: r.id, number: r.number, spaceId: r.spaceId, stage: r.stage, source: r.source, updatedAt: r.updatedAt, at: sql<string>`${run}->>'at'`, cause: sql<string | null>`${run}->>'parkCause'`,
@@ -151,6 +152,8 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
   });
   const stopKey = (x: { id: string; killedAt: Date | null }) => `${x.id}:${x.killedAt?.getTime()}`;
   const stops = await told(tx, "aidlc.ai_stopped", projects.filter((x) => x.killedAt).map(stopKey));
+  const downKey = (x: { id: string; liveCheck: LiveCheck | null }) => `${x.id}:${x.liveCheck?.since}`, downNow = projects.filter((x) => liveDown(x.liveCheck, Date.now()));
+  const downs = await told(tx, "aidlc.live_down", downNow.map(downKey));
   const decisions = await told(tx, "aidlc.decision_waiting", waiting.map((x) => x.key));
   const stoppedOnes = await told(tx, "aidlc.request_stopped", waiting.filter((x) => x.stoppedBy).map((x) => x.key));
   const lateIds = waiting.filter((x) => x.late).map((x) => x.id);
@@ -170,6 +173,12 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
       todo.push({ what: eventKey, run: async (t) => notify(t, null, { type: "aidlc.ai_stopped", eventKey, subjectId: project.id, spaceId,
         payload: { projectId: project.id, project: name, by: project.killedBy, byName: await nameOf(t, project.killedBy), at, ...quietIf(at <= from.getTime()) } }) });
     }
+    // The app people use is down for a while (`live-watch.ts`).
+    if (downNow.includes(project) && !downs.has(downKey(project))) todo.push({ what: `${downKey(project)}:live`, run: async (t) => {
+      const c = project.liveCheck!, [row] = await t.select({ id: r.id }).from(r).where(and(eq(r.projectId, project.id), eq(r.number, c.run)));
+      await notify(t, null, { type: "aidlc.live_down", eventKey: downKey(project), subjectId: project.id, spaceId,
+        payload: { projectId: project.id, project: name, runId: row?.id ?? null, why: c.why ?? "unhealthy", keys: c.why === "key" ? c.detail : null, since: c.since, ...quietIf(c.since <= from.getTime()) } });
+    } });
 
     const overdue = mine.filter((x) => x.late && !((lateTold.get(`${x.id}:${x.late.kind}`) ?? 0) >= x.at));
     for (const x of overdue) {

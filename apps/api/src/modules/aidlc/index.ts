@@ -6,7 +6,7 @@ export { purgeActivity } from "./activity";
 export { purgeAttachments } from "./attachments";
 export { recordDecision } from "./decisions";
 export { AIDLC_STREAM_PATH, closeAidlcStreams } from "./stream";
-export { aidlcHandlers, stuckSweep } from "./worker";
+export { aidlcHandlers, startLiveWatch, stuckSweep } from "./worker";
 export { aidlcNotifications } from "./notifications";
 export { DIGEST_CRON, digestHandlers } from "./digest";
 export { startNoticeSweep } from "./notice-sweep";

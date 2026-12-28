@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { decider, GATE } from "@starterkit/shared/aidlc/home";
+import { LIVE_WHY, type LiveWhy } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
@@ -95,6 +96,14 @@ export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nul
 export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number(), quiet });
 /** One request someone other than its sender stopped (`stopRun`), at that moment. */
 export const RequestStopped = z.strictObject({ runId: id, number: z.int(), title: name, project: name, byName: name, at: z.number(), quiet });
+/** The version in production has been down since then; `runId`: its request, when it is still there. */
+export const LiveDown = z.strictObject({ projectId: id, project: name, runId: id.nullable(), why: z.enum(LIVE_WHY), keys: z.string().max(300).nullable(), since: z.number(), quiet });
+const DOWN_BODY: Record<LiveWhy, (p: z.infer<typeof LiveDown>) => string> = {
+  unhealthy: (p) => `${p.project} has not answered as healthy for more than 3 minutes. The worker left it as it is.`,
+  failed: (p) => `${p.project} stopped, and starting it again did not work. The worker keeps trying.`,
+  taken: (p) => `Another program on the computer uses the address of ${p.project}. Close that program and the app starts by itself.`,
+  key: (p) => `${p.project} stopped and needs a deploy key that is not set: ${p.keys ?? "see its deploy settings"}. Once the key is set, the app starts by itself.`,
+};
 /** The parks for time (Q2) and the gate that waited too long. */
 export const OVERDUE: Partial<Record<string, "g1" | "needsInput" | "verified">> = { g1Timeout: "g1", questionTimeout: "needsInput", g2Timeout: "verified" };
 const count = z.int().min(0);
@@ -228,6 +237,20 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
     render: (event) => {
       const p = RequestStopped.parse(event.payload);
       return { title: "Your request was stopped", body: `${p.byName} stopped #${p.number} ${p.title}, in ${p.project}. Finished work is kept. A Product Owner or an Admin can let it go on.`, href: `/aidlc/requests/${p.runId}` };
+    },
+  }, {
+    ...base, type: "aidlc.live_down", category: "system", schema: LiveDown, visible: inSpace,
+    // Whoever may roll it back or see to the computer: the project's Product Owners and the app's Admins.
+    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!)).project.members.filter((m) => m.roles.some((x) => x === "Owner" || x === "Admin")).map((m) => m.person), []),
+    // Still the same stop: once it answers again there is nothing left to tell.
+    eligible: async (tx, _who, event) => {
+      const p = LiveDown.parse(event.payload);
+      const [x] = await tx.select({ c: aidlcProjects.liveCheck }).from(aidlcProjects).where(eq(aidlcProjects.id, p.projectId));
+      return Boolean(x?.c && !x.c.ok && x.c.since === p.since);
+    },
+    render: (event) => {
+      const p = LiveDown.parse(event.payload);
+      return { title: "The live app is down", body: DOWN_BODY[p.why](p), href: p.runId ? `/aidlc/requests/${p.runId}` : `/aidlc/projects/${p.projectId}` };
     },
   }, {
     ...base, type: "aidlc.daily_digest", category: "activity", schema: Digest, visible: anywhere,

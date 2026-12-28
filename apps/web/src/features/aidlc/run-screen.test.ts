@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toEvents } from "@starterkit/shared/aidlc/events";
 import { decideG1, decideParked, effectApplied, intakeDone, newRun, planReady, reviewReady, rosterUpdate, stopRun, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { pushEntry } from "@starterkit/shared/aidlc/source-push";
+import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
@@ -44,7 +45,9 @@ let mayStop = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
 /** Whether the project's main has deploy settings by now, as the server says of a request that ended without a deploy. */
 let deployReady: boolean | undefined;
-const detail = (r: RunState) => ({ ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+/** How the version in production is doing, as the worker last saw it. */
+let liveCheck: AidlcRunDetailDto["liveCheck"];
+const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
@@ -59,7 +62,7 @@ const client = () => {
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
   await act(async () => root?.unmount());
@@ -112,6 +115,15 @@ describe("when a person is needed next", () => {
       await open("");
       expect(line() !== null, key).toBe(done);
     }
+  });
+  it("a request whose live app is down is not said to be done: the page says what is wrong and asks again by itself", async () => {
+    shown = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    liveCheck = { ok: false, at: Date.now(), since: Date.now() - 5 * 60_000, why: "taken", detail: null, restartedAt: null };
+    await open("");
+    expect(line()).toBeNull();
+    await settle(() => expect(document.querySelector("[data-slot='in-production']")?.textContent).toContain("another program on this computer uses its address"));
+    const every = lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!.observers[0]!.options.refetchInterval;
+    expect(typeof every === "function" && every(lastQc!.getQueryCache().find({ queryKey: aidlcRun(S, R).key })!)).toBe(60_000);
   });
   it("before the send was tried the page says the change is on its way, not that it is done", async () => {
     sentTo = "D:/shop";

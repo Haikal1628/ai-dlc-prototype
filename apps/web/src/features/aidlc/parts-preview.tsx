@@ -210,6 +210,8 @@ function Parts() {
             release={{ title: RELEASED.title, users: "The greeting shows the signed-in person's own name.", approval: { name: "Rina", ago: "1 h ago", reason: "Tried it, the name is right." }, before: { run: 9, sha: "0123456789abcdef" } }}
             onDecide={() => {}} />
           <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}}
+            check={{ ok: true, at: NOW, since: NOW - H, why: null, detail: null, restartedAt: null }} />
           <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
             fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
         </div>

@@ -443,6 +443,20 @@ describe("aidlc.advance", () => {
       expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
       expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "rollbackFailed", from: "releasing" } } });
     });
+    it("a release waits while the worker is starting the live app again: production is changed by one of them at a time", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      const before = await titles(a);
+      await trySessionLock(db.$client, "aidlcProduction", projectId, async () => {
+        expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "The worker is looking at the project's live app; this step goes on in a moment." });
+      });
+      expect(await runRow(a)).toMatchObject({ stage: "releasing", record: { run: { applying: { kind: "release" } } } });
+      expect(await titles(a)).toEqual(before);
+      expect(await queued(a)).toHaveLength(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      expect((await titles(a)).length).toBeGreaterThan(before.length);
+    });
     it("a release whose repository is gone goes on the same way, a step at a time", async () => {
       const a = await submit(1);
       await advanceRun(db, job(a), { agents: () => stubAgents() });

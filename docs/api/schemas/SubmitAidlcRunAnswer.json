@@ -862,6 +862,64 @@
         "additionalProperties": false
       }
     },
+    "liveCheck": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "number"
+            },
+            "since": {
+              "type": "number"
+            },
+            "why": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "unhealthy",
+                    "failed",
+                    "taken",
+                    "key"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "restartedAt": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ok",
+            "at",
+            "since",
+            "why",
+            "detail",
+            "restartedAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "deployReady": {
       "type": "boolean"
     },

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
+import { LIVE_WHY } from "../aidlc/live-check";
 import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
@@ -162,6 +163,11 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
   /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */
   alsoChanges: z.array(z.object({ part: z.string(), run: z.int() })).optional(),
+  /**
+   * The version in production only: how it is doing, as the worker last saw it at `at`, and since when; null: not looked at
+   * yet. `detail`: the HTTP status, the start command's failure (keys masked) or the names of the missing keys.
+   */
+  liveCheck: z.object({ ok: z.boolean(), at: z.number(), since: z.number(), why: z.enum(LIVE_WHY).nullable(), detail: z.string().nullable(), restartedAt: z.number().nullable() }).nullable().optional(),
   /** Merged where no deploy was set up only: whether main has working deploy settings by now, so nobody sets them up twice. */
   deployReady: z.boolean().optional(),
 });
