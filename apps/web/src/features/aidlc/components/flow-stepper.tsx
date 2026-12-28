@@ -59,7 +59,7 @@ export function Face({ who, size = 24 }: { who: Who; size?: 24 | 28 }) {
   if (who.kind === "system") return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full bg-tray text-fg-3", box)}><Icon icon={SystemIcon} size={14} /></span>;
   const actor: Actor = who.kind === "agent" ? who.actor : who.role;
   const letters = t.actor(actor).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
-  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-caption font-semibold text-role-on", box, roleFill(actor))}>{letters}</span>;
+  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-caption font-semibold", box, roleFill(actor))}>{letters}</span>;
 }
 
 /** A live clock for the current step, "3:12", then "1:05:12" past an hour; ticks with the page's shared second. */

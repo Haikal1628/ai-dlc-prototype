@@ -205,6 +205,10 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     const [qa] = hueSat(t["role-qa"]!), [sec] = hueSat(t["role-sec"]!);
     expect(Math.abs(qa - sec), "QA orange vs Security brown, hue apart").toBeGreaterThanOrEqual(5);
   });
+  it("the page's colour reads on a disc that gets lighter in the dark: letters 4.5:1 on cat-slate, an icon 3:1 on a decision's mark and the system's grey", () => {
+    expect(contrast(t["bg"]!, t["cat-slate"]!), "letters on cat-slate").toBeGreaterThanOrEqual(4.5);
+    for (const k of ["healthy-mark", "degraded-mark", "stopped-mark", "fg-3"]) expect(contrast(t["bg"]!, t[k]!), `icon on ${k}`).toBeGreaterThanOrEqual(3);
+  });
   it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
     // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.
     // Known neighbour: progress (the edit blue) sits near the indigo accent in light. That holds because the brand accent

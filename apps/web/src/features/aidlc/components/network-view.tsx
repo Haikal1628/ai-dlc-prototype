@@ -42,7 +42,7 @@ const NOW: readonly DeskState[] = ["working", "asking", "waiting", "stopped"];
 const inkOf = (d: Desk) => (d.sentBack ? "text-degraded-ink" : INK[d.state]);
 /** Off this run: drawn as an empty dashed circle. */
 const quiet = (d: Desk) => d.state === "unassigned" || d.state === "skipped";
-const discFill = (d: Desk) => (quiet(d) || d.kind !== "agent" ? "bg-tray text-fg-2" : cn(roleFill(d.role), "text-role-on"));
+const discFill = (d: Desk) => (quiet(d) || d.kind !== "agent" ? "bg-tray text-fg-2" : roleFill(d.role));
 
 function Mark({ desk, className }: { desk: Desk; className?: string }) {
   return <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", desk.sentBack ? "bg-degraded-mark" : MARK[desk.state], className)} />;

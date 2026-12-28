@@ -48,7 +48,7 @@ function Mark({ desk }: { desk: Desk }) {
   }
   const icon = desk.kind === "person" ? (desk.role === "Approver" ? SecureIcon : ActiveUserIcon) : ROLE_ICON[desk.role as keyof typeof ROLE_ICON];
   return (
-    <span className={cn("grid place-items-center rounded-full", desk.kind === "agent" ? cn(roleFill(desk.role), "text-role-on") : "bg-tray text-fg-2")} style={{ width: r * 2, height: r * 2 }}>
+    <span className={cn("grid place-items-center rounded-full", desk.kind === "agent" ? roleFill(desk.role) : "bg-tray text-fg-2")} style={{ width: r * 2, height: r * 2 }}>
       <Icon icon={icon} className="size-5" />
     </span>
   );
