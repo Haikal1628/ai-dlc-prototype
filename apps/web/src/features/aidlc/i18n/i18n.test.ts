@@ -50,11 +50,11 @@ describe("AI-DLC message catalogs", () => {
     // Kept on purpose: gate and stage names (G1, G2, CI, QA, Triage, Merge, Verified PR, verdict), the words the catalog keeps
     // in English (Request, Project, Live, Agent, rework, replan, Status, file, Terminal), job names, codes and pure placeholders.
     const SAME = new Set([
-      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.ci", "step.verified", "step.merge",
+      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "flow.triage", "step.ci", "step.verified", "step.merge",
       "count.rework", "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
       "work.live", "work.terminal", "newProject.kind.github",
-      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",
+      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", 
       "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
       "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",

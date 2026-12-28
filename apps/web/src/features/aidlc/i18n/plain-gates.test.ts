@@ -53,3 +53,20 @@ describe("the triage rule reaches the screen in the page's words", () => {
     expect(src("components/stored-sentence.tsx")).toMatch(/storedText/);
   });
 });
+
+// One thing, one word (browser check, 28 Dec 2026): Indonesian keeps "Request" (glossary), the first step is Triage, the
+// button to an agent's work reads the same everywhere, and a stopped request is "paused" in English.
+describe("one thing, one word", () => {
+  const OTHER = /^(admin|office)\.|^action\.approval\.|^error\.|^side\.kill\.onRefused/; // another kind of request, or another session's block
+  const has = (w: Record<string, string>, re: RegExp) => Object.keys(w).filter((k) => !OTHER.test(k) && re.test(w[k]!));
+  it("Indonesian says request, never permintaan", () => expect(has(id, /permintaan/i)).toEqual([]));
+  it("the log's sentences say request too", () => expect(Object.entries(LOG_WORDS).filter(([, w]) => /permintaan/i.test(w.id)).map(([k]) => k)).toEqual([]));
+  it("the Triage step and See the work read the same on every screen", () => {
+    expect(id["flow.triage"]).toBe(id["step.triage"]);
+    expect([id["net.panel.seeWork"], id["flow.seeWork"], id["hshow.see-work.title"]]).toEqual(Array(3).fill(id["home4.seeWork"]));
+  });
+  it("English says paused, never parked", () => expect(has(en, /\bparked\b/i)).toEqual([]));
+  it("a finished change was added to the app, not merged", () => {
+    for (const w of [en, id]) for (const k of ["stage.merged", "title.merged", "title.mergeAfterSync", "line.merged", "home4.typicalNone"] as const) expect(w[k]).not.toMatch(/merg/i);
+  });
+});

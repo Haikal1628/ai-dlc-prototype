@@ -12,7 +12,7 @@ describe("run status chip and legend", () => {
   });
   it("the chip says the status in words, in the viewer's language", () => {
     const { en, id } = both(h(RunStatusChip, { kind: "parked" }));
-    expect(en).toContain("Parked");
+    expect(en).toContain("Paused");
     expect(id).toContain("Diparkir");
   });
   it("the legend lists all five with a description, for Panel legend", () => {

@@ -33,7 +33,7 @@ describe("a run's log in plain words, both languages (B9)", () => {
     expect(storedText(en, "One-page Goal Baseline, spec delta, plan, tasks and acceptance tests. Cost $0.10."))
       .toBe("A one-page plan, what changes in the spec, the steps, the tasks and the tests of what was asked. Cost $0.10.");
     expect(storedText(id, 'Goal Baseline agreed; the acceptance tests are locked next. Reason: "Looks right.".'))
-      .toBe('Rencana disetujui; berikutnya tes sesuai permintaan dikunci. Alasan: "Looks right.".');
+      .toBe('Rencana disetujui; berikutnya tes sesuai request dikunci. Alasan: "Looks right.".');
     expect(storedText(id, "Dimas approved G2; git no longer matches it. Commits after the approved one (abc1234..def5678) changed src/a.ts."))
       .toBe("Dimas memberi persetujuan akhir, tetapi kodenya sudah tidak sama. Commit sesudahnya (abc1234..def5678) mengubah src/a.ts.");
     expect(storedText(en, "G1 waited past its time; the project Admin may now decide too. It is never approved by itself."))

@@ -88,7 +88,7 @@ function line(r: RunState): string {
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return "Waiting for the final approval: whether the work goes into the app.";
-    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Merged after final approval.";
+    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Added to the app after final approval.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
     case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} for release approval: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
@@ -98,7 +98,7 @@ function line(r: RunState): string {
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;
       const who = c.by === "Admin" ? `the ${n(c.by)}` : withArticle(n(c.by));
-      return `Parked: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
+      return `Paused: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
     }
     case "rejected":
       if (!c.closed) return "Rejected at a gate.";

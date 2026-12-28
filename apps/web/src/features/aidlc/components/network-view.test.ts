@@ -26,7 +26,7 @@ describe("network view", () => {
     expect(en).toContain(">$0.18<");
     expect(en).not.toMatch(/\bcap\b/i);
     expect(en).toContain(">See the work<");
-    expect(id).toContain(">Intip pekerjaan<");
+    expect(id).toContain(">Lihat pekerjaannya<");
     expect(id).toContain("Pemeriksaan otomatis, bekerja, Putaran CI 1 dari 2");
   });
 
@@ -124,7 +124,7 @@ describe("run flow", () => {
     const { networkLegend } = await import("./network-legend");
     const { getT } = await import("../i18n");
     const items = networkLegend(getT("en"), { mine: false, parked: 2 });
-    expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Parked 2", "Not started", "Not assigned"]);
+    expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Paused 2", "Not started", "Not assigned"]);
     expect(items.find((i) => i.label === "Working")?.description).toBe("Handoffs are run by the system");
     const net = both(h(NetworkView, { network: networkOf(steps("building"), L), now: "x", cost: { spentUsd: 0 }, onSeeWork: none })).en;
     expect(net).not.toContain("What the marks mean");

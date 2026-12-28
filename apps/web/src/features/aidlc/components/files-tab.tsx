@@ -225,7 +225,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
   };
   const now = right[open];
   return (
-    <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4">
+    <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4 pt-4">
       <div className="col-span-2 empty:hidden"><EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} /></div>
       <nav aria-label={t("run.files")} className="grid content-start gap-4 border-r border-line pr-4">
         {f.groups.map((g) => (

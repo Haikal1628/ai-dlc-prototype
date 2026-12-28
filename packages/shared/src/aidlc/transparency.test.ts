@@ -54,7 +54,7 @@ describe("L1 status line: stage, who acts, who is waited on", () => {
     expect(statusLine(atG1())).toMatch(/Waiting on a Product Owner to approve the plan/);
     expect(statusLine(atCi())).toMatch(/^CI is running/);
     const parked = gateTimeout(gateTimeout(atG1(), T), T);
-    expect(statusLine(parked)).toMatch(/^Parked: .*Waiting on a Product Owner/);
+    expect(statusLine(parked)).toMatch(/^Paused: .*Waiting on a Product Owner/);
     expect(statusLine(kill(atCi(), { person: "Sari", role: "Admin" }, "stop", T)!)).toMatch(/^Stopped by the kill switch/);
   });
   it("never silent: says when the last event happened", () => {

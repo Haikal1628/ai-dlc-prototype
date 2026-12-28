@@ -32,7 +32,7 @@ describe("block reasons", () => {
     expect(blockWords(id, b)).toEqual({ text: "Persetujuan rencana diputuskan oleh Product Owner. Anda melihat sebagai Admin.", original: blockText(b) });
     // PRD §4.3: an Admin may send a request too, and the block says so (design review, 18 Des 2026).
     expect(blockWords(getT("en"), { code: "cannotRequest" }).text).toBe("You cannot send a request: it needs a Requester, a Product Owner or an Admin.");
-    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim permintaan: perlu Requester, Product Owner atau Admin.");
+    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim request: perlu Requester, Product Owner atau Admin.");
     expect(blockWords(en, b)).toEqual({ text: "Plan approval is decided by a Product Owner. You are viewing as Admin." });
   });
   it("PRD 0.78: a Member refused at G1 or G2 is told who decides, not a role they may hold", () => {

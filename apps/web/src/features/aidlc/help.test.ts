@@ -24,7 +24,7 @@ describe("verdicts", () => {
     expect(v.PASS.next).toMatch(/final approval/);
     expect(v.FAIL.next).toMatch(/rework/i);
     expect(v.INCONCLUSIVE.next).toMatch(/never counts as a pass/i);
-    expect(v.BLOCKED.next).toMatch(/parked/i);
+    expect(v.BLOCKED.next).toMatch(/paused/i);
     expect(verdictHelp(id, "INCONCLUSIVE").next).not.toBe(v.INCONCLUSIVE.next);
   });
 });
