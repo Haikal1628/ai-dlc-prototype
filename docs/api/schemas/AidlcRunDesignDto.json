@@ -54,6 +54,9 @@
                 "null"
               ]
             },
+            "mayRetry": {
+              "type": "boolean"
+            },
             "version": {
               "type": [
                 "string",
@@ -309,6 +312,7 @@
             "commit",
             "laterApp",
             "reason",
+            "mayRetry",
             "version",
             "screens",
             "notInCode",

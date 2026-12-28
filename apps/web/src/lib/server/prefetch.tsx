@@ -22,7 +22,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminPerson, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_PEOPLE, ADMIN_SPEND_REQUESTS, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcOpenRequests, aidlcParts, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
+  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminPerson, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_PEOPLE, ADMIN_SPEND_REQUESTS, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcOpenRequests, aidlcParts, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunDesign, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -86,6 +86,7 @@ export const reads = {
   aidlcDecisions: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_DECISIONS(projectId), sp, AidlcDecisionListQuery),
   aidlcRunPlace: (id: string): Read => ({ key: aidlcRunPlace(id).key, path: aidlcRunPlace(id).url }),
   aidlcProject: (space: string): Read => ({ key: aidlcProject(space).key, path: aidlcProject(space).url }),
+  aidlcRunDesign: (space: string, id: string): Read => ({ key: aidlcRunDesign(space, id).key, path: aidlcRunDesign(space, id).url }),
   aidlcRun: (space: string, id: string): Read => ({ key: aidlcRun(space, id).key, path: aidlcRun(space, id).url }),
   aidlcEvents: (space: string, id: string): Read => ({ key: aidlcEvents(space, id, 1).key, path: aidlcEvents(space, id, 1).url }),
   notificationSummary: (): Read => ({ key: NOTIFICATION_SUMMARY.key, path: NOTIFICATION_SUMMARY.url }),
@@ -165,7 +166,7 @@ export async function aidlcRunReads(id: string): Promise<Read[]> {
   const space = await placeOf(place);
   // Q21: the viewer's waiting decisions, for the Decision card's "Next decision".
   const waiting: Read = { key: aidlcWaitingForMe().key, path: aidlcWaitingForMe().url };
-  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id), waiting] : [place];
+  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id), reads.aidlcRunDesign(space, id), waiting] : [place];
 }
 
 async function placeOf(place: Read): Promise<string | null> {

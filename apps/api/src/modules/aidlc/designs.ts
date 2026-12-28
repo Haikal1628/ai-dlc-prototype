@@ -74,7 +74,7 @@ export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
     const merge = mergedAs((run.record as { run: RunState }).run);
     return {
       design: {
-        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, commit: x.commit, laterApp: !!x.commit && !!merge && !x.commit.startsWith(merge), reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, commit: x.commit, laterApp: !!x.commit && !!merge && !x.commit.startsWith(merge), reason: x.reason, mayRetry: x.state === "failed" && ctx.space!.can.has("aidlc.manage"), version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
         check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
       },
     };

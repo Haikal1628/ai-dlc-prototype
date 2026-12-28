@@ -274,6 +274,9 @@ describe("Try again", () => {
     for (const who of ["rina", "obi", "mira"] as const) expect((await retry(run.id, f.token[who])).status, who).toBe(403);
     expect((await retry(Bun.randomUUIDv7())).status).toBe(404);
     expect((await retry("nope")).status).toBe(404);
+    // The page offers the button by the same permission the route asks for, not by a role: a Superadmin holds it without one.
+    const mayRetry = async (token: string) => ((await (await call("GET", `${f.base}/runs/${run.id}/design`, { token })).json()) as AidlcRunDesignDto).design!.mayRetry;
+    expect([await mayRetry(f.token.owen), await mayRetry(f.superadmin), await mayRetry(f.token.obi)]).toEqual([true, true, false]);
     expect(await designs()).toHaveLength(1);
     expect(await activityOf(run.id)).toEqual([]);
   });

@@ -59,6 +59,14 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 - **"Try again"** (`aidlc.manage`, karena memakai biaya) hanya untuk desain terbaru yang gagal, dan membuat baris baru. Daftar layarnya tidak dibaca lagi. Bila yang kurang hanya gambarnya, frame yang sama difoto lagi tanpa menggambar. Bila desain lain sudah datang sesudahnya, frame itu mungkin sudah ditimpa, jadi digambar baru. Percobaan ulang mengikuti `main` yang sekarang, bukan kode saat merge dulu, supaya file Figma tidak kembali ke tampilan lama. Commit yang digambar disimpan (`commit`), dan `laterApp` berkata bila itu lebih baru dari merge milik request ini, supaya web bisa bilang gambarnya menunjukkan aplikasi yang sekarang.
 - **Yang harus dikerjakan langkah 6:** persetujuan rencana mencatat id desain yang disetujui.
 
+## Penampil di web (langkah 5)
+
+- **Kartu "The design" di halaman request**, untuk app yang sudah ada: menunggu, sedang digambar, tidak perlu desain baru, gagal, atau gambarnya. "Tidak perlu" dan "gagal" punya kalimat sendiri. Kalau gambarnya gagal di tengah jalan, kartunya bilang mungkin ada halaman setengah jadi di file Figma dan menyebut versi yang disimpan sebelumnya. "Try again" muncul untuk pemegang `aidlc.manage` (API yang bilang, `mayRetry`).
+- **Penampilnya** memakai tampilan B yang dipilih Alvien (`mockups/penampil-desain`): papan semua layar dengan lima keadaan, terang atau gelap, dan gambar besar dengan tombol panah. Yang sedang dibuka ada di alamat (`?design=`).
+- **Beda dari mockup:** isinya hanya untuk dilihat, karena desainnya digambar sesudah merge. Kolom catatan ("Note on ...") dan "Back to the decision" menyusul di langkah 6 untuk app baru, bersama "Ask for changes". "You get a notification" tidak ditulis, karena notifikasinya belum ada.
+- **Tambahan di luar mockup:** tanda "Not in the app" (keadaan yang belum ada di kode) dan "Has a note" (kontras rendah atau lepas dari design system), penjelasannya di bawah gambar besar, dan kalimat bila gambarnya menunjukkan app yang lebih baru dari request itu.
+- Gambarnya boleh diunduh sampai 10 menit, seperti lampiran (`backend.ts`), hanya di alamat persisnya.
+
 ## Risiko
 
 - Login Figma lepas atau kedaluwarsa: pekerjaan Figma berhenti dengan pesan "Figma is not connected", run lain tidak terganggu.

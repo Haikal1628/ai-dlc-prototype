@@ -35,6 +35,19 @@ describe("backend", () => {
     expect(deadline).toHaveBeenLastCalledWith(10000);
   });
 
+  it("gives a design's stored picture the same ten minutes, on its exact path only", async () => {
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    fakeApi(() => new Response("png"));
+    const id = "f0000000-0000-4000-8000-000000000001";
+    const path = "/v1/spaces/" + id + "/aidlc/designs/" + id + "/pictures/" + id;
+    await backend(path);
+    expect(deadline).toHaveBeenLastCalledWith(600000);
+    for (const other of [path + "/x", path + "/", path.replace(id, "bad"), "/v1/spaces/" + id + "/aidlc/runs/" + id + "/design"]) {
+      await backend(other);
+      expect(deadline).toHaveBeenLastCalledWith(10000);
+    }
+  });
+
   it("grants the report download body ten minutes after a bounded handshake", async () => {
     const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
     vi.useFakeTimers();

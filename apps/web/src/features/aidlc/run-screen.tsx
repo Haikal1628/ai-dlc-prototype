@@ -47,6 +47,7 @@ import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
+import { useRunDesign } from "./use-run-design";
 import { useRunEvents } from "./use-run-events";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
 
@@ -111,6 +112,8 @@ const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), 
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
+/** The run's design in Figma, on demand: most projects have none, and the card reads it with the page. */
+const DesignCard = dynamic(() => import("./components/design-card"), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // PRD 11.1: the check of QA's result, also from the ⋯ menu and only when the API offers it (viewer.review).
 const CheckQaDialog = dynamic(() => import("./components/check-qa-dialog"), { ssr: false });
@@ -133,6 +136,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const actions = useAidlcActions(space);
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
+  const designQ = useRunDesign(space, id), design = !!designQ.data?.design || (!!designQ.error && !designQ.data);
   const [sending, setSending] = useState<string | null>(null);
   const tab = runTab(search);
   // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
@@ -362,6 +366,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
+      {design && <ChunkBoundary><DesignCard space={space} id={id} project={project.data?.name ?? ""} figmaUrl={project.data?.figma.url ?? null} /></ChunkBoundary>}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
       {tab === "flow" && (!placeKnown(run, recorded)

@@ -392,6 +392,8 @@ export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
 export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
+/** The run's newest design in Figma (rancangan-figma.md): none, waiting, drawn, not needed or failed. */
+export const aidlcRunDesign = (space: string, id: string) => ({ key: [...AIDLC_KEY, "design", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/design` });
 /** A run's live activity (the Terminal): the run's key, the prefix of one key per watched agent (`aidlcActivityOf`). */
 export const aidlcActivityKey = (space: string, id: string) => [...AIDLC_KEY, "activity", space, id] as const;
 export const aidlcActivityOf = (space: string, id: string, actor: string) => [...aidlcActivityKey(space, id), actor] as const;
