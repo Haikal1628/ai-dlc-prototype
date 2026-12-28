@@ -1,9 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import reference from "../../tests/e2e/capture/reference.json" with { type: "json" };
 
-const clock = path.resolve(import.meta.dirname, "../../tests/e2e/capture/clock.mjs");
+/** A file URL: node's --import refuses a Windows path. */
+const clock = pathToFileURL(path.resolve(import.meta.dirname, "../../tests/e2e/capture/clock.mjs")).href;
 describe("test-only product capture clock", () => {
   it("refuses the seed in production or on an ordinary database before opening a connection", () => {
     const seed = path.resolve(import.meta.dirname, "../../../api/test/fixtures/product-capture.ts");
@@ -45,5 +47,5 @@ describe("test-only product capture clock", () => {
         expect(result.stderr).toContain("E2E NEXT_DIST_DIR must be outside the dev .next directory.");
       }
     }
-  });
+  }, 30_000); // seven processes, one after the other
 });

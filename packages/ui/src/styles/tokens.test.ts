@@ -33,7 +33,7 @@ describe("task text and opt-in density", () => {
     const small = roots.flatMap(root => readdirSync(root, { recursive: true }).map(String)
       .filter(file => /\.(tsx?|css)$/.test(file) && !file.includes(".test.") && !file.startsWith(`affect${path.sep}`))
       .filter(file => smallType(readFileSync(path.join(root, file), "utf8"))));
-    expect(small.sort()).toEqual(["charts/chart-theme.ts", "charts/time-series-chart.tsx"]);
+    expect(small.map(file => file.replaceAll(path.sep, "/")).sort()).toEqual(["charts/chart-theme.ts", "charts/time-series-chart.tsx"]);
   });
   it("small-type checker catches px, rem, em and font shorthand without mistaking weight or line height", () => {
     for (const sample of ['fontSize: 11', 'fontSize="10"', 'font-size: 11.5px;', 'font-size: .6875rem;', 'fontSize: ".6875em"', 'font-size: .85em;', 'font: italic 500 11px/16px sans-serif;', 'font: 500 .6875rem/1rem sans-serif;', 'font: "italic .6875em / 1.5 sans-serif"']) expect(smallType(sample), sample).toBe(true);
