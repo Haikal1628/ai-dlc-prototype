@@ -67,9 +67,12 @@ describe("one thing, one word", () => {
   });
   it("a paused request is diparkir in Indonesian, never terhenti; every list and Help name it the same", () => {
     expect(has(id, /\bterhenti\b/i)).toEqual([]);
-    for (const w of [en, id]) expect(new Set(["home4.kind.parked", "dec.kind.parked", "reqs.status.parked", "hword.paused.word"].map((k) => w[k as keyof typeof w])).size).toBe(1);
+    for (const w of [en, id]) expect(new Set(["home4.kind.parked", "reqs.status.parked", "hword.paused.word"].map((k) => w[k as keyof typeof w])).size).toBe(1);
   });
-  it("a finished change goes into the app: masuk ke aplikasi, never ditambahkan", () => expect(has(id, /ditambahkan ke aplikasi/i)).toEqual([]));
+  it("a finished change goes into the app: masuk ke aplikasi, never ditambahkan nor masuk aplikasi", () => expect(has(id, /ditambahkan ke aplikasi|masuk aplikasi/i)).toEqual([]));
+  it("the AI's question has one name: Decisions, Home and the card that asks it", () => {
+    for (const w of [en, id]) expect(w["decision.eyebrowQuestion"]).toBe(w["home4.kind.answer"]);
+  });
   it("the automatic checks are pengecekan; pemeriksaan is a person's or QA's look at the work, or a server's health", () => {
     const LOOK = /^review\.|^admin\.q\.falsePass|^hword\.(plan|final)Approval|^board\.col\.qa$|^net\.line\.findings$|^what\.stagingUnhealthy$|^action\.report/;
     expect(has(id, /pemeriksaan/i).filter((k) => !LOOK.test(k))).toEqual([]);

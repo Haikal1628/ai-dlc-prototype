@@ -614,7 +614,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     const onDecide = vi.fn();
     const el = await mount({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], onDecide }, "id");
     expect(el.textContent).toContain("Which date format?");
-    expect(el.textContent).toContain("Pertanyaan dari agent");
+    expect(el.textContent).toContain("Pertanyaan dari AI");
     await act(async () => button(el, "YYYY-MM-DD").click());
     expect(onDecide).toHaveBeenCalledWith({ choice: "answer", reason: "YYYY-MM-DD", followed: false });
     await type(el, "Use the user's locale.");

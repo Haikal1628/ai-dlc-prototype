@@ -14,7 +14,7 @@ const en = getT("en"), id = getT("id");
 
 describe("kindWords and choiceWords", () => {
   it("the four person decisions in plain words, as the mockup names them", () => {
-    expect((["g1", "g2", "answer", "parked"] as const).map((k) => kindWords(en, k))).toEqual(["Plan approval", "Final approval", "Question", "Paused"]);
+    expect((["g1", "g2", "answer", "parked"] as const).map((k) => kindWords(en, k))).toEqual(["Plan approval", "Final approval", "Question from the AI", "Paused"]);
     expect(kindWords(id, "g1")).not.toBe("Plan approval");
   });
   it("a stored choice in plain words (design note 2); an unknown one is shown as stored", () => {
