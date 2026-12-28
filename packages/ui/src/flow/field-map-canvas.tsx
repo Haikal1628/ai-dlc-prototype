@@ -31,6 +31,9 @@ function Canvas({ graph, selected, onSelect, onConnect, onRemove, readOnly }: Fi
   const gap = fit ? Math.max(32, Math.min(84, room - 2 * defaultTableWidth)) : 84;
   const tableWidth = fit ? Math.max(96, Math.min(defaultTableWidth, (room - gap) / 2)) : defaultTableWidth;
   const [moved, setMoved] = useState(() => new Map<string, XYPosition>());
+  // React Flow hides a table without a size and measures it once. The tables are built anew on every render, so the
+  // size it measured goes back in with them; without it a table could stay hidden.
+  const [sizes, setSizes] = useState(() => new Map<string, Table["measured"]>());
   const [sourceKey, setSourceKey] = useState<string | null>(null);
   const commands = useMemo(() => mappingCommands({ graph, onConnect, onRemove, readOnly }), [graph, onConnect, onRemove, readOnly]);
   const edges = useMemo(() => mapEdges(graph, selected), [graph, selected]);
@@ -42,7 +45,7 @@ function Canvas({ graph, selected, onSelect, onConnect, onRemove, readOnly }: Fi
     }
   }
   function table(id: string, position: XYPosition, data: Table["data"]): Table {
-    return { id, type: "table", data, position: moved.get(id) ?? position, width: tableWidth, dragHandle: ".map-table-heading", deletable: false };
+    return { id, type: "table", data, position: moved.get(id) ?? position, measured: sizes.get(id), width: tableWidth, dragHandle: ".map-table-heading", deletable: false };
   }
   let y = 0;
   const nodes: Table[] = [];
@@ -70,6 +73,12 @@ function Canvas({ graph, selected, onSelect, onConnect, onRemove, readOnly }: Fi
     <div ref={frame} className="field-map h-96 min-w-0 overflow-hidden rounded-lg border border-line bg-inset">
       <ReactFlow<Table> id={instanceId} nodes={nodes} edges={edges} nodeTypes={nodeTypes} defaultViewport={initialViewport} minZoom={minZoom} maxZoom={maximumZoom}
         onNodesChange={changes => {
+          const measured = changes.getByType("dimensions");
+          if (measured.length) setSizes(previous => {
+            const next = new Map(previous);
+            for (const change of measured) if (change.dimensions) next.set(change.id, change.dimensions);
+            return next;
+          });
           const positions = changes.getByType("position");
           if (positions.length) setMoved(previous => {
             const next = new Map(previous);
