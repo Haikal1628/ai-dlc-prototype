@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { git, gitRun, head, ORCHESTRATOR, PLAIN } from "./git";
+import { git, gitRun, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
 import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
 import { SCREENS_FILE } from "./screens";
@@ -87,13 +87,12 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     if (existsSync(i.killFile)) return await refuse("The kill switch is active: no change is applied.");
     if ((await head(dir)) !== i.base) return await refuse("The agent made a commit itself; only the Orchestrator commits.");
     await git(dir, "add", "-A");
-    const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames")).out.trim().split(/\r?\n/).filter(Boolean);
+    const rows = await lineCounts(dir, "--cached");
     let lines = 0;
     const files: string[] = [];
-    for (const row of rows) {
-      const [add, del, file] = row.split("\t") as [string, string, string];
+    for (const { path: file, added, removed } of rows) {
       files.push(file);
-      lines += (Number(add) || 0) + (Number(del) || 0);
+      lines += added + removed;
       if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
         return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       }
@@ -120,7 +119,7 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         const other = i.cfg.areas.find((a) => a.id !== i.area!.id && under(file, a.paths));
         return await refuse(other
           ? `The change touches the area ${other.name}, which this request is not for: ${file}.`
-          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.split("\t")[2]!).filter(mayWrite));
+          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.path).filter(mayWrite));
       }
     }
     if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
@@ -133,7 +132,6 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
 /** The Orchestrator commits what passed the gate (and its own run files) to the run branch. */
 export async function apply(dir: string, message: string): Promise<string> {
   await git(dir, "add", "-A");
-  const staged = (await git(dir, "diff", "--cached", "--name-only")).out.trim();
-  if (staged) await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", message);
+  if ((await names(dir, "diff", "--cached", "--name-only")).length) await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", message);
   return head(dir);
 }

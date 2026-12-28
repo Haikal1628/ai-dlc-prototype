@@ -34,6 +34,16 @@ describe("parts in the target repository (PRD 0.85, contract 0.79 §3.1)", () =>
     expect(await topFolders(dir, ["src/"])).toEqual(["src/admin/", "src/shop/"]);
   });
 
+  it("names a folder with an accent, a space or another script as it is, not the way git quotes it", async () => {
+    for (const d of ["résumé", "toko kue", "挨拶", "(shop)"]) {
+      mkdirSync(path.join(dir, "src", d));
+      writeFileSync(path.join(dir, "src", d, "a.ts"), "1");
+    }
+    g("add", "-A");
+    g("commit", "-q", "-m", "more");
+    expect((await topFolders(dir, ["src/"])).sort()).toEqual(["src/(shop)/", "src/admin/", "src/résumé/", "src/shop/", "src/toko kue/", "src/挨拶/"].sort());
+  });
+
   it("commits the areas on main, keeps the other settings, and a second write of the same areas changes nothing", async () => {
     const tip = g("rev-parse", "main");
     const w = await writeAreas(dir, AREAS, "Parts: Shop");

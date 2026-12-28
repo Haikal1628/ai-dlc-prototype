@@ -26,6 +26,7 @@ describe("screens.json, the states of a page QA has to see", () => {
     expect(why({ steps: [{ fill: "Name" }] })).toEqual(['Screen 1 "Two items" was left out: step 1 does not say what to put in "Name" ("with").']);
     expect(why({ steps: [{ click: "Add", fill: "Name", with: "x" }] })).toEqual(['Screen 1 "Two items" was left out: step 1 says more than one thing to do.']);
     expect(why({ steps: [{ press: "F5" }] })[0]).toContain('step 1 presses "F5"');
+    expect(bad({ page: "toko/café.html#/挨拶" }).problems).toEqual([]);
     expect(why({ page: "https://example.com/" })[0]).toContain("its page is not one of the project");
     expect(why({ page: "../other/index.html" })[0]).toContain("its page is not one of the project");
     expect(why({ steps: "click Add" })[0]).toContain("its steps are not a list");

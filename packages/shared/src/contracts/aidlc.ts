@@ -494,7 +494,8 @@ export type AidlcAwayDto = z.infer<typeof AidlcAwayDto>;
  * Parts (PRD 0.85; the engine's areas, contract 0.79 §3): the project's parts with their runs this week, how many
  * "Suggest again" are left, and the worker's write of them into the repository's `.aidlc/project.json` on main.
  */
-const partPath = z.string().trim().min(2).max(200).regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\/$/);
+/** A folder of the repository, in any language: it ends in a slash, and is written from the top of the repository. */
+const partPath = z.string().trim().min(2).max(200).regex(/^[^\p{Cc}\\/]+(\/[^\p{Cc}\\/]+)*\/$/u).refine(isRepoPath, "Write each folder from the top of the repository.");
 export const AidlcPartShape = z.object({ id: z.string(), name: z.string(), sentence: z.string(), paths: z.array(z.string()) });
 export type AidlcPartShape = z.infer<typeof AidlcPartShape>;
 export const AidlcPartsDto = z.object({

@@ -25,7 +25,7 @@ import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDe
 import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
-import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, ORCHESTRATOR, PLAIN } from "./git";
+import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
@@ -475,7 +475,7 @@ export class Engine {
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
-      const changed = (await git(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      const changed = (await names(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).filter((f) => !isRunFile(f));
       s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
@@ -670,8 +670,7 @@ export class Engine {
       if (why) {
         // Keep what was tried (files, lines, patch hash) for the Planner, not the diff itself (design ruling on E5.2c).
         await git(this.wd(s.run.id), "add", "-A");
-        const rows = (await git(this.wd(s.run.id), "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
-        const files = rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, lines: (Number(a) || 0) + (Number(d) || 0) }; });
+        const files = (await lineCounts(this.wd(s.run.id), "--cached", base)).map((f) => ({ path: f.path, lines: f.added + f.removed }));
         const patch = (await git(this.wd(s.run.id), "diff", ...PLAIN, "--cached", "--binary", "--no-renames", base)).out;
         await git(this.wd(s.run.id), "reset", "-q", "--hard", base);
         await git(this.wd(s.run.id), "clean", "-q", "-fd");
@@ -819,7 +818,7 @@ export class Engine {
       if (!rec?.base || isEnded(rec.run) || DEPLOY_STAGES.includes(rec.run.stage)) continue;
       const tip = `refs/heads/${branch(other)}`;
       if ((await gitRun(["rev-parse", "--verify", "--quiet", tip], this.o.dir)).exit !== 0) continue;
-      const changed = (await git(this.o.dir, "diff", "--name-only", "--no-renames", rec.base, tip)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      const changed = (await names(this.o.dir, "diff", "--name-only", "--no-renames", rec.base, tip)).filter((f) => !isRunFile(f));
       const theirs = new Set([...changed, ...plannedFiles(await this.planText(other))]);
       const files = mine.filter((f) => theirs.has(f));
       if (files.length) out.push({ run: other, files });
@@ -833,7 +832,7 @@ export class Engine {
    */
   private async lockedNamed(dir: string, cfg: ProjectConfig, base: string, own: string[], defaults: string[]): Promise<string[]> {
     if (!cfg.lockedPaths.length) return [];
-    const existing = (await git(dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter((f) => f && !own.includes(f));
+    const existing = (await names(dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).filter((f) => !own.includes(f));
     const texts = [...defaults, ...own.filter((f) => !cfg.lockedPaths.some((l) => f.startsWith(l))).map((f) => { try { return readFileSync(path.join(dir, f), "utf8"); } catch { return ""; } })].join("\n");
     return existing.filter((f) => texts.includes(f) || texts.includes(path.posix.basename(f)));
   }
@@ -869,19 +868,17 @@ export class Engine {
    */
   private async generated(dir: string, base: string, files: readonly string[]): Promise<{ files: string[]; lines: number }> {
     if (!files.length) return { files: [], lines: 0 };
-    const out = (await git(dir, "check-attr", `--source=${base}`, "linguist-generated", "--", ...files)).out;
-    const marked = new Set(out.split(/\r?\n/).flatMap((l) => { const m = /^(.*): linguist-generated: (set|true)$/.exec(l); return m ? [m[1]!] : []; }));
+    // Three words per file: its name, the attribute and what it is set to.
+    const said = ((await git(dir, "check-attr", "-z", `--source=${base}`, "linguist-generated", "--", ...files)).stdout ?? "").split("\0");
+    const marked = new Set(said.filter((_, i) => i % 3 === 0 && ["set", "true"].includes(said[i + 2]!)));
     const gen = files.filter((f) => marked.has(f) || LOCKFILES.includes(f.split("/").at(-1)!));
     if (!gen.length) return { files: [], lines: 0 };
-    const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
-    const lines = rows.reduce((n, row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return gen.includes(f) ? n + (Number(a) || 0) + (Number(d) || 0) : n; }, 0);
+    const lines = (await lineCounts(dir, "--cached", base)).reduce((n, f) => (gen.includes(f.path) ? n + f.added + f.removed : n), 0);
     return { files: gen, lines };
   }
   /** Lines added and removed per file of the run's change (code only: no run files under .aidlc/, the settings file counts); a binary file counts 0. */
   private async numstat(dir: string, base: string) {
-    const rows = (await git(dir, "diff", "--numstat", "--no-renames", `${base}..HEAD`)).out.trim().split(/\r?\n/).filter(Boolean);
-    return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
-      .filter((f) => !isRunFile(f.path));
+    return (await lineCounts(dir, `${base}..HEAD`)).filter((f) => !isRunFile(f.path));
   }
   private keptFile(id: number) { return path.join(this.o.home, "kept", `run-${id}.json`); }
   /** A refused change's allowed files, in the engine home (never in git) until the same agent has tried again. */
@@ -913,12 +910,12 @@ export class Engine {
   private dropKept(id: number) { rmSync(this.keptFile(id), { force: true }); }
   /** The locked acceptance tests the branch tracks. */
   private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
-    return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];
+    return cfg.lockedPaths.length ? names(dir, "ls-files", "--", ...cfg.lockedPaths) : [];
   }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
-    const d = this.wd(s.run.id), names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
-    const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
+    const d = this.wd(s.run.id), diff = (...a: string[]) => names(d, "diff", "--name-only", ...a);
+    const changed = (await diff(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
     const acceptance = await this.acceptance(d, cfg);
     return {
@@ -926,12 +923,12 @@ export class Engine {
       ci: s.lastCi,
       acceptanceTests: acceptance,
       // None since they were locked, and none that main already held (this run's own are new files).
-      lockedUnchanged: !cfg.lockedPaths.length || ((await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0
-        && (await names("--no-renames", "--diff-filter=a", `${s.base}..HEAD`, "--", ...cfg.lockedPaths)).length === 0),
+      lockedUnchanged: !cfg.lockedPaths.length || ((await diff(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0
+        && (await diff("--no-renames", "--diff-filter=a", `${s.base}..HEAD`, "--", ...cfg.lockedPaths)).length === 0),
       changedFiles: changed,
       testsChanged: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f)),
       builderTests: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f) && !cfg.lockedPaths.some((l) => f.startsWith(l))),
-      projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
+      projectConfigUnchanged: (await diff(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
       security: this.readSecurity(s.run.id),
@@ -1000,12 +997,12 @@ export class Engine {
       if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
         const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
-        const files = async (filter: string, ...paths: string[]) => (await git(this.wd(s.run.id), "diff", "--name-only", "--no-renames", `--diff-filter=${filter}`, from, old, "--", ...paths)).out.trim().split(/\r?\n/).filter(Boolean);
+        const files = (filter: string, ...paths: string[]) => names(this.wd(s.run.id), "diff", "--name-only", "--no-renames", `--diff-filter=${filter}`, from, old, "--", ...paths);
         const own = [...await files("AM", runDir(id)), ...(cfg.lockedPaths.length ? await files("A", ...cfg.lockedPaths) : [])];
         // Made beside the branch, which moves in one step once the files are in: cut off before that, it still has its plan.
         await git(this.wd(s.run.id), "checkout", "-q", "--detach", MAIN);
         if (own.length) {
-          await git(this.wd(s.run.id), "checkout", old, "--", ...own);
+          await git(this.wd(s.run.id), "checkout", old, "--", ...own.map((f) => `:(literal)${f}`));
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
         }
         await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id));
@@ -1063,7 +1060,7 @@ export class Engine {
       if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
       return;
     }
-    const changed = async (from: string, to: string) => (await git(this.wd(s.run.id), "diff", "--name-only", "--no-renames", from, to)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+    const changed = async (from: string, to: string) => (await names(this.wd(s.run.id), "diff", "--name-only", "--no-renames", from, to)).filter((f) => !isRunFile(f));
     // Synced before its event was saved (a crash between the sync's merge and the save): the tip is this run's own sync
     // commit, so the sync is recorded from it, never read as commits made after the approval.
     const [subject, parents] = (await git(this.wd(s.run.id), "log", "-1", "--format=%s%x00%P", tip)).out.trim().split("\0") as [string, string];
@@ -1084,9 +1081,10 @@ export class Engine {
     // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
     // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
     const latest = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
-    const trial = await gitRun(["merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
+    const trial = await gitRun(["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
+    const [tree, ...clashing] = (trial.stdout ?? "").split("\0") as [string, ...string[]];
     if (trial.exit === 1) {
-      const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
+      const files = clashing.filter(Boolean);
       s.run = mergeConflicted(s.run, files, now);
       return this.save(s, "merge conflict");
     }
@@ -1106,7 +1104,6 @@ export class Engine {
     }
     // The merge commit is made from the tree merge-tree wrote, without checking main out (other runs work in their own
     // folders meanwhile), and main moves only from the commit it was built on: a main that moved since is never overwritten.
-    const tree = trial.out.trim().split(/\r?\n/)[0]!;
     const merged = (await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit-tree", tree, "-p", latest, "-p", tip, "-m", `Merge run ${id}: ${s.run.title}`)).out.trim();
     await git(this.wd(s.run.id), "update-ref", "-m", `Merge run ${id}`, "refs/heads/main", merged, latest);
     await this.mainMoved(latest, merged);
@@ -1419,7 +1416,7 @@ export class Engine {
       if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
     }
     if (d === "g2" && r.stage === "verified" && r.reviewSha) {
-      const moved = (await git(this.wd(s.run.id), "diff", "--name-only", r.reviewSha, "HEAD")).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
+      const moved = (await names(this.wd(s.run.id), "diff", "--name-only", r.reviewSha, "HEAD")).filter((f) => !isRunFile(f));
       if (moved.length) throw new Error(`The code changed after QA judged it (${moved.join(", ")}). G2 is refused; the change must go through CI and QA again.`);
     }
   }

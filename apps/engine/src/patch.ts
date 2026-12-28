@@ -57,7 +57,7 @@ export async function patchesOf(
       continue;
     }
     if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
-    const diff = (await git(dir, "diff", ...PLAIN, base, "--", file)).stdout ?? "";
+    const diff = (await git(dir, "diff", ...PLAIN, base, "--", `:(literal)${file}`)).stdout ?? "";
     if (!diff.trim() || /^Binary files |^GIT binary patch/m.test(diff)) { out.push({ file }); continue; }
     shown++;
     out.push({ file, patch: capped(diff) });

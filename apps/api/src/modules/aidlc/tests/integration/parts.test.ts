@@ -76,6 +76,12 @@ describe("parts", () => {
     expect([overlap.status, (await json(overlap)).error.message]).toEqual([400, "Two parts share a folder: src/shop/admin/"]);
     const outside = await save("owen", [{ ...SHOP, paths: ["docs/"] }]);
     expect((await json(outside)).error.message).toBe("The part Shop pages and cart has a folder outside the app's code: docs/");
+    // A folder may have any name a repository can hold, but never a way out of the app's code.
+    for (const p of ["src/../docs/", "src//", "src/a", "src/a\\b/", "src/a\nb/"]) expect([p, (await save("owen", [{ ...SHOP, paths: [p] }])).status]).toEqual([p, 400]);
+    const named = await json(await save("owen", [{ ...SHOP, paths: ["src/résumé/", "src/(shop)/toko kue/"] }]));
+    expect(named.parts[0].paths).toEqual(["src/résumé/", "src/(shop)/toko kue/"]);
+    await save("owen", []);
+    await db.delete(activity).where(eq(activity.action, "aidlc.parts_save"));
     const ok = await json(await save("owen", [SHOP, STAFF]));
     expect(ok.parts.map((x: { id: string }) => x.id)).toEqual(["shop-pages-and-cart", "staff-dashboard"]);
     expect(ok.write.state).toBe("pending");

@@ -39,8 +39,8 @@ export async function readSettings(dir: string): Promise<RepoSettings | null> {
 export async function topFolders(dir: string, builderPaths: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   for (const b of builderPaths) {
-    const r = await git(dir, ["ls-tree", "-d", "--name-only", `refs/heads/main:${b}`]);
-    if (r.exit === 0) out.push(...r.out.split("\n").filter(Boolean).map((n) => `${b}${n}/`));
+    const r = await git(dir, ["ls-tree", "-z", "-d", "--name-only", `refs/heads/main:${b}`]); // -z: git quotes "résumé" else
+    if (r.exit === 0) out.push(...r.out.split("\0").filter(Boolean).map((n) => `${b}${n}/`));
   }
   return out;
 }

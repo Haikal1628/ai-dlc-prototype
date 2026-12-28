@@ -19,7 +19,7 @@ import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
-import { gitRun } from "./git";
+import { gitRun, names } from "./git";
 import { ENGINE_ROLES, type Agents } from "./agents";
 import { CAP_RANGE_CENTS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
@@ -274,8 +274,7 @@ const rule = (t: string) => console.log(`\n===== ${t} ${"=".repeat(Math.max(0, 7
 /** The run's own files on its branch (requirements, spec, design...), printed whole for the person to read at G1. */
 async function showPlan(project: string, id: number) {
   const b = `aidlc/run-${id}`;
-  const ls = await gitRun(["ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`], project);
-  for (const f of ls.exit === 0 ? ls.out.split(/\r?\n/).filter((x) => x.endsWith(".md")) : []) {
+  for (const f of (await names(project, "ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`).catch(() => [])).filter((x) => x.endsWith(".md"))) {
     rule(f);
     console.log((await gitRun(["show", `${b}:${f}`], project)).out.trimEnd());
   }

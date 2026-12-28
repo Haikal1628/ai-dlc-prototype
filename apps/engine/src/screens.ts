@@ -12,7 +12,7 @@ export const SCREEN_KEYS = ["Enter", "Escape", "Tab", "Space", "ArrowUp", "Arrow
 const ACTIONS = ["fill", "choose", "click", "press"] as const;
 
 /** A page of the project: `#...` on the first page, or a file such as `shop/index.html`, with a `#...` or `?...` of its own. */
-const PAGE = /^(?:[A-Za-z0-9_-][A-Za-z0-9_. -]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*\.html?(?:\?[^#\s]*)?)?(?:#\S*)?$/i;
+const PAGE = /^(?:[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*(?:\/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*)*\.html?(?:\?[^#\s]*)?)?(?:#\S*)?$/iu;
 const line = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x).replace(/\s+/g, " ").trim() : "");
 
 /** One step, or what is wrong with it. */

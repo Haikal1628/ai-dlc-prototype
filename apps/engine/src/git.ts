@@ -6,9 +6,9 @@ import { scrubbedEnv, sh, type Ran, type ShOptions } from "./proc";
  * What every git call of the engine sets, over the project's own config and the person's. No hook runs: one that refuses (a
  * linter before a commit) would stop every request, and one that changes files would change what was checked; a project's
  * checks are its `ci` commands. No signing, which may ask a person for a password. And a patch names its files with a/ and
- * b/, as the engine reads it.
+ * b/, as the engine reads it, an accented name as people write it.
  */
-const OWN = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "tag.gpgSign=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"]
+const OWN = ["core.quotePath=false", "core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false", "tag.gpgSign=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"]
   .flatMap((x) => ["-c", x]);
 /** A patch as git itself writes it, whatever program the person set to show or convert one. */
 export const PLAIN = ["--no-color", "--no-ext-diff", "--no-textconv"];
@@ -21,6 +21,19 @@ export async function git(dir: string, ...args: string[]): Promise<Ran> {
   const r = await gitRun(args, dir);
   if (r.exit !== 0) throw new Error(`git ${args.join(" ")} failed (${r.exit}): ${r.out.trim()}`);
   return r;
+}
+/**
+ * The file names a git command lists (`command` and its own options), each as it is on disk: git's ordinary output quotes a
+ * name with an accent, another script or a quote in it, and a list read from that names files that are not there.
+ */
+export const names = async (dir: string, command: "diff" | "ls-files" | "ls-tree", ...args: string[]): Promise<string[]> =>
+  ((await git(dir, command, "-z", ...args)).stdout ?? "").split("\0").filter(Boolean);
+/** Lines added and removed per file of a diff (`args`: what to compare); 0 for a binary file. */
+export async function lineCounts(dir: string, ...args: string[]): Promise<{ path: string; added: number; removed: number }[]> {
+  return (await names(dir, "diff", "--numstat", "--no-renames", ...args)).map((row) => {
+    const [added, removed, ...file] = row.split("\t") as [string, string, ...string[]];
+    return { path: file.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
+  });
 }
 export const head = async (dir: string) => (await git(dir, "rev-parse", "HEAD")).out.trim();
 /** The Orchestrator's own identity: every commit on a run branch is made by it, never by an agent. */

@@ -1176,7 +1176,11 @@ export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: n
 /** At most this many runs and files per run in a clash warning; the rest are counted in its text. */
 export const CLASH_MAX_RUNS = 10;
 export const CLASH_MAX_FILES = 20;
-const PATH_TOKEN = /(?<![\w/.:@-])(?:\.\/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)+)/g;
+/**
+ * A path as a plan writes one: letters of any language, and in a folder's or a file's name the brackets a web framework
+ * routes by (`app/(shop)/[id]/page.tsx`), only in pairs, so the ones around a path stay out of it.
+ */
+const PATH_TOKEN = /(?<![\p{L}\p{M}\p{N}_/.:@-])(?:\.\/)?([\p{L}\p{N}_-][\p{L}\p{M}\p{N}_.-]*(?:\/(?:[\p{L}\p{M}\p{N}_.@-]|\([\p{L}\p{M}\p{N}_.-]+\)|\[{1,2}[\p{L}\p{M}\p{N}_.-]+\]{1,2})+)+)/gu;
 /**
  * The repository files a plan names (its Goal Baseline and tasks.md; kontrak-agent-0.79 section 3.4 asks it to list them):
  * paths with a folder and a file extension, once each, in the order named. The run's own folder (.aidlc/) and folders are
@@ -1185,8 +1189,9 @@ const PATH_TOKEN = /(?<![\w/.:@-])(?:\.\/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-
 export function plannedFiles(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(PATH_TOKEN)) {
-    const f = m[1]!.replace(/\.+$/, "");
-    if (f.startsWith(".aidlc/") || !/\/[^/]*[A-Za-z0-9_-]\.[A-Za-z0-9]+$/.test(f) || out.includes(f)) continue;
+    // A note right after the name ("src/a.ts(new)") is none of it.
+    const f = m[1]!.replace(/(\.[A-Za-z0-9]+)(?:\([^/]*\)|\[[^/]*\])$/, "$1").replace(/\.+$/, "");
+    if (f.startsWith(".aidlc/") || !/\/[^/]*[\p{L}\p{M}\p{N}_\])-]\.[A-Za-z0-9]+$/u.test(f) || out.includes(f)) continue;
     out.push(f);
   }
   return out;

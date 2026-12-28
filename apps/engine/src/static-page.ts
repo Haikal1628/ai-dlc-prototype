@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { PreviewRead } from "@starterkit/shared/aidlc/deploy";
-import { git, gitRun } from "./git";
+import { git, gitRun, names } from "./git";
 
 /**
  * A run that made or changed a plain HTML page can be tried before the final approval without any settings (first real web
@@ -35,9 +35,8 @@ export function pickPage(tracked: readonly string[], changed: readonly string[])
 const indexAbove = (tracked: readonly string[], changed: readonly string[]) =>
   tracked.filter((p) => isIndex(p) && changed.some((f) => plain(f) && inside(f, path.posix.dirname(p)))).sort((x, y) => nearest(y, x))[0] ?? null;
 
-const listed = async (repo: string, ...a: string[]) => ((await git(repo, ...a)).stdout ?? "").split("\0").filter(Boolean);
-const trackedAt = (repo: string, sha: string) => listed(repo, "ls-tree", "-r", "-z", "--name-only", sha);
-const changedIn = (repo: string, base: string, sha: string) => listed(repo, "diff", "-z", "--name-only", base, sha);
+const trackedAt = (repo: string, sha: string) => names(repo, "ls-tree", "-r", "--name-only", sha);
+const changedIn = (repo: string, base: string, sha: string) => names(repo, "diff", "--name-only", base, sha);
 const textAt = async (repo: string, sha: string, f: string) => (await git(repo, "show", `${sha}:${f}`)).stdout ?? "";
 
 export async function staticPageOf(repo: string, base: string, sha: string): Promise<string | null> {
