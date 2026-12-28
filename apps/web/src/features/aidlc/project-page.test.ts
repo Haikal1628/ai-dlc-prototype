@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { APP_ADMIN_CAPS } from "@starterkit/shared/aidlc/app-admin";
 import { STAGES } from "@starterkit/shared/aidlc/run";
-import { awayBody, BOARD, lendable, permissionCell, permissionsBody, projectList, projectTab, projectView, yourRoles } from "./project-page";
+import { AIDLC_ROLE_PERMS } from "@starterkit/shared/aidlc/space-roles";
+import { awayBody, BOARD, lendable, managesMembers, permissionCell, permissionsBody, projectList, projectTab, projectView, yourRoles } from "./project-page";
 import { getT } from "./i18n";
 
 describe("the project page (PRD 12.4 Project)", () => {
@@ -83,6 +85,18 @@ describe("a Member's two permissions on the Members tab (PRD 4.3, 1.18)", () => 
     expect(permissionsBody(on, { canRequest: false, canApproveOwn: true })).toEqual({ canRequest: false });
     expect(permissionsBody(on, off)).toEqual({ canRequest: false, canApproveOwn: false });
     expect(permissionsBody(off, off)).toBeNull();
+  });
+});
+
+describe("who manages a project's members (PRD 4.3)", () => {
+  it("a Product Owner by member.manage, the app's Admin by aidlc.members, a Member never", () => {
+    expect(managesMembers(AIDLC_ROLE_PERMS.aidlc_owner)).toBe(true);
+    expect(managesMembers(APP_ADMIN_CAPS)).toBe(true);
+    expect(managesMembers(AIDLC_ROLE_PERMS.aidlc_member)).toBe(false);
+    expect(managesMembers([])).toBe(false);
+  });
+  it("the Admin's covers everyone but themselves (the API refuses it: a row of their own would bring the space's settings)", () => {
+    expect([managesMembers(APP_ADMIN_CAPS, true), managesMembers(AIDLC_ROLE_PERMS.aidlc_owner, true)]).toEqual([false, true]);
   });
 });
 

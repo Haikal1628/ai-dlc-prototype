@@ -87,6 +87,13 @@ export function permissionsBody(before: MemberPermissions, after: MemberPermissi
   return Object.keys(b).length ? b : null;
 }
 
+/**
+ * Whether the viewer adds, changes and removes the project's members (PRD 4.3): a Product Owner by member.manage, the
+ * app's Admin by aidlc.members. The Admin's never covers themselves (`own`): the API refuses it, since a row of their own
+ * would bring the space's settings (apps/api spaces/delegation.ts).
+ */
+export const managesMembers = (can: readonly string[], own = false): boolean => can.includes("member.manage") || (!own && can.includes("aidlc.members"));
+
 /** The viewer's roles in a project, each word once; a project they reach with no role of their own reads Member. */
 export const yourRoles = (t: T, roles: readonly string[]): string =>
   [...new Set(roles.map((r) => t(`projectRole.${r as ProjectRole}`)))].join(", ") || t("projects.member");
