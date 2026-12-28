@@ -124,3 +124,11 @@ describe("actions", () => {
     expect(made).toEqual(DETAIL);
   });
 });
+
+describe("how often a page asks again about the live app", () => {
+  it("soon while a switch is on its way, often while a key is missing, else once a minute", () => {
+    const off = { by: "ana", at: 1, reason: "x" };
+    expect([hooks.liveEvery(off, null), hooks.liveEvery(null, { why: "off" }), hooks.liveEvery(null, { why: "key" }), hooks.liveEvery(null, { why: "failed" }), hooks.liveEvery(null, { why: null }), hooks.liveEvery(off, { why: "off" })])
+      .toEqual([3_000, 3_000, 10_000, 60_000, 60_000, 60_000]);
+  });
+});

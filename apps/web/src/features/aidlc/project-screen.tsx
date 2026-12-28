@@ -30,6 +30,7 @@ const ProjectMembers = dynamic(() => import("./project-members").then((m) => m.P
 const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.ProjectParts), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectCode = dynamic(() => import("./project-care").then((m) => m.ProjectCode), { ssr: false, loading: () => <LazyShape h={220} /> });
+const DeployKeys = dynamic(() => import("./project-deploy-keys").then((m) => m.DeployKeys), { ssr: false, loading: () => <LazyShape h={220} /> });
 const LiveAppLine = dynamic(() => import("./components/live-app-line").then((m) => m.LiveAppLine), { ssr: false });
 const ProjectCareDialog = dynamic(() => import("./project-care").then((m) => m.ProjectCareDialog), { ssr: false });
 import type { CareAction } from "./project-care";
@@ -184,6 +185,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
         {tab === "parts" && <ProjectParts space={space} name={p.name} edit={!archived && can.includes("aidlc.parts") && p.setup.state === "ready"} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
         {/* Before the rules: their Save bar stays at the foot of the window and saves the rules only. */}
         {tab === "settings" && p.setup.state === "ready" && <ProjectCode space={space} project={p} githubPush={home?.githubPush ?? false} />}
+        {tab === "settings" && p.setup.state === "ready" && <DeployKeys space={space} project={p} />}
         {tab === "settings" && <ProjectSettings space={space} project={p} />}
       </ChunkBoundary>}
     </div>

@@ -30,8 +30,11 @@ export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
   return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const a = x.state.data?.liveApp; return a ? liveEvery(a.off, a.check) : false; } });
 }
-/** The live version's state changes without a change of a request, which is all the stream tells of; soon after a person turned it off or on. */
-const liveEvery = (...at: Parameters<typeof liveMoving>) => (liveMoving(...at) ? LIVE_LOOK_MS / 10 : LIVE_LOOK_MS * 2);
+/**
+ * The live version's state changes without a change of a request, which is all the stream tells of: asked soon after a person
+ * turned it off or on, and often while it waits for a deploy key, since the worker starts it seconds after that is filled in.
+ */
+export const liveEvery = (...at: Parameters<typeof liveMoving>) => (liveMoving(...at) ? LIVE_LOOK_MS / 10 : at[1]?.why === "key" ? LIVE_LOOK_MS / 3 : LIVE_LOOK_MS * 2);
 
 /** Turn the project's live app off, with a reason, or on again (PRD 8.6); every AI-DLC read is then asked again. */
 export function useLiveSwitch(space: string) {

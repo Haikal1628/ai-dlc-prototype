@@ -8,7 +8,7 @@ import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, syst
 import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
-import { homeSecrets, readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { homeSecrets, readPreviewSlot, type Secrets, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
 import { checkLive } from "@starterkit/engine/src/live-watch";
 import { withMergeLock } from "@starterkit/engine/src/lock";
@@ -33,6 +33,7 @@ import { PgRunStore } from "./store";
 import { watchFor } from "./watch";
 import { liveHandlers, liveWatch, type Look } from "./live-watch";
 import { activitySink } from "./activity";
+import { deployKeyValues } from "./deploy-keys";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
@@ -85,6 +86,8 @@ export const engineHome = (projectId: string, number: number) => path.join(tmpdi
 export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
+/** The deploy keys as the engine asks for them: what an Admin filled in (`deploy-keys.ts`), else the file on this computer. */
+const secretsOf = (home: string, keys: Map<string, string>): Secrets => (name) => keys.get(name) ?? homeSecrets(home)(name);
 /** Which two ports of this computer each project's app has: one folder for all of them, beside the projects' own. */
 export const portsHome = (projectId: string) => ({ dir: path.join(path.dirname(deployHome(projectId)), "ports"), project: projectId });
 
@@ -461,6 +464,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     const [x] = await tx.select({ seq: r.seq, killedAt: p.killedAt }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(eq(r.id, runId));
     return !x || Boolean(x.killedAt) || store.movedOn(run.number, x.seq) || Boolean(await orgKilled(tx));
   }, on);
+  // Read for a deploy step only: no agent's step has a key anywhere near it.
+  const keys = isDeployEffect(applying) ? await withSpace(at, (tx) => deployKeyValues(tx, project.id), on) : new Map<string, string>();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -471,7 +476,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
-    onPrepared: copyAttached, signal: cut.signal,
+    onPrepared: copyAttached, signal: cut.signal, secrets: secretsOf(deployHome(project.id), keys),
   });
   const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
   // A release or a rollback has production to itself: the watch may be starting the version that goes (`live-watch.ts`).
@@ -506,7 +511,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
 }
 
 /** The worker's loop over the live apps (`live-watch.ts`), with the engine's look; returns stop. */
-const look: Look = (x) => checkLive({ ...x, secrets: homeSecrets(x.home), now: Date.now });
+const look: Look = ({ keys, ...x }) => checkLive({ ...x, secrets: secretsOf(x.home, keys), now: Date.now });
 export const startLiveWatch = (on: typeof db) => liveWatch(on, look);
 
 /** The minute's sweep (`aidlc.start`): the runs sent while AI was stopped start once both switches are off (`wakeWaiting`). */

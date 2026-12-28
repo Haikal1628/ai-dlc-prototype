@@ -14,6 +14,7 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { allProjectSpaces } from "./app-admin";
+import { deployKeyValues } from "./deploy-keys";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, deployHome, inSpace, liveSlot, manager, projectDto, projectRow, reposRoot } from "./service";
@@ -25,7 +26,7 @@ import { APP_ROOT, deployHome, inSpace, liveSlot, manager, projectDto, projectRo
  * `switchLive`, and the worker looks at that one right away (`aidlc.live`): the API never stops or starts a program.
  * The look itself is the engine's (`checkLive`), handed over by the one file that imports the engine (`worker.ts`).
  */
-export type Look = (x: { repo: string; home: string; off: boolean; was: LiveCheck | null; signal: AbortSignal }) => Promise<LiveCheck | null>;
+export type Look = (x: { repo: string; home: string; keys: Map<string, string>; off: boolean; was: LiveCheck | null; signal: AbortSignal }) => Promise<LiveCheck | null>;
 /** What stays the same is written this often, so the page can say when it was last looked at. */
 const WRITE_MS = LIVE_LOOK_MS * 2 - 5_000;
 const failedOnce = new Set<string>();
@@ -58,11 +59,11 @@ async function one(on: typeof db, x: { id: string; spaceId: string; repoPath: st
   if (!existsSync(path.join(home, "deploy", "production.json"))) return true;
   // The step that releases or rolls back holds the same lock (`worker.ts`): never both at once.
   return (await trySessionLock(on.$client, "aidlcProduction", x.id, async () => {
-    const [busy, row] = await withSpace(at, async (tx) => [await changesProduction(tx, x.id), (await tx.select({ was: p.liveCheck, off: p.liveOff }).from(p).where(eq(p.id, x.id)))[0]] as const, on);
+    const [busy, row, keys] = await withSpace(at, async (tx) => [await changesProduction(tx, x.id), (await tx.select({ was: p.liveCheck, off: p.liveOff }).from(p).where(eq(p.id, x.id)))[0], await deployKeyValues(tx, x.id)] as const, on);
     const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
     // Deleted since it was read: its app is off already (`deleteProject`), and nothing of it is touched.
     if (busy || !row || "problem" in repo) return;
-    const { was } = row, now = await look({ repo: repo.path, home, off: row.off !== null, was, signal });
+    const { was } = row, now = await look({ repo: repo.path, home, keys, off: row.off !== null, was, signal });
     if (now && was && now.at - was.at < WRITE_MS && isDeepStrictEqual({ ...now, at: 0 }, { ...was, at: 0 })) return;
     if (now === null && was === null) return;
     await withSpace(at, (tx) => tx.update(p).set({ liveCheck: now }).where(eq(p.id, x.id)), on);

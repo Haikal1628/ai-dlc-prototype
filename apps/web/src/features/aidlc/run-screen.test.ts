@@ -258,6 +258,17 @@ describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
   }, 60_000);
 });
 
+describe("a release that stopped for its deploy settings (kontrak G3 section 8)", () => {
+  it.each([[false, `/aidlc/projects/${P}?tab=settings#deploy-keys`], [true, undefined]] as const)("a key that is set (%s) or not decides whether the card leads to the keys", async (set, href) => {
+    const readiness = { config: true, secrets: [{ name: "SHOP_TOKEN", set }], problem: null };
+    shown = { ...run, stage: "parked", parkCause: "deployNotReady", from: "staging", at: T0 + 10,
+      log: [...run.log, { actor: "Orchestrator", title: "Deploy readiness checked", text: "x", at: T0 + 9, readiness }] } as unknown as RunState;
+    await open("");
+    await settle(() => expect(document.querySelector('[data-slot="decision-card"]')).toBeTruthy());
+    expect([...document.querySelectorAll("#decision a")].find((a) => a.textContent === "Open deploy keys")?.getAttribute("href") ?? undefined).toBe(href);
+  }, 60_000);
+});
+
 describe("the run page's first paint", () => {
   it("the decision card and the Flow tab's steps are in the server's HTML, and hydrating asks for nothing", async () => {
     const { server, wrong } = await open("");

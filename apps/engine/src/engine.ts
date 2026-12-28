@@ -107,7 +107,7 @@ export interface EngineOptions {
    * A caller with several projects gives them one folder, so no two write the same port into their deploy settings.
    */
   ports?: PortsFolder;
-  /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person. */
+  /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person; the worker puts the ones kept on the project's Settings before it. */
   secrets?: Secrets;
   /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
   deployPollMs?: number;

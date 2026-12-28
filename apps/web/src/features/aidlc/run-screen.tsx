@@ -256,6 +256,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const working = mode === "live" && queued === undefined;
   const atWork = working && events && !gate && !ended ? turnOf(run) : null;
   const source = project.data?.setup.sentTo, onward = d.liveCheck?.ok === false ? null : personNext(run, source, clockNow);
+  const keysHref = project.data && `/aidlc/projects/${project.data.id}?tab=settings#deploy-keys`;
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
@@ -351,10 +352,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run, policy))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
+          {/* The one who decides is the one who fills them in (kontrak G3 section 6). */}
+          {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} keysHref={keysHref} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {

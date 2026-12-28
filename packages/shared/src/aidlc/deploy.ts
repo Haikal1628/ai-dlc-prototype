@@ -56,6 +56,10 @@ const RESERVED_SECRET = new RegExp(`^(${[
 ].join("|")})$`);
 const MAX_MS = 3_600_000, MAX_CHECKS = 10_000, MAX_PROBLEM = 300;
 const FILE = ".aidlc/project.json";
+/** A deploy key's value: under 4 characters it could not be hidden in a deploy command's output (the engine's `mask`). */
+export const DEPLOY_KEY_MIN = 4, DEPLOY_KEY_MAX = 8000;
+/** Whether a deploy key may have this name: the same rule the settings are read with. */
+export const deployKeyName = (name: string): boolean => SECRET_NAME.test(name) && !RESERVED_SECRET.test(name);
 
 class Problem extends Error {}
 const fail = (key: string, why: string): never => { throw new Problem(`${FILE}: deploy${key ? `.${key}` : ""} ${why}`); };

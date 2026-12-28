@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useId, useState } from "react";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { BlockedButton, Field, Panel } from "@starterkit/ui/ds";
@@ -24,8 +25,8 @@ import { agoText } from "./status-line";
  * `off`: who turned it off. `onSwitch`: the viewer may turn it off, with a reason, or on again; the worker does it.
  * While the rollback runs, the panel says so and nothing can be pressed.
  */
-export function InProduction({ run, check = null, off = null, onSwitch, blocked, busy, problem, replacedBy = null, released = null, onRollback }: {
-  run: RunState; check?: LiveSeen | null; off?: LiveOffSeen | null; onSwitch?: (on: boolean, reason: string) => Promise<unknown>; blocked: string | null; busy: boolean; problem: string | null;
+export function InProduction({ run, check = null, off = null, onSwitch, keysHref, blocked, busy, problem, replacedBy = null, released = null, onRollback }: {
+  run: RunState; check?: LiveSeen | null; off?: LiveOffSeen | null; onSwitch?: (on: boolean, reason: string) => Promise<unknown>; /** Where the project's deploy keys are. */ keysHref?: string; blocked: string | null; busy: boolean; problem: string | null;
   /** A newer release is in production now: this run's version is no longer live, and nothing here acts on production. */
   replacedBy?: number | null;
   /** The release command and the version it replaced (PRD 8.6), once the events are read. */
@@ -61,6 +62,7 @@ export function InProduction({ run, check = null, off = null, onSwitch, blocked,
         </p>
         {seen?.reason && <p data-slot="live-reason" className="m-0 text-body-sm break-words text-fg">{t("liveNow.reason", { reason: seen.reason })}</p>}
         {seen?.help && <p data-slot="live-help" className="m-0 text-body-sm text-fg-2">{seen.help}</p>}
+        {seen?.bad && check?.why === "key" && onSwitch && keysHref && <Link href={keysHref} className="text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         {seen?.detail && <p data-slot="live-detail" className="m-0 font-mono text-body-sm break-words text-fg-3">{seen.detail}</p>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-fg-2">
           {sha && <span className="font-mono text-fg-3">{sha.slice(0, 12)}</span>}

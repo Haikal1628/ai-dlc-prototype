@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
+import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
 import { LIVE_WHY } from "../aidlc/live-check";
 import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -70,6 +71,31 @@ export const LiveAppBody = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal(true) }),
 ]);
 export type LiveAppBody = z.infer<typeof LiveAppBody>;
+/** Fill in or replace one deploy key, or remove it (null). The value is never answered, logged or kept in the activity log. */
+export const DeployKeyBody = z.strictObject({
+  name: z.string().refine(deployKeyName, "Use the name the deploy settings give the key."),
+  value: z.string().trim().min(DEPLOY_KEY_MIN, `A deploy key has at least ${DEPLOY_KEY_MIN} characters.`).max(DEPLOY_KEY_MAX, `A deploy key has at most ${DEPLOY_KEY_MAX} characters.`)
+    .refine((v) => !v.includes("\0"), "A deploy key can't hold a null character.").nullable(),
+});
+export type DeployKeyBody = z.infer<typeof DeployKeyBody>;
+/** The project's deploy keys by name (kontrak G3 section 6), never a value. */
+export const DeployKeysDto = z.object({
+  /** The deploy settings on main: there and valid, there but not valid, not there, or their folder can't be read. */
+  settings: z.enum(["ok", "broken", "none", "unreadable"]),
+  keys: z.array(z.object({
+    name: z.string(),
+    /** The settings on main name it; no: only kept, an earlier version may still use it in a rollback. */
+    needed: z.boolean(),
+    /** Where its value is: filled in here, in the file on the server, or nowhere (also one that can't be decrypted any more). */
+    from: z.enum(["app", "file"]).nullable(),
+    at: z.string().nullable(), byName: z.string().nullable(),
+  })),
+  /** The requests that stopped because the deploy was not ready, the oldest first. */
+  waiting: z.array(z.object({ id: z.uuid(), number: z.int() })),
+  /** The caller may fill them in: the app's Admin. */
+  mayEdit: z.boolean(),
+});
+export type DeployKeysDto = z.infer<typeof DeployKeysDto>;
 /** Delete project (PRD 1.31): the project's name, typed, so it is never deleted by a slip. */
 export const DeleteAidlcProjectBody = z.strictObject({ name: z.string().max(200) });
 export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;

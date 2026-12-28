@@ -946,7 +946,7 @@ function listProjects(projects: readonly Project[], members: TeamList): ListProj
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The display names of these user ids (a requester is a user id in the API; anything else has none). */
-async function namesOf(tx: InTx, ids: readonly string[]): Promise<Map<string, string>> {
+export async function namesOf(tx: InTx, ids: readonly string[]): Promise<Map<string, string>> {
   const valid = [...new Set(ids.filter((x) => UUID.test(x)))];
   if (!valid.length) return new Map();
   return new Map((await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, valid))).map((u) => [u.id, u.name] as const));

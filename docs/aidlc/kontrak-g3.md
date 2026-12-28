@@ -85,6 +85,11 @@ the agents' limits stay, and there is no replan (the change is in main). Close e
 ```
 - Staging health must be http://127.0.0.1; anything else is refused when the config is read.
 - `secrets` are names only; values come from the engine's secret store, never the repo, never a log.
+  The app's Admin fills them in on the project's Settings (28 Dec 2026, PRD 1.33; `modules/aidlc/deploy-keys.ts`): kept
+  encrypted, never shown again, read by the worker only, for a deploy step or to start the live app. The project's Product
+  Owner sees which are set.
+  `<deploy home>/deploy/secrets.json`, filled in by hand, still counts for a key the page holds no value of. The live app
+  uses a new value from its next start; one that is down for want of a key is started within seconds.
 - Parsed and validated in shared (`deployOf`), so the web can show "No deploy set up" with the same rules.
 - The engine starts a server on this computer with the port and address of its health URL in `PORT` and `HOST`; the app
   listens there and nowhere else.
@@ -158,7 +163,7 @@ Step 3 (API and web, 18 Dec 2026):
   latest release: 409 with the live run's number otherwise, `notLatestRelease` in `viewer.blocked`).
 - Migration `0041_aidlc_g3.sql`.
 - The worker gives each project a deploy home `<repos root>/.aidlc-deploy/<projectId>`. Its `deploy/secrets.json` is
-  filled in by a person.
+  filled in by a person (since 28 Dec 2026 the Settings page does this, section 6).
 - The worker finishes a deploy step under way whatever the kill switch says, and wakes a queued run when the test server
   frees.
 - Web: the G3 Decision card with "Ready to release" (settings, keys n/n, test server health and its address to open),

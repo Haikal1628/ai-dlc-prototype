@@ -407,6 +407,13 @@
       "when": 1798424841935,
       "tag": "0058_aidlc_live_off",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798426153826,
+      "tag": "0059_aidlc_deploy_keys",
+      "breakpoints": true
     }
   ]
 }

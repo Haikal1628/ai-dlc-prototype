@@ -507,8 +507,13 @@ const PASSWORD_HOME = `${UI}ui/password-input.tsx`;
 const RAW_PASSWORD = /\btype=(?:"password"|'password'|\{[^}]*["']password["'][^}]*\})/;
 const passwordFieldViolations = (fs: F[]) => fs.filter(({ r, src }) => r !== PASSWORD_HOME && r.endsWith(".tsx") && RAW_PASSWORD.test(strip(src)))
   .map(({ r }) => `${r}: a raw password input; use PasswordInput`);
+/**
+ * Fields for a key another system gave, not a person's password: nothing here sets its requirements. They say "new-password"
+ * because a browser fills the person's own saved password into a password field that says "off".
+ */
+const KEY_FIELDS = new Set([`${WEB}features/aidlc/project-deploy-keys.tsx`]);
 /** A new-password field lists its requirements while the user types (PasswordChecks + passwordChecks()). */
-const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
+const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && !KEY_FIELDS.has(r) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
   .map(({ r }) => `${r}: a new-password field without PasswordChecks`);
 
 /**
@@ -581,6 +586,8 @@ describe("architecture", () => {
   it("password fields are PasswordInput; a new-password field shows PasswordChecks", () => {
     expect(passwordFieldViolations(files)).toEqual([]);
     expect(newPasswordViolations(files)).toEqual([]);
+    // An exception that no longer has such a field goes.
+    expect([...KEY_FIELDS].filter((r) => !files.some((x) => x.r === r && x.src.includes('autoComplete="new-password"')))).toEqual([]);
   });
 
   it("apps/web writes no UTC offset or zone label (APP_UTC_OFFSET_SEC, APP_TIME_ZONE_LABEL, formatDate…)", () => {

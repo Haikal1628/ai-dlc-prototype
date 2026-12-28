@@ -298,6 +298,28 @@ export const aidlcProjectCreators = pgTable("aidlc_project_creators", {
 });
 
 /**
+ * The keys a project's releases need (kontrak G3 section 6), filled in by the app's Admin: `value_enc` = encryptSecret(the
+ * value, AAD `deployKeyAad`). Only the worker reads a value, for a deploy step; no answer, log or activity entry holds one.
+ */
+export const aidlcDeployKeys = pgTable(
+  "aidlc_deploy_keys",
+  {
+    spaceId: space(),
+    projectId: uuid("project_id").notNull(),
+    name: text("name").notNull(),
+    valueEnc: text("value_enc").notNull(),
+    setBy: uuid("set_by").notNull(),
+    setAt: time("set_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "aidlc_deploy_keys_pkey", columns: [t.projectId, t.name] }),
+    foreignKey({ name: "aidlc_deploy_keys_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    check("aidlc_deploy_keys_name", sql`${t.name} ~ '^[A-Z_][A-Z0-9_]{0,63}$'`),
+  ],
+);
+export const deployKeyAad = (projectId: string, name: string) => `aidlc:${projectId}:deploy_key:${name}`;
+
+/**
  * Q17 (PRD 1.18): a Member's two permissions in a space, set by the project's Product Owner or the app's Admin. No row
  * means both on, the default for a new Member. Read beside the member's aidlc_member row; a row for someone who is not a
  * Member changes nothing.

@@ -128,6 +128,16 @@ describe("In production (kontrak G3 section 3)", () => {
     expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("one that is down for want of a key leads whoever manages the project to the keys", async () => {
+    const why = { check: seen({ ok: false, why: "key", detail: "SHOP_TOKEN" }), keysHref: "/aidlc/projects/p?tab=settings#deploy-keys" };
+    expect((await mount(why)).textContent).not.toContain("Open deploy keys");
+    await act(async () => root!.unmount());
+    const el = await mount({ ...why, onSwitch: vi.fn() });
+    expect([...el.querySelectorAll("a")].find((a) => a.textContent === "Open deploy keys")!.getAttribute("href")).toBe(why.keysHref);
+    await act(async () => root!.unmount());
+    expect((await mount({ ...why, check: seen({}), onSwitch: vi.fn() })).textContent).not.toContain("Open deploy keys");
+  });
+
   it("the dialog refuses without a reason and keeps a refused request open with the reason typed", async () => {
     const onRollback = vi.fn().mockRejectedValueOnce(new Error("The rollback was not asked for.")).mockResolvedValue(true);
     await mount({ onRollback });
