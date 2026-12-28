@@ -15,6 +15,7 @@ import { api, errorText } from "@/lib/client/api";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { failedField, locationShown, whereMade } from "./new-project-model";
+import { useGiveBack } from "./use-give-back";
 
 type Where = "empty" | "existing";
 /** A GitHub address of the one owner this computer's sign-in sends to (letter case aside, as GitHub). */
@@ -48,6 +49,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
   const id = useId();
   const qc = useQueryClient();
   const router = useRouter();
+  const giveBack = useGiveBack();
   const [name, setName] = useState("");
   const [where, setWhere] = useState<Where>("empty");
   const [location, setLocation] = useState("");
@@ -94,7 +96,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-160">
+      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-160" onCloseAutoFocus={giveBack}>
         <form noValidate className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <DialogHeader className="shrink-0">
             <DialogTitle>{t("newProject.title")}</DialogTitle>
