@@ -235,7 +235,7 @@ export function SearchCombobox(props: Single | Multiple) {
               </span>
             );
         })}
-        <input ref={inputRef} id={id} role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+        <input ref={inputRef} id={id} role="combobox" data-closes-list="" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy} aria-required={props["aria-required"]}
           disabled={disabled} autoComplete="off" placeholder={multiple && chosen.length ? undefined : placeholder} value={text}
           onChange={(e) => { setText(e.target.value); setTyping(true); if (!open) show(true); else setActive(0); }}

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ComboOption, Combobox, filterOptions, nextEnabled } from "./combobox";
 import { CommandCombobox } from "./combobox-command";
+import { Command, CommandInput, CommandList } from "../ui/command";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,6 +110,14 @@ describe("Combobox in a dialog: Esc", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(input().value).toBe("ba");
     await esc();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+  it("closes the command palette at once: its list is the dialog itself, not one the field opened", async () => {
+    const onOpenChange = vi.fn();
+    await mount(h(Dialog, { open: true, onOpenChange }, h(DialogContent, { "aria-describedby": undefined }, h(DialogTitle, null, "Go to a page"),
+      h(Command, null, h(CommandInput, { placeholder: "Search" }), h(CommandList)))));
+    expect(input().getAttribute("role")).toBe("combobox");
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
