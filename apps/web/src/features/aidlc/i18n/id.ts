@@ -1133,6 +1133,7 @@ export const id: Record<keyof typeof en, string> = {
   "title.changeRefused": "Perubahan ditolak",
   "title.gateFailed": "Pemeriksaan perubahan gagal",
   "title.stepCostStopped": "Langkah berhenti di batas biayanya",
+  "title.stepUnanswered": "Langkah berakhir tanpa jawaban",
   "title.areaMissing": "Bagian tidak ditemukan",
   "title.planAlsoChanges": "Rencana mengubah bagian lain",
   "title.sharedTouched": "Menyentuh kode bersama",

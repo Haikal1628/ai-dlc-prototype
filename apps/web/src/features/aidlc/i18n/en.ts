@@ -429,6 +429,7 @@ export const en = {
   "title.changeRefused": "Change refused",
   "title.gateFailed": "Change check failed",
   "title.stepCostStopped": "Step stopped at its cost limit",
+  "title.stepUnanswered": "Step ended without an answer",
   "title.areaMissing": "Part not found",
   "title.planAlsoChanges": "Plan changes another part",
   "title.sharedTouched": "Touches shared code",

@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import { StepCostLimit, type AgentInput, type Agents, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
+import { CallFailed, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
@@ -263,7 +263,7 @@ export function agentWatcher(dir: string, qa?: { attempt: number; count: number 
     return [];
   };
 }
-interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
+interface Called { ok: boolean; meter: CallMeter; structured: unknown; message: string; effort: string }
 
 function parseOut(r: Ran): Record<string, unknown> | null {
   const text = (r.stdout ?? r.out).trim();
@@ -328,21 +328,23 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     }
     // Cut off by a person: no answer to judge in any role (QA's would read as inconclusive).
     if (r.stopped === "asked") throw new Error(`${ACTOR[role]} run was stopped by a person.`);
-    const j = parseOut(r);
+    const j = parseOut(r), ms = num(j?.duration_ms) || r.ms;
+    // Only the CLI's own last line says what the call cost: one cut off at its time limit, or that crashed, never wrote it.
+    const meter: CallMeter = typeof j?.total_cost_usd === "number" ? { cost: num(j.total_cost_usd), ms } : { cost: 0, ms, lost: true };
     // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
-    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit({ cost: num(j.total_cost_usd), ms: num(j.duration_ms) || r.ms }, l.usd);
+    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit(meter, l.usd);
     const message = typeof j?.result === "string" && j.result ? j.result
       : r.stopped ? `it was still running after ${l.minutes} minutes` : r.out.trim().slice(-500) || `exit ${r.exit}`;
-    return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
+    return { ok: r.exit === 0 && !!j && j.is_error !== true, meter, structured: j?.structured_output, message, effort };
   }
   async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
-    if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
+    if (!c.ok || !c.structured || typeof c.structured !== "object") throw new CallFailed(`${ACTOR[role]} run ended without an answer: ${c.message}`, c.meter);
     const s = c.structured as Record<string, unknown>;
     const question = asQuestion(s.question);
     const strings = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === "string" && d.trim() !== "") : []);
     const defaults = strings(s.defaults), departures = strings(s.departures);
-    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
+    return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
   const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
@@ -362,19 +364,19 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const c = await call("security", i, SECURITY_SCHEMA);
       const findings = c.ok ? parseSecurity(c.structured) : null;
       // Fail closed: an answer that is missing or off the schema is not "no finding"; the run parks for a person.
-      if (!findings) throw new Error(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`);
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, findings };
+      if (!findings) throw new CallFailed(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`, c.meter);
+      return { meter: c.meter, effort: c.effort, findings };
     },
     async planCheck(i): Promise<PlanCheckOut> {
       const c = await call("planCheck", i, PLAN_CHECK_SCHEMA);
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, check: c.ok ? planCheckOf(c.structured) : null };
+      return { meter: c.meter, effort: c.effort, check: c.ok ? planCheckOf(c.structured) : null };
     },
     async qa(i): Promise<QaOut> {
       const c = await call("qa", i, QA_SCHEMA);
       const a = c.ok ? parseQa(c.structured) : null;
-      if (a) return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...a };
+      if (a) return { meter: c.meter, effort: c.effort, ...a };
       const none: Finding[] = [{ criterion: "QA output", met: false, evidence: c.ok ? "The answer did not match the verdict schema." : `QA did not finish: ${c.message}` }];
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
+      return { meter: c.meter, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
     },
   };
 }

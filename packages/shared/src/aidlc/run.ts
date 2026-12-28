@@ -545,11 +545,20 @@ export function withPlanSummary<R extends RunState>(r: R, p: PlanSummary | null)
  * The plan check came back (PRD 12.13 item 4): kept with the plan version it read, its cost on the log. `result` null: no
  * usable answer, said once; the approval goes on without a suggestion. A run no longer at its plan approval is unchanged.
  */
-export function planChecked<R extends RunState>(r: R, result: PlanCheck | null, at: number, m: Meter): R {
+export function planChecked<R extends RunState>(r: R, result: PlanCheck | null, at: number, m: Meter | null): R {
   if (r.stage !== "g1" || !r.baselineVersion) return r;
   const title = !result ? "Plan check gave no suggestion" : result.recommend === "approve" ? "Plan check: approve suggested" : "Plan check: change suggested";
   const text = result ? result.reasons.join(" ") : "The plan approval goes on without a suggestion.";
-  return { ...add(r, ev("Orchestrator", title, `${text} Cost ${usd(m.cost)}.`, at, { ...m, version: r.baselineVersion })), planCheck: { version: r.baselineVersion, result } };
+  // No meter: it ended without saying what it cost (`callFailed` said so just before).
+  return { ...add(r, ev("Orchestrator", title, m ? `${text} Cost ${usd(m.cost)}.` : text, at, { ...m, version: r.baselineVersion })), planCheck: { version: r.baselineVersion, result } };
+}
+/**
+ * A person or the clock changed the run while the plan check was at work: its answer is about a run that moved on, so it is
+ * dropped, but what it cost stays with the run. Null: it was cut off before it could say.
+ */
+export function planCheckDropped<R extends RunState>(r: R, at: number, m: Meter | null): R {
+  if (!m) return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown", `The plan check was cut off because the run changed meanwhile. ${COST_UNKNOWN}`, at));
+  return m.cost > 0 ? add(r, ev("Orchestrator", "Plan check gave no suggestion", `The run changed before the plan check was done, so its answer is not used. Cost ${usd(m.cost)}.`, at, { cost: m.cost, ms: m.ms })) : r;
 }
 /** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
 /**
@@ -933,11 +942,12 @@ export const QA_VERDICT_TEXT = {
 export const isQaVerdictText = (text: string) =>
   ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
-export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter | null, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
   // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
-  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
+  // No meter: QA's call ended without saying what it cost (`callFailed` said so just before).
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text}${m ? ` Cost ${usd(m.cost)}.` : ""}`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
@@ -1037,13 +1047,27 @@ export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: strin
   return toFull(enter({ ...noted(r, "path", v, reason, at), triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
+const COST_UNKNOWN = "Its cost is unknown, so the run's cost is shown as a lower bound.";
+/**
+ * An agent's call, or the plan check's (`agent` null), that ended without an answer the run can use: it failed, or ran past
+ * its time. What it cost counts all the same, on an event before the outcome's own; null: it ended without saying, so the
+ * run's cost becomes a lower bound.
+ */
+export function callFailed<R extends RunState>(r: R, at: number, agent: Agent | null, attempt: number, m: Meter | null): R {
+  if (!m) {
+    const who = agent ? `${ACTOR_NAMES[agent].en}, attempt ${attempt},` : "The plan check";
+    return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown", `${who} ended without saying what it cost. ${COST_UNKNOWN}`, at));
+  }
+  // Nothing spent (it could not sign in, for one): nothing to tell.
+  return m.cost > 0 ? add(r, ev(agent ?? "Orchestrator", "Step ended without an answer", `It cost ${usd(m.cost)}, which counts for this run all the same.`, at, { cost: m.cost, ms: m.ms })) : r;
+}
 /**
  * An agent step saved as started and never saved as finished, with nothing of it in git: its cost is unknown, so the run's
  * cost becomes a lower bound (design ruling E5.2b). The step runs again.
  */
 export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Agent, attempt: number): R {
   return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
-    `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
+    `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. ${COST_UNKNOWN} The step runs again.`, at));
 }
 /**
  * A person stopped the work while an agent, or the plan check (`agent` null), was at it: the call was cut off with nothing of
@@ -1052,7 +1076,7 @@ export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Age
 export function stepCutOff<R extends RunState>(r: R, at: number, agent: Agent | null, attempt = 1): R {
   const who = agent ? `${ACTOR_NAMES[agent].en}, attempt ${attempt},` : "The plan check";
   return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
-    `${who} was cut off because a person stopped the work. Nothing of it was kept. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again once the run goes on.`, at));
+    `${who} was cut off because a person stopped the work. Nothing of it was kept. ${COST_UNKNOWN} The step runs again once the run goes on.`, at));
 }
 
 /**

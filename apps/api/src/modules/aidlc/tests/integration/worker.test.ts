@@ -9,7 +9,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
 import { users } from "../../../users";
 import { decideG2, runCost, type RunState } from "@starterkit/shared/aidlc/run";
-import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { readPreviewSlot, writePreviewSlot } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -391,6 +391,22 @@ describe("aidlc.advance", () => {
       expect(await stuckSweep(db)).toEqual([]);
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
+    });
+    it("an agent's step that died with its worker for good: its cost is said to be unknown before a person may close the run", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      const store = new PgRunStore({ spaceId: f.spaceId, projectId, on: db }), rec = (await store.load(1))!;
+      await store.save({ ...rec, open: { agent: "Builder", attempt: 1 } }, [], rec.seq);
+      const failed = () => advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message);
+      expect(await failed()).toMatch(/pathspec/);
+      const parked = (await runRow(a)).record as RunRecord;
+      expect(parked.run).toMatchObject({ stage: "parked", parkCause: "stepFailed", costLowerBound: true });
+      expect([parked.open, parked.lost]).toEqual([null, { Builder: 1 }]);
+      const lost = parked.run.log.filter((e) => e.title === "Step interrupted, cost unknown");
+      expect(lost.map((e) => e.text)).toEqual(["Software Engineer, attempt 1, ended without saying what it cost. Its cost is unknown, so the run's cost is shown as a lower bound."]);
+      // Said once: parked already, a second job that fails changes nothing.
+      await failed();
+      expect(((await runRow(a)).record as RunRecord).run.log).toHaveLength(parked.run.log.length);
     });
     it("an approved merge that fails for good waits for the Admin: no job goes on with it by itself", async () => {
       const a = await submit(1);

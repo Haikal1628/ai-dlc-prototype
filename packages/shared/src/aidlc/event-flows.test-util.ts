@@ -1,7 +1,7 @@
 import {
   answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged,
-  planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
+  callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, stopRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
@@ -79,6 +79,10 @@ export function eventFlows(): RunState[] {
   w(stepInterrupted(building(), T, "Builder", 1));
   w(stepCutOff(building(), T, "Builder", 1));
   w(stepCutOff(atG1(), T, null));
+  // calls that failed: what they cost counts, or nobody knows it; the plan check dropped once the run moved on
+  for (const m of [M, null]) { w(callFailed(building(), T, "Builder", 1, m)); w(planCheckDropped(atG1(), T, m)); }
+  w(planChecked(callFailed(withBaseline(atG1(), "a".repeat(64)), T, null, 1, null), null, T, null));
+  w(qaResult(callFailed(ciResult(buildReady(building(), T, M), true, T, 500), T, "QA", 1, null), "INCONCLUSIVE", T, null));
   // light path: rerouted by the Orchestrator, moved up by an Owner
   w(rerouteToFull(buildReady(building(LIGHT), T, M), "The change touched 5 files.", T, M));
   w(upgradeToFull(buildReady(building(LIGHT), T, M), OWNER, "Bigger than it looked.", T));

@@ -4,7 +4,7 @@
 import { beforeEach, expect, it, setDefaultTimeout } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
-import { newRun, type RunState, stepCutOff, stepInterrupted } from "@starterkit/shared/aidlc/run";
+import { callFailed, newRun, planCheckDropped, type RunState, stepCutOff, stepInterrupted } from "@starterkit/shared/aidlc/run";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { decryptSecret } from "../../../../kernel/crypto";
@@ -81,9 +81,9 @@ it("nothing new, nothing sent: waits, steps going well, a recorded run and news 
   expect(await digests()).toHaveLength(0);
 });
 
-it("a step cut off because a person stopped the work did not fail: it is not in it, one that ended by itself is", async () => {
+it("a step cut off because a person stopped the work, or whose cost only is not known, was not tried again: it is not in it, one that ended by itself is", async () => {
   const none = newRun({ id: 1, title: "Add a due date", text: "Show it.", requester: "Rina", at: 0 }), last = (r: RunState) => { const { title, text } = r.log.at(-1)!; return { title, text, at: END - H }; };
-  const cut = [last(stepCutOff(none, 1, "Builder")), last(stepCutOff(none, 1, null))];
+  const cut = [last(stepCutOff(none, 1, "Builder")), last(stepCutOff(none, 1, null)), last(callFailed(none, 1, "Builder", 1, null)), last(callFailed(none, 1, null, 1, null)), last(planCheckDropped(none, 1, null))];
   await run({ stage: "building", log: cut });
   expect(await sendDigests(db, END)).toBe(0);
   await run({ number: 2, stage: "building", log: [...cut, last(stepInterrupted(none, 1, "Builder", 1))] });

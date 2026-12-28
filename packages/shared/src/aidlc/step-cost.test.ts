@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTitle } from "./event-titles";
-import { PARK_CAUSES, buildReady, decideParked, failureCard, intakeDone, newRun, planReady, stepCostStopped, triaged, waitingOn, runCost } from "./run";
+import { PARK_CAUSES, buildReady, callFailed, ciResult, decideParked, failureCard, gateFailed, intakeDone, newRun, planCheckDropped, planChecked, planReady, qaResult, stepCostStopped, triaged, waitingOn, withBaseline, runCost } from "./run";
 
 /**
  * The per-step cost guard (PRD 0.98 section 7, keputusan 20; pesanan A4): a step that reaches its own dollar limit parks
@@ -51,5 +51,43 @@ describe("a step that reaches its cost limit parks the run (pesanan A4)", () => 
     const atG1 = planReady(triaged(intakeDone(newRun({ id: 3, ...FULL, requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 1 });
     expect(stepCostStopped(atG1, T, { cost: 9, ms: 1 }, "Planner", 1)).toBe(atG1);
     void buildReady;
+  });
+});
+
+/** An AI call that gave no answer was paid for all the same (E7): the run's cost holds it, or says that it is a lower bound. */
+describe("a call that ended without an answer", () => {
+  const LOST = "Step interrupted, cost unknown", UNKNOWN = "Its cost is unknown, so the run's cost is shown as a lower bound.";
+
+  it("what it cost counts, on an event of that agent before the outcome's own", () => {
+    const r = gateFailed(callFailed(building(), T + 5, "Builder", 1, { cost: 1.37, ms: 60_000 }), "The Software Engineer failed to run.", T + 5);
+    expect([r.stage, runCost(r), r.costLowerBound]).toEqual(["parked", 1.37, false]);
+    const e = r.log.find((x) => x.title === "Step ended without an answer")!;
+    expect(e).toMatchObject({ actor: "Builder", cost: 1.37, ms: 60_000, text: "It cost $1.37, which counts for this run all the same." });
+    expect(parseTitle(e.title)).toMatchObject({ key: "stepUnanswered" });
+  });
+
+  it("nothing spent, nothing told; no word of the cost makes the run's cost a lower bound", () => {
+    const r = building();
+    expect(callFailed(r, T, "Builder", 1, { cost: 0, ms: 5 })).toBe(r);
+    const lost = callFailed(r, T, "Builder", 2, null);
+    expect(lost.costLowerBound).toBe(true);
+    expect(lost.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: LOST, text: `Software Engineer, attempt 2, ended without saying what it cost. ${UNKNOWN}` });
+  });
+
+  it("QA and the plan check never read as free when nobody knows what they cost", () => {
+    const qa = qaResult(ciResult(buildReady(building(), T, { cost: 0.2, ms: 1 }), true, T, 1), "INCONCLUSIVE", T, null, undefined, undefined, "Cut off.");
+    expect(qa.log.find((e) => e.title === "QA verdict: INCONCLUSIVE")!.text).toBe("Cut off.");
+    const atG1 = withBaseline(planReady(triaged(intakeDone(newRun({ id: 3, ...FULL, requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 1 }), "a".repeat(64));
+    expect(planChecked(atG1, null, T, null).log.at(-1)!.text).not.toMatch(/Cost/);
+    expect(planChecked(atG1, null, T, { cost: 0.1, ms: 1 }).log.at(-1)!.text).toMatch(/ Cost \$0\.10\.$/);
+  });
+
+  it("a plan check whose run moved on is dropped, its cost is not", () => {
+    const r = building();
+    const paid = planCheckDropped(r, T, { cost: 0.12, ms: 9 });
+    expect([paid.stage, runCost(paid), paid.planCheck ?? null]).toEqual(["building", 0.12, null]);
+    expect(paid.log.at(-1)).toMatchObject({ title: "Plan check gave no suggestion", text: "The run changed before the plan check was done, so its answer is not used. Cost $0.12." });
+    expect(planCheckDropped(r, T, null)).toMatchObject({ costLowerBound: true, log: { length: r.log.length + 1 } });
+    expect(planCheckDropped(r, T, { cost: 0, ms: 9 })).toBe(r);
   });
 });

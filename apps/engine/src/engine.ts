@@ -9,12 +9,12 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, callFailed, planCheckDropped, type Meter, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
-import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
+import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciCommands, runCi } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
@@ -31,7 +31,7 @@ import { scrubbedEnv, sh } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
-import { logEvents, withoutOpen, type RunStore } from "@starterkit/shared/aidlc/store";
+import { logEvents, recordWith, StaleWrite, withoutOpen, type RunStore } from "@starterkit/shared/aidlc/store";
 import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
@@ -397,8 +397,11 @@ export class Engine {
       return { run: s.run, more: true };
     }
     if (this.o.agents.planCheck && planCheckDue(r)) {
-      const done = await this.planCheck(s, this.o.agents.planCheck);
-      await this.save(s, "plan check");
+      const { done, spent } = await this.planCheck(s, this.o.agents.planCheck);
+      try { await this.save(s, "plan check"); } catch (e) {
+        if (e instanceof StaleWrite) await this.keepCheckCost(id, spent);
+        throw e;
+      }
       return { run: s.run, more: !done };
     }
     if (r.stage === "intake") s.run = intakeDone(r, now);
@@ -417,25 +420,37 @@ export class Engine {
   /**
    * The plan check while the plan waits for its approval (PRD 12.13 item 4). It only suggests: a check that fails, or gives
    * nothing usable, is said once and the approval goes on; whatever it left in the working folder is undone. A person who
-   * decides meanwhile wins: the save then meets a newer record, and the next step finds nothing left to check. False when it
-   * was cut off: it is still to do.
+   * decides meanwhile wins: the save then meets a newer record, which only gets what the check cost (`keepCheckCost`), and
+   * the next step finds nothing left to check. `done` false when it was cut off: it is still to do. `spent` null: nobody
+   * knows what it cost.
    */
-  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>): Promise<boolean> {
+  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>): Promise<{ done: boolean; spent: Meter | null }> {
     const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
     let out: PlanCheckOut;
     try {
       out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, ports: this.o.ports, signal: this.o.signal });
     } catch (e) {
-      if (this.stopped && !(e instanceof StepCostLimit)) {
+      const paid = e instanceof CallFailed ? e.meter : null;
+      if (this.stopped && (!paid || paid.lost)) {
         await undo(wd, base);
         s.run = stepCutOff(r, this.o.now(), null);
-        return false;
+        return { done: false, spent: null };
       }
-      out = { meter: e instanceof StepCostLimit ? e.meter : { cost: 0, ms: 0 }, check: null };
+      out = { meter: paid ?? { cost: 0, ms: 0 }, check: null };
     }
     await undo(wd, base);
-    s.run = planChecked(r, out.check, this.o.now(), { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) });
-    return true;
+    const at = this.o.now(), spent = out.meter.lost ? null : { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
+    s.run = planChecked(spent ? r : callFailed(r, at, null, 1, null), out.check, at, spent);
+    return { done: true, spent };
+  }
+  /** The run changed while the plan check was at work: that change stands, and gets what the check cost. The store only; git is left alone. */
+  private async keepCheckCost(id: number, spent: Meter | null): Promise<void> {
+    for (let tries = 3; tries > 0; tries--) {
+      const rec = await this.record(id), run = planCheckDropped(rec.run, this.o.now(), spent);
+      if (run === rec.run) return;
+      const out = recordWith(rec, run);
+      try { return await this.store.save(out.record, out.events, rec.seq); } catch (e) { if (!(e instanceof StaleWrite)) throw e; }
+    }
   }
 
   private async ci(s: State) {
@@ -533,7 +548,8 @@ export class Engine {
   private async agentStep(s: State) {
     // A run the app created records no models; the agents doing its work name theirs (evidence bundle, event lines).
     s.run = withModels(s.run, this.o.agents.models);
-    const r = s.run, cfg = await readProject(this.wd(s.run.id));
+    let r = s.run;
+    const cfg = await readProject(this.wd(r.id));
     const actor: Agent = turnOf(r) ?? "Builder";
     const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
     const base = await head(this.wd(s.run.id));
@@ -582,8 +598,9 @@ export class Engine {
     } catch (e) {
       done = this.o.now();
       await undo(wd, base); // whatever the agent left
+      const paid = e instanceof CallFailed ? e.meter : null;
       // Cut off by a person: no failure of the run. What was put back for this try waits for the next one.
-      if (this.stopped && !(e instanceof StepCostLimit)) {
+      if (this.stopped && (!paid || paid.lost)) {
         Object.assign(s, withoutOpen(s));
         s.run = stepCutOff(r, done, actor, attempt);
         return;
@@ -592,11 +609,14 @@ export class Engine {
       this.dropKept(r.id);
       // Its own dollar limit reached (pesanan A4): parked with that cause and the step's cost, not as a failed run.
       if (e instanceof StepCostLimit) { s.run = stepCostStopped(r, done, e.meter, actor, e.limitUsd); return; }
-      s.run = gateFailed(r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
+      // Whatever it cost stays with the run, though nothing came of it.
+      s.run = gateFailed(paid ? callFailed(r, done, actor, attempt, paid.lost ? null : paid) : r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
       return;
     }
     this.dropKept(r.id);
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
+    // An answer all the same (QA's INCONCLUSIVE, when its call broke off), but no word of what it cost.
+    if (out.meter.lost) r = callFailed(r, done, actor, attempt, null);
     const meter = { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
     if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
       await git(this.wd(s.run.id), "reset", "-q", "--hard", base);
@@ -671,7 +691,7 @@ export class Engine {
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
+      s.run = qaResult(r, qa.verdict, done, qa.meter.lost ? null : meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's

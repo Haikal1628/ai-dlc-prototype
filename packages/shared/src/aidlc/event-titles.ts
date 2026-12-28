@@ -55,6 +55,7 @@ export const EVENT_TITLES = {
   changeRefused: "Change refused",
   gateFailed: "Gate failed",
   stepCostStopped: "Step stopped at its cost limit",
+  stepUnanswered: "Step ended without an answer",
   // areas (engine contract 0.79 section 3)
   areaMissing: "Area not found",
   sharedTouched: "Touches shared code",

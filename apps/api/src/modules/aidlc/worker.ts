@@ -4,8 +4,8 @@ import path from "node:path";
 import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
-import { recordWith, StaleWrite, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
@@ -182,17 +182,26 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
 const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
 /** What a run stopped by the system still does by itself: put the version before back. A parked one waits for a person. */
 const goesOn = (r: RunState): boolean => isDeployEffect(r.applying);
+/**
+ * The record of a run the system stops (`systemStop`), null when there is nothing to stop. An agent's step still open in it
+ * died with its worker: that its cost is unknown is said now, since a person may close the run before the engine reads it.
+ */
+function stopRecord<Ci, Qa>(rec: RunRecord<Ci, Qa>, cause: SystemStop, why: string, at: number, projectOnly = false) {
+  const stop = (run: RunState) => systemStop(run, cause, why, at, projectOnly);
+  if (stop(rec.run) === rec.run) return null;
+  const { open } = rec;
+  return recordWith({ ...rec, ...withoutOpen(rec) }, stop(open ? callFailed(rec.run, at, open.agent, open.attempt, null) : rec.run));
+}
 /** True when the run has a next step of its own all the same (`goesOn`). */
 async function parkFailed(on: typeof db, spaceId: string, runId: string): Promise<boolean> {
   const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
   if (!run) return false;
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: run.projectId, on });
   const rec = await store.load(run.number);
-  const parked = rec && systemStop(rec.run, "stepFailed", STEP_FAILED, Date.now());
-  if (!rec || parked === rec.run) return false;
-  const out = recordWith(rec, parked!);
+  const out = rec && stopRecord(rec, "stepFailed", STEP_FAILED, Date.now());
+  if (!out) return false;
   await store.save(out.record, out.events, rec.seq);
-  return goesOn(parked!);
+  return goesOn(out.record.run);
 }
 
 /**
@@ -362,14 +371,11 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
   const stop = async (cause: SystemStop, why: string, projectOnly = false): Promise<Advanced> => {
     const rec = await store.load(run.number);
-    const parked = rec && systemStop(rec.run, cause, why, now(), projectOnly);
-    if (rec && parked !== rec.run) {
-      const out = recordWith(rec, parked!);
-      await store.save(out.record, out.events, rec.seq);
-    }
-    if (parked) await endPreview(parked);
+    const out = rec && stopRecord(rec, cause, why, now(), projectOnly);
+    if (out) await store.save(out.record, out.events, rec.seq);
+    if (rec) await endPreview((out?.record ?? rec).run);
     // A release that could not run at all: the version before is put back next, a step of its own.
-    return { ...skip(why), more: Boolean(rec && parked && parked !== rec.run && goesOn(parked)) };
+    return { ...skip(why), more: Boolean(out && goesOn(out.record.run)) };
   };
   const applying = held.applying;
   // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut
@@ -434,8 +440,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const { files: attached, missing } = underWay ? { files: [], missing: [] } : await runAttachments(on, spaceId, runId);
   if (missing.length) {
     const rec = await store.load(run.number);
-    const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());
-    if (rec && parked && parked !== rec.run) { const o = recordWith(rec, parked); await store.save(o.record, o.events, rec.seq); }
+    const out = rec && !isEnded(rec.run) ? stopRecord(rec, "stepFailed", missingFilesText(missing), now()) : null;
+    if (rec && out) await store.save(out.record, out.events, rec.seq);
     // Like any step that failed for good: its turn freed, the next run woken, the app's Admins told once.
     await letGo(on, spaceId, runId, `missing-attachment:${runId}:${rec?.seq ?? 0}`, undefined, deps.notifyFailed);
     return { stepped: true, more: false };
