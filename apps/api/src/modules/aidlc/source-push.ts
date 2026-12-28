@@ -194,7 +194,7 @@ export async function enqueuePushIfDue(spaceId: string, runId: string, log: Para
 
 /** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
 export const SWEEP_DAYS = 7;
-const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
+export const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
 /**
  * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that
  * stopped between the merge and the job, a job that gave up). Read in every space's scope like the setup sweep, since

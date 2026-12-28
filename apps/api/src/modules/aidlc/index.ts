@@ -4,6 +4,7 @@ export { aidlcArtifacts, aidlcDecisions, aidlcMemberFlags, aidlcProjects, aidlcQ
 export { PgRunStore } from "./store";
 export { purgeActivity } from "./activity";
 export { purgeAttachments } from "./attachments";
+export { purgeDesigns } from "./designs";
 export { recordDecision } from "./decisions";
 export { AIDLC_STREAM_PATH, closeAidlcStreams } from "./stream";
 export { aidlcHandlers, stuckSweep } from "./worker";

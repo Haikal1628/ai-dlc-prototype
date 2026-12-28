@@ -1,0 +1,319 @@
+// Bringing the design in Figma up to date after a merge (rancangan-figma.md, step 4), with agents that call nothing: who
+// gets a job, what it draws and stores, how it ends, what stops it, and that the run and its merge never notice. The file
+// key and the plan are made up.
+import { designKeys, type DesignCheck, type DesignScreen } from "@starterkit/shared/aidlc/figma";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import type { AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { and, asc, eq } from "drizzle-orm";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { call } from "../../../../../test/helpers/app";
+import { asAppRole } from "../../../../../test/helpers/app-role";
+import { db } from "../../../../kernel/db";
+import { trySessionLock } from "../../../../kernel/locks";
+import { spaces, withSpace } from "../../../spaces";
+import { designsRoot, purgeDesigns } from "../../designs";
+import { designAfterMerge, designSweep, drawNext, type FigmaDeps, type FigmaTools, nextVersion } from "../../figma-job";
+import { aidlcDesignPictures, aidlcDesigns, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
+import { deployHome, reposRoot } from "../../service";
+import { PgRunStore } from "../../store";
+import { aidlcFixture } from "./fixture";
+
+setDefaultTimeout(60_000);
+const KEY = "Fictional0File0Key0000", PLAN = "team::1";
+const CART: DesignScreen = { id: "cart", name: "Cart" };
+const CHECK: DesignCheck = { done: true, loose: [], unsure: [], contrast: [], contrastUnsure: [], controls: 1 };
+let f: Awaited<ReturnType<typeof aidlcFixture>>, projectId = "", slug = "", dir = "", store: PgRunStore;
+const at = () => ({ spaceIds: [f.spaceId], userId: null });
+const git = (...a: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+};
+const set = (x: Partial<typeof aidlcProjects.$inferInsert>) => withSpace(at(), (tx) => tx.update(aidlcProjects).set(x).where(eq(aidlcProjects.id, projectId)));
+const project = async () => (await withSpace(at(), (tx) => tx.select().from(aidlcProjects).where(eq(aidlcProjects.id, projectId))))[0]!;
+const designs = () => withSpace(at(), (tx) => tx.select().from(aidlcDesigns).where(eq(aidlcDesigns.projectId, projectId)).orderBy(asc(aidlcDesigns.createdAt), asc(aidlcDesigns.id)));
+const folders = () => (existsSync(path.join(designsRoot(), f.spaceId)) ? readdirSync(path.join(designsRoot(), f.spaceId)) : []);
+
+/** Run `n` with its change merged on the project's main, as the engine leaves it. */
+async function merged(n = 1, o: { figma?: boolean; title?: string } = {}) {
+  git("checkout", "-q", "-b", `run-${n}`);
+  writeFileSync(path.join(dir, `cart-${n}.txt`), `run ${n}`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "work");
+  git("checkout", "-q", "main");
+  git("merge", "-q", "--no-ff", "-m", `Merge run ${n}: change ${n}`, `run-${n}`);
+  const sha = git("rev-parse", "main"), a = requestRecord({ id: n, title: `Change ${n}`, text: "Show the total.", requester: f.ids.rina, at: 1 });
+  await store.create(a.record, a.events);
+  const rec = (await store.load(n))!;
+  const out = recordWith(rec, { ...rec.run, stage: "merged", applying: null, log: [...rec.run.log, { actor: "Orchestrator", title: o.title ?? EVENT_TITLES.merged, text: `Merged into main as ${sha.slice(0, 7)}.`, at: 2 }] });
+  await store.save(out.record, out.events, rec.seq);
+  const [run] = await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ figma: o.figma ?? true }).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, n))).returning());
+  return { id: run!.id, sha };
+}
+type Draw = Parameters<FigmaTools["draw"]>[0];
+type Drawn = Awaited<ReturnType<FigmaTools["draw"]>>;
+type Read = Awaited<ReturnType<FigmaTools["screens"]>>;
+const paid = (cost: number) => ({ cost, ms: 1_000, costLowerBound: false });
+/** What the engine's drawing leaves: every picture in its folder. */
+async function drawAll(j: Draw): Promise<Drawn> {
+  if ("planKey" in j.file) await j.onFile(KEY);
+  const pictures = designKeys(j.screens).map((key, i) => {
+    const file = `${key}.png`;
+    mkdirSync(path.dirname(path.join(j.outDir, file)), { recursive: true });
+    writeFileSync(path.join(j.outDir, file), `a fictional picture of ${key}`);
+    return { key, file, nodeId: `1:${i}`, width: 1440, height: 900 };
+  });
+  await j.onCall({ step: "version", ...paid(0) });
+  await j.onCall({ step: "draw", ...paid(1) });
+  return { ok: true, pictures: pictures.reverse(), check: CHECK, notInCode: ["cart/stale"] };
+}
+/** Drawing begun, then ended by the kill switch before it said what it cost. */
+async function cutShort(j: Draw): Promise<Drawn> {
+  await j.onCall({ step: "version", ...paid(0) });
+  await untilStopped(j.signal);
+  await j.onCall({ step: "draw", cost: 0, ms: 5, costLowerBound: true });
+  return { ok: false, reason: "stopped" };
+}
+function deps(o: { screens?: (j: Parameters<FigmaTools["screens"]>[0]) => Promise<Read>; draw?: (j: Draw) => Promise<Drawn> } & Partial<Omit<FigmaDeps, "tools">> = {}) {
+  const { screens, draw, ...more } = o, seen = { read: [] as Parameters<FigmaTools["screens"]>[0][], drawn: [] as Draw[], released: 0 };
+  const tools: FigmaTools = {
+    checkout: async (repo, to, sha) => { rmSync(to, { recursive: true, force: true }); mkdirSync(path.dirname(to), { recursive: true }); git("worktree", "prune"); expect(repo).toBe(dir); git("worktree", "add", "--detach", "--force", to, sha); },
+    release: async (_repo, to) => { seen.released++; git("worktree", "remove", "--force", to); },
+    screens: async (j) => { seen.read.push(j); return screens ? screens(j) : { ok: true, screens: [CART], ...paid(0.25) }; },
+    draw: async (j) => { seen.drawn.push(j); return (draw ?? drawAll)(j); },
+  };
+  return { seen, deps: { tools, live: true, plan: PLAN, pollMs: 20, ...more } satisfies FigmaDeps };
+}
+const job = () => ({ spaceId: f.spaceId, projectId });
+/** Until the kill switch reaches the call under way. */
+const untilStopped = (signal: AbortSignal) => new Promise<void>((done) => (signal.aborted ? done() : signal.addEventListener("abort", () => done(), { once: true })));
+
+beforeEach(async () => {
+  f = await aidlcFixture();
+  slug = `figma-job-${Math.random().toString(36).slice(2, 8)}`;
+  dir = path.join(reposRoot()!, slug);
+  mkdirSync(dir, { recursive: true });
+  git("init", "-q", "-b", "main");
+  writeFileSync(path.join(dir, "index.html"), "<p>hi</p>");
+  git("add", "-A");
+  git("commit", "-q", "-m", "init");
+  projectId = Bun.randomUUIDv7();
+  await withSpace(at(), (tx) => tx.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: slug, live: true, agentRoles: ["Designer"], figma: "on" }));
+  store = new PgRunStore({ spaceId: f.spaceId, projectId, on: db });
+});
+afterEach(() => {
+  if (slug) rmSync(dir, { recursive: true, force: true });
+  if (projectId) rmSync(deployHome(projectId), { recursive: true, force: true });
+  if (f) rmSync(path.join(designsRoot(), f.spaceId), { recursive: true, force: true });
+});
+
+describe("who gets a design after a merge", () => {
+  it("a run sent with Figma, once, however often it is asked", async () => {
+    const run = await merged();
+    expect(await Promise.all([designAfterMerge(db, f.spaceId, run.id), designAfterMerge(db, f.spaceId, run.id)]).then((x) => x.sort())).toEqual([false, true]);
+    await designSweep(db);
+    expect(await designs()).toMatchObject([{ runId: run.id, state: "pending", screens: [], attempts: 1, costUsd: 0 }]);
+  });
+
+  it("never one when Figma is off or was not asked, when the run was sent without it, or before the merge", async () => {
+    const run = await merged();
+    for (const figma of ["off", "unasked"]) {
+      await set({ figma });
+      expect([figma, await designAfterMerge(db, f.spaceId, run.id)]).toEqual([figma, false]);
+      await designSweep(db);
+    }
+    await set({ figma: "on" });
+    const without = await merged(2, { figma: false }), before = await merged(3, { title: "Built" });
+    for (const id of [without.id, before.id]) expect(await designAfterMerge(db, f.spaceId, id)).toBe(false);
+    expect(await designs()).toEqual([]);
+  });
+
+  it("the sweep asks for the one a stopped worker never asked for; an old merge is left alone", async () => {
+    const run = await merged();
+    await designSweep(db, () => Date.now() + 8 * 86_400_000);
+    expect(await designs()).toEqual([]);
+    await designSweep(db);
+    expect(await designs()).toMatchObject([{ runId: run.id, state: "pending" }]);
+  });
+
+  it("the sweep and the clean-up see every space's designs as the worker's own database role", async () => {
+    await merged();
+    await db.transaction(async (tx) => {
+      await asAppRole(tx);
+      await designSweep(tx);
+    });
+    expect(await designs()).toMatchObject([{ state: "pending" }]);
+    await drawNext(db, job(), deps().deps);
+    const [d] = await designs(), old = new Date(Date.now() - 2 * 86_400_000);
+    utimesSync(path.join(designsRoot(), f.spaceId, d!.id), old, old);
+    expect(await db.transaction(async (tx) => { await asAppRole(tx); return purgeDesigns(tx); })).toBe(0);
+  });
+});
+
+describe("drawing it", () => {
+  it("reads the screens of this run's merge, makes the project's file, stores every picture and is v1.0.0; the run stays as it was", async () => {
+    const run = await merged(), before = await store.load(1);
+    await merged(2);
+    await designAfterMerge(db, f.spaceId, run.id);
+    const x = deps();
+    expect(await drawNext(db, job(), x.deps)).toBe("done");
+    expect(x.seen.read[0]).toMatchObject({ files: ["cart-1.txt"], known: [], brief: "Change 1\n\nShow the total." });
+    const j = x.seen.drawn[0]!;
+    expect(j).toMatchObject({ file: { planKey: PLAN, name: "Tasks app" }, screens: [CART], version: { now: "1.0.0", before: null }, basis: "app", runDir: ".aidlc/runs/1/", project: "Tasks app" });
+    expect(j.frames).toBeUndefined();
+    expect((await project()).figmaFileKey).toBe(KEY);
+    const [d] = await designs();
+    expect(d).toMatchObject({ state: "done", version: "1.0.0", screens: [CART], checked: CHECK, notInCode: ["cart/stale"], costUsd: 1.25, ms: 3_000, costLowerBound: false, reason: null, basis: "app", keptVersion: "Before v1.0.0" });
+    expect(d!.calls).toEqual([{ step: "screens", ...paid(0.25) }, { step: "version", ...paid(0) }, { step: "draw", ...paid(1) }]);
+    const pictures = await withSpace(at(), (tx) => tx.select().from(aidlcDesignPictures).where(eq(aidlcDesignPictures.designId, d!.id)).orderBy(asc(aidlcDesignPictures.position)));
+    expect(pictures.map((y) => y.key)).toEqual(designKeys([CART]));
+    // Seen through the web's own route, which checks each picture's bytes.
+    const { design } = (await (await call("GET", `${f.base}/runs/${run.id}/design`, { token: f.token.obi })).json()) as AidlcRunDesignDto;
+    const one = await call("GET", `${f.base}/designs/${d!.id}/pictures/${design!.pictures[2]!.id}`, { token: f.token.obi });
+    expect([one.status, await one.text()]).toEqual([200, "a fictional picture of cart/data-light"]);
+    expect(await store.load(1)).toEqual(before);
+    expect([x.seen.released, existsSync(path.join(deployHome(projectId), "design"))]).toEqual([1, false]);
+    expect(readdirSync(path.join(designsRoot(), f.spaceId, d!.id)).every((n) => n.endsWith(".png"))).toBe(true);
+  });
+
+  it("the next one is the next patch in the same file, and names the screens drawn before", async () => {
+    for (const n of [1, 2]) await designAfterMerge(db, f.spaceId, (await merged(n)).id);
+    const x = deps();
+    expect([await drawNext(db, job(), x.deps), await drawNext(db, job(), x.deps), await drawNext(db, job(), x.deps)]).toEqual(["done", "done", null]);
+    expect(x.seen.drawn[1]).toMatchObject({ file: { key: KEY }, version: { now: "1.0.1", before: "1.0.0" } });
+    expect(x.seen.read[1]!.known).toEqual([CART]);
+    expect((await designs()).map((d) => d.version)).toEqual(["1.0.0", "1.0.1"]);
+  });
+
+  it("a merge that changed no screen draws nothing, and says what the reading cost", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    const x = deps({ screens: async () => ({ ok: true, screens: [], ...paid(0.1) }) });
+    expect(await drawNext(db, job(), x.deps)).toBe("skipped");
+    expect([x.seen.drawn.length, x.seen.released]).toEqual([0, 1]);
+    expect(await designs()).toMatchObject([{ state: "skipped", costUsd: 0.1, version: null }]);
+  });
+});
+
+describe("when it does not work", () => {
+  const one = async (o: Parameters<typeof deps>[0]) => { const x = deps(o); return { x, end: await drawNext(db, job(), x.deps), d: (await designs()).at(-1)! }; };
+
+  it("fails with the engine's reason, its cost and the frames it had, and no picture on disk; nothing tries again by itself", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    const { end, d } = await one({ draw: async (j) => { await drawAll(j); return { ok: false, reason: "pictures", frames: { "cart/data-light": "1:2" }, notInCode: ["cart/stale"] }; } });
+    expect([end, d]).toMatchObject(["failed", { state: "failed", reason: "pictures", frames: { "cart/data-light": "1:2" }, notInCode: ["cart/stale"], costUsd: 1.25, screens: [CART] }]);
+    expect(folders()).toEqual([]);
+    // The file it made is the project's from now on, never a second one.
+    expect((await project()).figmaFileKey).toBe(KEY);
+    await designSweep(db);
+    expect(await drawNext(db, job(), deps().deps)).toBeNull();
+    expect((await store.load(1))!.run.stage).toBe("merged");
+  });
+
+  it("no plan to make the first file in, or no merge to be found: fails before anything costs money", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    const a = await one({ plan: "" });
+    expect([a.d.reason, a.d.costUsd, a.x.seen.read.length]).toEqual(["noPlan", 0, 0]);
+    await designAfterMerge(db, f.spaceId, (await merged(2)).id);
+    await set({ repoPath: `${slug}-gone` });
+    const b = await one({});
+    expect([b.d.reason, b.x.seen.read.length]).toEqual(["noMerge", 0]);
+  });
+
+  it("the screens can't be read, or the call throws: failed, the cost known to be higher when it was cut", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    expect((await one({ screens: async () => ({ ok: false, reason: "screens", ...paid(0.2) }) })).d).toMatchObject({ reason: "screens", costUsd: 0.2, costLowerBound: false });
+    await designAfterMerge(db, f.spaceId, (await merged(2)).id);
+    expect((await one({ draw: async () => { throw new Error("secret words"); } })).d).toMatchObject({ reason: "failed", costUsd: 0.25, costLowerBound: true });
+  });
+
+  it("a drawing that lacks a picture is not done", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    const { d } = await one({ draw: async (j) => { const r = await drawAll(j); return r.ok ? { ...r, pictures: r.pictures.slice(1) } : r; } });
+    expect(d).toMatchObject({ state: "failed", reason: "pictures" });
+    expect(folders()).toEqual([]);
+  });
+
+  it("one a dead worker left running ends as interrupted, and the next in line is drawn", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    await withSpace(at(), (tx) => tx.update(aidlcDesigns).set({ state: "running", startedAt: new Date() }).where(eq(aidlcDesigns.projectId, projectId)));
+    await designAfterMerge(db, f.spaceId, (await merged(2)).id);
+    expect(await drawNext(db, job(), deps().deps)).toBe("done");
+    expect(await designs()).toMatchObject([{ state: "failed", reason: "interrupted", costLowerBound: true }, { state: "done", version: "1.0.0" }]);
+  });
+
+  it("while another worker draws for the project, nothing starts and its row is left alone", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    await withSpace(at(), (tx) => tx.update(aidlcDesigns).set({ state: "running", startedAt: new Date() }).where(eq(aidlcDesigns.projectId, projectId)));
+    const { $client } = db;
+    await trySessionLock($client, "aidlcDesign", projectId, async () => { expect(await drawNext(db, job(), deps().deps)).toBeNull(); });
+    expect(await designs()).toMatchObject([{ state: "running" }]);
+  });
+
+  it("a row ended meanwhile takes no result: no picture stays", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    const { end, d } = await one({ draw: async (j) => { await withSpace(at(), (tx) => tx.update(aidlcDesigns).set({ state: "failed", reason: "interrupted", finishedAt: new Date() }).where(eq(aidlcDesigns.projectId, projectId))); return drawAll(j); } });
+    expect([end, d.reason, folders()]).toEqual(["failed", "interrupted", []]);
+  });
+});
+
+describe("the kill switches", () => {
+  const org = (on: boolean) => db.transaction((tx) => tx.insert(aidlcOrg).values({ killedAt: on ? new Date() : null, killReason: on ? "stop" : null }).onConflictDoUpdate({ target: aidlcOrg.id, set: { killedAt: on ? new Date() : null, killReason: on ? "stop" : null } }));
+  const STOPS: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+    ["the project's", () => set({ killedAt: new Date(), killReason: "stop" }), () => set({ killedAt: null, killReason: null })],
+    ["the organisation's", () => org(true), () => org(false)],
+    ["Figma turned off", () => set({ figma: "off" }), () => set({ figma: "on" })],
+    ["an archived space", () => db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId)), () => db.update(spaces).set({ status: "active" }).where(eq(spaces.id, f.spaceId))],
+  ];
+  for (const [name, stop, lift] of STOPS) {
+    it(`${name}: a waiting design waits, and one being drawn is stopped`, async () => {
+      await designAfterMerge(db, f.spaceId, (await merged()).id);
+      await stop();
+      const x = deps();
+      expect(await drawNext(db, job(), x.deps)).toBeNull();
+      expect([x.seen.read.length, (await designs())[0]!.state]).toEqual([0, "pending"]);
+      await lift();
+      const y = deps({ draw: async (j) => { await stop(); return cutShort(j); } });
+      expect(await drawNext(db, job(), y.deps)).toBe("failed");
+      expect(await designs()).toMatchObject([{ state: "failed", reason: "stopped", costUsd: 0.25, costLowerBound: true, keptVersion: "Before v1.0.0" }]);
+      await lift();
+    });
+  }
+
+  it("a worker that shuts down stops it too; with the live switch off nothing starts", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    expect(await drawNext(db, job(), deps({ live: false }).deps)).toBeNull();
+    const down = new AbortController();
+    const x = deps({ signal: down.signal, draw: async (j) => { down.abort(); return cutShort(j); } });
+    expect(await drawNext(db, job(), x.deps)).toBe("failed");
+    // What the web needs to say that a page may be left in Figma, and which version has the file from before.
+    const run = (await designs())[0]!.runId, { design } = (await (await call("GET", `${f.base}/runs/${run}/design`, { token: f.token.obi })).json()) as AidlcRunDesignDto;
+    expect(design).toMatchObject({ state: "failed", reason: "stopped", basis: "app", begun: true, keptVersion: "Before v1.0.0" });
+  });
+
+  it("a worker that dies half way leaves what was spent so far", async () => {
+    await designAfterMerge(db, f.spaceId, (await merged()).id);
+    let seen: unknown;
+    await drawNext(db, job(), deps({ draw: async (j) => { await j.onCall({ step: "version", ...paid(0.1) }); seen = (await designs())[0]; return { ok: false, reason: "failed" }; } }).deps);
+    expect(seen).toMatchObject({ state: "running", costUsd: 0.35, keptVersion: "Before v1.0.0", calls: [{ step: "screens" }, { step: "version" }] });
+  });
+});
+
+it("the version after the last one, by number", () => {
+  expect(nextVersion([])).toEqual({ now: "1.0.0", before: null });
+  expect(nextVersion(["1.0.9", "1.0.10", "1.0.2"])).toEqual({ now: "1.0.11", before: "1.0.10" });
+});
+
+it("clears picture folders no design holds after a day, and nothing else", async () => {
+  await designAfterMerge(db, f.spaceId, (await merged()).id);
+  await drawNext(db, job(), deps().deps);
+  const root = path.join(designsRoot(), f.spaceId), old = new Date(Date.now() - 2 * 86_400_000), [d] = await designs();
+  const [left, fresh, other] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), "notes"];
+  for (const n of [left, fresh, other]) { mkdirSync(path.join(root, n)); writeFileSync(path.join(root, n, "x.png"), "x"); }
+  for (const n of [left, other, d!.id]) utimesSync(path.join(root, n), old, old);
+  expect(await purgeDesigns(db)).toBe(1);
+  expect(folders().sort()).toEqual([d!.id, fresh, other].sort());
+  expect(readFileSync(path.join(root, other, "x.png"), "utf8")).toBe("x");
+});

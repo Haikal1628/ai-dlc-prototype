@@ -1,15 +1,17 @@
 // A project's design in Figma as the web reads it (docs/aidlc/rancangan-figma.md, step 3): the project's choice and its
-// file, a run's newest design and its stored pictures. Nothing here calls Figma; the job that draws is step 4.
-import { DESIGN_LIMITS, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
+// file, a run's newest design and its stored pictures. Nothing here calls Figma; `figma-job.ts` draws.
+import { DESIGN_LIMITS, type DesignBasis, type DesignCall, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { InTx } from "../../kernel/db";
+import { db, type InTx, type Tx } from "../../kernel/db";
 import { notFound } from "../../kernel/errors";
 import { log } from "../../kernel/log";
 import type { Ctx } from "../auth";
+import { spaces as spaceTable, withSpace } from "../spaces";
 import { dbFolder } from "./attachments";
 import { aidlcDesignPictures as pic, type aidlcProjects, aidlcDesigns as g } from "./schema";
 import { inSpace, iso, reposRoot, runRow } from "./service";
@@ -51,7 +53,7 @@ export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
       : [];
     return {
       design: {
-        id: x.id, state: x.state as DesignJobState, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: (x.calls as DesignCall[]).some((c) => c.step === "file" || c.step === "version"), keptVersion: x.keptVersion, reason: x.reason, version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
         check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
       },
     };
@@ -77,4 +79,29 @@ export async function designPicture(ctx: Ctx, designId: string, id: string): Pro
     throw notFound("picture");
   }
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
+}
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * The folders of pictures no design holds any more (a worker that died while it stored them; a run, project or space
+ * deleted), once they are 24 hours old. Only folders named by an id, as this module makes them. Returns how many went.
+ */
+export async function purgeDesigns(on: Tx = db, now = Date.now()): Promise<number> {
+  const root = designsRoot(), isFolder = (f: string) => { try { return lstatSync(f).isDirectory(); } catch { return false; } };
+  if (!existsSync(root)) return 0;
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  const kept = ids.length ? await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: g.id }).from(g).where(inArray(g.state, ["running", "done"])), on) : [];
+  const known = new Set(kept.map((x) => x.id));
+  let gone = 0;
+  for (const space of readdirSync(root).filter((x) => ID.test(x) && isFolder(path.join(root, x)))) {
+    const dir = path.join(root, space);
+    for (const id of readdirSync(dir)) {
+      const folder = path.join(dir, id);
+      if (!ID.test(id) || known.has(id) || !isFolder(folder) || lstatSync(folder).mtimeMs > now - 86_400_000) continue;
+      rmSync(folder, { recursive: true, force: true });
+      gone++;
+    }
+    if (!ids.includes(space) && readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+  }
+  return gone;
 }

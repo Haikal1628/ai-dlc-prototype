@@ -79,6 +79,14 @@ describe("loadConfig", () => {
     expect(aidlcGithubPush({ AIDLC_GITHUB_PUSH: "true" })).toBe(true);
   });
 
+  it("AIDLC_FIGMA_PLAN (where a project's first design file is made) is unset by default; a wrong one is named, never shown", async () => {
+    const { aidlcFigmaPlan } = await import("../../config");
+    expect([aidlcFigmaPlan({}), aidlcFigmaPlan({ AIDLC_FIGMA_PLAN: "" }), aidlcFigmaPlan({ AIDLC_FIGMA_PLAN: "team::12" })]).toEqual([undefined, undefined, "team::12"]);
+    const msg = failure({ ...base, AIDLC_FIGMA_PLAN: "team::12 secret" });
+    expect(msg).toContain("AIDLC_FIGMA_PLAN");
+    expect(msg).not.toContain("secret");
+  });
+
   it("names cross-key problems next to field problems", () => {
     const msg = failure({ ...base, DATABASE_URL: undefined, NODE_ENV: "production", MAIL_TRANSPORT: "smtp", OAUTH_MOCK: "true" });
     for (const key of ["DATABASE_URL", "OAUTH_MOCK", "SMTP_URL", "MAIL_FROM"]) expect(msg).toContain(key);

@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
 import { users } from "../../../users";
 import { decideG2, runCost, type RunState } from "@starterkit/shared/aidlc/run";
@@ -22,7 +22,8 @@ import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents, registerNotifications } from "../../../notifications";
 import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
-import { aidlcActivity, aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { designSweep } from "../../figma-job";
+import { aidlcActivity, aidlcDesigns, aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { advanceRun, deployHome, engineHome, liveAgentOptions, slaSweep, stuckSweep } from "../../worker";
 import { claudeAgents } from "@starterkit/engine/src/claude";
@@ -233,6 +234,37 @@ describe("aidlc.advance", () => {
     const row = await runRow(id);
     expect(row.stage).toBe("merged");
     expect(JSON.stringify(row.record)).not.toContain("Live mode not available");
+  });
+
+  it("a merge asks for the design in Figma by itself, and stands when that fails: the sweep asks again", async () => {
+    await db.update(aidlcProjects).set({ live: true, figma: "on" }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit(1, "live");
+    await db.update(aidlcRuns).set({ figma: true }).where(eq(aidlcRuns.id, id));
+    const live = { live: true, liveAgents: async () => stubAgents() };
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), live)).more) break;
+    const designs = () => db.select({ state: aidlcDesigns.state, runId: aidlcDesigns.runId }).from(aidlcDesigns);
+    expect(await designs()).toEqual([]);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    await db.execute(sql`alter table aidlc_designs add constraint refuses_all check (false) not valid`);
+    try {
+      for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), live)).more) break;
+    } finally {
+      await db.execute(sql`alter table aidlc_designs drop constraint refuses_all`);
+    }
+    const merged = await runRow(id);
+    expect([merged.stage, await designs()]).toEqual(["merged", []]);
+    await designSweep(db);
+    expect(await designs()).toEqual([{ state: "pending", runId: id }]);
+    expect(await runRow(id)).toEqual(merged);
+
+    const second = await submit(2, "live");
+    await db.update(aidlcRuns).set({ figma: true }).where(eq(aidlcRuns.id, second));
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(second), live)).more) break;
+    const sha2 = ((await runRow(second)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${second}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha: sha2 } })).status).toBe(200);
+    for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(second), live)).more) break;
+    expect((await designs()).map((d) => d.runId).sort()).toEqual([id, second].sort());
   });
 
   it("a run parked with its approved merge pending: the Admin resumes it and it merges, with no second approval", async () => {

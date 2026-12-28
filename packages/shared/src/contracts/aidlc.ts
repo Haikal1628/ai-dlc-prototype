@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
-import { DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FIGMA_CHOICES } from "../aidlc/figma";
+import { DESIGN_BASES, DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FIGMA_CHOICES } from "../aidlc/figma";
 import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
 import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -221,6 +221,10 @@ export type AidlcDesignCheckDto = z.infer<typeof AidlcDesignCheckDto>;
 /** A design in Figma, drawn for a run (rancangan-figma.md): `pictures` once done, each read at `designs/{id}/pictures/{id}`. */
 export const AidlcDesignDto = z.object({
   id: z.uuid(), state: z.enum(DESIGN_JOB_STATES),
+  /** `app`: the notes on contrast are about the app as people use it; `design`: about the design. */
+  basis: z.enum(DESIGN_BASES),
+  /** Drawing in the Figma file had begun, so one that did not end `done` may have left a page there; `keptVersion` names the file's version from before. */
+  begun: z.boolean(), keptVersion: z.string().nullable(),
   /** Why it failed, as a code. */
   reason: z.string().nullable(),
   version: z.string().nullable(),

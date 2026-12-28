@@ -442,17 +442,24 @@ export const aidlcDesigns = pgTable(
     reason: text("reason"),
     /** The design system's version (docs/standards/figma-versioning.md), once done. */
     version: text("version"),
-    /** The screens drawn, `{ id, name }`, and the states ("cart/stale") the app's code does not have. */
+    /** The screens drawn, `{ id, name }`, empty until the job has read which ones the merge changed; and the states ("cart/stale") the app's code does not have. */
     screens: jsonb("screens").notNull(),
     notInCode: text("not_in_code").array(),
     /** What the engine read in Figma itself (`DesignCheck`), and each picture's frame, for taking them again. */
     checked: jsonb("checked"),
     frames: jsonb("frames"),
-    /** Every try's cost added up; counted in Insights / Spending from here, never as an event of a run that has ended. */
+    /** This try's cost; counted in Insights / Spending from here, on the day it ended, never as an event of a run that has ended. */
     costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull().default(0),
+    /** The same cost call by call (`DesignCall`), so it shows which call is the expensive one. */
+    calls: jsonb("calls").notNull().default([]),
+    /** What it follows (`DESIGN_BASES`): the app as built, or a design drawn before its code. */
+    basis: text("basis").notNull().default("app"),
+    /** The version of the Figma file kept before drawing began, by name: a drawing that stops half way leaves its page there. */
+    keptVersion: text("kept_version"),
     /** A call was cut before it said its cost, so the real one is higher. */
     costLowerBound: boolean("cost_lower_bound").notNull().default(false),
     ms: integer("ms").notNull().default(0),
+    /** Which try of its run this row is: "Try again" makes a new row, so each keeps its own cost and day. */
     attempts: integer("attempts").notNull().default(0),
     /** No foreign key: emptying it when the person goes would change a done design, and the trigger would refuse that. */
     requestedBy: uuid("requested_by"),
@@ -469,11 +476,12 @@ export const aidlcDesigns = pgTable(
     index("aidlc_designs_run").on(t.spaceId, t.runId),
     foreignKey({ name: "aidlc_designs_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
     foreignKey({ name: "aidlc_designs_run_fkey", columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
-    check("aidlc_designs_state", sql`${t.state} in ('pending', 'running', 'failed', 'done')`),
+    check("aidlc_designs_state", sql`${t.state} in ('pending', 'running', 'failed', 'done', 'skipped')`),
     check("aidlc_designs_reason", sql`(${t.reason} is not null) = (${t.state} = 'failed') and ${t.reason} ~ '^[A-Za-z]{1,40}$'`),
     check("aidlc_designs_version_shape", sql`(${t.version} is not null) = (${t.state} = 'done') and ${t.version} ~ '^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$'`),
-    check("aidlc_designs_screens", sql`case when jsonb_typeof(${t.screens}) = 'array' then jsonb_array_length(${t.screens}) between 1 and ${sql.raw(String(DESIGN_LIMITS.screens))} else false end`),
-    check("aidlc_designs_times", sql`(${t.finishedAt} is not null) = (${t.state} in ('failed', 'done')) and (${t.startedAt} is not null or ${t.state} in ('pending', 'failed'))`),
+    check("aidlc_designs_screens", sql`case when jsonb_typeof(${t.screens}) = 'array' then jsonb_array_length(${t.screens}) between (${t.state} = 'done')::int and ${sql.raw(String(DESIGN_LIMITS.screens))} else false end`),
+    check("aidlc_designs_times", sql`(${t.finishedAt} is not null) = (${t.state} in ('failed', 'done', 'skipped')) and (${t.startedAt} is not null or ${t.state} in ('pending', 'failed'))`),
+    check("aidlc_designs_basis", sql`${t.basis} in ('app', 'design')`),
     check("aidlc_designs_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0 and ${t.attempts} >= 0`),
   ],
 );

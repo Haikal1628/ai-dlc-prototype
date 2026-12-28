@@ -280,7 +280,8 @@
                     "pending",
                     "running",
                     "failed",
-                    "done"
+                    "done",
+                    "skipped"
                   ]
                 },
                 "at": {

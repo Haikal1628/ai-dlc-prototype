@@ -193,7 +193,12 @@ describe("what the database itself refuses", () => {
     expect(await add({ state: "failed", finishedAt: now })).toContain("aidlc_designs_reason");
     expect(await add({ state: "failed", finishedAt: now, reason: "pictures" })).toBe("accepted");
     expect(await add({ state: "done", startedAt: now, finishedAt: now })).toContain("aidlc_designs_version_shape");
-    for (const screens of [[], {}, Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" }))]) expect(await add({ screens })).toContain("aidlc_designs_screens");
+    // No screen is known while it waits; a done one has some.
+    expect(await add({ screens: [] })).toBe("accepted");
+    expect(await add({ state: "done", startedAt: now, finishedAt: now, version: "9.0.0", screens: [] })).toContain("aidlc_designs_screens");
+    expect(await add({ state: "skipped", startedAt: now, finishedAt: now, screens: [] })).toBe("accepted");
+    expect(await add({ basis: "other" })).toContain("aidlc_designs_basis");
+    for (const screens of [{}, Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" }))]) expect(await add({ screens })).toContain("aidlc_designs_screens");
     const [running] = await withSpace(at(), (tx) => tx.select().from(aidlcDesigns).where(and(eq(aidlcDesigns.spaceId, f.spaceId), eq(aidlcDesigns.state, "running"))));
     const picture = (x: object) => refusal(withSpace(at(), (tx) => tx.insert(aidlcDesignPictures).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, designId: running!.id, position: 0, key: "design-system/light", size: 1, sha256: "a".repeat(64), width: 1, height: 1, ...x })));
     expect(await picture({ position: DESIGN_PICTURES_MAX })).toContain("aidlc_design_pictures_count");

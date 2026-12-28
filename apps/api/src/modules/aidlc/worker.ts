@@ -8,7 +8,10 @@ import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type
 import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
-import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { dropWorktree, previewTree, readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { drawDesign } from "@starterkit/engine/src/figma";
+import { download } from "@starterkit/engine/src/figma-pictures";
+import { changedScreens } from "@starterkit/engine/src/figma-screens";
 import { Engine } from "@starterkit/engine/src/engine";
 import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
@@ -33,6 +36,7 @@ import { activitySink } from "./activity";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
+import { designAfterMerge, designSweep, figmaHandlers, type FigmaTools } from "./figma-job";
 import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
@@ -83,12 +87,18 @@ export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
+/** What the design job asks of the engine: real agent calls on the owner's sign-ins, only with AIDLC_LIVE on (`drawNext`). */
+const FIGMA_TOOLS: FigmaTools = {
+  checkout: previewTree, release: dropWorktree,
+  screens: (j) => changedScreens({ runner: claudeCli, ...j }), draw: (j) => drawDesign({ runner: claudeCli, download, ...j }),
+};
+
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcFigma, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
   [QUEUES.aidlcStart]: async () => {
-    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on)]);
+    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on), designSweep(on)]);
     const failed = out.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   },
@@ -99,6 +109,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   },
   ...setupHandlers(on),
   ...pushHandlers(on),
+  ...figmaHandlers(on, FIGMA_TOOLS),
 });
 
 /**
@@ -436,6 +447,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const out = await engine.step(run.number).finally(() => sink.close());
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
+  // And its screens to the project's design in Figma. The merge stands whatever comes of it, so a failure here only waits
+  // for the minute's sweep.
+  if (run.figma) await designAfterMerge(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a design could not be asked for"));
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final
   // approval is asked again once it passes, never kept silently.
   await guardSyncedSettings(store, run.number, repo.path);

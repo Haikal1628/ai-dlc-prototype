@@ -26,6 +26,8 @@ const Fields = z.object({
    * from a folder on this computer is sent to it whatever this says.
    */
   AIDLC_GITHUB_PUSH: flag,
+  /** The Figma plan a project's first design file is made in ("team::<number>"). Unset: such a design fails and says so. */
+  AIDLC_FIGMA_PLAN: z.string().regex(/^(team|organization)::\d+$/, "must be team::<number> or organization::<number>").optional(),
   REPORT_WORKER_ORIGIN: z.string().optional(),
   REPORT_CHROMIUM_PATH: z.string().min(1).optional(),
   API_PORT: int(1, 65535, 4000),
@@ -105,6 +107,9 @@ export const aidlcConfig = () => loadPicked(AidlcFields, process.env);
 const GithubPushFields = Fields.pick({ AIDLC_GITHUB_PUSH: true });
 /** The worker's GitHub send switch, read alone like the live switch. */
 export const aidlcGithubPush = (env: Record<string, string | undefined> = process.env): boolean => loadPicked(GithubPushFields, env).AIDLC_GITHUB_PUSH;
+const FigmaFields = Fields.pick({ AIDLC_FIGMA_PLAN: true });
+/** The worker's Figma plan, read alone like the live switch. */
+export const aidlcFigmaPlan = (env: Record<string, string | undefined> = process.env): string | undefined => loadPicked(FigmaFields, env).AIDLC_FIGMA_PLAN;
 const MailFields = Fields.pick({ NODE_ENV: true, APP_URL: true, MAIL_TRANSPORT: true, ALLOW_MAIL_LOG: true, SMTP_URL: true, MAIL_FROM: true });
 /** Rules on the mail settings, for the API's whole config and for the worker's own reading of them. */
 function mailProblems(e: Record<string, string>): string[] {

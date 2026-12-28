@@ -1,0 +1,237 @@
+/**
+ * Bringing a project's design in Figma up to date after a merge (PRD Figma section, an existing app; rancangan-figma.md,
+ * step 4). Its own job after the engine's step: it never holds up or undoes a merge, and says nothing in the run's log,
+ * since the run may have ended. What happens is in `aidlc_designs`: a row waits (`pending`), is drawn, and ends `done`,
+ * `skipped` (the merge changed no screen) or `failed` with a reason; only a person tries a failed one again, as each try
+ * costs money.
+ *
+ * One design at a time per project, since two would write one file: the queue's key is the project, and a session lock is
+ * held for the whole drawing. Whoever holds that lock knows a row still `running` was left by a worker that died. The
+ * kill switches, an archived space and Figma turned off hold a waiting design back and stop the one being drawn. It takes
+ * none of the two agent slots, so it never makes a run wait. Figma's file key, its answers and the calls stay out of the
+ * server's log.
+ */
+import { DESIGN_LIMITS, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import { runDir } from "@starterkit/shared/aidlc/events";
+import type { RunState } from "@starterkit/shared/aidlc/run";
+import { and, asc, desc, eq, gte, inArray, isNull, ne } from "drizzle-orm";
+import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { aidlcFigmaPlan, aidlcLive } from "../../kernel/config";
+import type { db, InTx, Tx } from "../../kernel/db";
+import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { trySessionLock } from "../../kernel/locks";
+import { log } from "../../kernel/log";
+import { isSpaceArchived, spaces as spaceTable, withSpace } from "../spaces";
+import { designsRoot, pictureFile } from "./designs";
+import { gitEnv, SAFE_GIT } from "./new-project-check";
+import { resolveRepo } from "./repos";
+import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
+import { APP_ROOT, deployHome, orgKilled, reposRoot } from "./service";
+import { AFTER_MERGE, SWEEP_DAYS } from "./source-push";
+
+type Spent = { cost: number; ms: number; costLowerBound: boolean };
+/** The engine's side, handed over by the worker (the only file that imports it); tests pass agents that call nothing. */
+export interface FigmaTools {
+  /** A clean copy of the project at `sha`, apart from its working folder, and its removal. */
+  checkout: (repo: string, dir: string, sha: string) => Promise<void>;
+  release: (repo: string, dir: string) => Promise<void>;
+  screens: (j: { dir: string; files: string[]; brief: string; known: DesignScreen[]; signal: AbortSignal }) => Promise<Spent & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: string })>;
+  /** What it costs is told call by call (`onCall`). */
+  draw: (j: {
+    dir: string; runDir: string; outDir: string; project: string; file: { key: string } | { planKey: string; name: string }; screens: DesignScreen[]; brief: string;
+    basis: DesignBasis; onCall: (call: DesignCall) => Promise<void>; version: { now: string; before: string | null }; frames?: Record<string, string>; notInCode?: string[]; onFile: (key: string) => Promise<void>; signal: AbortSignal;
+  }) => Promise<
+    | { ok: true; pictures: { key: string; file: string; nodeId: string; width: number; height: number }[]; check: DesignCheck; notInCode: string[] }
+    | { ok: false; reason: string; frames?: Record<string, string>; notInCode?: string[] }
+  >;
+}
+export type FigmaDeps = { tools: FigmaTools; live?: boolean; plan?: string; signal?: AbortSignal; pollMs?: number };
+type Design = typeof g.$inferSelect;
+
+const Data = z.object({ spaceId: z.uuid(), projectId: z.uuid() });
+const POLL_MS = 5_000;
+const at = (spaceId: string) => ({ spaceIds: [spaceId], userId: null });
+const mergeOf = (run: RunState) => run.log.findLast((e) => e.title === EVENT_TITLES.merged);
+
+/** Whether Figma work may go on in this project now: on, and nothing stopped it. */
+async function mayDraw(tx: InTx, spaceId: string, projectId: string): Promise<boolean> {
+  const [x] = await tx.select({ figma: p.figma, killedAt: p.killedAt }).from(p).where(and(eq(p.spaceId, spaceId), eq(p.id, projectId)));
+  return x?.figma === "on" && !x.killedAt && !(await orgKilled(tx)) && !(await isSpaceArchived(tx, spaceId));
+}
+
+/**
+ * A merged run whose design is due gets its one row and its project's job, in one transaction: sent while the project
+ * worked with Figma, still on now, and never given a design before. Returns whether it made one.
+ */
+export async function designAfterMerge(on: Tx, spaceId: string, runId: string): Promise<boolean> {
+  return withSpace(at(spaceId), async (tx) => {
+    const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId))).for("update");
+    if (!run?.figma || run.source === "recorded" || !mergeOf((run.record as { run: RunState }).run)) return false;
+    const [x] = await tx.select({ figma: p.figma }).from(p).where(eq(p.id, run.projectId));
+    const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId))).limit(1);
+    if (x?.figma !== "on" || had) return false;
+    await tx.insert(g).values({ id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [], attempts: 1 });
+    await enqueue(QUEUES.aidlcFigma, { spaceId, projectId: run.projectId }, { key: run.projectId, tx });
+    return true;
+  }, on);
+}
+
+/**
+ * The minute's sweep: a recent merge whose worker stopped before its design was asked for, and every project with a
+ * design that waits (a kill switch was on) or was left half way. One queued job per project, so asking again is free.
+ */
+export async function designSweep(on: Tx, now: () => number = Date.now): Promise<void> {
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable).where(ne(spaceTable.status, "archived"))).map((x) => x.id);
+  if (!ids.length) return;
+  const scope = { spaceIds: ids, userId: null };
+  const due = await withSpace(scope, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId }).from(r).innerJoin(p, eq(p.id, r.projectId))
+    .leftJoin(g, and(eq(g.spaceId, r.spaceId), eq(g.runId, r.id)))
+    .where(and(inArray(r.spaceId, ids), eq(r.figma, true), eq(p.figma, "on"), isNull(g.id), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, new Date(now() - SWEEP_DAYS * 86_400_000)))).orderBy(r.updatedAt), on);
+  const asked = new Set<string>();
+  for (const x of due) if (await designAfterMerge(on, x.spaceId, x.id)) asked.add(x.projectId);
+  const waiting = await withSpace(scope, (tx) => tx.selectDistinct({ spaceId: g.spaceId, projectId: g.projectId }).from(g).where(and(inArray(g.spaceId, ids), inArray(g.state, ["pending", "running"]))), on);
+  for (const x of waiting) if (!asked.has(x.projectId)) await enqueue(QUEUES.aidlcFigma, x, { key: x.projectId });
+}
+
+/** Git reading the project's folder; its words never reach a log. */
+async function git(dir: string, ...a: string[]): Promise<string | null> {
+  const c = Bun.spawn(["git", ...SAFE_GIT, ...a], { cwd: dir, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 60_000 });
+  const [out, exit] = await Promise.all([new Response(c.stdout).text(), c.exited]);
+  return exit === 0 ? out : null;
+}
+/** The run's own merge commit, by what the engine wrote when it made it, and the files it changed. */
+async function mergedFiles(repo: string, run: RunState): Promise<{ sha: string; files: string[] } | null> {
+  const short = /^Merged into main as ([0-9a-f]{7,40})\.$/.exec(mergeOf(run)?.text ?? "")?.[1];
+  const sha = short && (await git(repo, "rev-parse", "--verify", "--quiet", `${short}^{commit}`))?.trim();
+  const files = sha ? await git(repo, "diff", "--name-only", "-z", `${sha}^1`, sha) : null;
+  return sha && files !== null ? { sha, files: files.split("\0").filter(Boolean) } : null;
+}
+/** The first design is v1.0.0, each later one the next patch (docs/standards/figma-versioning.md). */
+export function nextVersion(done: readonly string[]): { now: string; before: string | null } {
+  const last = done.map((v) => v.split(".").map(Number) as [number, number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).at(-1);
+  return last ? { now: `${last[0]}.${last[1]}.${last[2] + 1}`, before: last.join(".") } : { now: "1.0.0", before: null };
+}
+
+/**
+ * One job (`aidlc.figma`): the project's oldest waiting design. Returns how it ended, or null when there is none to draw
+ * now. A failure of the work itself is the row's, never the job's, so pg-boss never spends money on its own.
+ */
+export async function drawNext(on: typeof db, data: unknown, deps: FigmaDeps): Promise<"done" | "skipped" | "failed" | null> {
+  const { spaceId, projectId } = Data.parse(data);
+  const held = await trySessionLock(on.$client, "aidlcDesign", projectId, async () => {
+    const mine = and(eq(g.spaceId, spaceId), eq(g.projectId, projectId));
+    await withSpace(at(spaceId), (tx) => tx.update(g).set({ state: "failed", reason: "interrupted", costLowerBound: true, finishedAt: new Date() }).where(and(mine, eq(g.state, "running"))), on);
+    if (!(deps.live ?? aidlcLive())) return null;
+    const next = await withSpace(at(spaceId), async (tx) => {
+      if (!(await mayDraw(tx, spaceId, projectId))) return null;
+      const [d] = await tx.select().from(g).where(and(mine, eq(g.state, "pending"))).orderBy(asc(g.createdAt), asc(g.id)).limit(1).for("update");
+      if (!d) return null;
+      const [row] = await tx.update(g).set({ state: "running", startedAt: new Date() }).where(eq(g.id, d.id)).returning();
+      return row!;
+    }, on);
+    if (!next) return null;
+    const out = await drawOne(on, next, deps);
+    const [more] = await withSpace(at(spaceId), (tx) => tx.select({ id: g.id }).from(g).where(and(mine, eq(g.state, "pending"))).limit(1), on);
+    if (more) await enqueue(QUEUES.aidlcFigma, { spaceId, projectId }, { key: projectId });
+    return out;
+  });
+  // Held: another worker draws for this project. The minute's sweep comes back for what waits.
+  return held.held ? held.value : null;
+}
+
+async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done" | "skipped" | "failed"> {
+  const scope = at(d.spaceId), folder = path.join(designsRoot(), d.spaceId, d.id);
+  const calls: DesignCall[] = [], cut = { any: false };
+  const total = (k: "cost" | "ms") => calls.reduce((n, c) => n + c[k], 0);
+  // Only while this job still owns the row: one marked as left behind, or deleted, takes nothing more.
+  const save = (tx: InTx, x: Partial<Design>) => tx.update(g).set({ ...x, calls, costUsd: total("cost"), ms: Math.round(total("ms")), costLowerBound: cut.any || calls.some((c) => c.costLowerBound) }).where(and(eq(g.id, d.id), eq(g.state, "running"))).returning({ id: g.id });
+  const end = async (state: "skipped" | "failed", x: Partial<Design> = {}) => {
+    rmSync(folder, { recursive: true, force: true });
+    await withSpace(scope, (tx) => save(tx, { state, finishedAt: new Date(), ...x }), on);
+    if (x.reason) log.warn({ design: d.id, reason: x.reason }, "aidlc: a design in Figma was not updated");
+    return state;
+  };
+  const stop = new AbortController(), signal = deps.signal ? AbortSignal.any([deps.signal, stop.signal]) : stop.signal;
+  const watch = setInterval(() => {
+    void withSpace(scope, (tx) => mayDraw(tx, d.spaceId, d.projectId), on).then((ok) => { if (!ok) stop.abort(); }, () => { /* read again next time */ });
+  }, deps.pollMs ?? POLL_MS);
+  let called = false, copy: { repo: string; dir: string } | null = null;
+  try {
+    const x = await withSpace(scope, async (tx) => {
+      const [project] = await tx.select().from(p).where(eq(p.id, d.projectId));
+      const [run] = d.runId ? await tx.select().from(r).where(eq(r.id, d.runId)) : [];
+      const done = await tx.select({ version: g.version, screens: g.screens }).from(g).where(and(eq(g.spaceId, d.spaceId), eq(g.projectId, d.projectId), eq(g.state, "done"))).orderBy(desc(g.createdAt), desc(g.id));
+      return project && run ? { project, run, done } : null;
+    }, on);
+    const repo = x && resolveRepo(x.project.repoPath, reposRoot(), APP_ROOT);
+    const state = x && (x.run.record as { run: RunState }).run;
+    const merge = repo && !("problem" in repo) && state ? await mergedFiles(repo.path, state) : null;
+    if (!x || !state || !repo || "problem" in repo || !merge) return await end("failed", { reason: "noMerge" });
+    // Before anything that costs money: a new file needs the plan to make it in.
+    const plan = deps.plan ?? aidlcFigmaPlan(), key = x.project.figmaFileKey;
+    if (!key && !plan) return await end("failed", { reason: "noPlan" });
+
+    copy = { repo: repo.path, dir: path.join(deployHome(d.projectId), "design") };
+    await deps.tools.checkout(copy.repo, copy.dir, merge.sha);
+    const brief = `${state.title}\n\n${state.text}`;
+    // A second try keeps the list the first one read.
+    let screens = d.screens as DesignScreen[];
+    if (!screens.length) {
+      const known = new Map<string, DesignScreen>();
+      for (const one of x.done.flatMap((y) => y.screens as DesignScreen[])) if (!known.has(one.id)) known.set(one.id, one);
+      called = true;
+      const read = await deps.tools.screens({ dir: copy.dir, files: merge.files, brief, known: [...known.values()], signal });
+      calls.push({ step: "screens", cost: read.cost, ms: read.ms, costLowerBound: read.costLowerBound });
+      called = false;
+      if (!read.ok) return await end("failed", { reason: read.reason });
+      if (!read.screens.length) return await end("skipped");
+      screens = read.screens;
+      await withSpace(scope, (tx) => save(tx, { screens }), on);
+    }
+    const version = nextVersion(x.done.map((y) => y.version!)), outDir = path.join(folder, "new"), frames = key ? (d.frames as Record<string, string> | null) : null;
+    called = true;
+    const out = await deps.tools.draw({
+      dir: copy.dir, runDir: runDir(x.run.number), outDir, project: x.project.name, file: key ? { key } : { planKey: plan!, name: x.project.name }, screens, brief, basis: d.basis as DesignBasis, version, signal,
+      ...(frames ? { frames, notInCode: d.notInCode ?? [] } : {}),
+      // Kept call by call: a worker that dies half way still leaves what was spent, and the name of the version to go back to.
+      onCall: async (c) => { calls.push(c); await withSpace(scope, (tx) => save(tx, c.step === "version" ? { keptVersion: keptVersionName(version.now) } : {}), on); },
+      onFile: async (made) => { await withSpace(scope, (tx) => tx.update(p).set({ figmaFileKey: made }).where(and(eq(p.id, d.projectId), isNull(p.figmaFileKey))), on); },
+    });
+    called = false;
+    if (!out.ok) return await end("failed", { reason: out.reason, frames: out.frames ?? null, notInCode: out.notInCode ?? null });
+    const order = designKeys(screens);
+    const rows = out.pictures.map((y) => {
+      const file = path.join(outDir, y.file), bytes = readFileSync(file), id = Bun.randomUUIDv7();
+      const row = { id, spaceId: d.spaceId, designId: d.id, position: order.indexOf(y.key), key: y.key, size: bytes.length, sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), width: y.width, height: y.height };
+      mkdirSync(folder, { recursive: true });
+      renameSync(file, pictureFile(row));
+      return row;
+    });
+    if (rows.length !== order.length || rows.some((y) => y.position < 0 || y.size > DESIGN_LIMITS.bytes)) return await end("failed", { reason: "pictures" });
+    rmSync(outDir, { recursive: true, force: true });
+    const kept = await withSpace(scope, async (tx) => {
+      const [still] = await tx.select({ id: g.id }).from(g).where(and(eq(g.id, d.id), eq(g.state, "running"))).for("update");
+      if (!still) return false;
+      await tx.insert(pic).values(rows);
+      return (await save(tx, { state: "done", version: version.now, checked: out.check, frames: Object.fromEntries(out.pictures.map((y) => [y.key, y.nodeId])), notInCode: out.notInCode, finishedAt: new Date() })).length > 0;
+    }, on);
+    if (kept) return "done";
+    rmSync(folder, { recursive: true, force: true });
+    return "failed";
+  } catch (e) {
+    // A call that ended this way never said what it cost.
+    if (called) cut.any = true;
+    log.error({ design: d.id, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a design in Figma failed");
+    return await end("failed", { reason: "failed" });
+  } finally {
+    clearInterval(watch);
+    if (copy) await deps.tools.release(copy.repo, copy.dir).catch(() => { /* made again, clean, by the next design */ });
+  }
+}
+
+export const figmaHandlers = (on: typeof db, tools: FigmaTools): Record<typeof QUEUES.aidlcFigma, JobHandler> => ({
+  [QUEUES.aidlcFigma]: async (job) => { await drawNext(on, job.data, { tools, ...(job.signal ? { signal: job.signal } : {}) }); },
+});

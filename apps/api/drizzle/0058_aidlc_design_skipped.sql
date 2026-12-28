@@ -1,0 +1,6 @@
+ALTER TABLE "aidlc_designs" DROP CONSTRAINT "aidlc_designs_state";--> statement-breakpoint
+ALTER TABLE "aidlc_designs" DROP CONSTRAINT "aidlc_designs_screens";--> statement-breakpoint
+ALTER TABLE "aidlc_designs" DROP CONSTRAINT "aidlc_designs_times";--> statement-breakpoint
+ALTER TABLE "aidlc_designs" ADD CONSTRAINT "aidlc_designs_state" CHECK ("aidlc_designs"."state" in ('pending', 'running', 'failed', 'done', 'skipped'));--> statement-breakpoint
+ALTER TABLE "aidlc_designs" ADD CONSTRAINT "aidlc_designs_screens" CHECK (case when jsonb_typeof("aidlc_designs"."screens") = 'array' then jsonb_array_length("aidlc_designs"."screens") between ("aidlc_designs"."state" = 'done')::int and 20 else false end);--> statement-breakpoint
+ALTER TABLE "aidlc_designs" ADD CONSTRAINT "aidlc_designs_times" CHECK (("aidlc_designs"."finished_at" is not null) = ("aidlc_designs"."state" in ('failed', 'done', 'skipped')) and ("aidlc_designs"."started_at" is not null or "aidlc_designs"."state" in ('pending', 'failed')));

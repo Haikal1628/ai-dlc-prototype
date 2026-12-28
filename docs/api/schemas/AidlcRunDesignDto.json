@@ -19,7 +19,24 @@
                 "pending",
                 "running",
                 "failed",
-                "done"
+                "done",
+                "skipped"
+              ]
+            },
+            "basis": {
+              "type": "string",
+              "enum": [
+                "app",
+                "design"
+              ]
+            },
+            "begun": {
+              "type": "boolean"
+            },
+            "keptVersion": {
+              "type": [
+                "string",
+                "null"
               ]
             },
             "reason": {
@@ -277,6 +294,9 @@
           "required": [
             "id",
             "state",
+            "basis",
+            "begun",
+            "keptVersion",
             "reason",
             "version",
             "screens",
