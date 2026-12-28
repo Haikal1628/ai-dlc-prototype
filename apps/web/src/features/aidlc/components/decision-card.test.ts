@@ -401,6 +401,23 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(both(card(g3())).en).not.toContain("decoration-dashed");
     expect(both(card(parked())).id).toContain("Run ini ");
   });
+  it("the deadline under the title on every card that has one, also for a viewer who may not decide; late says so with an icon, not by colour alone", async () => {
+    const H = 3_600_000, due = { at: Date.now() + 5.5 * H, pauses: Date.now() + 29.5 * H };
+    for (const p of [g1({ due }), g2({ due, readOnly: true }), g2({ due, blocked: "This needs a Product Owner." })]) {
+      const el = await mount(p);
+      const line = await part(el, "[data-slot=decision-due]");
+      expect(line.textContent).toBe("Due in 5 h. After that, the Admins are told too.");
+      expect(line.closest("header")).not.toBeNull();
+      await act(async () => root?.unmount());
+    }
+    const late = await part(await mount(g1({ due: { at: Date.now() - 2.5 * H, pauses: Date.now() + 21.5 * H } })), "[data-slot=decision-due]");
+    expect(late.textContent).toBe("Overdue by 2 h. If it still waits in 21 h, the request is paused.");
+    expect(late.querySelector("svg")).not.toBeNull();
+    await act(async () => root?.unmount());
+    const none = await mount(g3());
+    await part(none, '[data-slot="g3-ready"]');
+    expect(none.querySelector("[data-slot=decision-due]")).toBeNull();
+  });
   it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)
       .toMatch(/<span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><svg/);

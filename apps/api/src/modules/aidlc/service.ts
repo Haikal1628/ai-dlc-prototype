@@ -10,6 +10,7 @@ import {
   blockCode, blockText, type BlockCode,
   APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, newRun, pathChangeProblem, stopProblem, stopRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
+import { noDeadline } from "@starterkit/shared/aidlc/due";
 import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
@@ -1079,9 +1080,8 @@ const EMPTY_DECISIONS = { waitingForMe: 0, decidedByMe: 0, waitingForOthers: 0, 
 const waitDto = (w: DecisionWait) => ({
   runId: w.runId, spaceId: w.spaceId, projectId: w.projectId, projectName: w.projectName, number: w.number, title: w.title, kind: w.kind, role: w.role,
   blocker: w.blocker, pool: w.pool, waitingMs: w.waitingMs,
-  // G3 has no deadline (kontrak G3 section 2): nothing is released, or comes due, on its own. Nor has a request a person
-  // stopped: it is paused for as long as they like.
-  dueAt: w.kind === "g3" || w.run.parkCause === "stopped" ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
+  // The card on the run's page says the same deadline (`decisionDue`).
+  dueAt: noDeadline(w.run, w.kind) ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
   choice: null, decidedAt: null,
 });
 

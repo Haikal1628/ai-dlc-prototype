@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { decisionDue } from "@starterkit/shared/aidlc/due";
 import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
@@ -304,6 +305,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
           <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
+            due={!recorded && project.data ? decisionDue(run, gate, project.data.slaHours) : null}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}

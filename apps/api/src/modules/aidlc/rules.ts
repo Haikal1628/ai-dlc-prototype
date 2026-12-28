@@ -1,3 +1,4 @@
+import { dueTime } from "@starterkit/shared/aidlc/due";
 import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import path from "node:path";
 import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
@@ -173,7 +174,7 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
  */
 export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; applying?: { kind: string } | null }, slaHours: number): number | null {
   if (!GATES.includes(run.stage) || run.applying) return null;
-  return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
+  return dueTime(run, slaHours, run.escalated ? 2 : 1);
 }
 
 /** What a person decided as, the words Audit shows (design, 23 Dec 2026). */

@@ -2397,6 +2397,8 @@ export const id: Record<keyof typeof en, string> = {
   "dec.overdue": "Lewat tenggat {by}",
   "dec.late": "telat {by}",
   "dec.noDue": "Tanpa tenggat",
+  "dec.due.then": "Setelah itu, Admin ikut diberi tahu.",
+  "dec.due.pauses": "Jika masih menunggu {in} lagi, request ini diparkir.",
   "dec.choice.g1.approve": "Disetujui",
   "dec.choice.g1.change": "Minta perubahan",
   "dec.choice.g1.reject": "Ditolak",

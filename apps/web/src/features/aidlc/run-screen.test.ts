@@ -52,7 +52,7 @@ const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveChec
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
-  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
+  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", slaHours: 8, setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
   qc.setQueryData(aidlcRun(S, R).key, detail(shown));
   const items = toEvents(shown).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   if (logHere) qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
@@ -88,6 +88,21 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
     const other = (await open("")).server;
     expect(headOf(other)).not.toContain("Waiting for you");
     waiting = { you: true, names: ["Rina"] };
+  }, 60_000);
+});
+
+describe("the decision card's deadline (PRD 4.4)", () => {
+  it("counts the project's own hours from when the request came to the decision; a request a person stopped has none", async () => {
+    const H = 3_600_000;
+    shown = { ...run, at: Date.now() - 2.5 * H };
+    await open("");
+    await settle(() => expect(document.querySelector("#decision [data-slot='decision-due']")?.textContent).toBe("Due in 5 h. After that, the Admins are told too."));
+    await act(async () => root?.unmount());
+    const building = effectApplied(decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+    shown = { ...stopRun(building, { person: "rina", role: "Owner" }, "", T0 + 9)!, at: Date.now() - 2.5 * H };
+    await open("");
+    await settle(() => expect(document.querySelector("#decision [data-variant='parked']")).not.toBeNull());
+    expect(document.querySelector("[data-slot='decision-due']")).toBeNull();
   }, 60_000);
 });
 

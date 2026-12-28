@@ -31,6 +31,7 @@ const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPic
 // stays under its ceiling (design 23 Dec 2026).
 const PlanFacts = dynamic(() => import("./g1-facts").then((m) => m.PlanFacts), { ssr: false, loading: () => <LazyShape h={164} /> });
 const TermLine = dynamic(() => import("./decision-term").then((m) => m.TermLine), { ssr: false, loading: () => <LazyShape h={20} /> });
+const DueLine = dynamic(() => import("./due-line").then((m) => m.DueLine), { ssr: false, loading: () => <LazyShape h={20} /> });
 const DecisionTip = dynamic(() => import("./decision-tip"), { ssr: false, loading: () => null });
 const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
@@ -94,6 +95,8 @@ export type DecisionCardProps = {
   role?: string;
   /** The request, in the meta line under the title. */
   request: ReactNode;
+  /** When it comes due and when the request is then paused (`decisionDue`); null or absent: no deadline, no line. */
+  due?: { at: number; pauses: number | null } | null;
   /** A question's own words (its title). */
   summary?: ReactNode;
   /** G1: the plan itself, from the structured Goal Baseline. */
@@ -183,7 +186,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -245,6 +248,7 @@ export function DecisionCard(p: DecisionCardProps) {
         {variant === "g3" ? <p className="m-0 text-body-sm text-fg-3">{t("g3.nothingYet")}</p> : <Clamped>{request}</Clamped>}
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
         {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
+        {due && <ChunkBoundary><DueLine due={due} /></ChunkBoundary>}
       </header>
       </div>
       {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence. */}

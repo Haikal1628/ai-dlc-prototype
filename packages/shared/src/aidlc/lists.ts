@@ -1,3 +1,4 @@
+import { dueTime } from "./due";
 import { decider, GATE, poolOf, type HomeProject, type HomeRun } from "./home";
 import { waitingOn, type Decision, type RunState, type Stage } from "./run";
 
@@ -65,7 +66,7 @@ export function decisionWaits(i: { viewer: string; projects: readonly ListProjec
     const w: DecisionWait = {
       runId: x.id, projectId: p.id, projectName: p.name, spaceId: p.spaceId, number: x.run.id, title: x.run.title, kind: gate,
       role: v ? v.role : (on ?? ""), blocker: gate === "parked" || gate === "answer", pool,
-      waitingMs: Math.max(0, i.now - x.run.at), dueAt: x.run.at + p.slaHours * 3_600_000, run: listRun(x.run),
+      waitingMs: Math.max(0, i.now - x.run.at), dueAt: dueTime(x.run, p.slaHours), run: listRun(x.run),
     };
     (v ? mine : others).push(w);
   }

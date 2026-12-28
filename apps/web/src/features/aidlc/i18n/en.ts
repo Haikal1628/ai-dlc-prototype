@@ -1682,6 +1682,8 @@ export const en = {
   "dec.overdue": "Overdue by {by}",
   "dec.late": "{by} late",
   "dec.noDue": "No deadline",
+  "dec.due.then": "After that, the Admins are told too.",
+  "dec.due.pauses": "If it still waits in {in}, the request is paused.",
   "dec.choice.g1.approve": "Approved",
   "dec.choice.g1.change": "Asked for changes",
   "dec.choice.g1.reject": "Rejected",

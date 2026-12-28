@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
 import { ApiError } from "@/lib/client/api";
-import { aboutWords, actionWords, ageWords, choiceWords, dueWords, kindWords, listError, stateWord } from "./lists-model";
+import { aboutWords, actionWords, ageWords, choiceWords, dueLine, dueWords, kindWords, listError, stateWord } from "./lists-model";
 
 /** The Decisions and Requests pages (PRD 12.4): every word a row shows, in English and Indonesian, from codes only. */
 const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
@@ -60,6 +60,17 @@ describe("dueWords", () => {
     expect(dueWords(en, T - 3 * H, T)).toEqual({ text: "Overdue by 3 h", short: "3 h late", late: true });
     expect(dueWords(id, T - 3 * H, T).short).toBe("telat 3 j");
     expect(dueWords(en, null, T)).toEqual({ text: "No deadline", short: null, late: false });
+  });
+  it("the decision card's line says what happens at the deadline: the Admins are told, then the request is paused", () => {
+    const due = { at: T + 2 * H, pauses: T + 26 * H };
+    expect(dueLine(en, due, T)).toEqual({ text: "Due in 2 h. After that, the Admins are told too.", late: false });
+    expect(dueLine(en, due, T + 5 * H)).toEqual({ text: "Overdue by 3 h. If it still waits in 21 h, the request is paused.", late: true });
+    // Past the second time the worker pauses it at its next look; no promise of when.
+    expect(dueLine(en, due, T + 27 * H)).toEqual({ text: "Overdue by 25 h.", late: true });
+    // A paused request stays paused: only the time.
+    expect(dueLine(en, { at: T + 2 * H, pauses: null }, T).text).toBe("Due in 2 h.");
+    expect(dueLine(id, due, T).text).toBe("Tenggat 2 jam lagi. Setelah itu, Admin ikut diberi tahu.");
+    expect(dueLine(id, due, T + 5 * H).text).toBe("Lewat tenggat 3 jam. Jika masih menunggu 21 jam lagi, request ini diparkir.");
   });
 });
 
