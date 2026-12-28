@@ -30,6 +30,12 @@ describe("FlowStepper", () => {
     expect(id).toContain("Disetujui");
   });
 
+  it("triage: the kind of change and its risk, short enough for the result column and in the viewer's language", () => {
+    const { en, id } = both(h(FlowStepper, { rows: [row({ key: "triage", state: "done", outcome: { code: "triage", path: "light", risk: "Medium", tone: "neutral" } })], now: 0 }));
+    expect(en).toContain("Small change · Medium risk");
+    expect(id).toContain("Perubahan kecil · Risiko sedang");
+  });
+
   it("a person whose account is gone shows the role, never an id", () => {
     const en = html(h(FlowStepper, { rows, now: 0 }));
     expect(en).toContain(">PO<"); // Product Owner's initials on the role disc

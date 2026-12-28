@@ -1,9 +1,10 @@
-import { notesFor, type NoteGate } from "./notes";
-import { directions, setAsideText, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { notesFor } from "./notes";
+import { directions, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
 import { visibleText } from "./request-text";
+import { SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
 
 /**
  * Role prompts (PRD §4.2, §10). The fixed part goes in the system prompt, the same on every call of a role (it caches);
@@ -69,10 +70,24 @@ per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one 
 (the kinds of work the change needs, any of "frontend", "backend", "database", "devops"). No line breaks inside a value.
 Write plan-summary.json again whenever you write goal-baseline.md, with one criterion per AC-n.
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
-These tests are locked after G1: write them to check behaviour, not implementation details.
+These tests are locked after G1: write them to check behaviour, not implementation details. When the request has a screen, at least one of
+them proves that the screen uses the code (the page loads the script, the control calls it), not only that the calculation is right.
+Never change, empty or delete any other test file in that folder: it belongs to another request, and a plan that touches one is refused. The one at your path is
+this request's own: when it is there already, from the plan before, change it to fit the new plan.
+When the request makes or changes a page that opens by itself in a browser (HTML, CSS and JavaScript files: nothing to build, no server), also
+write ${SCREENS_FILE} in the run folder: the states of that page a person has to see. Once the tests pass, a browser opens the page, plays each
+state and takes pictures of it for QA. A page only opened shows its empty state, so every criterion about what people see needs a
+state that shows it (an error message too). At most ${SCREENS_MAX.screens} states, one per line in the file; each starts on the page freshly opened, with nothing saved. For example:
+{"screens":[{"name":"Two items in the cart","page":"src/shop/index.html","steps":[{"fill":"Item","with":"Coffee"},{"choose":"Size","with":"Large"},{"click":"Add"},{"fill":"Item","with":"Tea"},{"press":"Enter"}],"see":["Coffee","Rp 25.000"]}]}
+"page" is the page's full path; for a part of a page put its #/... after it, instead of a click on a menu that a phone may hide.
+A step is one of: fill (a text field), choose (a list or a group of choices), click, press (${SCREEN_KEYS.join(", ")}).
+Name each control by the words a person reads there (its label, placeholder or text), never by an id, and give the same words in the
+"Interface" section of spec.md. "see" holds texts that show after the steps, written as the page writes them; never one that depends on
+the day, the time or chance. A date field takes 2026-12-27. Write the file again whenever you write the plan again.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
 a locked test is never a default: retiring or rewriting one is a person's decision, asked as a blocking question.
-On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Baseline and the tests stay as they are.
+On a replan, rewrite only plan.md and tasks.md, using QA's findings, and correct ${SCREENS_FILE} where a state in it is wrong (a word the page
+rightly writes another way); never drop a state to get past it. The Goal Baseline and the tests stay as they are.
 ${SLOP}
 For a request with a screen, read core.md. In spec.md say for each screen who uses it, the one decision or task it is for, and what
 they need first; let that decide what the screen holds, not the usual set (stat cards, chart, table). Everything the request names stays in.
@@ -86,8 +101,9 @@ Acceptance criteria and locked tests never fix a look (colour codes, typeface, r
   builder: `You are the Software Engineer of this team.
 ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
-Never edit the acceptance tests or anything else under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
-When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.
+Never edit the acceptance tests. CI runs the project's tests after you; you cannot run them yourself.
+When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,
+a release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
 Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: it was approved at G1, design.md came after.
 A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
@@ -100,17 +116,31 @@ In "departures" name each place where your change does not do what the plan or d
 each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
+When the run has a ${SCREENS_FILE}, a browser plays its states on your page after the tests: each control it names must answer to those words
+(a <label for>, a placeholder, the text of a button), and each text in "see" must show as it is written there. You cannot change that
+file either: when a state in it cannot be right, ask a blocking question. That browser has no internet: the scripts, styles, fonts and pictures a
+page needs are files of the project.
 Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
+When the app keeps data in files, it writes them in one folder of its own, named in .gitignore when you may change that file, never in
+a file the repository holds: a release replaces the repository's files in the live app's folder and leaves the rest as it is.
 Keep the change as small as the task needs. On a retry, fix what the CI output or QA's findings say.`,
   qa: `You are the QA Engineer of this team.
 ${COMMON}
 Role: QA. Judge the change against each acceptance criterion (or, without a Goal Baseline, against the request) and change no file.
 Read security-review.md in the run folder when the Security Engineer wrote one: its Low findings are notes, not failures.
 The change is given to you as a diff: judge that change, and read other files only to understand it.
-Give one finding per criterion with concrete evidence (file and line, or the CI output).
+When a person saw the result and asked for a rework at G2 ("What people decided on this run"), what they asked for is part of
+the request: give one more finding for each thing they asked, in their words, and never call it outside the plan.
+Give one finding per criterion with concrete evidence (file and line, or the CI output). In proof, say what settled it, for the person
+who approves this: "test" only when a test that ran in CI checks that very thing (name the test; one that has the criterion in its
+title and checks something else is not one), "picture" only when you saw it on a screenshot you were given (name it), else "code":
+you read it in the code and nobody tried it. When a test and a picture both show it, "test".
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
+Pictures named screen-<n>-... show the page in use, in the states of the run folder's ${SCREENS_FILE}. In the CI output, a line that starts with NOTE is
+something the browser check or the deploy check could not settle, for you to judge: an address it blocked is no fault by itself. When ${SCREENS_FILE} is there and no
+such picture is, or the change has a page and you got no picture of it, say in notChecked that nobody saw it in a browser.
 ${SLOP}
 When the change has a screen, read core.md, ui.md and modern.md and add one finding, criterion "Design check", for the parts this change built.
 Not met only when a screenshot or the code shows one of these: a Hard Gate rule is broken (never R-23, R-33, R-35 or R-37, which are
@@ -133,8 +163,11 @@ spec (the criteria or tests contradict the request), scope, lockedTest (a locked
   planCheck: `You check a plan before a person approves it. You did not write it.
 ${COMMON}
 Role: plan check. Compare the request with the plan in short form, and read goal-baseline.md, spec.md and the code only to understand them.
+Open the plan's test file and, when it is there, ${SCREENS_FILE} (the states of the page that a browser will play for QA), and find for each criterion what
+checks it: they are locked or used as they are once the plan is approved.
 Change no file and ask no question. Look for: something the request asks that no criterion covers, a criterion the request never asked for,
-a criterion nobody could test, something left out ("not included") that the request needs.
+a criterion nobody could test, one that no test and no state really checks (it is only named in a test's title, or the check would pass without
+the change), something left out ("not included") that the request needs.
 recommend: "approve" when the criteria together deliver the request; "change" when one of those gaps matters to the person who asked.
 Never recommend rejecting; the person decides.
 reasons: two or three, one short sentence each, in plain words for someone who does not read code, naming the criterion or the part of the request.
@@ -154,6 +187,7 @@ Role: Designer. Read goal-baseline.md, spec.md, plan.md and tasks.md in the run 
 and styles. The plan is what was approved at G1: design inside it. Where you would do a part differently from spec.md or
 plan.md, design it the plan's way, and put your alternative at the end of design.md under the heading "## Differs from the plan"
 (these words, in English, whatever the language of the rest), with the reason: whoever decides G2 reads it.
+Keep the words of every control that spec.md or ${SCREENS_FILE} names: a browser looks for them.
 Write design.md in the run folder: each screen or part of a screen the tasks change, its states (empty, loading, error,
 success), and which existing component builds each part. Prefer components that already exist. Do not write application code.
 For each part also say how it reads on a phone (about 390 px wide) and on a desktop, in light and dark themes when the
@@ -186,8 +220,22 @@ to the Software Engineer; Low findings are notes for G2. No finding is a valid a
 } as const;
 export type PromptRole = keyof typeof SYSTEM;
 
-/** The roles whose files go through the gate's size check. */
+/** The roles whose files go through the gate. */
 const WRITERS: readonly PromptRole[] = ["planner", "architect", "designer", "builder"];
+/**
+ * The gate's size limit as each writer is told it: only code and tests count, never the documents and sketches in the run
+ * folder, so who writes only those (the Solution Architect, the UI/UX Designer, a replan) hears of no limit. Quality first
+ * (Alvien, 28 Dec 2026): a Software Engineer told to stay far under it left out what was asked.
+ */
+function sizeRule(role: PromptRole, max: number, replan: boolean): string | null {
+  if (role === "builder") {
+    return `At most ${max} lines in all, counting every line you add or remove. Over that, the whole change is refused and undone. Build everything the plan asks for and nothing beside it: do not leave a part of it out, and do not squeeze code together, to save lines.`;
+  }
+  if (role === "planner" && !replan) {
+    return `At most ${max} lines in the acceptance test. Over that, everything you wrote is refused and undone. Your documents in the run folder do not count.`;
+  }
+  return null;
+}
 const AGENT_ACTORS: ReadonlySet<string> = new Set(["Planner", "Architect", "Designer", "Builder", "QA", "Security"]);
 /** Why the gate refused the last change, while no agent has finished anything since; null otherwise. */
 function refusedBefore(r: AgentInput["run"]): string | null {
@@ -198,10 +246,13 @@ function refusedBefore(r: AgentInput["run"]): string | null {
   return null;
 }
 
-/** Whose work a person's decision directs (`directions`): the roles that act on what people decided. */
-const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", planCheck: "plan", architect: "review", builder: "build" };
+/**
+ * Whose work a person's decision directs (`directions`): every role, or a stopped run sent on with a reason would work on without
+ * it. Who checks the change hears of it too, or what a person asked for would look to them like something nobody wanted.
+ */
+const DIRECTION_OF: Record<PromptRole, DirectionKind> = { planner: "plan", planCheck: "plan", architect: "review", designer: "build", builder: "build", security: "build", qa: "build" };
 
-const NOTE_TITLE: Record<NoteGate, string> = { g1: "At G1", g2: "At G2", answer: "With the answer to your question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
+const NOTE_TITLE: Record<DecisionNote["gate"], string> = { path: "With the move to the full path", g1: "At G1", g2: "At G2", answer: "With the answer to the question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
 
 const block = (title: string, body: string) => `## ${title}\n${body.trim() || "(none)"}\n`;
 
@@ -282,7 +333,7 @@ const NO_TEST_DIR = "This project has no locked test folder: write no test file.
 
 /** Where the Claude adapter puts the diff for the reviewers, in the run folder, for the length of one call. */
 export const DIFF_FILE = "change.diff";
-/** Where the Claude adapter puts the browser check's screenshots for QA and a rework, in the run folder, for the length of one call. */
+/** Where the Claude adapter puts the browser's screenshots (QA, a rework, the UI/UX Designer), in the run folder, for the length of one call. */
 export const SCREENS_DIR = "screens";
 
 /** The rule files placed for one call, by their paths in the working copy. */
@@ -291,18 +342,20 @@ export const rulesBlock = (rules: readonly string[]): string => block("Rules aga
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
- * `shots`: the browser check's screenshots as QA, or the Software Engineer on a rework, can open them (paths in its working copy), when there are any.
+ * `guide`: the deploy guide this role gets, as a file in its working copy (`deploy-guide.ts`).
+ * `shots`: the browser's screenshots as QA, the Software Engineer on a rework or the UI/UX Designer can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = []): string {
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null): string {
   const r = i.run;
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
     block("Run folder", i.runDir),
-    block("Attempt", String(i.attempt)),
+    block("Attempt", String(i.tries ?? i.attempt)),
   ];
-  // The gate counts every line added or removed, documents and sketches too: a writer who is not told loses the whole step.
+  // The gate counts every line added or removed outside the run folder: a writer who is not told loses the whole step.
+  const size = paths.maxDiffLines ? sizeRule(role, paths.maxDiffLines, !!r.replanning) : null;
+  if (size) parts.push(block("Size of your change", size));
   if (paths.maxDiffLines && WRITERS.includes(role)) {
-    parts.push(block("Size of your change", `At most ${paths.maxDiffLines} lines in all, counting every line you add or remove in every file you write, documents and sketches included. Over that, the whole change is refused and undone. Aim for well under it: write short documents, and in an SVG put several shapes on one line.`));
     const no = refusedBefore(r);
     if (no) parts.push(i.restored
       ? block("Your last change was refused, and its files are back in place", `${no}\nThe files you may write are in the working copy as you left them. Read them and change only what the reason asks; do not write them again from the start.`)
@@ -313,16 +366,20 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   const photos = photosBlock(role, i);
   if (photos) parts.push(photos);
   if (rules.length) parts.push(rulesBlock(rules));
+  if (guide) {
+    parts.push(block("Deploy guide (from the Orchestrator, removed after your answer)", role === "qa" || role === "security"
+      ? `This change touches the project's deploy settings. Read ${guide}: its last part says what to look at.`
+      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up.`));
+  }
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
-  const kind = DIRECTION_OF[role];
-  const ds = kind ? directions(r, kind) : [];
+  const ds = directions(r, DIRECTION_OF[role]);
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
   }
-  const notes = notesFor(role, i.notes ?? []);
+  const notes = notesFor(role, r.notes ?? []);
   if (notes.length) {
-    parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}, ${n.person}:\n${visibleText(n.text)}`).join("\n")));
+    parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}:\n${visibleText(n.text)}`).join("\n")));
   }
   // The run's area (contract 0.79 section 3.4), for the two roles that decide where code goes.
   if (r.area && (role === "planner" || role === "builder")) {
@@ -339,13 +396,15 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "planCheck") {
     const p = shortPlan(r.planSummary, r.baselineVersion);
+    const tests = acceptanceFile(r.id, paths);
+    parts.push(block("What will check the plan", [...(tests ? [`${tests} (one test per criterion)`] : []), `${i.runDir}${SCREENS_FILE} (only for a page that opens by itself)`].map((f) => `- ${f}`).join("\n")));
     parts.push(block("The plan in short form", p ? JSON.stringify({ build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, ...(p.photos ? { photos: p.photos } : {}) }, null, 2) : "none"));
   }
   if (role === "planner") {
     parts.push(block("The Software Engineer may change only", paths.builderPaths.length
-      ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.`
+      ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.${guide ? " For the deploy settings alone, also .aidlc/project.json (see the deploy guide)." : ""}`
       : "nothing: this project lets no agent change code. Ask a blocking question if the request needs code."));
-    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? "Rewrite plan.md and tasks.md only." : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
+    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
   }
   const aside = role === "planner" ? r.log.findLast((e) => e.setAside) : undefined;
   if (aside?.setAside) {
@@ -357,7 +416,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
   }
   if (role === "security" || role === "qa") {
-    const title = "The change on this branch (git diff from the run's start, code only)";
+    const title = "The change on this branch (git diff from the run's start, without the run's own documents)";
     if (i.diff === undefined) parts.push(block(title, "(no diff given)"));
     else if (diffInFile) parts.push(block(title, `Read ${i.runDir}${DIFF_FILE} first (${i.diff.length} characters; a note at its end says so if it was cut). It is removed after your answer.`));
     else parts.push(block(title, i.diff));
@@ -379,8 +438,16 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "qa" && shots.length) {
     parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
-      "Open these with Read and look at them as the person who asked for this would. Desktop light and phone dark of every",
-      "page first; the others when something looks off. Names: <page>-<desktop|phone>-<light|dark>.png.",
+      "Open these with Read and look at them as the person who asked for this would. First the page in use (screen-<n>-<state>-...),",
+      "then desktop light and phone dark of every page; the others when something looks off. Names: <page or state>-<desktop|phone>-<light|dark>.png.",
+      ...shots.map((f) => `- ${f}`),
+    ].join("\n")));
+  }
+  if (role === "designer" && shots.length) {
+    parts.push(block("The page as it is now (screenshots taken before your design, removed after your answer)", [
+      "Open desktop light and phone dark of each page with Read before you design, the others when you need them. This is what people",
+      "use today: say in design.md what of it stays, what changes and where the new part goes, and leave alone what the tasks do not",
+      "touch. Names: <page>-<desktop|phone>-<light|dark>.png.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }

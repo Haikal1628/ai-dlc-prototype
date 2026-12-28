@@ -1,1 +1,0 @@
-ALTER TABLE "aidlc_designs" ADD COLUMN "commit" text;

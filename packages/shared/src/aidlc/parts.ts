@@ -6,6 +6,8 @@
  * suggester (Claude Opus 5.5, effort medium) replaces them behind the API's PartsModel port once Alvien approves it.
  */
 
+import { refusal, refusalText } from "./refusals";
+
 /** Engine contract §3.5 `Area`, plus the sentence the web shows. */
 export interface Part { id: string; name: string; sentence: string; paths: string[] }
 
@@ -26,27 +28,29 @@ export function partId(name: string): string {
 
 const under = (path: string, root: string) => path.startsWith(root);
 
-/** The §3.1 refusals, in plain words; null when the parts may be saved. */
-export function partsProblem(parts: readonly Part[], at: { builderPaths: readonly string[]; sharedPaths: readonly string[] }): string | null {
+/** The §3.1 refusals in plain English (`partsRefusal`); null when the parts may be saved. */
+export const partsProblem = (...of: Parameters<typeof partsRefusal>): string | null => { const r = partsRefusal(...of); return r && refusalText(r); };
+/** The same with its key and values, for a screen in another language. */
+export function partsRefusal(parts: readonly Part[], at: { builderPaths: readonly string[]; sharedPaths: readonly string[] }): ReturnType<typeof refusal> | null {
   const seen = new Set<string>();
   for (const p of parts) {
-    if (!ID.test(p.id)) return `A part id may hold lower-case letters, digits and dashes only: ${p.id}`;
-    if (seen.has(p.id)) return `Two parts have the same id: ${p.id}`;
+    if (!ID.test(p.id)) return refusal("refusal.partId", { id: p.id });
+    if (seen.has(p.id)) return refusal("refusal.partTwice", { id: p.id });
     seen.add(p.id);
-    if (!p.paths.length) return `The part ${p.name} has no folder.`;
+    if (!p.paths.length) return refusal("refusal.partNoFolder", { name: p.name });
     const out = p.paths.find((x) => !at.builderPaths.some((b) => under(x, b)));
-    if (out) return `The part ${p.name} has a folder outside the app's code: ${out}`;
+    if (out) return refusal("refusal.partOutside", { name: p.name, path: out });
   }
   for (let i = 0; i < parts.length; i++) {
     for (let j = i + 1; j < parts.length; j++) {
       for (const b of parts[j]!.paths) {
-        if (parts[i]!.paths.some((a) => under(a, b) || under(b, a))) return `Two parts share a folder: ${b}`;
+        if (parts[i]!.paths.some((a) => under(a, b) || under(b, a))) return refusal("refusal.partOverlap", { path: b });
       }
     }
   }
   for (const s of at.sharedPaths) {
     const inside = parts.find((p) => p.paths.some((x) => under(s, x)));
-    if (inside) return `A shared folder sits inside the part ${inside.name}: ${s}`;
+    if (inside) return refusal("refusal.partShared", { name: inside.name, path: s });
   }
   return null;
 }
@@ -54,10 +58,17 @@ export function partsProblem(parts: readonly Part[], at: { builderPaths: readonl
 const STOP = new Set(("a an the and or but of to in on at for with by from as is are was were be been it its this that these those our your their " +
   "we you they i he she them us my me what where when which who how there here all any some more most other into onto per than then also just " +
   "use uses used using handle handles make makes do does did can could will would should want wants need needs see sees get gets has have had " +
-  "one each every new about app application").split(" "));
+  "one each every new about app application " +
+  "di ke dari untuk dengan dan atau yang ini itu pada dalam oleh sebagai agar supaya serta juga saja semua seluruh setiap tiap para adalah ada tidak " +
+  "belum sudah akan bisa dapat harus perlu ingin mau butuh lebih sangat hanya cuma lalu terus kemudian jika kalau bila saat ketika setelah sebelum " +
+  "sampai antara seperti karena tentang kami kita saya anda mereka dia satu baru buat aplikasi").split(" "));
+/** What any request says, whatever part it is about: they never point to one. */
+const ASKING = new Set(("add adds change changes fix fixes show shows page pages screen screens button buttons feature features " +
+  "tambah tambahkan tambahin ubah ganti perbaiki tampilkan buatkan buatin bikin bikinin membuat pakai halaman layar tampilan tombol fitur bagian").split(" "));
 
 const words = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g) ?? [];
-const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w);
+/** Without the English plural or the Indonesian "-nya": "carts" is "cart", "laporannya" is "laporan". */
+const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w.length > 6 && w.endsWith("nya") ? w.slice(0, -3) : w);
 const content = (text: string) => words(text).filter((w) => !STOP.has(w));
 
 /** Stub suggestion: one part per sentence after the first (the overview), named from its first three words that carry meaning. */
@@ -82,7 +93,7 @@ export function stubSuggest(i: { description: string; folders: readonly string[]
 
 /** How many of a text's words a part uses (its name and sentence), and the first one in the text's order. */
 function score(text: string, p: Pick<Part, "name" | "sentence">) {
-  const vocab = new Set(content(`${p.name} ${p.sentence}`).filter((w) => w.length >= 4).map(stem));
+  const vocab = new Set(content(`${p.name} ${p.sentence}`).filter((w) => w.length >= 4 && !ASKING.has(w)).map(stem));
   const hits = [...new Set(content(text).map(stem))].filter((w) => vocab.has(w));
   const first = content(text).find((w) => vocab.has(stem(w))) ?? null;
   return { n: hits.length, first };

@@ -1,8 +1,8 @@
 import {
   answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
-  humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
-  planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
-  CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
+  humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged,
+  callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
+  CONDITIONAL_AGENTS, designReady, stopRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
@@ -77,6 +77,12 @@ export function eventFlows(): RunState[] {
   w(areaMissing({ ...newRun({ id: 9, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "gone" }), applying: { kind: "start" } }, T));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));
+  w(stepCutOff(building(), T, "Builder", 1));
+  w(stepCutOff(atG1(), T, null));
+  // calls that failed: what they cost counts, or nobody knows it; the plan check dropped once the run moved on
+  for (const m of [M, null]) { w(callFailed(building(), T, "Builder", 1, m)); w(planCheckDropped(atG1(), T, m)); }
+  w(planChecked(callFailed(withBaseline(atG1(), "a".repeat(64)), T, null, 1, null), null, T, null));
+  w(qaResult(callFailed(ciResult(buildReady(building(), T, M), true, T, 500), T, "QA", 1, null), "INCONCLUSIVE", T, null));
   // light path: rerouted by the Orchestrator, moved up by an Owner
   w(rerouteToFull(buildReady(building(LIGHT), T, M), "The change touched 5 files.", T, M));
   w(upgradeToFull(buildReady(building(LIGHT), T, M), OWNER, "Bigger than it looked.", T));
@@ -114,6 +120,7 @@ export function eventFlows(): RunState[] {
   const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
   w(mergeAfterSync(recheck([]), T));
   w(mergeAfterSync(recheck(["src/report.ts"]), T));
+  w(decideParked(w(systemStop(merging, "stepFailed", "It was tried several times and failed each time. The details are in the server log.", T)), ADMIN, "replan", "Not this way.", T));
   w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
   // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop
   const up = previewChecked(verified(), "http://127.0.0.1:41234/health", true, null, T);
@@ -130,6 +137,12 @@ export function eventFlows(): RunState[] {
   w(askQuestion(building(), "Builder", { text: "Which delimiter?", options: ["comma", "semicolon"], blocking: true, suggested: 0, suggestedWhy: "The old export used it." }, T));
   /** A park decided by whoever may: the seat differs per cause. */
   const parked = (r: RunState, d: "resume" | "close") => w([OWNER, DIMAS, ADMIN].map((v) => decideParked(r, v, d, "", T)).find(Boolean) ?? null);
+  // one request stopped by a person: while an agent works and at a question, with and without a reason; then on, planned anew, closed
+  const halted = w(stopRun(building(), OWNER, "Wrong page.", T, { agent: "Builder", attempt: 1 }));
+  parked(halted, "resume");
+  parked(halted, "close");
+  w(decideParked(halted, OWNER, "replan", "Start from the export page.", T));
+  w(decideParked(w(stopRun(asked, ADMIN, "", T)), OWNER, "resume", "Go on.", T));
   const clashed = w(mergeConflicted(merging, ["src/report.ts"], T));
   w(mergeConflicted(merging, [], T));
   w(effectApplied(parked(clashed, "resume"), { kind: "rebase", sha: "e".repeat(40) }, T));

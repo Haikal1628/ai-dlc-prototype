@@ -1,7 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Limit, Policy, RunState, Step } from "@starterkit/shared/aidlc/run";
 import type { T } from "./i18n";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import { networkOf, networkOfRun, recentByDesk, type Network } from "./network";
 import { workTasks } from "./work-model";
 

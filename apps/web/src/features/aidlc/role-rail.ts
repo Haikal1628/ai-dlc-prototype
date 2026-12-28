@@ -5,10 +5,10 @@ import { placed, SIX } from "./run-place";
  * See the work's role rail (PRD 0.66, design's states): the six agents of PRD §4.5.1 in order, System Analyst to QA
  * Engineer; a role retired in PRD 1.06 only on an old run that had it. Not on the run: skipped. Before the one at work:
  * done. The one at work: now (stopped where a halted run left it, asking while its question waits for an answer). The first
- * assigned role after it: next; the rest: later. Pure: read from the run and its latest task list.
+ * assigned role after it: next; the rest: later. `off`: skipped because nobody turned this agent on. Pure: read from the run and its latest task list.
  */
 export type RailState = "done" | "now" | "asking" | "stopped" | "next" | "later" | "skipped";
-export type RailRole = { agent: Agent; state: RailState; task?: number; of?: number };
+export type RailRole = { agent: Agent; state: RailState; off?: true; task?: number; of?: number };
 
 const WORKING: readonly Stage[] = ["planning", "building", "qa"];
 /** Between working stages nobody works: the roles before this index are done; from the merge on, all of them. */
@@ -25,11 +25,12 @@ export function roleRail(run: RunState, tasks: { done: number; total: number } |
   const pos = cur ? AGENTS.indexOf(cur) : BETWEEN[stage] ?? 0;
   let nextGiven = false;
   return AGENTS.flatMap((agent, i): RailRole[] => {
-    if (!assigned(r, agent)) return SIX.includes(agent) ? [{ agent, state: "skipped" }] : [];
+    if (!assigned(r, agent)) return SIX.includes(agent) ? [{ agent, state: "skipped", ...(r.roster?.some((e) => e.agent === agent && e.reason === "off") ? { off: true } : {}) }] : [];
     if (i < pos) return [{ agent, state: "done" }];
     if (i === pos && cur === agent) {
       if (asking || halted) return [{ agent, state: asking ? "asking" : "stopped" }];
-      return [tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: "now" }];
+      // The task list is the code's: only the Software Engineer works through it.
+      return [agent === "Builder" && tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: "now" }];
     }
     if (!nextGiven) { nextGiven = true; return [{ agent, state: "next" }]; }
     return [{ agent, state: "later" }];

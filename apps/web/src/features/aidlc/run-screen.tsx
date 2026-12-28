@@ -3,9 +3,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { decisionDue } from "@starterkit/shared/aidlc/due";
 import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, parkedWays, steps, turnOf, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -29,9 +30,12 @@ import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
+import type { RunDialog } from "./components/run-dialogs";
 import { RoomLine } from "./components/room-line";
+import { PersonNextLine } from "./components/person-next";
 import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
+import { Evidence } from "./components/proof";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
@@ -42,14 +46,14 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, personNext, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
 import { useRunDesign } from "./use-run-design";
 import { useRunEvents } from "./use-run-events";
-import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
+import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe, useLiveSwitch } from "./use-aidlc";
 
 const HOME = "/aidlc";
 const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", g3: "g3", answer: "question", parked: "parked" };
@@ -108,15 +112,16 @@ const InProduction = dynamic(() => import("./components/in-production").then((m)
 /** Only a rolled back run has these two: why it went back, and its fix request. */
 const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
+/** Only a request merged where no deploy is set up offers to set it up. */
+const NoDeploy = dynamic(() => import("./components/no-deploy").then((m) => m.NoDeploy), { ssr: false, loading: () => <LazyShape h={180} /> });
 /** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
 /** The run's design in Figma, on demand: most projects have none, and the card reads it with the page. */
 const DesignCard = dynamic(() => import("./components/design-card"), { ssr: false });
-const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
-// PRD 11.1: the check of QA's result, also from the ⋯ menu and only when the API offers it (viewer.review).
-const CheckQaDialog = dynamic(() => import("./components/check-qa-dialog"), { ssr: false });
+/** Move to the full path, stop the request, check QA's result: the last only when the API offers it (viewer.review). */
+const RunDialogs = dynamic(() => import("./components/run-dialogs"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 // So does the Activity tab's, with its wording of every event (bundle budget, lazy-parts.test.ts).
@@ -133,6 +138,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const q = useAidlcRun(space, id);
   const retryAt = useAidlcLive(space);
   const project = useAidlcProject(space);
+  const switchLive = useLiveSwitch(space);
   const actions = useAidlcActions(space);
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
@@ -152,9 +158,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
   const workFrom = useRef<HTMLElement | null>(null);
-  // Q20: the ⋯ menu's "Move to the full path", offered only to someone the API says may (viewer.moveFull).
-  const [moving, setMoving] = useState(false);
-  const [checking, setChecking] = useState(false);
+  // The dialog that is open: Q20's "Move to the full path", PRD 1.34's "Stop this request" (also on the Working now card) or
+  // PRD 11.1's check of QA's result, each offered only to someone the API says may (viewer.moveFull, stop, review).
+  const [asking, setAsking] = useState<RunDialog | null>(null);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -174,8 +180,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const rollbackBlocked = d.viewer.blocked.rollback?.code === "needsRole" && run.requester === user.id ? t("decision.poDecides") : words.blocked.rollback?.text ?? null;
   // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
   const mine = gate != null && blocked == null;
-  const waits = waitingOn(run);
-  const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
   // What this person decides as, in the order the decision is kept (`decidedAs`): Product Owner, the sender, else an Admin.
   const as = d.viewer.roles.includes("Owner") ? t.actor("Owner") : run.requester === user.id ? t("decision.asSender") : t.actor("Admin");
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
@@ -184,6 +188,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const g2 = gate === "g2" ? g2View(run) : null;
 
   const undone = rolledBack(run);
+  const noDeploy = run.log.find((e) => e.title === "No deploy set up");
   const approval = gate === "g3" ? finalApproval(run) : null;
 
   const decide = async (choice: string, reason: string) => {
@@ -238,6 +243,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // The network's six agents (PRD 12.10.1): read from the run itself, once drawn (run-network.ts).
   const network = { run, log, mine, recorded, policy, newest: eventsQ.missing !== "failed" };
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  // Who stopped this request, when a person did.
+  const stoppedBy = run.parkCause === "stopped" && run.stoppedBy ? personName(names(run.stoppedBy) ?? run.stoppedBy) : null;
   // The two people the network draws, from the log: who sent the request, and who gave the final approval once it is given.
   const g2By = finalApproval(run)?.person;
   const people = { owner: personName(names(run.requester) ?? run.requester) ?? null, approver: (g2By && personName(names(g2By) ?? g2By)) || null };
@@ -250,8 +257,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const tabs = <Segmented look="tabs" label={t("run.tabs")} value={tab} onChange={(x) => router.replace(tabHref(x), { scroll: false })} options={RUN_TABS.map((x) => ({ value: x, label: t(`run.${x}`) }))} />;
   // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
-  // The agent at work now: a recorded or simulated run has no live activity, a queued one nobody at work.
-  const atWork = mode === "live" && events && !gate && !ended && queued === undefined ? turnOf(run) : null;
+  // Whether AI works on this request at all: nobody is at work on a recorded or sample one, or on one still queued.
+  const working = mode === "live" && queued === undefined;
+  const atWork = working && events && !gate && !ended ? turnOf(run) : null;
+  const source = project.data?.setup.sentTo, onward = d.liveCheck?.ok === false ? null : personNext(run, source, clockNow);
+  const keysHref = project.data && `/aidlc/projects/${project.data.id}?tab=settings#deploy-keys`;
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
@@ -264,8 +274,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
-        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : []),
-          ...(d.viewer.review ? [{ label: t("review.menu"), menuOnly: true, onSelect: () => setChecking(true) }] : [])]}
+        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setAsking("path") }] : []),
+          ...(d.viewer.stop ? [{ label: t("stop.menu"), menuOnly: true, onSelect: () => setAsking("stop") }] : []),
+          ...(d.viewer.review ? [{ label: t("review.menu"), menuOnly: true, onSelect: () => setAsking("review") }] : [])]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -274,7 +285,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
+              label={queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who
@@ -288,16 +299,18 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </MetaRow>
         )} />
       {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
-      {mayPushAgain(log) && <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
+      {mayPushAgain(run.log) && <SourcePushNotice space={space} runId={id} number={d.number} log={run.log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
-      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} /></ChunkBoundary>}
-      {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
+      {working && onward && <PersonNextLine next={onward} source={source} />}
+      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
+      {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
           <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
+            due={!recorded && project.data ? decisionDue(run, gate, project.data.slaHours) : null}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
@@ -315,7 +328,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
               text: g2?.files ? (
                 <span className="grid gap-1">
-                  <span className="flex flex-wrap items-center gap-2">{t("g2.files", { n: g2.files.length })}{seeWorkLink}</span>
+                  <span className="flex flex-wrap items-center gap-2">{t(g2.files.length === 1 ? "g2.filesOne" : "g2.files", { n: g2.files.length })}{seeWorkLink}</span>
                   <ul className="m-0 grid list-none gap-0.5 p-0">
                     {g2.files.slice(0, FILES_SHOWN).map((f) => (
                       <li key={f.path} className="flex items-baseline gap-2 text-body-sm"><span className="truncate font-mono text-fg">{f.path}</span><span className="tabular shrink-0 text-fg-3">+{f.added} −{f.removed}</span></li>
@@ -332,12 +345,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 {g2.criteria.map((c, i) => (
                   <li key={i} className="grid gap-0.5 text-body-sm">
                     <span className="flex items-start gap-2 text-fg"><span aria-hidden="true" className={cn("mt-2 size-1.5 shrink-0 rounded-full", c.met ? "bg-healthy-mark" : "bg-down-mark")} />{c.criterion}<span className="sr-only">{c.met ? t("g2.met") : t("g2.notMet")}</span></span>
-                    {c.evidence && <span className="pl-3.5 text-fg-3">{c.evidence}</span>}
+                    <Evidence goal={c} className="pl-3.5" />
                   </li>
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            happened={gate !== "parked" ? undefined : stoppedBy ? t("parked.stoppedBy", { person: stoppedBy }) : words.failure?.card.what} goesOn={run.parkCause === "stopped"} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}
@@ -346,10 +359,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run, policy))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
+          {/* The one who decides is the one who fills them in (kontrak G3 section 6). */}
+          {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <ChunkBoundary><InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} keysHref={keysHref} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {
@@ -365,7 +380,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           }) }} />
         )} /></ChunkBoundary>
       )}
-      {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
+      {run.stage === "merged" && noDeploy && (d.deployReady
+        ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t(noDeploy.text.startsWith("This request ") ? "run.deployOwn" : "run.deployReady")}</p>
+        : <ChunkBoundary><NoDeploy project={project.data?.id ?? null} /></ChunkBoundary>)}
       {design && <ChunkBoundary><DesignCard space={space} id={id} project={project.data?.name ?? ""} figmaUrl={project.data?.figma.url ?? null} agentOff={Boolean(project.data && (!project.data.agentRoles.includes("Designer") || project.data.orgAgentsOff.includes("Designer")))} /></ChunkBoundary>}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
@@ -383,9 +400,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
-      {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {checking && d.viewer.review && <CheckQaDialog space={space} id={id} verdictSeq={d.viewer.review.verdictSeq} pass={d.viewer.review.pass} mine={d.viewer.review.mine} onClose={() => setChecking(false)} />}
-      {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+      {asking && <RunDialogs open={asking} space={space} id={id} own={run.requester === user.id} review={d.viewer.review} onClose={() => setAsking(null)} />}
+      {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} working={working} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );

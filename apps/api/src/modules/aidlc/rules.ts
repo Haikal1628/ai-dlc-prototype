@@ -1,9 +1,11 @@
+import { dueTime } from "@starterkit/shared/aidlc/due";
 import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import path from "node:path";
 import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
 import { PROJECT_AGENTS, type ProjectAgent } from "@starterkit/shared/aidlc/settings";
+import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 
 /**
  * Why a target repository path is refused, or null (DEC-066, AGENTS §1): the target lives outside this repository, so a
@@ -18,7 +20,7 @@ export function repoPathProblem(repoPath: string, appRoot: string): string | nul
   };
   const target = norm(repoPath), root = norm(appRoot), scratch = `${root}/.superpowers/scratch/`;
   if (target.startsWith(scratch) && target.length > scratch.length) return null;
-  if (target === root || target.startsWith(`${root}/`) || root.startsWith(`${target}/`)) return "The target repository must be outside this application's repository.";
+  if (target === root || target.startsWith(`${root}/`) || root.startsWith(`${target}/`)) return keptText("kept.inApp");
   return null;
 }
 
@@ -179,7 +181,7 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
  */
 export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; applying?: { kind: string } | null }, slaHours: number): number | null {
   if (!GATES.includes(run.stage) || run.applying) return null;
-  return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
+  return dueTime(run, slaHours, run.escalated ? 2 : 1);
 }
 
 /** What a person decided as, the words Audit shows (design, 23 Dec 2026). */

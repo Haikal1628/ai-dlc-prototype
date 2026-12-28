@@ -29,7 +29,7 @@ export { DateRangeControl, type DateRangeControlProps, type TimeRangeRefresh } f
 export { RefreshControl, REFRESH_INTERVALS, type RefreshInterval } from "./refresh-control";
 export { ConfirmActionDialog } from "./confirm-action-dialog";
 export { SlideToConfirm } from "./slide-to-confirm";
-export { activeElement, focusBack, returnTarget } from "./focus-return";
+export { activeElement, focusBack, openerNow, returnTarget } from "./focus-return";
 export { ActionMenu } from "./action-menu";
 export { BlockedButton } from "./blocked-button";
 export { Checkbox } from "./checkbox";

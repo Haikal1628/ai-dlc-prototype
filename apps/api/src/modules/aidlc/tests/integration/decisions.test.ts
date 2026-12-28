@@ -171,9 +171,9 @@ describe("decide on a run", () => {
   it("a Superadmin without an AI-DLC role decides nothing and sends no request (fail-closed until the owner rules)", async () => {
     const id = await place(1, atG1);
     const r = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.superadmin, body: { gate: "g1", choice: "approve", reason: "", version: BASELINE } });
-    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to decide."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
     const s = await call("POST", `${f.base}/runs`, { token: f.superadmin, body: NEED });
-    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to send a request."]);
+    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 
@@ -203,7 +203,7 @@ describe("decide on a run", () => {
     const id = await place(1, verified, { source: "recorded" });
     const before = await events(id);
     const r = await decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "A recorded run is read-only."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "A recorded request is read-only."]);
     expect(await events(id)).toBe(before);
     expect(await jobs(id)).toBe(0);
   });
@@ -265,6 +265,19 @@ describe("followed_recommendation: the server works it out, the browser cannot c
     expect((await decide("owen", c, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
     expect([await followed(a), await followed(b), await followed(c)]).toEqual([true, false, null]);
   });
+  it("PRD 4.3 and 7.3: the sender answers the AI's question in their own words, also without Can approve own requests; another Member is refused", async () => {
+    const asked = (r: RunState) => askQuestion(triaged(intakeDone(r, T), T), "Planner", { text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, suggested: 1, suggestedWhy: "It sorts." }, T);
+    const own = "Both: the day first,\nthe ISO date in brackets.";
+    const id = await place(1, asked, { requester: f.ids.obi });
+    const no = await decide("dimas", id, { gate: "answer", answer: own });
+    expect([no.status, (await json(no)).error.message]).toEqual([403, "Dimas cannot decide this question: it is decided by the requester, a Product Owner or an Admin."]);
+    const card = (await json(await call("GET", "/v1/aidlc/decisions?tab=waitingForMe", { token: f.token.obi }))).items;
+    expect(card.map((x: { kind: string }) => x.kind)).toEqual(["answer"]);
+    const ok = await decide("obi", id, { gate: "answer", answer: own });
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).run).toMatchObject({ stage: "planning", question: { answer: own } });
+    expect(await followed(id)).toBe(false);
+  });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);
     expect((await decide("eko", id, { gate: "parked", choice: "resume", reason: "", followedRecommendation: true })).status).toBe(400);
@@ -277,7 +290,7 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
   it("each gate's block as a code, for the caller only: their own roles, nobody else's", async () => {
     const id = await place(1, atG1);
     const owen = await viewer("owen", id);
-    expect(Object.keys(owen).sort()).toEqual(["blocked", "moveFull", "review", "roles"]);
+    expect(Object.keys(owen).sort()).toEqual(["blocked", "moveFull", "review", "roles", "stop"]);
     expect(owen.roles).toEqual(["Owner"]);
     // PRD 0.78: a Product Owner may decide G2 too, so at G1 the only G2 block is that the run is not there yet
     expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" },

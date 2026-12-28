@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@starterkit/shared/aidlc/run";
-import { describeRun, metricsText, nextCommand, pickOf, runCli, viewer } from "../src/cli";
+import { choiceOf, describeRun, metricsText, nextCommand, pickAnswer, pickOf, runCli, viewer } from "../src/cli";
 import { stubAgents } from "../src/stub";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { sh } from "../src/proc";
@@ -89,6 +89,19 @@ describe("engine CLI (stub agents)", () => {
     expect((await sh(["git", "log", "-1", "--format=%s", "main"], project)).out).toMatch(/Merge run 1/);
   });
 
+  test("an answer in several words is taken whole, quoted or not; any other choice followed by more words is refused, never cut", () => {
+    expect(choiceOf("answer", ["Use", "the", "blue", "one"])).toBe("Use the blue one");
+    expect(choiceOf("answer", [])).toBeUndefined();
+    expect(choiceOf("g2", ["rework"])).toBe("rework");
+    expect(() => choiceOf("g2", ["rework", "make", "it", "blue"])).toThrow('Not understood: make it blue. Give a reason with --reason "...".');
+  });
+
+  test("a question in the pipeline takes an option by its number or the person's own words; a number no option has is asked again", () => {
+    const options = ["Day first", "Month first"];
+    expect([pickAnswer("2", options), pickAnswer(" Year first, please ", options), pickAnswer("20 rows", options)]).toEqual(["Month first", "Year first, please", "20 rows"]);
+    expect([pickAnswer("0", options), pickAnswer("3", options), pickAnswer("  ", options)]).toEqual([null, null, null]);
+  });
+
   test("pickOf reads the answer as typed", () => {
     expect(["iya setuju", "Setuju", "s", "ya", "OK"].map(pickOf)).toEqual(["setuju", "setuju", "setuju", "setuju", "setuju"]);
     expect(["ubah", "U"].map(pickOf)).toEqual(["ubah", "ubah"]);
@@ -135,6 +148,26 @@ describe("engine CLI (stub agents)", () => {
     expect(sum.out).toMatch(/merged 1/);
     expect(sum.out).toMatch(/Waiting on people 1/);
     expect((await fleet("fly")).exit).toBe(2);
+  });
+
+  test("fleet: an answer in several words is taken whole there too, and words that would be dropped are refused", async () => {
+    const base = track(path.join(SCRATCH, `cli-fleet-answer-${process.pid}`));
+    rmSync(base, { recursive: true, force: true });
+    const a = path.join(base, "a");
+    const agents = async () => stubAgents({ question: { by: "Builder", q: { text: "Which label?", options: ["The blue one", "The red one"], blocking: true } } });
+    const said: string[] = [], log = console.log;
+    const fleet = (...args: string[]) => runCli(["fleet", ...args, "--as", "Rina:Owner", "--fleet", path.join(base, "home"), "--projects", `a=${a}`], agents);
+    console.log = (...x: unknown[]) => { said.push(x.join(" ")); };
+    try {
+      await runCli(["sample", "--project", a], agents);
+      await fleet("submit", "a", "--title", "Fix typo in the greeting label", "--text", "The label has a typo.");
+      await fleet("advance");
+      expect(said.at(-2)).toContain("a run 1:");
+      await expect(fleet("parked", "a", "1", "resume", "at", "once")).rejects.toThrow("Not understood: at once.");
+      await fleet("answer", "a", "1", "Use", "the", "blue", "one");
+    } finally { console.log = log; }
+    const events = readFileSync(path.join(base, "home/projects/a/runs/1/events.jsonl"), "utf8");
+    expect(events).toContain("Answer: Use the blue one.");
   });
 
   test("an unknown command or a bad --as prints usage and fails", async () => {

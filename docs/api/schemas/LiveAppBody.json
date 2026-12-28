@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LiveAppBody",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "const": false
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "on",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -171,13 +171,16 @@ describe("engine: the six agents (PRD 4.5, 1.06)", () => {
     expect(evs.some((x) => x.handoff?.from === "Security" && x.handoff.to === "Builder" && x.handoff.artifacts[0]?.path === ".aidlc/runs/1/security-review.md")).toBe(true);
   });
 
-  test("without roles the run keeps the three core roles and writes no agent list", async () => {
+  test("without roles the run keeps the three core roles, and its one agent list says the other three are off (PRD 4.5.3)", async () => {
     const { engine } = await setup("eight-none", {}, { roles: [] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
     expect(r.stage).toBe("merged");
     const evs = await events(engine, r.id);
     expect(started(evs)).toEqual(["Planner", "Builder", "QA"]);
-    expect(evs.some((x) => x.roster || x.security)).toBe(false);
+    expect(evs.some((x) => x.security)).toBe(false);
+    const lists = evs.filter((x) => x.roster);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.roster!.filter((e) => !e.assigned).map((e) => [e.agent, e.reason])).toEqual([["Architect", "off"], ["Designer", "off"], ["Security", "off"]]);
   });
 
   test("the Security Engineer and the QA Engineer get the run's code diff in their input, without the run folder", async () => {

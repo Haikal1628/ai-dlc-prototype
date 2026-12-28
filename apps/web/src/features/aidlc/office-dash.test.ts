@@ -38,6 +38,6 @@ describe("the 3D office's wall dashboard (PRD 12.12.7a)", () => {
   it("a parked run marks no step and says it waits for a person", () => {
     const d = dashOf(t, home, { ...run, stage: "parked" });
     expect(d.step).toBeNull();
-    expect(d.line).toBe("Parked: waiting for a person");
+    expect(d.line).toBe("Paused: waiting for a person");
   });
 });

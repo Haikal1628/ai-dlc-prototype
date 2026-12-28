@@ -30,6 +30,10 @@ CREATE TABLE "aidlc_designs" (
 	"checked" jsonb,
 	"frames" jsonb,
 	"cost_usd" numeric(12, 6) DEFAULT 0 NOT NULL,
+	"calls" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"basis" text DEFAULT 'app' NOT NULL,
+	"kept_version" text,
+	"commit" text,
 	"cost_lower_bound" boolean DEFAULT false NOT NULL,
 	"ms" integer DEFAULT 0 NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
@@ -39,11 +43,12 @@ CREATE TABLE "aidlc_designs" (
 	"finished_at" timestamp with time zone,
 	CONSTRAINT "aidlc_designs_space_id_id_unique" UNIQUE("space_id","id"),
 	CONSTRAINT "aidlc_designs_version" UNIQUE("project_id","version"),
-	CONSTRAINT "aidlc_designs_state" CHECK ("aidlc_designs"."state" in ('pending', 'running', 'failed', 'done')),
-	CONSTRAINT "aidlc_designs_reason" CHECK (("aidlc_designs"."reason" is not null) = ("aidlc_designs"."state" = 'failed') and "aidlc_designs"."reason" ~ '^[A-Za-z]{1,40}$'),
+	CONSTRAINT "aidlc_designs_state" CHECK ("aidlc_designs"."state" in ('pending', 'running', 'failed', 'done', 'skipped')),
+	CONSTRAINT "aidlc_designs_reason" CHECK (case "aidlc_designs"."state" when 'failed' then "aidlc_designs"."reason" is not null when 'skipped' then "aidlc_designs"."reason" is null or "aidlc_designs"."reason" = 'off' else "aidlc_designs"."reason" is null end and "aidlc_designs"."reason" ~ '^[A-Za-z]{1,40}$'),
 	CONSTRAINT "aidlc_designs_version_shape" CHECK (("aidlc_designs"."version" is not null) = ("aidlc_designs"."state" = 'done') and "aidlc_designs"."version" ~ '^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$'),
-	CONSTRAINT "aidlc_designs_screens" CHECK (case when jsonb_typeof("aidlc_designs"."screens") = 'array' then jsonb_array_length("aidlc_designs"."screens") between 1 and 20 else false end),
-	CONSTRAINT "aidlc_designs_times" CHECK (("aidlc_designs"."finished_at" is not null) = ("aidlc_designs"."state" in ('failed', 'done')) and ("aidlc_designs"."started_at" is not null or "aidlc_designs"."state" in ('pending', 'failed'))),
+	CONSTRAINT "aidlc_designs_screens" CHECK (case when jsonb_typeof("aidlc_designs"."screens") = 'array' then jsonb_array_length("aidlc_designs"."screens") between ("aidlc_designs"."state" = 'done')::int and 20 else false end),
+	CONSTRAINT "aidlc_designs_times" CHECK (("aidlc_designs"."finished_at" is not null) = ("aidlc_designs"."state" in ('failed', 'done', 'skipped')) and ("aidlc_designs"."started_at" is not null or "aidlc_designs"."state" in ('pending', 'failed'))),
+	CONSTRAINT "aidlc_designs_basis" CHECK ("aidlc_designs"."basis" in ('app', 'design')),
 	CONSTRAINT "aidlc_designs_spent" CHECK ("aidlc_designs"."cost_usd" >= 0 and "aidlc_designs"."ms" >= 0 and "aidlc_designs"."attempts" >= 0)
 );
 --> statement-breakpoint

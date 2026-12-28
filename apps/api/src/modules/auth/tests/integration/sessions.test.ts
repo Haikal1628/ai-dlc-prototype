@@ -111,6 +111,19 @@ describe("sessions", () => {
     expect(Date.now() - (await rowOf(token)).lastSeenAt.getTime()).toBeLessThan(5_000);
   });
 
+  it("what a page asks by itself is answered but is no sign of the person: only their own requests keep the session", async () => {
+    const token = await signIn("viewer"), idle = async () => (Date.now() - (await rowOf(token)).lastSeenAt.getTime()) / 60_000;
+    const ask = (headers?: Record<string, string>) => call("GET", "/v1/me", { token, ...(headers ? { headers } : {}) });
+    await db.update(sessions).set({ lastSeenAt: ago("119 minutes") }).where(byToken(token));
+    expect((await ask({ "x-unattended": "1" })).status).toBe(200);
+    expect(await idle()).toBeGreaterThan(118);
+    expect((await ask()).status).toBe(200);
+    expect(await idle()).toBeLessThan(1);
+    // So a page left open is signed out in the end, however often it asks.
+    await db.update(sessions).set({ lastSeenAt: ago("121 minutes") }).where(byToken(token));
+    expect((await ask({ "x-unattended": "1" })).status).toBe(401);
+  });
+
   it("endSession and endUserSessions remove sessions (except the one kept)", async () => {
     const a = await signIn("admin"), b = await signIn("admin"), c = await signIn("admin");
     const keep = (await resolveSession(b))!.sid;

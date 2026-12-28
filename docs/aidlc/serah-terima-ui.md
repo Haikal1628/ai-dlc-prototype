@@ -85,6 +85,11 @@ Yang sudah terlihat dan boleh diperbaiki tim UI/UX:
 | Tes tampilan yang ikut berubah | File data dan aturan: `*-model.ts`, `use-aidlc.ts`, `packages/shared/`, `apps/api/`, `apps/engine/`, migrasi |
 
 Jangan menyentuh `f/office/`, `f/office-*.ts`, `f/components/office-*.tsx`, dan kunci `office.*`: sedang dipakai untuk Kantor 3D.
+
+Desain Figma oleh agent UI/UX Designer juga sedang dikerjakan terpisah dan belum ada di branch ini. Karena Kantor 3D dan
+Figma sama-sama masuk lewat halaman detail request, `f/run-screen.tsx` dan `f/components/run-flow.tsx` dikerjakan paling
+akhir: mulai dari halaman lain, dan tanya Alvien apakah keduanya sudah digabung sebelum mengubah dua file itu.
+
 Kalau tampilan butuh data baru, tulis permintaannya ke Alvien.
 
 ## 4. Aturan yang dijaga
@@ -104,8 +109,10 @@ Kalau tampilan butuh data baru, tulis permintaannya ke Alvien.
 ## 5. Alur satu tugas
 
 1. Buat branch `ui/<nama>-<topik>` dari `feat/aidlc-poc-scope` terbaru, dan kabari Alvien file yang diambil.
-2. Bandingkan dengan mockup berdampingan: 1280 dan 1440 px, terang dan gelap, Inggris dan Indonesia.
-3. Jalankan `bun run check`. Di Windows beberapa tes lama gagal karena jalur file dan akhir baris: catat namanya, jangan
+2. Ambil `feat/aidlc-poc-scope` terbaru setiap mulai bekerja, terutama sebelum mengubah `f/i18n/en.ts` dan `f/i18n/id.ts`:
+   dua file itu dipakai semua pekerjaan sekaligus.
+3. Bandingkan dengan mockup berdampingan: 1280 dan 1440 px, terang dan gelap, Inggris dan Indonesia.
+4. Jalankan `bun run check`. Di Windows beberapa tes lama gagal karena jalur file dan akhir baris: catat namanya, jangan
    diperbaiki di tugas UI.
-4. Commit kecil dengan pesan konvensional (`style(aidlc): ...`, `fix(aidlc): ...`), lalu kabari Alvien. Push dan merge hanya
+5. Commit kecil dengan pesan konvensional (`style(aidlc): ...`, `fix(aidlc): ...`), lalu kabari Alvien. Push dan merge hanya
    dengan izin Alvien.

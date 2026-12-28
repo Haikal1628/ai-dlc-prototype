@@ -17,16 +17,16 @@ const lazy = (s: string, spec: string) => new RegExp(`dynamic\\(\\s*\\(\\)\\s*=>
 describe("lazy parts of the AI-DLC project and run pages", () => {
   it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box, the note, the answer, the parked ways and G2's evidence", () => {
     const s = src("components/decision-card.tsx");
-    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields", "./g2-facts", "./g1-facts", "./decision-term"]) {
+    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields", "./g2-facts", "./g1-facts", "./decision-term", "./due-line"]) {
       expect(staticFrom(s)).not.toContain(f);
       expect(lazy(s, f)).toBe(true);
     }
     // Each call on its own line has ssr: false and a loading shape (the shared regex can run past one call into the next).
     const calls = s.split("\n").filter((l) => /= dynamic\(/.test(l));
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(11);
     // The first-time tip floats over the card and takes no room, so it has no shape to hold; the others hold theirs.
     for (const l of calls) expect(l).toMatch(l.includes("./decision-tip") ? /ssr: false, loading: \(\) => null/ : /ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
-    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts", "DecisionTip", "PlanFacts", "TermLine"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
+    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts", "DecisionTip", "PlanFacts", "TermLine", "DueLine"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");
@@ -62,6 +62,14 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     expect(lazy(s, "./components/activity-tab")).toBe(true);
     expect(s).toMatch(/<ChunkBoundary><ActivityTab\b/);
     expect(s).toMatch(/activity-tab"\), \{ ssr: false, loading: \(\) => <LazyShape\b/);
+  });
+  it("the run page's dialogs (full path, stop, the check of QA's result) are one lazy part, not one each", () => {
+    const s = src("run-screen.tsx");
+    expect(lazy(s, "./components/run-dialogs")).toBe(true);
+    for (const d of ["move-full-dialog", "stop-dialog", "check-qa-dialog"]) {
+      expect(s).not.toContain(`./components/${d}`);
+      expect(staticFrom(src("components/run-dialogs.tsx"))).toContain(`./${d}`);
+    }
   });
   it("the shell takes Help's key and the kill switch's failure from their own small files, not the closed panel's or dialog's", () => {
     for (const f of ["side-bar.tsx", "components/help-panel.tsx", "kill-row.tsx"]) {

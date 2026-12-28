@@ -2,10 +2,12 @@ import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
 import { DESIGN_BASES, DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FIGMA_CHOICES } from "../aidlc/figma";
+import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
+import { LIVE_WHY } from "../aidlc/live-check";
 import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
 import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
-import { ListQuery, sortParam } from "./common";
+import { ErrorReason, ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
 
 /**
@@ -14,15 +16,12 @@ import { filterSelection } from "./filter-selection";
  * the kill switch. `live` (Claude Code calls) is not set here: it needs the owner's OK per environment.
  */
 const name = z.string().trim().min(1).max(100);
-/**
- * The repository's folder as a name under the server's repositories root (AIDLC_REPOS_ROOT): segments of letters, digits,
- * ".", "_" and "-", each starting with a letter or digit, so no absolute path, drive or "..". The server resolves it.
- */
-const repoPath = z.string().trim().max(200)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, "Give a folder name inside the repositories root, such as tasks-app.")
-  .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
 const slaHours = z.int().min(SLA_RANGE.min).max(SLA_RANGE.max);
 
+/** How the version in production is doing, as the worker last saw it; `why` when it is not all right. */
+const LiveCheckDto = z.object({ ok: z.boolean(), at: z.number(), since: z.number(), why: z.enum(LIVE_WHY).nullable(), detail: z.string().nullable(), restartedAt: z.number().nullable() });
+/** A person turned it off: the worker stops it, and starts it again once it is turned on. */
+const LiveOffDto = z.object({ at: z.number(), byName: z.string().nullable(), reason: z.string() });
 export const AidlcProjectDto = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -40,7 +39,7 @@ export const AidlcProjectDto = z.object({
   /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
   orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
-  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
+  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), /** `error` by its key, for a page in another language; null when it has none. */ reason: ErrorReason.nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
   /**
    * Its design in Figma (PRD 1.27): whether the project keeps one ("unasked": nobody has answered yet, so nothing is
    * drawn), its file, the design system's version and how many screens it has, and how the newest drawing went.
@@ -48,6 +47,11 @@ export const AidlcProjectDto = z.object({
   figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable() }),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
+  /**
+   * The version in production (PRD 8.6); null: none. `run`: the request that released it. `ours`: the engine started it, so
+   * it can be turned off here; one a deploy script put live runs where that script put it.
+   */
+  liveApp: z.object({ run: z.int(), runId: z.uuid(), ours: z.boolean(), check: LiveCheckDto.nullable(), off: LiveOffDto.nullable() }).nullable(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -61,6 +65,37 @@ export type ConnectAidlcProjectBody = z.infer<typeof ConnectAidlcProjectBody>;
 /** Archive project (true) or restore it (false), PRD 1.31. */
 export const ArchiveAidlcProjectBody = z.strictObject({ archived: z.boolean() });
 export type ArchiveAidlcProjectBody = z.infer<typeof ArchiveAidlcProjectBody>;
+/** Turn the live app off, with a reason, or on again (PRD 8.6). */
+export const LiveAppBody = z.discriminatedUnion("on", [
+  z.strictObject({ on: z.literal(false), reason: z.string().trim().min(1, "Say why the live app is turned off.").max(500) }),
+  z.strictObject({ on: z.literal(true) }),
+]);
+export type LiveAppBody = z.infer<typeof LiveAppBody>;
+/** Fill in or replace one deploy key, or remove it (null). The value is never answered, logged or kept in the activity log. */
+export const DeployKeyBody = z.strictObject({
+  name: z.string().refine(deployKeyName, "Use the name the deploy settings give the key."),
+  value: z.string().trim().min(DEPLOY_KEY_MIN, `A deploy key has at least ${DEPLOY_KEY_MIN} characters.`).max(DEPLOY_KEY_MAX, `A deploy key has at most ${DEPLOY_KEY_MAX} characters.`)
+    .refine((v) => !v.includes("\0"), "A deploy key can't hold a null character.").nullable(),
+});
+export type DeployKeyBody = z.infer<typeof DeployKeyBody>;
+/** The project's deploy keys by name (kontrak G3 section 6), never a value. */
+export const DeployKeysDto = z.object({
+  /** The deploy settings on main: there and valid, there but not valid, not there, or their folder can't be read. */
+  settings: z.enum(["ok", "broken", "none", "unreadable"]),
+  keys: z.array(z.object({
+    name: z.string(),
+    /** The settings on main name it; no: only kept, an earlier version may still use it in a rollback. */
+    needed: z.boolean(),
+    /** Where its value is: filled in here, in the file on the server, or nowhere (also one that can't be decrypted any more). */
+    from: z.enum(["app", "file"]).nullable(),
+    at: z.string().nullable(), byName: z.string().nullable(),
+  })),
+  /** The requests that stopped because the deploy was not ready, the oldest first. */
+  waiting: z.array(z.object({ id: z.uuid(), number: z.int() })),
+  /** The caller may fill them in: the app's Admin. */
+  mayEdit: z.boolean(),
+});
+export type DeployKeysDto = z.infer<typeof DeployKeysDto>;
 /** Delete project (PRD 1.31): the project's name, typed, so it is never deleted by a slip. */
 export const DeleteAidlcProjectBody = z.strictObject({ name: z.string().max(200) });
 export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
@@ -69,9 +104,6 @@ export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
 export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
 export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
 
-/** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
-export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH).refine(isRepoPath, "Write each path from the top of the repository.")).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),
@@ -95,6 +127,9 @@ export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
  */
 export const AidlcOrgKillDto = z.object({ on: z.boolean(), at: z.string().nullable(), byName: z.string().nullable(), reason: z.string().nullable(), canChange: z.boolean() });
 export type AidlcOrgKillDto = z.infer<typeof AidlcOrgKillDto>;
+/** Whether the worker runs, and when it last gave a sign (null: never). While it is off nothing moves in any project. */
+export const AidlcWorkerDto = z.object({ on: z.boolean(), at: z.string().nullable() });
+export type AidlcWorkerDto = z.infer<typeof AidlcWorkerDto>;
 
 /** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
 export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-zA-Z0-9]+(,[a-zA-Z0-9]+){0,7}$/).max(160).optional() });
@@ -155,6 +190,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     }),
     /** Q20: the caller may move this light run to the full path now (`POST …/runs/{id}/path` checks again). */
     moveFull: z.boolean(),
+    /** The caller may stop this one request now (`POST …/runs/{id}/stop` checks again). */
+    stop: z.boolean(),
     /**
      * PRD 11.1: QA's latest verdict the caller may check now (the seat of the final approval, the run standing still), with
      * its event's seq to send back and the caller's own latest check of it; null when they may not check one now.
@@ -174,6 +211,15 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
   /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */
   alsoChanges: z.array(z.object({ part: z.string(), run: z.int() })).optional(),
+  /**
+   * The version in production only: how it is doing, as the worker last saw it at `at`, and since when; null: not looked at
+   * yet. `detail`: the HTTP status, the start command's failure (keys masked) or the names of the missing keys.
+   */
+  liveCheck: LiveCheckDto.nullable().optional(),
+  /** Beside `liveCheck`: who turned that version off, and whether the caller may turn it off or on now (`POST …/project/live` checks again). */
+  liveOff: LiveOffDto.nullable().optional(), liveSwitch: z.boolean().optional(),
+  /** Merged where no deploy was set up only: whether main has working deploy settings by now, so nobody sets them up twice. */
+  deployReady: z.boolean().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /**
@@ -265,6 +311,9 @@ export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 /** Q20 (PRD §5.2): an Owner moves a light run up to the full path; nobody moves one down, so `to` is only "full". */
 export const AidlcPathBody = z.strictObject({ to: z.literal("full"), reason });
 export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
+/** Stop one request (PRD 1.34): its AI ends within seconds and it is paused; going on or closing it is a decision ("parked"). */
+export const AidlcStopBody = z.strictObject({ reason });
+export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
 
 /**
  * PRD 11.1: a person's check of QA's result. `verdictSeq` is the verdict event the caller read (viewer.review), refused
@@ -326,6 +375,8 @@ export const AidlcHomeDto = z.object({
     dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
     attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
   }),
+  /** Projects of the caller that `projects` leaves out: it lists at most 200, those with a request under way first. Search finds the others. */
+  projectsLeftOut: z.int(),
   tiles: z.object({
     projects: z.object({ active: z.int(), total: z.int() }),
     runningByStage: z.record(z.string(), z.int()),
@@ -494,14 +545,15 @@ export type AidlcAwayDto = z.infer<typeof AidlcAwayDto>;
  * Parts (PRD 0.85; the engine's areas, contract 0.79 §3): the project's parts with their runs this week, how many
  * "Suggest again" are left, and the worker's write of them into the repository's `.aidlc/project.json` on main.
  */
-const partPath = z.string().trim().min(2).max(200).regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\/$/);
+/** A folder of the repository, in any language: it ends in a slash, and is written from the top of the repository. */
+const partPath = z.string().trim().min(2).max(200).regex(/^[^\p{Cc}\\/]+(\/[^\p{Cc}\\/]+)*\/$/u).refine(isRepoPath, "Write each folder from the top of the repository.");
 export const AidlcPartShape = z.object({ id: z.string(), name: z.string(), sentence: z.string(), paths: z.array(z.string()) });
 export type AidlcPartShape = z.infer<typeof AidlcPartShape>;
 export const AidlcPartsDto = z.object({
   parts: z.array(AidlcPartShape.extend({ runsThisWeek: z.int(), usual: z.array(z.string()) })),
   sharedPaths: z.array(z.string()),
   suggestsLeft: z.int(),
-  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
+  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), /** As in the project's `setup`. */ reason: ErrorReason.nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
 });
 export type AidlcPartsDto = z.infer<typeof AidlcPartsDto>;
 /** Step 1 of the split, or "Not quite" with what the project should have (`again`, at most 5 per split). */

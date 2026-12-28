@@ -1,5 +1,8 @@
+"use client";
+
 import * as React from "react";
 import { cn } from "../lib/cn";
+import { useTypedEarly } from "./use-typed-early";
 
 /**
  * Input (spec §5.12): 32 px, radius 10, 1 px control border, card fill, shadow-xs at rest (base.css), padding 0 10, placeholder fg-3 (format only).
@@ -7,9 +10,11 @@ import { cn } from "../lib/cn";
  * fg-2 text, so a value that can't be changed doesn't look like a field to type in (it stays focusable and copyable).
  * Login uses `className="h-10"` (40 px).
  */
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
+  const field = useTypedEarly(ref);
   return (
     <input
+      ref={field}
       type={type}
       data-slot="input"
       className={cn(

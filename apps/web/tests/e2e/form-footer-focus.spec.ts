@@ -11,6 +11,7 @@ import { demoIds, expectNoHorizontalScroll } from "./helpers";
  * Runs in the desktop project; each viewport is its own context (390 px with touch, like the mobile project).
  */
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
+test.setTimeout(90_000); // six pages, up to 80 Tab stops each (the menu holds AI-DLC and the starter kit)
 
 const SIZES = [[390, 844, true], [834, 1112, false], [1024, 768, false], [1280, 800, false], [1440, 900, false]] as const;
 

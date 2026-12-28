@@ -1,11 +1,13 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { designPicture, runDesign } from "./designs";
 import { designAgain } from "./figma-job";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
+import { deployKeys, setDeployKey } from "./deploy-keys";
+import { switchLive } from "./live-watch";
 import { archiveProject, connectProject, deleteProject } from "./project-manage";
 import { pushAgain } from "./source-push";
 import { body, idParam } from "../../kernel/parse";
@@ -22,7 +24,8 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, submitRun, updateProject } from "./service";
+import { workerSeen } from "./worker-seen";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -89,17 +92,7 @@ export const aidlcController = () =>
       },
       { guard: { space: "aidlc.manage" } },
     )
-    .post(
-      "/v1/spaces/:spaceId/aidlc/project",
-      async (c) => {
-        const b = await body(c, CreateAidlcProjectBody);
-        const result = await createProject(c.ctx, b);
-        c.set.status = 201;
-        return result;
-      },
-      { guard: { space: "aidlc.manage" } },
-    )
-    // New project (F-A5): any live session; mayCreateProject decides who, before the location is read.
+    // New project (F-A5): any live session; mayCreateProject decides who, before the location is read. The only way to make one.
     .post(
       "/v1/aidlc/projects",
       async (c) => {
@@ -114,6 +107,10 @@ export const aidlcController = () =>
     // A project that is set up (PRD 1.31): connected to an empty GitHub repository, archived or restored, deleted by an Admin.
     .post("/v1/spaces/:spaceId/aidlc/project/source", async (c) => connectProject(c.ctx, await body(c, ConnectAidlcProjectBody)), { guard: { space: "aidlc.manage" } })
     .post("/v1/spaces/:spaceId/aidlc/project/archive", async (c) => archiveProject(c.ctx, await body(c, ArchiveAidlcProjectBody)), { guard: { space: "aidlc.manage", archivedToo: true } })
+    .post("/v1/spaces/:spaceId/aidlc/project/live", async (c) => switchLive(c.ctx, await body(c, LiveAppBody)), { guard: { space: "aidlc.manage", archivedToo: true } })
+    // The keys its releases need (kontrak G3 section 6): names and whether they are set, never a value; an Admin fills them in.
+    .get("/v1/spaces/:spaceId/aidlc/project/deploy-keys", (c) => deployKeys(c.ctx), { guard: { space: "aidlc.manage" } })
+    .put("/v1/spaces/:spaceId/aidlc/project/deploy-keys", async (c) => setDeployKey(c.ctx, await body(c, DeployKeyBody)), { guard: { space: "aidlc.manage" } })
     .post("/v1/spaces/:spaceId/aidlc/project/delete", async (c) => {
       const b = await body(c, DeleteAidlcProjectBody);
       await deleteProject(c.ctx, b);
@@ -147,6 +144,7 @@ export const aidlcController = () =>
     )
     // The organisation's kill switch (Q4): read by anyone signed in; changed by the app's Admins (a PRD role, checked in
     // the transaction, like the module's decisions).
+    .get("/v1/aidlc/worker", () => workerSeen(), { guard: null })
     .get("/v1/aidlc/kill", (c) => orgKillOf(c.ctx), { guard: null })
     .post(
       "/v1/aidlc/kill",
@@ -223,6 +221,14 @@ export const aidlcController = () =>
       async (c) => {
         const b = await body(c, AidlcPathBody);
         return moveToFull(c.ctx, idParam(c.params.id, "run"), b);
+      },
+      { guard: { space: "aidlc.view" } },
+    )
+    .post(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/stop",
+      async (c) => {
+        const b = await body(c, AidlcStopBody);
+        return stopRequest(c.ctx, idParam(c.params.id, "run"), b);
       },
       { guard: { space: "aidlc.view" } },
     )

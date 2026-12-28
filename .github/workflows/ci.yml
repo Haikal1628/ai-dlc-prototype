@@ -1,5 +1,6 @@
-# Secret scan on every push; check, E2E (on a production build, in 4 parallel shards) and the bundle budget on pushes
-# to main, pull requests and manual runs. A change that touches only Markdown or docs/ skips E2E and the budget.
+# Secret scan on every push; check, the two Docker images, E2E (on a production build, in 4 parallel shards) and the bundle
+# budget on pushes to main, pull requests and manual runs. A change that touches only Markdown or docs/ skips the images,
+# E2E and the budget.
 # No secret lives here: PostgreSQL trusts connections (the service is reachable only from its job), the API tests use
 # the fixed test values of apps/api/test/helpers/preload.ts, and the E2E run draws a random internal token, encryption
 # key and session secret per run (apps/web/playwright.config.ts).
@@ -79,6 +80,25 @@ jobs:
         working-directory: apps/api
       - run: sudo apt-get install -y openssh-sftp-server poppler-utils
       - run: bun run check
+
+  # Both images build from this checkout and start, without a database; nothing is published. A forgotten workspace already
+  # fails in `check` (apps/api/test/architecture/images.test.ts), without Docker.
+  images:
+    needs: gitleaks
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.gitleaks.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: docker build -f apps/${{ matrix.app }}/Dockerfile -t starterkit-${{ matrix.app }}:ci .
+      - run: node scripts/smoke-${{ matrix.app }}-image.mjs starterkit-${{ matrix.app }}:ci
 
   e2e:
     needs: gitleaks

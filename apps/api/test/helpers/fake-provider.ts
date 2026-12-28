@@ -14,7 +14,8 @@ export function providerDecrypt(privateKey: string, data: Buffer): Buffer {
 }
 
 let cert: { cert: string; key: string } | null = null;
-function selfSigned() {
+/** A certificate for localhost, made once per run, for a test's own TLS server on this computer. */
+export function selfSigned() {
   if (cert) return cert;
   const dir = mkdtempSync(join(tmpdir(), "fake-provider-"));
   const r = Bun.spawnSync(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-days", "1",

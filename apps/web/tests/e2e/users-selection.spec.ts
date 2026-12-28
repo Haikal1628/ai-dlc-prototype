@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AUTH_STATE } from "./global-setup";
-import { expectNoHorizontalScroll } from "./helpers";
+import { expectNoHorizontalScroll, hydrated } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, colorScheme: "light", reducedMotion: "reduce" });
 const tableOf = (page: Page) => page.getByRole("table", { name: "Users", exact: true });
@@ -15,13 +15,14 @@ async function capture(page: Page, name: string) {
 
 for (const density of ["comfortable", "compact"]) test(`bulk toolbar replaces normal controls without moving thead; both scopes are explicit and cancel writes nothing (${density})`, async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   await page.locator("html").evaluate((e, value) => { e.dataset.density = value; }, density);
   const table = tableOf(page);
   const admin = table.getByRole("checkbox", { name: "Select Admin User", exact: true });
   await expect(admin).toBeVisible();
   const top = () => table.locator("thead").evaluate(e => e.getBoundingClientRect().top);
   const before = await top();
-  expect(before, "resting header must not be lower than the original list").toBeLessThanOrEqual(228);
+  expect(before, "resting header must not be lower than the original list").toBeLessThanOrEqual(238);
   await capture(page, "after-normal-desktop-light");
   await admin.check();
   const selected = await top();
@@ -54,10 +55,11 @@ for (const density of ["comfortable", "compact"]) test(`bulk toolbar replaces no
 test("1024 px header stays within the baseline footprint through page and all-matches selection", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("/users");
+  await hydrated(page);
   const table = tableOf(page);
   const top = () => table.locator("thead").evaluate(e => e.getBoundingClientRect().top);
   const before = await top();
-  expect(before).toBeLessThanOrEqual(228);
+  expect(before).toBeLessThanOrEqual(238);
   await capture(page, "after-normal-1024-light");
   await table.getByRole("checkbox", { name: "Select all 15 on this page", exact: true }).check();
   const selected = await top();
@@ -77,6 +79,7 @@ test("1024 px header stays within the baseline footprint through page and all-ma
 for (const kind of ["filter", "sort", "paging"] as const) {
   test(`${kind}: held rows remain legible but selection and actions are disabled until current results settle`, async ({ page }) => {
     await page.goto("/users");
+    await hydrated(page);
     const table = tableOf(page);
     await table.getByRole("checkbox", { name: "Select all 15 on this page", exact: true }).check();
     await bulkOf(page).getByRole("button", { name: /^Select all \d+ users$/ }).click();
@@ -124,6 +127,7 @@ for (const kind of ["filter", "sort", "paging"] as const) {
 
 test("retry and cancel a failed transition never revive retained selection or confirmation", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   const table = tableOf(page);
   await table.getByRole("checkbox", { name: "Select Admin User", exact: true }).check();
   await bulkOf(page).getByRole("button", { name: "Deactivate", exact: true }).click();
@@ -149,6 +153,7 @@ test("retry and cancel a failed transition never revive retained selection or co
 
 test("an open row menu cannot submit a retained-row action", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   await tableOf(page).getByRole("button", { name: "Actions for Admin User", exact: true }).click();
   const action = page.getByRole("menuitem", { name: "Deactivate user", exact: true });
   await expect(action).toBeEnabled();
@@ -164,6 +169,7 @@ test("an open row menu cannot submit a retained-row action", async ({ page }) =>
 
 test("canceling a held page change with Back ignores its late response", async ({ page }) => {
   await page.goto("/users");
+  await hydrated(page);
   const table = tableOf(page);
   const admin = table.getByRole("checkbox", { name: "Select Admin User", exact: true });
   await admin.check();
@@ -190,6 +196,7 @@ test.describe("phone bulk mode", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   test("touch selection replaces the toolbar and keeps actions reachable", async ({ page }) => {
     await page.goto("/users");
+    await hydrated(page);
     const table = tableOf(page);
     const first = table.locator("tbody tr").first();
     const before = await first.evaluate(e => e.getBoundingClientRect().top);

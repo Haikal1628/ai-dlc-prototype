@@ -139,6 +139,17 @@ describe("Create", () => {
     expect((await projectIn(out.spaceId))!.agentRoles).toEqual([]);
   });
 
+  // PRD 1.33 (4.2): a new app's screens are made from nothing, so its first request already meets the UI/UX Designer.
+  it("an app started empty has the UI/UX Designer on, which its Product Owner can turn off; code that was there keeps the three off", async () => {
+    const roles = async (r: Response) => ((await r.json()) as { spaceId: string; project: { agentRoles: string[] } });
+    const fresh = await roles(await create(f.token.ana, unique()));
+    expect(fresh.project.agentRoles).toEqual(["Designer"]);
+    expect((await roles(await create(f.token.ana, unique(), sourceRepo()))).project.agentRoles).toEqual([]);
+    const off = await call("PATCH", `/v1/spaces/${fresh.spaceId}/aidlc/project`, { token: f.token.ana, body: { agentRoles: [] } });
+    expect(off.status).toBe(200);
+    expect((await projectIn(fresh.spaceId))?.agentRoles ?? []).toEqual([]);
+  });
+
   it("a folder on this computer: copied, and last the source takes pushes to its main, in the activity log", async () => {
     const src = sourceRepo();
     const r = await create(f.token.ana, unique(), src);
@@ -185,6 +196,9 @@ describe("a failed setup: Retry and Remove", () => {
   it("says why in words; Retry is for a failed setup only; New request stays refused", async () => {
     const x = await failed();
     expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("no folder at that path") });
+    // The page gets the sentence's key beside it, so it can say it in its own language.
+    const shown = (await (await call("GET", `/v1/spaces/${x.spaceId}/aidlc/project`, { token: f.token.ana })).json()) as { setup: { reason: unknown } };
+    expect(shown.setup.reason).toEqual({ key: "location.problem.noFolder", values: {} });
     const run = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
     expect(run.status).toBe(409);
     expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.rina })).status).toBe(403);

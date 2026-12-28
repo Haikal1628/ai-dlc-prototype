@@ -43,7 +43,7 @@ const none = () => {};
 const PARTS: [string, ReactNode][] = [
   ["status chips", (["working", "waiting", "parked", "done", "rejected"] as const).map((k) => h(RunStatusChip, { key: k, kind: k }))],
   ["badges", [h(PathBadge, { key: 1, path: "light" }), h(PathBadge, { key: 2, path: "full" }), h(RiskBadge, { key: 3, risk: "High" }), h(RiskBadge, { key: 4, risk: "Medium" }), h(RiskBadge, { key: 5, risk: "Low" })]],
-  ["source labels", (["live", "recorded"] as const).map((s) => h(DataSourceLabel, { key: s, source: s }))],
+  ["source labels", (["live", "recorded", "sample"] as const).map((s) => h(DataSourceLabel, { key: s, source: s }))],
   ["source marks", [h(SourceMark, { key: 1, kind: "system" }), h(SourceMark, { key: 2, kind: "agent" })]],
   ["actors", [h(ActorLabel, { key: 1, actor: "Planner" }), h(ActorLabel, { key: 2, actor: "Admin", person: "Rina Saputri" }), h(PersonRoleChip, { key: 3, name: "Rina Saputri", role: "Admin" })]],
   ["status line", h(StatusLine, { text: "Menunggu.", at: 0, now: 3 * 3_600_000 })],
@@ -75,8 +75,8 @@ describe("Indonesian parity: no part shows an English default", () => {
   it("the check itself catches an English word (fixture)", () => {
     expect(english("<p>Menunggu, Try again sekarang</p>")).toEqual(["Try again"]);
     expect(english("<p>Software Engineer, G1</p>")).toEqual([]);
-    const found = english("<p>Triage, Kill switch aktif, Why the run stopped</p>");
-    expect(found).toContain("Why the run stopped");
+    const found = english("<p>Triage, Kill switch aktif, Why the request stopped</p>");
+    expect(found).toContain("Why the request stopped");
     expect(found.filter((f) => KEPT.has(f))).toEqual([]);
   });
   it("each kept term is one the Indonesian catalog uses", () => {

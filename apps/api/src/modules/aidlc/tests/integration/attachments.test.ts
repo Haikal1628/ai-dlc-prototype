@@ -8,7 +8,7 @@ import path from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { createApp } from "../../../../app";
 import { db } from "../../../../kernel/db";
-import { withSpace } from "../../../spaces";
+import { spaces, withSpace } from "../../../spaces";
 import { attachmentsRoot, purgeAttachments, runAttachments } from "../../attachments";
 import { aidlcAttachments, aidlcProjects, aidlcRuns } from "../../schema";
 import { call } from "../../../../../test/helpers/app";
@@ -162,6 +162,21 @@ describe("removing, attaching, downloading and the purge", () => {
     expect(dl.headers.get("content-disposition")).toContain("Spec v2.pdf");
     expect(new Uint8Array(await dl.arrayBuffer())).toEqual(PDF);
     expect((await call("GET", `${f.base}/runs/${run!.id}/attachments/${id}`, { token: f.token.mira })).status).toBe(403);
+  });
+
+  it("an archived project still opens the files its requests came with; nothing is added or removed", async () => {
+    const { id } = (await (await upload(f.token.rina, PDF)).json()) as { id: string };
+    const { id: waiting } = (await (await upload(f.token.rina, PDF, "Later.pdf")).json()) as { id: string };
+    expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Fix the greeting", text: "The greeting label has a typo that users notice.", attachments: [id] } })).status).toBe(201);
+    const [run] = await withSpace(at(), (tx) => tx.select().from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId)));
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    const list = await call("GET", `${f.base}/runs/${run!.id}/attachments`, { token: f.token.dimas });
+    expect([list.status, ((await list.json()) as { items?: { id: string }[] }).items?.map((x) => x.id)]).toEqual([200, [id]]);
+    const dl = await call("GET", `${f.base}/runs/${run!.id}/attachments/${id}`, { token: f.token.dimas });
+    expect([dl.status, new Uint8Array(await dl.arrayBuffer())]).toEqual([200, PDF]);
+    expect((await call("GET", `${f.base}/runs/${run!.id}/attachments/${id}`, { token: f.token.mira })).status).toBe(403);
+    expect((await upload(f.token.rina, PDF)).status).toBe(409);
+    expect((await call("DELETE", `${url()}/${waiting}`, { token: f.token.rina })).status).toBe(409);
   });
 
   it("a file staged longer than 24 hours is purged with its bytes; an attached one stays", async () => {

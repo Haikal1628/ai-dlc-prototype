@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { axeSerious, csrfOf, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
+import { axeSerious, BUN, csrfOf, expectNoHorizontalScroll, settleAnimations, signIn } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
@@ -16,7 +16,7 @@ test.afterEach(() => {
     const ids = JSON.parse(process.env.REPORT_FIXTURE_IDS);
     await db\`delete from spaces where id in \${db(ids)} and (code like 'report-%' or code like 'nav-%')\`;
     await db.close();`;
-  execFileSync("bun", ["-e", cleanup], { env: { ...process.env, REPORT_FIXTURE_IDS: JSON.stringify(fixtureSpaces) } });
+  execFileSync(BUN, ["-e", cleanup], { env: { ...process.env, REPORT_FIXTURE_IDS: JSON.stringify(fixtureSpaces) } });
   fixtureSpaces.length = 0;
 });
 

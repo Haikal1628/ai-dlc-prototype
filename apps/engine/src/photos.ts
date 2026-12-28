@@ -3,7 +3,7 @@ import path from "node:path";
 import { cleanName, PICTURE_KINDS, type AttachmentKind } from "@starterkit/shared/aidlc/attachments";
 import type { PlanPhoto } from "@starterkit/shared/aidlc/plan-summary";
 import { builderMay } from "./gate";
-import { sh } from "./proc";
+import { gitRun } from "./git";
 
 /**
  * Attached pictures as files of the project (B8). Agents write text only, so a photo that came with a request could be
@@ -75,7 +75,7 @@ export async function photoProblem(dir: string, runDir: string, photos: readonly
     if (!pictures.some((f) => f.name === p.from)) return `The plan puts the photo ${p.from} in the project, but no attached picture has that name.`;
     if (!builderMay(p.to, cfg)) return `The plan puts the photo ${p.from} where the Software Engineer may not write: ${p.to}.`;
     if (blocked(dir, p.to)) return `The plan puts the photo ${p.from} at a place that is not a plain file of the project: ${p.to}.`;
-    if ((await sh(["git", "check-ignore", "-q", "--", p.to], dir)).exit === 0) return `The plan puts the photo ${p.from} where git ignores it in this project: ${p.to}.`;
+    if ((await gitRun(["check-ignore", "-q", "--", p.to], dir)).exit === 0) return `The plan puts the photo ${p.from} where git ignores it in this project: ${p.to}.`;
   }
   return null;
 }

@@ -15,9 +15,9 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
 import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
@@ -27,6 +27,7 @@ import { isProjectCreator } from "./admin-creators";
 import { checkFolder, checkLocation, newAppSettings, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
+import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
 import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
 
@@ -38,7 +39,6 @@ export async function mayCreateProject(tx: InTx, ctx: Ctx): Promise<boolean> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   return isAppAdmin(actor.user.roles) || (await isProjectCreator(tx, actor.user.id));
 }
-const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 
 /** Home with whether the caller may create a project, so the Projects page can enable "+ New project" or say why not. */
 export async function homeWithCreate(ctx: Ctx, q: AidlcHomeQuery) {
@@ -61,19 +61,19 @@ async function repoPathTaken(tx: InTx, slug: string): Promise<boolean> {
 }
 
 export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<AidlcNewProjectDto> {
-  if (!(await db.transaction((tx) => mayCreateProject(tx, ctx)))) throw new ApiError("forbidden", NOT_ALLOWED);
+  if (!(await db.transaction((tx) => mayCreateProject(tx, ctx)))) throw refuse("forbidden", "refusal.createNotAllowed");
   const root = reposRoot();
-  if (!root) throw new ApiError("bad_request", "AI-DLC projects are not set up on this server: set AIDLC_REPOS_ROOT.");
+  if (!root) throw refuse("bad_request", "refusal.createNoRoot");
   const read = b.location?.trim() ? readLocation(b.location) : null;
-  if (read && "problem" in read) throw new ApiError("bad_request", read.problem);
+  if (read && "problem" in read) throw refuseLocation("bad_request", read.problem);
   const slug = projectSlug(b.name);
   const checked = await checkLocation(read, { root, appRoot: APP_ROOT, slug });
-  if (!checked.ok) throw new ApiError(checked.code, checked.problem);
+  if (!checked.ok) throw refuseLocation(checked.code, checked.problem);
   const source = checked.source;
   return db.transaction(async (tx) => {
-    if (!(await mayCreateProject(tx, ctx))) throw new ApiError("forbidden", NOT_ALLOWED);
+    if (!(await mayCreateProject(tx, ctx))) throw refuse("forbidden", "refusal.createNotAllowed");
     // An older project may already work in root/<slug>, its folder gone meanwhile (review I7).
-    if (await repoPathTaken(tx, slug)) throw new ApiError("duplicate", problemText("nameTaken"));
+    if (await repoPathTaken(tx, slug)) throw refuseLocation("duplicate", problemText("nameTaken"));
     const space = await createSpaceFor(tx, ctx, { code: slug, name: b.name.trim() }, ["aidlc_owner"]);
     const slaHours = (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
     const id = Bun.randomUUIDv7();
@@ -106,13 +106,13 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
   if (!x || x.setup !== "pending") return;
   const root = reposRoot();
   const source = x.setupSource as Source | null;
-  let error: string | null = root && source ? null : "AI-DLC projects are not set up on this server: set AIDLC_REPOS_ROOT.";
+  let error: string | null = root && source ? null : keptText("kept.noRoot");
   // The folder may have changed since Create (or since a Retry days later): checked again, and again before its config
   // is touched (review I3).
   const again = async () => {
     if (source?.kind !== "folder") return null;
     const c = await checkFolder(source.path, root!, APP_ROOT);
-    return !c.ok ? c.problem : c.source.kind === "folder" && c.source.path !== source.path ? "The source folder moved since the project was created. Remove this project and create it again." : null;
+    return !c.ok ? c.problem : c.source.kind === "folder" && c.source.path !== source.path ? keptText("kept.moved") : null;
   };
   if (!error) error = await again();
   if (!error) {
@@ -127,7 +127,7 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
     }
     if (!out.ok) error = out.error;
     else if (source!.kind === "folder" && (error = await again())) { /* refused in words */ }
-    else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = `Couldn't let the source folder take pushes to its main. Check that ${BRAND.name} may write to it.`;
+    else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = keptText("kept.sourceClosed", { app: BRAND.name });
   }
   await withSpace(at, async (tx) => {
     const [now] = await tx.select().from(p).where(eq(p.id, projectId)).for("update");
@@ -144,7 +144,7 @@ export const setupHandlers = (on: typeof db): Record<typeof QUEUES.aidlcSetup, J
   [QUEUES.aidlcSetup]: async (job) => { await setupProjectJob(on, job.data, { final: job.final ?? false, signal: job.signal }); },
 });
 
-const STOPPED = "The setup stopped before it finished. Try again, or remove the project.";
+const STOPPED = keptText("kept.stopped");
 
 /**
  * Every minute (with the start sweep): a setup still pending whose job is gone (expired, or lost with no last attempt)
@@ -174,7 +174,7 @@ export function retrySetup(ctx: Ctx) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (x.setup !== "failed") throw new ApiError("invalid_state", "This project's setup has not failed, so there is nothing to try again.");
+    if (x.setup !== "failed") throw refuse("invalid_state", "refusal.setupNotFailed");
     const job = Bun.randomUUIDv7();
     const [y] = await tx.update(p).set({ setup: "pending", setupError: null, setupSource: { ...(x.setupSource as object), job } }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.setup_retry", target: target(x), after: { retry: true } });
@@ -191,7 +191,7 @@ export async function removeProject(ctx: Ctx): Promise<void> {
   const x = await inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (x.setup !== "failed") throw new ApiError("invalid_state", "Only a project whose setup failed can be removed here.");
+    if (x.setup !== "failed") throw refuse("invalid_state", "refusal.setupNotRemovable");
     await recordActivity(tx, actor, { action: "aidlc.project_remove", target: target(x), before: { name: x.name, source: x.setupSource ? sourceShown(x.setupSource as Source) : null } });
     await removeSpaceFor(tx, x.spaceId);
     // The folder goes aside before the commit: if it can't (a program holds it), nothing is removed (review I6).
@@ -200,7 +200,7 @@ export async function removeProject(ctx: Ctx): Promise<void> {
     try {
       aside = root ? setAsideSetupFolder({ root, slug: x.repoPath, projectId: x.id }) : null;
     } catch {
-      throw new ApiError("invalid_state", "Couldn't remove the project's folder: a program may be using it. Close it, then try again.");
+      throw refuse("invalid_state", "refusal.folderInUse");
     }
     return { ...x, aside, root };
   });

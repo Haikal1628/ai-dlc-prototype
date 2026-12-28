@@ -45,9 +45,10 @@ function entered(r: RunState, end = r.log.length): { stage: Stage; i: number } |
   }
   return null;
 }
-/** The agents of a working stage in order, by what started it: a retry goes straight to its last one, a replan to the first. */
+/** The agents of a working stage in order, by what started it: a retry goes straight to its last one, a replan to the first (a
+ * person's new plan for one G1 never approved is reviewed too). */
 function agentsFrom(stage: Stage, title: string): readonly Agent[] {
-  if (stage === "planning") return /^(Replan|Manual replan)/.test(title) ? ["Planner"] : /^G1:/.test(title) ? ["Planner", "Architect"] : ["BusinessAnalyst", "Planner", "Architect"];
+  if (stage === "planning") return /^Replan/.test(title) ? ["Planner"] : /^(G1:|Manual replan)/.test(title) ? ["Planner", "Architect"] : ["BusinessAnalyst", "Planner", "Architect"];
   if (stage === "building") return title === "G1 approved" ? ["Designer", "TestAutomation", "Builder"] : ["Builder"];
   return stage === "qa" ? ["Security", "QA"] : [];
 }

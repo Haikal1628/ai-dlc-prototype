@@ -185,7 +185,7 @@ describe("seedSystem", () => {
 
   it("db:seed runs in production with only the database URL and SEED_SUPERADMIN_*, without the server's secrets", async () => {
     // --no-env-file: nothing from apps/api/.env; the env below is all the process gets (compose's migrate service).
-    const r = Bun.spawnSync(["bun", "--no-env-file", "src/db/seed/cli.ts", "system"], {
+    const r = Bun.spawnSync([process.execPath, "--no-env-file", "src/db/seed/cli.ts", "system"], {
       cwd: path.join(import.meta.dir, "../.."),
       env: { PATH: process.env.PATH!, NODE_ENV: "production", DATABASE_URL: process.env.DATABASE_URL!, LOG_LEVEL: "silent", ...OWNER },
       stderr: "pipe",

@@ -1,6 +1,45 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
-import { arrivalTarget, mayMove } from "./arrival-focus";
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ArrivalFocus, arrivalTarget, markNavigation, mayMove } from "./arrival-focus";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let path = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => path }));
+
+describe("ArrivalFocus", () => {
+  let root: Root | null = null;
+  const frames = () => act(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+  /** The page at `to` in another route group, whose layout builds the whole shell anew. */
+  async function open(to: string) {
+    history.replaceState(null, "", to);
+    path = to;
+    const old = root;
+    if (old) await act(async () => old.unmount());
+    document.body.innerHTML = `<button id="menu"></button><div id="shell"></div><main id="content"><h1 tabindex="-1">${to}</h1></main>`;
+    root = createRoot(document.getElementById("shell")!);
+    await act(async () => root!.render(h(ArrivalFocus)));
+    await frames();
+  }
+  const focused = () => document.activeElement?.tagName;
+  afterEach(async () => { await act(async () => root?.unmount()); root = null; });
+
+  it("a document load leaves focus where the browser starts; a page in another route group gets it on its heading", async () => {
+    await open("/aidlc");
+    expect(focused()).toBe("BODY");
+    markNavigation("/users");
+    await open("/users");
+    expect(focused()).toBe("H1");
+  });
+  it("Back into another route group leaves focus alone", async () => {
+    await open("/me");
+    history.replaceState(null, "", "/aidlc");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await open("/aidlc");
+    expect(focused()).toBe("BODY");
+  });
+});
 
 describe("arrivalTarget", () => {
   it("is the live page's h1, never the leaving page, a held shape or anything outside the content", () => {

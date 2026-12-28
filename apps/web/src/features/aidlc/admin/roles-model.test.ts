@@ -11,7 +11,9 @@ const TABLE = {
   ask: ["yes", "yes", "whenAllowed"],
   plan: ["yes", "yes", "ownWhenAllowed"],
   final: ["yes", "yes", "ownWhenAllowed"],
+  answer: ["yes", "yes", "own"],
   manage: ["yes", "yes", "no"],
+  stopRequest: ["yes", "yes", "own"],
   stopOne: ["yes", "yes", "no"],
   stopAll: ["yes", "no", "no"],
   deadline: ["yes", "yes", "ownWhenAllowed"],
@@ -46,12 +48,13 @@ describe("Who can do what (roles-model)", () => {
     }
   });
 
-  it("an escalated question: the Product Owner answers it, the Admin too once it escalated; a Member never", () => {
-    expect(mayDecide(projectFor("owner"), "answer", runAt("answer", "other", true))).toBe(true);
-    expect(mayDecide(projectFor("owner"), "answer", runAt("answer", "other"))).toBe(true);
-    expect(mayDecide(projectFor("admin"), "answer", runAt("answer", "other", true))).toBe(true);
-    expect(mayDecide(projectFor("admin"), "answer", runAt("answer", "other"))).toBe(false);
-    expect(mayDecide(projectFor("member"), "answer", runAt("answer", "me", true))).toBe(false);
+  it("the AI's question (PRD 4.3, 7.3): the Product Owner and the Admin answer anyone's; a Member their own, whatever their permissions, never someone else's", () => {
+    for (const late of [false, true]) {
+      for (const role of ["owner", "admin"] as const) expect(mayDecide(projectFor(role), "answer", runAt("answer", "other", late)), `${role} ${late}`).toBe(true);
+      expect(mayDecide(projectFor("member"), "answer", runAt("answer", "me", late))).toBe(true);
+      expect(mayDecide(projectFor("member", { canApproveOwn: false }), "answer", runAt("answer", "me", late))).toBe(true);
+      expect(mayDecide(projectFor("member"), "answer", runAt("answer", "other", late))).toBe(false);
+    }
   });
 
   it("after a deadline passes the requester with canApproveOwn still decides their own G1 and G2; without it they don't", () => {

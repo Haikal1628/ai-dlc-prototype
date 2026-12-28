@@ -71,6 +71,8 @@ describe("Home v4 model", () => {
     expect(cardKind({ gate: "g1", yours: true, role: "Owner" }, ["Owner"])).toEqual({ kind: "home4.kind.g1", tie: "home4.tie.yours", open: "home4.open.g1", dot: "accent" });
     expect(cardKind({ gate: "g2", yours: false, role: "Approver" }, ["Admin", "Owner"])).toEqual({ kind: "home4.kind.g2", tie: "home4.tie.Admin", open: "home4.open.g2", dot: "accent" });
     expect(cardKind({ gate: "parked", yours: false, role: "Approver" }, ["Owner"])).toEqual({ kind: "home4.kind.parked", tie: "home4.tie.Owner", open: "home4.open.parked", dot: "paused" });
+    // A Member never decides someone else's request but with a role lent to them (PRD 4.4).
+    expect(cardKind({ gate: "g2", yours: false, role: "Approver" }, ["Member"])).toMatchObject({ tie: "home4.tie.lent" });
     expect(cardKind({ gate: "answer", yours: true, role: "Requester" }, [])).toEqual({ kind: "home4.kind.answer", tie: null, open: "home4.open.answer", dot: "accent" });
   });
 });

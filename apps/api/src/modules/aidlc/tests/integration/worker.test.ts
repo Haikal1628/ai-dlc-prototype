@@ -9,7 +9,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
 import { users } from "../../../users";
 import { decideG2, runCost, type RunState } from "@starterkit/shared/aidlc/run";
-import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { readPreviewSlot, writePreviewSlot } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -25,14 +25,15 @@ import { aidlcNotifications } from "../../notifications";
 import { designSweep } from "../../figma-job";
 import { aidlcActivity, aidlcDesigns, aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, deployHome, engineHome, liveAgentOptions, slaSweep, stuckSweep } from "../../worker";
+import { advanceRun, deployHome, engineHome, liveAgentOptions, portsHome, slaSweep, stuckSweep } from "../../worker";
 import { claudeAgents } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
 const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
-const DIR = "aidlc-worker-tests";
+/** This process's own folder: two of them may run parts of this file side by side. */
+const DIR = `aidlc-worker-tests/${process.pid}`;
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let projectId: string, repoDir: string, n = 0;
@@ -41,7 +42,7 @@ beforeAll(() => registerNotifications(aidlcNotifications));
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
-  const repo = `${DIR}/w-${process.pid}-${n++}`;
+  const repo = `${DIR}/w-${n++}`;
   rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
   repoDir = path.join(SCRATCH, repo);
   await createFixture(repoDir);
@@ -83,9 +84,18 @@ describe("aidlc.advance", () => {
     expect(JSON.stringify(line)).not.toContain("not recorded");
   });
 
+  it("the agents are told where the ports of every project on this server are kept, under this project's own id (kontrak G3 section 9)", async () => {
+    const id = await submit(), seen: unknown[] = [];
+    await drain(id, () => { const s = stubAgents(); return { ...s, builder: (i) => { seen.push(i.ports); return s.builder(i); } }; });
+    expect(seen).toEqual([portsHome(projectId)]);
+    expect(portsHome(projectId)).toEqual({ dir: path.join(deployHome(projectId), "..", "ports"), project: projectId });
+    // One folder for all: two projects never get the same pair, and none sees it as a project's own.
+    expect(portsHome(Bun.randomUUIDv7()).dir).toBe(portsHome(projectId).dir);
+  });
+
   it("a recorded or an ended run: nothing is waiting, so the job ends without a trace", async () => {
     const recorded = await submit(1, "recorded");
-    expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded run is read-only." });
+    expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded request is read-only." });
     const ended = await submit(2);
     await db.update(aidlcRuns).set({ stage: "merged" }).where(eq(aidlcRuns.id, ended));
     const seq = (await runRow(ended)).seq;
@@ -330,9 +340,11 @@ describe("aidlc.advance", () => {
     // The first worker: reaches the Builder, saves "Step started", then never returns (its process is gone).
     const hang = { ...stubAgents(), builder: () => new Promise<never>(() => {}) };
     const dead = new Engine({ dir: path.join(SCRATCH, p!.repoPath), home: path.join(SCRATCH, DIR, `home-${n}`), agents: hang, store: new PgRunStore({ spaceId: f.spaceId, projectId }) });
-    for (let i = 0; i < 4; i++) {
-      if ((await titles(id)).includes("Step started")) break;
-      await Promise.race([dead.step(1), Bun.sleep(3000)]);
+    // One step at a time, however slow the computer: only the hung one is never waited for.
+    const started = async () => (await titles(id)).includes("Step started");
+    for (let i = 0; i < 4 && !(await started()); i++) {
+      const step = dead.step(1).then(() => true);
+      while (!(await Promise.race([step, Bun.sleep(200)])) && !(await started()));
     }
     expect((await titles(id)).filter((t) => t === "Step started")).toHaveLength(1);
     await drain(id);
@@ -411,6 +423,83 @@ describe("aidlc.advance", () => {
       expect(await stuckSweep(db)).toEqual([]);
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
+    });
+    it("an agent's step that died with its worker for good: its cost is said to be unknown before a person may close the run", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      const store = new PgRunStore({ spaceId: f.spaceId, projectId, on: db }), rec = (await store.load(1))!;
+      await store.save({ ...rec, open: { agent: "Builder", attempt: 1 } }, [], rec.seq);
+      const failed = () => advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message);
+      expect(await failed()).toMatch(/pathspec/);
+      const parked = (await runRow(a)).record as RunRecord;
+      expect(parked.run).toMatchObject({ stage: "parked", parkCause: "stepFailed", costLowerBound: true });
+      expect([parked.open, parked.lost]).toEqual([null, { Builder: 1 }]);
+      const lost = parked.run.log.filter((e) => e.title === "Step interrupted, cost unknown");
+      expect(lost.map((e) => e.text)).toEqual(["Software Engineer, attempt 1, ended without saying what it cost. Its cost is unknown, so the run's cost is shown as a lower bound."]);
+      // Said once: parked already, a second job that fails changes nothing.
+      await failed();
+      expect(((await runRow(a)).record as RunRecord).run.log).toHaveLength(parked.run.log.length);
+    });
+    it("an approved merge that fails for good waits for the Admin: no job goes on with it by itself", async () => {
+      const a = await submit(1);
+      await drain(a);
+      const sha = ((await runRow(a)).record as { run: { reviewSha: string } }).run.reviewSha;
+      expect((await call("POST", `${f.base}/runs/${a}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+      const q = await boss();
+      for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: a, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+      const before = (await git(repoDir, "rev-parse", "main")).out;
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "stepFailed", applying: { kind: "merge" } } } });
+      expect(await queued(a)).toHaveLength(0);
+      // Nor does a job that comes by all the same (the sweep's, one left over).
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
+      expect((await git(repoDir, "rev-parse", "main")).out).toBe(before);
+      expect((await runRow(a)).stage).toBe("parked");
+    });
+    /** The run as it stands once a person released it: the release is the next step. */
+    const toRelease = async (id: string) => {
+      const row = await runRow(id), rec = row.record as { run: Record<string, unknown> };
+      const run = { ...rec.run, stage: "releasing", applying: { kind: "release", by: f.ids.owen, sha: "d".repeat(40) } };
+      await db.update(aidlcRuns).set({ stage: "releasing", record: { ...rec, run } as typeof row.record }).where(eq(aidlcRuns.id, id));
+      const q = await boss();
+      for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+    };
+    it("a release that fails for good is not left releasing: the version before goes back next, and when that fails too the Admin decides", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "releasing", record: { run: { applying: { kind: "rollback", by: null } } } });
+      expect((await titles(a)).slice(-2)).toEqual(["Release failed", "Rolling back"]);
+      expect(await queued(a)).toHaveLength(1);
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "rollbackFailed", from: "releasing" } } });
+    });
+    it("a release waits while the worker is starting the live app again: production is changed by one of them at a time", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      const before = await titles(a);
+      await trySessionLock(db.$client, "aidlcProduction", projectId, async () => {
+        expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "The worker is looking at the project's live app; this step goes on in a moment." });
+      });
+      expect(await runRow(a)).toMatchObject({ stage: "releasing", record: { run: { applying: { kind: "release" } } } });
+      expect(await titles(a)).toEqual(before);
+      expect(await queued(a)).toHaveLength(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      expect((await titles(a)).length).toBeGreaterThan(before.length);
+    });
+    it("a release whose repository is gone goes on the same way, a step at a time", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      await db.update(aidlcProjects).set({ repoPath: `${DIR}/gone` }).where(eq(aidlcProjects.id, projectId));
+      const why = `No folder named ${DIR}/gone in the repositories root.`;
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: true, why });
+      expect((await titles(a)).slice(-2)).toEqual(["Release failed", "Rolling back"]);
+      expect(await queued(a)).toHaveLength(1);
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why });
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "rollbackFailed" } } });
     });
     // A notice that cannot be sent never keeps the turn: the turn is freed first, in its own transaction.
     const brokenNotice = () => { throw new Error("notification store unavailable"); };

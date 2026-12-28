@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { GATE } from "@starterkit/shared/aidlc/home";
+import { type LiveCheck, liveDown } from "@starterkit/shared/aidlc/live-check";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { db, InTx } from "../../kernel/db";
@@ -135,10 +136,14 @@ async function newcomersIn(tx: InTx, all: Settled[]): Promise<[string, Todo][]> 
 
 /** What is missing in every project, by space, from one read of them all. */
 async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boolean) {
-  const projects = await tx.select({ id: p.id, spaceId: p.spaceId, name: p.name, killedAt: p.killedAt, killedBy: p.killedBy }).from(p)
-    .innerJoin(spaces, eq(spaces.id, p.spaceId)).where(and(inArray(p.spaceId, spaceIds), ne(spaces.status, "archived")));
+  const all = await tx.select({ id: p.id, spaceId: p.spaceId, name: p.name, killedAt: p.killedAt, killedBy: p.killedBy, liveCheck: p.liveCheck, space: spaces.status }).from(p)
+    .innerJoin(spaces, eq(spaces.id, p.spaceId)).where(inArray(p.spaceId, spaceIds));
+  // Nothing waits in an archived project; only its live app goes on.
+  const projects = all.filter((x) => x.space !== "archived");
   const rows = await tx.select({
     id: r.id, number: r.number, spaceId: r.spaceId, stage: r.stage, source: r.source, updatedAt: r.updatedAt, at: sql<string>`${run}->>'at'`, cause: sql<string | null>`${run}->>'parkCause'`,
+    /** Someone other than its sender stopped this one request (`stopRun`); null for any other wait. */
+    stoppedBy: sql<string | null>`case when ${run}->>'parkCause' = 'stopped' then nullif(${run}->>'stoppedBy', ${run}->>'requester') end`,
     escalated: sql<boolean>`${run}->'escalated' = 'true'::jsonb`, busy: sql<boolean>`coalesce(jsonb_typeof(${run}->'applying'), 'null') <> 'null'`,
   }).from(r).where(and(inArray(r.spaceId, projects.map((x) => x.spaceId)), inArray(r.stage, Object.keys(GATE)), ne(r.source, "recorded")));
   const waiting = rows.map((x) => {
@@ -149,7 +154,10 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
   });
   const stopKey = (x: { id: string; killedAt: Date | null }) => `${x.id}:${x.killedAt?.getTime()}`;
   const stops = await told(tx, "aidlc.ai_stopped", projects.filter((x) => x.killedAt).map(stopKey));
+  const downKey = (x: { id: string; liveCheck: LiveCheck | null }) => `${x.id}:${x.liveCheck?.since}`, downNow = all.filter((x) => liveDown(x.liveCheck, Date.now()));
+  const downs = await told(tx, "aidlc.live_down", downNow.map(downKey));
   const decisions = await told(tx, "aidlc.decision_waiting", waiting.map((x) => x.key));
+  const stoppedOnes = await told(tx, "aidlc.request_stopped", waiting.filter((x) => x.stoppedBy).map((x) => x.key));
   const lateIds = waiting.filter((x) => x.late).map((x) => x.id);
   const announced = lateIds.length ? await tx.select({ key: events.eventKey }).from(events).where(and(eq(events.type, "aidlc.gate_overdue"), inArray(events.subjectId, lateIds))) : [];
   /** Told already for this wait. Before F-A12 the key carried the moment it was told, a little after the wait began. */
@@ -160,6 +168,12 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
   }
 
   const bySpace = Map.groupBy(waiting, (x) => x.spaceId), todos: [string, Todo][] = [], seen: Settled[] = [];
+  // The app people use is down for a while (`live-watch.ts`).
+  for (const x of downNow) if (!downs.has(downKey(x))) todos.push([x.spaceId, { what: `${downKey(x)}:live`, run: async (t) => {
+    const c = x.liveCheck!, [row] = await t.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), eq(r.number, c.run)));
+    await notify(t, null, { type: "aidlc.live_down", eventKey: downKey(x), subjectId: x.id, spaceId: x.spaceId,
+      payload: { projectId: x.id, project: x.name.slice(0, 200), runId: row?.id ?? null, why: c.why ?? "unhealthy", keys: c.why === "key" ? c.detail : null, since: c.since, ...quietIf(c.since <= from.getTime()) } });
+  } }]);
   for (const project of projects) {
     const { spaceId } = project, name = project.name.slice(0, 200), mine = bySpace.get(spaceId) ?? [], todo = { push: (x: Todo) => todos.push([spaceId, x]) };
     if (project.killedAt && !stops.has(stopKey(project))) {
@@ -201,8 +215,17 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
       for (const [personId, runs] of theirs) await group(t, `${liftKey}${personId}`, personId, "lift", runs, madeAt(lift!.id) <= from.getTime());
     } });
 
+    // One request a person stopped: its sender hears of it when it was someone else, and nobody is asked to decide.
+    for (const x of mine.filter((y) => y.stoppedBy && !stoppedOnes.has(y.key))) {
+      todo.push({ what: `${x.key}:stopped`, run: async (t) => {
+        const [row] = await t.select({ number: r.number, title: r.title }).from(r).where(eq(r.id, x.id));
+        if (row) await notify(t, null, { type: "aidlc.request_stopped", eventKey: x.key, subjectId: x.id, spaceId,
+          payload: { runId: x.id, number: row.number, title: row.title.slice(0, 200), project: name, byName: await nameOf(t, x.stoppedBy), at: x.at, ...quietIf(x.quiet) } });
+      } });
+    }
+
     // A decision waiting: at a gate, an agent's question, parked. Not while an earlier decision is still being applied.
-    const own = mine.filter((x) => !together.has(x.id) && (x.gate === "parked" || !x.busy));
+    const own = mine.filter((x) => !together.has(x.id) && (x.gate === "parked" ? x.cause !== "stopped" : !x.busy));
     for (const x of own.filter((y) => !decisions.has(y.key))) {
       todo.push({ what: x.key, run: async (t) => {
         const [row] = await t.select({ number: r.number, record: r.record }).from(r).where(eq(r.id, x.id));

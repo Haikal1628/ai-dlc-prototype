@@ -1,6 +1,6 @@
 {
-  "id": "3b4dd052-1a06-4cb1-89e2-a3943fc4b3b3",
-  "prevId": "a4ff3b7c-6935-438d-9e8a-88938b7faa35",
+  "id": "33470a5d-c299-41d1-ac2e-565b84c122e3",
+  "prevId": "8850b5d2-8c41-46c0-b875-90d3a3748fc3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -790,6 +790,98 @@
       },
       "isRLSEnabled": false
     },
+    "public.aidlc_deploy_keys": {
+      "name": "aidlc_deploy_keys",
+      "schema": "",
+      "columns": {
+        "space_id": {
+          "name": "space_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_enc": {
+          "name": "value_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by": {
+          "name": "set_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "aidlc_deploy_keys_space_id_spaces_id_fk": {
+          "name": "aidlc_deploy_keys_space_id_spaces_id_fk",
+          "tableFrom": "aidlc_deploy_keys",
+          "tableTo": "spaces",
+          "columnsFrom": [
+            "space_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "aidlc_deploy_keys_project_fkey": {
+          "name": "aidlc_deploy_keys_project_fkey",
+          "tableFrom": "aidlc_deploy_keys",
+          "tableTo": "aidlc_projects",
+          "columnsFrom": [
+            "space_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "space_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "aidlc_deploy_keys_pkey": {
+          "name": "aidlc_deploy_keys_pkey",
+          "columns": [
+            "project_id",
+            "name"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "aidlc_deploy_keys_name": {
+          "name": "aidlc_deploy_keys_name",
+          "value": "\"aidlc_deploy_keys\".\"name\" ~ '^[A-Z_][A-Z0-9_]{0,63}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.aidlc_design_pictures": {
       "name": "aidlc_design_pictures",
       "schema": "",
@@ -1340,6 +1432,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "worker_seen_at": {
+          "name": "worker_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1790,6 +1888,18 @@
         },
         "setup_source": {
           "name": "setup_source",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "live_check": {
+          "name": "live_check",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "live_off": {
+          "name": "live_off",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

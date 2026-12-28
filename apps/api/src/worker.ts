@@ -1,10 +1,10 @@
 // The worker process: same image as the API, `bun src/worker.ts`. Runs the job handlers and the cron on pg-boss
 // (kernel/jobs.ts); its only port is the probe (GET /healthz on API_HOST:WORKER_HEALTH_PORT).
 import { loadWorkerConfig, mailConfig } from "./kernel/config";
-import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
+import { closeJobs, finishQueue, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, DIGEST_CRON, digestHandlers, startNoticeSweep, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, ensureReposRoot, startLiveWatch, startNoticeSweep, startWorkerSeen, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -18,6 +18,7 @@ const { API_HOST, WORKER_HEALTH_PORT } = loadWorkerConfig(process.env);
  * and it is spread in here; schedules (`scheduleEvery`) go right after startWorker.
  */
 registerModuleDefinitions();
+ensureReposRoot();
 // Notification emails need the mail settings and the app's address. Without them the rest of the worker still runs. The
 // message names the settings at fault, never a value.
 let mail = true;
@@ -32,6 +33,8 @@ const reports = await prepareReportWorker(workerDb);
 const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb, mail), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb, () => stopping) };
 
 const stopWorker = await startWorker(HANDLERS);
+// So the website can say that the worker is off, once these signs stop.
+const stopSeen = startWorkerSeen(workerDb);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
 await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
 // The AI-DLC daily summary: 08:00 Asia/Jakarta.
@@ -40,6 +43,8 @@ await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
 await scheduleEvery(QUEUES.notificationSweep, "notification-sweep", "*/5 * * * *", {});
 // Who must act on an AI-DLC run now, and Stop AI, read from what is stored (F-A12).
 const stopNotices = startNoticeSweep(workerDb);
+// The live apps (PRD 8.6): one that ended with the computer is started again, and each is asked how it is doing.
+const stopLiveWatch = startLiveWatch(workerDb);
 // Requests sent while AI was stopped start once both kill switches are off: checked every minute, so a crash loses none.
 await scheduleEvery(QUEUES.aidlcStart, "aidlc-start", "* * * * *", {});
 // Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
@@ -64,7 +69,7 @@ async function shutdown(signal: string) {
   stopping = true;
   log.info({ signal }, "shutting down");
   // Together: Docker gives a container 10 s, and both only finish the notice or the job they are at.
-  await Promise.all([stopNotices(), stopWorker()]);
+  await Promise.all([stopSeen(), stopNotices(), stopLiveWatch(), stopWorker()]);
   await server.stop(true);
   await closeJobs();
   await workerClient.close();
@@ -72,3 +77,9 @@ async function shutdown(signal: string) {
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+// Under `bun run dev` (scripts/dev-worker.ts): new code waits for the AI steps at work, which have no time limit.
+if (process.send) {
+  process.on("message", (m) => void (m === "reload" ? finishQueue(QUEUES.aidlcAdvance) : Promise.resolve()).then(() => shutdown(String(m))));
+  process.on("disconnect", () => void shutdown("disconnect"));
+  process.send("running");
+}

@@ -21,6 +21,7 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter, yourRoles } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
+import { useAidlcReadAgain } from "./use-aidlc-home";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
 import { stateArt } from "./components/state-art";
@@ -36,12 +37,13 @@ const filterOf = (v: string | null): ProjectFilter => ((FILTERS as readonly stri
 /**
  * Projects (PRD 0.37, mockup halaman-project): one row per project the caller belongs to, with their roles, what the AI
  * is doing now, the last finished request, the members and Open. Projects with nothing running go last and quieter; a
- * project below the minimum team is labelled. Home's read (at most 50 projects), so the filter and search run here and
- * live in the URL (`show`, `q`). Five states like Home.
+ * project below the minimum team is labelled. Home's read (at most 200 projects), so the filter and search run here and
+ * live in the URL (`show`, `q`); a line under the table says how many more there are. Five states like Home.
  */
 export function AidlcProjectsScreen() {
   const t = useT();
   const q = useAidlcHome();
+  useAidlcReadAgain(30);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const [creating, setCreating] = useState(false);
   const may = q.data?.canCreateProject ?? false;
@@ -66,7 +68,7 @@ export function AidlcProjectsScreen() {
       {header}
       {q.error && <StaleNotice q={q} />}
       {dialog}
-      {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
+      {h.projects.length ? <ProjectTable t={t} projects={h.projects} leftOut={h.projectsLeftOut} /> : (
         <Panel size="roomy">
           <EmptyState icon={FolderIcon} art={stateArt("projects")} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
             action={<Button asChild variant="secondary" size="sm"><Link href="/aidlc/help">{t("ui.list.howItWorks")}<Icon icon={ArrowRightIcon} /></Link></Button>} />
@@ -76,7 +78,7 @@ export function AidlcProjectsScreen() {
   );
 }
 
-function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
+function ProjectTable({ t, projects, leftOut }: { t: T; projects: readonly Row[]; leftOut: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -124,6 +126,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
       ) : (
         <EmptyState icon={FolderIcon} art={stateArt("search")} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
       )}
+      {leftOut > 0 && <p className="m-0 border-t border-line px-card py-3 text-body-sm text-fg-2">{t(leftOut === 1 ? "projects.leftOutOne" : "projects.leftOut", { n: leftOut, max: projects.length })}</p>}
     </Panel>
   );
 }

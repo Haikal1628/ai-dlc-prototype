@@ -15,7 +15,7 @@ import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
-import type { RISK_CATEGORIES, RiskCategoryKey } from "./triage-rules";
+import { triage } from "./triage";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
 /** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
@@ -32,8 +32,11 @@ export type Path = "light" | "full";
 export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
-/** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | "stepCostLimit" | SystemStop | DeployStop;
+/**
+ * `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). `stopped`: a
+ * person stopped this one request (`stopRun`).
+ */
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | "stepCostLimit" | "stopped" | SystemStop | DeployStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
 export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "projectNotLive" | "stepFailed";
 /**
@@ -43,7 +46,7 @@ export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "projectNotL
  */
 export type DeployStop = "deployNotReady" | "stagingUnhealthy" | "rollbackFailed";
 export const DEPLOY_STOPS: readonly ParkCause[] = ["deployNotReady", "stagingUnhealthy", "rollbackFailed"];
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "repoMissing", "liveOff", "killSwitch", "projectNotLive", "stepFailed", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "stopped", "repoMissing", "liveOff", "killSwitch", "projectNotLive", "stepFailed", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
@@ -94,10 +97,10 @@ export interface Clash { run: number; files: string[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
- * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `off` (the role is not enabled for runs).
+ * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `highRisk` (triage's own word), `off` (the role is not enabled for runs).
  */
-export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "off";
-export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "off"];
+export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off";
+export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "highRisk", "off"];
 export interface RosterEntry { agent: Agent; assigned: boolean; reason: RosterReason }
 /** Security Engineer findings by level (PRD §4.5.1). Medium and up send the work back to the Software Engineer. */
 export type Severity = "Low" | "Medium" | "High" | "Critical";
@@ -161,6 +164,8 @@ export interface RunState {
   parkCause: ParkCause | null;
   /** Parked by "killSwitch" because this project alone was stopped: its Product Owner may resume it too. Absent: the Admin only. */
   projectStop?: true;
+  /** Who stopped this request last (`stopRun`). Its sender may let their own stop go on; anyone else's waits for a Product Owner or an Admin. */
+  stoppedBy?: string;
   blockedBy: BlockedBy | null;
   escalated: boolean;
   question: Question | null;
@@ -215,6 +220,8 @@ export interface RunState {
   planSummary?: BoundPlanSummary | null;
   /** The plan check's suggestion for the plan approval (PRD 12.13 item 4), bound to the plan version it read. */
   planCheck?: BoundPlanCheck | null;
+  /** What people wrote with their decisions, whole, where the log's sentence cuts it: the agents that act on it read this. */
+  notes?: DecisionNote[];
   log: LogEv[];
 }
 /** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
@@ -240,49 +247,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
   };
 }
 
-// ---------------------------------------------------------------- triage (PRD §5.2)
-
-/**
- * The written rubric, layer 1 (PRD §5.2, decision 17): read from the request, deterministic, never an AI's choice. The rule
- * that decided is always kept (TR-03). High-risk categories first, then a new feature or behaviour change, then the light
- * cases; anything else is unclear, and when in doubt the run takes the full path.
- */
-const HIGH_RISK: readonly [(typeof RISK_CATEGORIES)[RiskCategoryKey], RegExp][] = [
-  ["login and sessions", /\b(log ?in|log ?out|sign ?in|sign ?out|masuk|password|sandi|pin|otp|2fa|two-factor|auth\w*|biometric|face ?id|sessions?|sesi|token\w*)\b/i],
-  ["permissions and roles", /\b(permissions?|izin|hak akses|roles?|peran|access control)\b/i],
-  ["payments", /\b(pay\w*|bayar|pembayaran|transfer|saldo|rekening|invoice\w*|billing|refund\w*|checkout)\b/i],
-  ["personal data", /\b(nik|ktp|npwp|personal data|data pribadi|phone numbers?|nomor telepon)\b/i],
-  ["data migration or deletion", /\b(migrat\w*|migrasi|delet\w*|hapus|purge|drop table|backfill)\b/i],
-  ["security and encryption", /\b(security|keamanan|encrypt\w*|enkripsi|decrypt\w*|csrf|xss|vulnerab\w*)\b/i],
-  ["secrets", /\b(secrets?|api keys?|credentials?|kredensial|private keys?)\b/i],
-  ["CI or deploy configuration", /\b(ci|pipelines?|deploy\w*|github actions|workflows?|dockerfile|docker|kubernetes)\b/i],
-  ["adding a dependency", /\b(dependenc\w*|dependensi|librar\w*|packages?|npm|bun add)\b/i],
-];
-const FEATURE = /\b(add\w*|new|feature|fitur|tambah\w*|baru|create\w*|introduc\w*|allow\w*|let|enable\w*|behaviou?r)\b/i;
-const LIGHT = /\b(typo|text|teks|copy|wording|ejaan|label|colou?r|warna|icon|ikon|tooltip|font|spacing|margin|config\w* values?|nilai konfigurasi|setting)\b/i;
-const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|fails?|tidak bisa|gak bisa)\b/i;
-const REPRO = /\b(when|whenever|after|steps?|langkah|repro\w*|ketika|saat)\b|\b\d\.\s/i;
-
-/** Where a request's reproduction steps start: keywords are read from the intent before them (design ruling on E5.6 F1). */
-const STEPS = /\b(?:steps(?: to reproduce)?|to reproduce|reproduction|repro|langkah)\s*:/i;
-
-export function triage(title: string, text: string): Triage {
-  const all = `${title} ${text}`;
-  const steps = text.search(STEPS);
-  const intent = steps < 0 ? all : `${title} ${text.slice(0, steps)}`;
-  for (const [category, re] of HIGH_RISK) {
-    const m = intent.match(re);
-    if (m) return { path: "full", risk: "High", rule: `High-risk category ${category}: mentions "${m[0].toLowerCase()}". High risk always takes the full path.` };
-  }
-  const feature = intent.match(FEATURE);
-  if (feature) return { path: "full", risk: "Medium", rule: `A new feature or behaviour change: mentions "${feature[0].toLowerCase()}". It needs a Goal Baseline and G1.` };
-  const light = intent.match(LIGHT);
-  if (light) return { path: "light", risk: "Low", rule: `Small change: only "${light[0].toLowerCase()}", behaviour stays the same, no high-risk category.` };
-  const bug = all.match(BUG);
-  if (bug && REPRO.test(all)) return { path: "light", risk: "Medium", rule: `Small bug fix with reproduction steps: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
-  if (bug) return { path: "full", risk: "Medium", rule: `A bug without clear reproduction steps is unclear: mentions "${bug[0].toLowerCase()}". When in doubt, the full path.` };
-  return { path: "full", risk: "Medium", rule: "Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1." };
-}
+// ---------------------------------------------------------------- triage (PRD §5.2); layer 1, from the request, is triage.ts
 
 /**
  * Layer 2 (PRD §5.2): after the Builder, from its diff. High-risk paths are a per-project list; this is the default:
@@ -340,7 +305,8 @@ export function assigned(r: RunState, a: Agent): boolean {
 }
 /**
  * The list the Orchestrator writes at triage and on a move to the full path (deterministic, never an AI's choice). The UI/UX
- * Designer waits for tasks.md and the Security Engineer for the diff after green CI: `rosterUpdate` sets them.
+ * Designer waits for tasks.md; the Security Engineer is on every High-risk run (PRD 5.2) and waits for the diff after green
+ * CI on any other: `rosterUpdate` sets them.
  */
 function baseRoster(r: RunState, path: Path): RosterEntry[] {
   const full = path === "full";
@@ -354,34 +320,45 @@ function baseRoster(r: RunState, path: Path): RosterEntry[] {
     { agent: "Designer", assigned: false, reason: !enabled(r, "Designer") ? "off" : full ? "awaitsTasks" : "lightPath" },
     ...retired("TestAutomation"),
     { agent: "Builder", assigned: true, reason: "everyRun" },
-    r.roster?.find((x) => x.agent === "Security") ?? { agent: "Security", assigned: false, reason: enabled(r, "Security") ? "awaitsDiff" : "off" },
+    security(r, r.roster?.find((x) => x.agent === "Security")),
     { agent: "QA", assigned: true, reason: "everyRun" },
   ];
+}
+function security(r: RunState, was?: RosterEntry): RosterEntry {
+  if (!enabled(r, "Security")) return was ?? { agent: "Security", assigned: false, reason: "off" };
+  if (r.triage?.risk === "High" && !was?.assigned) return { agent: "Security", assigned: true, reason: "highRisk" };
+  return was ?? { agent: "Security", assigned: false, reason: "awaitsDiff" };
 }
 /** What the log says of each reason; a screen reads it back (apps/web stored-text.ts). */
 export const ROSTER_REASON_TEXT: Record<RosterReason, string> = {
   fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
   awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
-  awaitsDiff: "decided after green CI", off: "role not enabled",
+  awaitsDiff: "decided after green CI", highRisk: "the request is high risk", off: "role not enabled",
 };
 const rosterText = (list: readonly RosterEntry[]) => {
   const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${ROSTER_REASON_TEXT[e.reason]})`;
   return `Assigned: ${list.filter((e) => e.assigned).map(named).join(", ")}. Not assigned: ${list.filter((e) => !e.assigned).map(named).join(", ") || "none"}.`;
 };
-/** Writes the list as an Orchestrator event when it changed; a run without conditional roles keeps the three-role log. */
+/**
+ * Writes the list as an Orchestrator event when it changed, on every run: with no conditional agent on it says which are off
+ * (PRD 4.5.3 point 2). Compared by its fields, never as text: a run read back from the database has its keys in another order.
+ */
 function rostered<R extends RunState>(r: R, list: RosterEntry[], at: number, title: string): R {
-  if (!r.roles?.length || (r.roster && JSON.stringify(r.roster) === JSON.stringify(list))) return r;
+  const same = r.roster?.length === list.length && list.every((e, i) => { const was = r.roster![i]!; return was.agent === e.agent && was.assigned === e.assigned && was.reason === e.reason; });
+  if (same) return r;
   return add({ ...r, roster: list }, ev("Orchestrator", title, rosterText(list), at, { roster: list }));
 }
 /**
  * A trigger read by the Orchestrator after a step: tasks.md after the System Analyst (`Designer`: a screen task) or the diff
- * after green CI (`Security`: a high-risk path). Rewrites the list, with its event, only when it changes.
+ * after green CI (`Security`: a high-risk path; a High-risk request keeps it either way: its files may be called anything).
+ * Rewrites the list, with its event, only when it changes.
  */
 export function rosterUpdate<R extends RunState>(r: R, agent: "Designer" | "Security", yes: boolean, at: number): R {
   if (!r.roster || !enabled(r, agent)) return r;
   if (agent === "Designer" && r.triage?.path !== "full") return r;
-  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : "noHighRiskPath";
-  return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes, reason } : e)), at, "Agents for this run changed");
+  const high = agent === "Security" && r.triage?.risk === "High";
+  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : high ? "highRisk" : "noHighRiskPath";
+  return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes || high, reason } : e)), at, "Agents for this run changed");
 }
 /**
  * The UI/UX Designer's trigger (PRD §4.5.1): a task line of tasks.md (a "-", "*" or numbered item) that names a screen part.
@@ -422,7 +399,7 @@ export function waitingOn(r: RunState): Role | null {
     if (r.parkCause === "budget" || (r.parkCause && (SYSTEM_STOPS.includes(r.parkCause) || DEPLOY_STOPS.includes(r.parkCause)))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
     if (r.parkCause === "mergeConflict") return "Approver";
-    const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
+    const business = r.parkCause === "stopped" || r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
   }
   return null;
@@ -432,20 +409,20 @@ export type Decision = "g1" | "g2" | "answer" | "parked" | "g3" | "rollback";
 export const DECISIONS: readonly Decision[] = ["g1", "g2", "answer", "parked", "g3", "rollback"];
 const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked", g3: "g3", rollback: "live" };
 const NOT_AT: Record<Decision, string> = {
-  g1: "This run is not waiting for plan approval.",
-  g2: "This run is not waiting for final approval.",
-  answer: "This run has no open question.",
-  parked: "This run is not parked.",
-  g3: "This run is not waiting for release approval.",
-  rollback: "This run is not live, so there is nothing to roll back.",
+  g1: "This request is not waiting for plan approval.",
+  g2: "This request is not waiting for final approval.",
+  answer: "This request has no open question.",
+  parked: "This request is not paused.",
+  g3: "This request is not waiting for release approval.",
+  rollback: "This request is not live, so there is nothing to roll back.",
 };
 const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/, g3: /^G3 (released|cancelled)$/, rollback: /^Roll back asked$/ };
 /** A decision taken while an earlier one's git effect is pending: refused, whatever the decision (design ruling on WB 4b). */
-export const APPLYING_PROBLEM = "A decision on this run is being applied. Wait for it to finish.";
+export const APPLYING_PROBLEM = "A decision on this request is being applied. Wait for it to finish.";
 const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
 
 /** Everything a person may decide on a run, the project's own acts included (members.ts `viewerFor`). */
-export type Act = Decision | "kill" | "request";
+export type Act = Decision | "kill" | "request" | "stop";
 /**
  * Why a person may not decide, as a code and the parameters its words need (design ruling on W1): the web words it in
  * the viewer's language, `blockText` gives the English sentence the API and the engine keep. A person in a parameter is
@@ -474,37 +451,37 @@ export const BLOCK_CODES = [
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
   "killSwitchOn", "productionBusy",
 ] as const satisfies readonly BlockCode["code"][];
-const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "the release approval", rollback: "a rollback" };
+const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this paused request", kill: "the kill switch", stop: "whether this request stops", request: "a request", g3: "the release approval", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
 export function blockText(b: BlockCode, person = "This person"): string {
   switch (b.code) {
     case "notAt": return NOT_AT[b.d];
     case "alreadyDecided": return `Already decided by ${b.person}, at ${hhmm(b.at)}.`;
     case "applying": return APPLYING_PROBLEM;
-    case "recorded": return "A recorded run is read-only.";
+    case "recorded": return "A recorded request is read-only.";
     case "wrongRole":
       return b.d === "g1" ? `Plan approval is decided by an Owner. You are viewing as ${b.have}.`
-        : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
+        : b.d === "answer" ? `Questions are answered by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
           : b.d === "g2" ? `Final approval is decided by an Approver. You are viewing as ${b.have}.`
             : b.d === "g3" ? `Release approval is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
               : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
-                : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
-    case "requestedRun": return "You requested this run, so its final approval must come from another Approver (separation of duties).";
-    case "decidedG1": return "You approved the plan of this run, so its final approval must come from someone else (separation of duties).";
-    case "directedCode": return "You directed the code on this run, so its final approval must come from someone else (separation of duties).";
+                : `This paused request is decided by an ${b.need}. You are viewing as ${b.have}.`;
+    case "requestedRun": return "You sent this request, so its final approval must come from another Approver (separation of duties).";
+    case "decidedG1": return "You approved the plan of this request, so its final approval must come from someone else (separation of duties).";
+    case "directedCode": return "You directed the code on this request, so its final approval must come from someone else (separation of duties).";
     case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
     case "baselineChanged": return `The plan changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
     case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
-    // PRD 0.78 and 1.09: G1, G2, G3 and a rollback belong to the requester, a Product Owner or an Admin, whatever seat
-    // the log names (kontrak G3 section 2, as kontrak-agent-0.79 section 1 reads it).
-    case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback"
+    // PRD 0.78 and 1.09: G1, G2, G3, a rollback, an answer and a stop belong to the requester, a Product Owner or an Admin,
+    // whatever seat the log names (kontrak G3 section 2, as kontrak-agent-0.79 section 1 reads it; PRD 7.3).
+    case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer" || b.act === "stop"
       ? `${person} cannot decide ${ACT_NAME[b.act]}: it is decided by the requester, a Product Owner or an Admin.`
       : `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
-    case "notLatestRelease": return `Only the latest release can be rolled back: run ${b.run} is live now.`;
+    case "notLatestRelease": return `Only the latest release can be rolled back: request ${b.run} is live now.`;
     case "killSwitchOn": return "The kill switch is on: nothing is released until the project Admin turns it off.";
-    case "productionBusy": return `Production is being changed by run ${b.run}: release once it has finished.`;
+    case "productionBusy": return `Production is being changed by request ${b.run}: release once it has finished.`;
   }
 }
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
@@ -517,16 +494,17 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, _p: Policy = POLI
   }
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
   if (d === "g2" && r.applying?.kind === "merge") return { code: "applying" };
-  const admin = v.role === "Admin" && r.escalated;
   // PRD 0.78: the requester decides G1 and G2 of their own request whatever their role; the seat Owner (G1) or
   // Approver (G2), a Product Owner and an Admin decide anyone's. Who holds a seat is members.ts viewerCode's rule.
   const own = v.person === r.requester;
   if (d === "g1" && v.role !== "Owner" && v.role !== "Admin" && !own) return { code: "wrongRole", d, need: "Owner", have: v.role };
-  if (d === "answer" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
+  // The AI's question (PRD 7.3): the person who sent the request, a Product Owner or an Admin answers.
+  if (d === "answer" && v.role !== "Owner" && v.role !== "Admin" && !own) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "parked") {
     const by = waitingOn(r)!;
-    // A run stopped with its project: its Product Owner or the Admin (Alvien, 23 Dec 2026).
-    return v.role === by || (v.role === "Admin" && r.parkCause === "killSwitch") ? null : { code: "wrongRole", d, need: by, have: v.role };
+    // A run stopped with its project, or on its own: its Product Owner or the Admin (Alvien, 23 Dec 2026). One that waited
+    // past its time went to the Admin too, and its failure card says so.
+    return v.role === by || (v.role === "Admin" && (r.parkCause === "killSwitch" || r.parkCause === "stopped" || r.escalated)) ? null : { code: "wrongRole", d, need: by, have: v.role };
   }
   if (d === "g2" && !own && v.role !== "Approver" && v.role !== "Owner" && v.role !== "Admin") return { code: "wrongRole", d, need: "Approver", have: v.role };
   if (d === "g3" || d === "rollback") {
@@ -571,11 +549,20 @@ export function withPlanSummary<R extends RunState>(r: R, p: PlanSummary | null)
  * The plan check came back (PRD 12.13 item 4): kept with the plan version it read, its cost on the log. `result` null: no
  * usable answer, said once; the approval goes on without a suggestion. A run no longer at its plan approval is unchanged.
  */
-export function planChecked<R extends RunState>(r: R, result: PlanCheck | null, at: number, m: Meter): R {
+export function planChecked<R extends RunState>(r: R, result: PlanCheck | null, at: number, m: Meter | null): R {
   if (r.stage !== "g1" || !r.baselineVersion) return r;
   const title = !result ? "Plan check gave no suggestion" : result.recommend === "approve" ? "Plan check: approve suggested" : "Plan check: change suggested";
   const text = result ? result.reasons.join(" ") : "The plan approval goes on without a suggestion.";
-  return { ...add(r, ev("Orchestrator", title, `${text} Cost ${usd(m.cost)}.`, at, { ...m, version: r.baselineVersion })), planCheck: { version: r.baselineVersion, result } };
+  // No meter: it ended without saying what it cost (`callFailed` said so just before).
+  return { ...add(r, ev("Orchestrator", title, m ? `${text} Cost ${usd(m.cost)}.` : text, at, { ...m, version: r.baselineVersion })), planCheck: { version: r.baselineVersion, result } };
+}
+/**
+ * A person or the clock changed the run while the plan check was at work: its answer is about a run that moved on, so it is
+ * dropped, but what it cost stays with the run. Null: it was cut off before it could say.
+ */
+export function planCheckDropped<R extends RunState>(r: R, at: number, m: Meter | null): R {
+  if (!m) return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown", `The plan check was cut off because the run changed meanwhile. ${COST_UNKNOWN}`, at));
+  return m.cost > 0 ? add(r, ev("Orchestrator", "Plan check gave no suggestion", `The run changed before the plan check was done, so its answer is not used. Cost ${usd(m.cost)}.`, at, { cost: m.cost, ms: m.ms })) : r;
 }
 /** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
 /**
@@ -632,7 +619,8 @@ function deployLabel(e: DeployEffect): string {
 }
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (isDeployEffect(r.applying)) return { kind: "working", label: deployLabel(r.applying) };
-  if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
+  // Parked before it was applied: it waits for a person like any other parked run.
+  if (r.applying && r.stage !== "parked") return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
   const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
   if (turn) return { kind: "working", label: turn };
   switch (r.stage) {
@@ -641,8 +629,8 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
     case "building": return { kind: "working", label: r.reworks || r.ci ? "Software Engineer is fixing the code" : "Software Engineer is writing code" };
     case "ci": return { kind: "working", label: "CI is running" };
     case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
-    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (plan approval)" };
-    case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
+    case "g1": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (plan approval)" };
+    case "needsInput": return { kind: "waiting", label: "Waiting for an answer from the requester, a Product Owner or an Admin" };
     case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (final approval), escalated" : "Waiting for an Admin (final approval)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
@@ -755,6 +743,7 @@ const WHAT: Record<ParkCause, string> = {
   changed: "Changed after the decision.",
   mergeConflict: "This change clashes with another run that is already in the app.",
   stepCostLimit: "This step reached its cost limit.",
+  stopped: "A person stopped this request.",
   repoMissing: "Repository not found.",
   liveOff: "Live mode is not available on this server. An Admin can turn on live mode.",
   killSwitch: "The project's kill switch is on.",
@@ -766,7 +755,7 @@ const WHAT: Record<ParkCause, string> = {
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
 function causedBy(r: RunState): CausedBy {
-  if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
+  if (r.parkCause === "stopped" || (r.parkCause && TIMEOUTS.includes(r.parkCause))) return "person";
   if (r.parkCause === "budget" || r.parkCause === "changed" || r.parkCause === "mergeConflict" || SYSTEM_STOPS.includes(r.parkCause!) || DEPLOY_STOPS.includes(r.parkCause!)) return "system";
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
@@ -776,14 +765,17 @@ export type AttemptsCode =
   | { kind: "ci"; used: number; max: number; total: number }
   | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
   | { kind: "reworkRequest"; reworks: number; rework: number }
-  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "stepCost" | "systemStop" | "closeOnly" | "timeout" | "deploy" }
+  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "stepCost" | "stopped" | "systemStop" | "closeOnly" | "timeout" | "deploy" }
   | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
 /**
  * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
  * English the run log records. The cause sentence is not here: it is what the engine wrote, kept as recorded.
  */
-/** The ways on the card's next step names, read from `parkedWays` so it offers what the decision accepts. */
-export type NextOptions = "close" | "deploy" | "full" | "light";
+/**
+ * The ways on the card's next step names, read from `parkedWays` so it offers what the decision accepts. `goOnFull` and
+ * `goOnLight`: a request a person stopped, which goes on with its limits as they were.
+ */
+export type NextOptions = "close" | "deploy" | "full" | "light" | "goOnFull" | "goOnLight";
 export interface FailureCode { cause: ParkCause; causedBy: CausedBy; attempts: AttemptsCode; by: Role; escalated: boolean; full: boolean; options: NextOptions }
 function attemptsCode(r: RunState, p: Policy): AttemptsCode {
   switch (r.parkCause) {
@@ -792,6 +784,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
     case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "stepCostLimit": return { kind: "stepCost" };
+    case "stopped": return { kind: "stopped" };
     case "repoMissing": case "liveOff": case "killSwitch": case "stepFailed": return { kind: "systemStop" };
     case "projectNotLive": return { kind: "closeOnly" };
     case "deployNotReady": case "stagingUnhealthy": case "rollbackFailed": return { kind: "deploy" };
@@ -802,6 +795,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
 function nextOptions(r: RunState): NextOptions {
   const ways = parkedWays(r);
   if (!ways.includes("resume")) return "close";
+  if (r.parkCause === "stopped") return ways.includes("replan") ? "goOnFull" : "goOnLight";
   return r.parkCause && DEPLOY_STOPS.includes(r.parkCause) ? "deploy" : ways.includes("replan") ? "full" : "light";
 }
 export function failureCode(r: RunState, p: Policy = POLICY): FailureCode | null {
@@ -819,6 +813,7 @@ function attemptsText(a: AttemptsCode, by: Role): string {
     case "changed": return "A decision that no longer matches git is never applied on its own; a person decides again.";
     case "mergeConflict": return "A clash is never resolved on its own; main stays as it was until a person decides.";
     case "stepCost": return "A step that reaches its cost limit stops at once; there is no automatic retry.";
+    case "stopped": return "Nothing failed, so no limit was used: the run goes on where it stopped.";
     case "systemStop": return `No agent works on this run until the ${by === "Owner" ? "Product Owner" : "project Admin"} resumes it.`;
     case "closeOnly": return "No agent works on this run. It can only be closed.";
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
@@ -839,6 +834,7 @@ const IMPACT_TEXT: Record<ImpactCode, string> = {
 const NEXT_OPTIONS: Record<NextOptions, string> = {
   close: "close the run", deploy: "run the deploy step again, or close the run",
   full: "resume with the limits reset, replan, or close the run", light: "resume with the limits reset, or close the run",
+  goOnFull: "let it go on where it stopped, replan, or close the run", goOnLight: "let it go on where it stopped, or close the run",
 };
 export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
   const c = failureCode(r, p);
@@ -950,11 +946,12 @@ export const QA_VERDICT_TEXT = {
 export const isQaVerdictText = (text: string) =>
   ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
-export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter | null, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
   // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
-  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
+  // No meter: QA's call ended without saying what it cost (`callFailed` said so just before).
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text}${m ? ` Cost ${usd(m.cost)}.` : ""}`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
@@ -1041,26 +1038,49 @@ const toFull = <R extends RunState>(r: R, at: number): R => {
 };
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
 export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | null {
-  if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
-  if (r.triage?.path === "full") return "This run is already on the full path.";
+  if (to === "light") return "A plan that was asked for first can't be skipped again.";
+  if (r.triage?.path === "full") return "This request already gets a plan first.";
   if (v.role !== "Owner") return `Only an Owner may move a run to the full path. You act as ${v.role}.`;
-  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for final approval.";
+  if (!MOVABLE.includes(r.stage)) return "A plan can be asked for while the request is built, checked or waiting for final approval.";
   return null;
 }
 /** An Owner moves a light run to the full path: Planner, then G1. Approvals so far and the counters stay as they were. */
 export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (pathChangeProblem(v, r, "full")) return null;
   const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
-  return toFull(enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
+  return toFull(enter({ ...noted(r, "path", v, reason, at), triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
+const COST_UNKNOWN = "Its cost is unknown, so the run's cost is shown as a lower bound.";
+/**
+ * An agent's call, or the plan check's (`agent` null), that ended without an answer the run can use: it failed, or ran past
+ * its time. What it cost counts all the same, on an event before the outcome's own; null: it ended without saying, so the
+ * run's cost becomes a lower bound.
+ */
+export function callFailed<R extends RunState>(r: R, at: number, agent: Agent | null, attempt: number, m: Meter | null): R {
+  if (!m) {
+    const who = agent ? `${ACTOR_NAMES[agent].en}, attempt ${attempt},` : "The plan check";
+    return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown", `${who} ended without saying what it cost. ${COST_UNKNOWN}`, at));
+  }
+  // Nothing spent (it could not sign in, for one): nothing to tell.
+  return m.cost > 0 ? add(r, ev(agent ?? "Orchestrator", "Step ended without an answer", `It cost ${usd(m.cost)}, which counts for this run all the same.`, at, { cost: m.cost, ms: m.ms })) : r;
+}
 /**
  * An agent step saved as started and never saved as finished, with nothing of it in git: its cost is unknown, so the run's
  * cost becomes a lower bound (design ruling E5.2b). The step runs again.
  */
 export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Agent, attempt: number): R {
   return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
-    `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
+    `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. ${COST_UNKNOWN} The step runs again.`, at));
+}
+/**
+ * A person stopped the work while an agent, or the plan check (`agent` null), was at it: the call was cut off with nothing of
+ * it kept. What it cost until then is as unknown as after a crash. The run stays where it was, so the step is still due.
+ */
+export function stepCutOff<R extends RunState>(r: R, at: number, agent: Agent | null, attempt = 1): R {
+  const who = agent ? `${ACTOR_NAMES[agent].en}, attempt ${attempt},` : "The plan check";
+  return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
+    `${who} was cut off because a person stopped the work. Nothing of it was kept. ${COST_UNKNOWN} The step runs again once the run goes on.`, at));
 }
 
 /**
@@ -1094,11 +1114,14 @@ const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not fo
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
  */
 export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number, projectOnly = false): R {
-  if (r.stage === "parked" || ENDED.includes(r.stage)) return r;
-  // A deploy step under way is never cut off half done (a release, a rollback, a stop, a test server starting); one
-  // only waiting for its readiness check stops before anything starts, and its resume checks again (decideParked).
+  if (r.stage === "parked") return r;
+  // A deploy step under way is never cut off half done by a switch (a release, a rollback, a stop, a test server
+  // starting). One that cannot run at all has failed, as when its own command fails: the version before goes back or a
+  // person decides, and the run never stays at a step nobody can move. One only waiting for its readiness check stops
+  // before anything starts, and its resume checks again (decideParked).
   const waiting = r.applying?.kind === "staging" && !r.applying.ready;
-  if (isDeployEffect(r.applying) && !waiting) return r;
+  if (isDeployEffect(r.applying) && !waiting) return cause === "stepFailed" || cause === "repoMissing" ? deployCommandFailed(r, reason, at) : r;
+  if (ENDED.includes(r.stage)) return r;
   const { projectStop: _was, ...rest } = r;
   const base = { ...rest, ...(waiting ? { applying: null } : {}), ...(projectOnly && cause === "killSwitch" ? { projectStop: true as const } : {}) } as R;
   return park(add(base, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
@@ -1153,7 +1176,11 @@ export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: n
 /** At most this many runs and files per run in a clash warning; the rest are counted in its text. */
 export const CLASH_MAX_RUNS = 10;
 export const CLASH_MAX_FILES = 20;
-const PATH_TOKEN = /(?<![\w/.:@-])(?:\.\/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)+)/g;
+/**
+ * A path as a plan writes one: letters of any language, and in a folder's or a file's name the brackets a web framework
+ * routes by (`app/(shop)/[id]/page.tsx`), only in pairs, so the ones around a path stay out of it.
+ */
+const PATH_TOKEN = /(?<![\p{L}\p{M}\p{N}_/.:@-])(?:\.\/)?([\p{L}\p{N}_-][\p{L}\p{M}\p{N}_.-]*(?:\/(?:[\p{L}\p{M}\p{N}_.@-]|\([\p{L}\p{M}\p{N}_.-]+\)|\[{1,2}[\p{L}\p{M}\p{N}_.-]+\]{1,2})+)+)/gu;
 /**
  * The repository files a plan names (its Goal Baseline and tasks.md; kontrak-agent-0.79 section 3.4 asks it to list them):
  * paths with a folder and a file extension, once each, in the order named. The run's own folder (.aidlc/) and folders are
@@ -1162,8 +1189,9 @@ const PATH_TOKEN = /(?<![\w/.:@-])(?:\.\/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-
 export function plannedFiles(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(PATH_TOKEN)) {
-    const f = m[1]!.replace(/\.+$/, "");
-    if (f.startsWith(".aidlc/") || !/\/[^/]*[A-Za-z0-9_-]\.[A-Za-z0-9]+$/.test(f) || out.includes(f)) continue;
+    // A note right after the name ("src/a.ts(new)") is none of it.
+    const f = m[1]!.replace(/(\.[A-Za-z0-9]+)(?:\([^/]*\)|\[[^/]*\])$/, "$1").replace(/\.+$/, "");
+    if (f.startsWith(".aidlc/") || !/\/[^/]*[\p{L}\p{M}\p{N}_\])-]\.[A-Za-z0-9]+$/u.test(f) || out.includes(f)) continue;
     out.push(f);
   }
   return out;
@@ -1254,7 +1282,15 @@ export function stepCostStopped<R extends RunState>(r: R, at: number, m: Meter, 
 
 // ---------------------------------------------------------------- transitions: people (null = refused)
 
-const why = (reason: string) => reason.trim().slice(0, 160);
+/** The log's sentence keeps this much of a reason; a longer one also stays whole on the run (`noted`). */
+const LOG_REASON_MAX = 160;
+const why = (reason: string) => reason.trim().slice(0, LOG_REASON_MAX);
+/** `gate` "path": written with the move to the full path. */
+export interface DecisionNote { gate: Decision | "path"; person: string; at: number; text: string }
+export const withNote = <R extends RunState>(r: R, n: DecisionNote): R =>
+  n.text.trim() ? { ...r, notes: [...(r.notes ?? []), { ...n, text: n.text.trim() }] } : r;
+const noted = <R extends RunState>(r: R, gate: DecisionNote["gate"], v: Viewer, reason: string, at: number): R =>
+  reason.trim().length > LOG_REASON_MAX ? withNote(r, { gate, person: v.person, at, text: reason }) : r;
 const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
 /**
  * The decisions people made on this run that direct the agent of `kind`, oldest first, each with its title and the reason
@@ -1262,23 +1298,25 @@ const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : "
  * - `requirements` (Business Analyst): a move to the full path;
  * - `plan` (System Analyst): a G1 change request, a move to the full path, a manual replan, a G2 rework request;
  * - `review` (Solution Architect): a G1 change request, a move to the full path, a manual replan;
- * - `build` (Software Engineer): a G2 rework request.
+ * - `build` (whoever works on or checks the change after G1: UI/UX Designer, Software Engineer, Security Engineer, QA): a G2 rework request;
+ * - all but the first: why a person sent a stopped run on, when they said so (it may be the answer the work stopped for).
  * A later decision never hides an earlier one (a rework request, then a replan: the System Analyst gets both). Whatever came
  * before the last G1 approval is left out: the plan the person approved there already answers it.
  */
 export type DirectionKind = "requirements" | "plan" | "review" | "build";
 const DIRECTS: Record<DirectionKind, RegExp> = {
   requirements: /^Moved to the full path$/,
-  plan: /^(G1: changes requested|Moved to the full path|Manual replan|G2: rework requested.*)$/,
-  review: /^(G1: changes requested|Moved to the full path|Manual replan)$/,
-  build: /^G2: rework requested/,
+  plan: /^(G1: changes requested|Moved to the full path|Manual replan|Run resumed|G2: rework requested.*)$/,
+  review: /^(G1: changes requested|Moved to the full path|Manual replan|Run resumed)$/,
+  build: /^(Run resumed$|G2: rework requested)/,
 };
 export function directions(r: RunState, kind: DirectionKind): { title: string; reason: string }[] {
   const approved = r.log.findLastIndex((e) => e.person && e.title === "G1 approved");
   return r.log
     .filter((e, n) => n > approved && e.person && DIRECTS[kind].test(e.title))
     // Greedy: a reason may hold `".` itself; what follows the reason (the escalation note) never does.
-    .map((e) => ({ title: e.title, reason: /Reason: "([\s\S]*)"\./.exec(e.text)?.[1] ?? "" }));
+    .map((e) => ({ title: e.title, reason: /Reason: "([\s\S]*)"\./.exec(e.text)?.[1] ?? "" }))
+    .filter((d) => d.reason || d.title !== "Run resumed");
 }
 const human = (v: Viewer, title: string, text: string, at: number): LogEv => ({ actor: v.role, person: v.person, title, text, at });
 /** An Admin deciding an escalated gate: the log says so and names the pool that should have decided (design ruling, E5.1). */
@@ -1288,9 +1326,12 @@ const decided = (v: Viewer, r: RunState, gate: "g1" | "g2" | "answer", title: st
     ? { ...human(v, title, `${text} Decided through escalation by the project Admin; the decision belonged to ${POOL[gate]}.`, at), viaEscalation: true }
     : human(v, title, text, at);
 
-export function answerQuestion<R extends RunState>(r: R, v: Viewer, answer: string, at: number): R | null {
-  if (blockReason(v, r, "answer") || !r.question?.options.includes(answer) || !r.resume) return null;
-  const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer}.`, at);
+/** `answer`: one of the options the AI offered, or the person's own words (the question card has a field for them). */
+export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: string, at: number): R | null {
+  const answer = words.trim();
+  if (blockReason(v, r, "answer") || !r.question || !answer || !r.resume) return null;
+  // The sentence brings its own full stop.
+  const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer.replace(/\.$/, "")}.`, at);
   return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }
 /** `version`: the Goal Baseline version the person read; refused when it is no longer the current one. */
@@ -1300,10 +1341,10 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
-    return withTurn(enter({ ...r, applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
+    return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
       firstOn(r, ["Designer", "TestAutomation"]));
   }
-  if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
 /**
@@ -1320,9 +1361,10 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
-    if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
+    const kept = noted(r, "g2", v, reason, at);
+    if (r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
-    return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
+    return enter({ ...kept, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
       { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
@@ -1343,6 +1385,24 @@ export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: nu
   // stopped (the engine and the worker read it; before, a killed run could keep a pending merge).
   // Killed while parked: it stays at the stage it was parked at, so the stepper shows where the work stopped.
   return enter({ ...r, applying: null, ...stopServer(r, v), from: r.stage === "parked" ? r.from : r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${server ? " The test server is stopped next." : ""}${said(reason)}`, at));
+}
+/** Where one request may be stopped: an agent or the checks work on it, or it waits for its turn or for an answer to one. */
+const STOPPABLE: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "needsInput"];
+/** Why this request cannot be stopped now, or null. Who may stop it is `viewerCode`'s rule (act "stop"). */
+export function stopProblem(r: RunState): string | null {
+  if (STOPPABLE.includes(r.stage)) return null;
+  if (r.stage === "parked") return "This request is paused already.";
+  return isEnded(r) ? "This request has ended." : "This request waits for a decision or is being released, so no AI is stopped here. Decide it on its card.";
+}
+/**
+ * A person stops this one request (PRD 1.34): whoever sent it, a Product Owner or an Admin. The run parks where it is, its
+ * limits and an open question kept, and `decideParked` lets it go on from there, plans anew or closes it. `open`: the
+ * agent's step this cuts off.
+ */
+export function stopRun<R extends RunState>(r: R, v: Viewer, reason: string, at: number, open: { agent: Agent; attempt: number } | null = null): R | null {
+  if (stopProblem(r) || (v.person !== r.requester && v.role !== "Owner" && v.role !== "Admin")) return null;
+  const asked = add({ ...r, stoppedBy: v.person }, human(v, "Request stopped", `The AI stops working on this request.${said(reason)}`, at));
+  return park(open ? stepCutOff(asked, at, open.agent, open.attempt) : asked, "stopped", at, `The work was stopped on purpose; nothing failed.${said(reason)}`, false);
 }
 /** The run may have its test server running: at the test server or G3, or parked from there. */
 const atTestServer = (r: RunState): boolean => {
@@ -1453,7 +1513,7 @@ export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", repoMissing: "building", liveOff: "building", projectNotLive: "building", stepFailed: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", stopped: "building", repoMissing: "building", liveOff: "building", projectNotLive: "building", stepFailed: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export type ParkedWay = "replan" | "resume" | "close";
 /**
@@ -1465,9 +1525,16 @@ export function parkedWays(r: RunState): readonly ParkedWay[] {
   const deploy = (r.parkCause && DEPLOY_STOPS.includes(r.parkCause)) || (r.from != null && DEPLOY_STAGES.includes(r.from));
   return !deploy && r.triage?.path === "full" ? ["replan", "resume", "close"] : ["resume", "close"];
 }
+/** G1's approval still stands: a person approved the plan and, since then, git matched it and nobody was asked again. */
+const planApproved = (r: RunState): boolean =>
+  r.log.findLastIndex((e) => e.person && e.title === "G1 approved") > r.log.findLastIndex((e) => /^(Waiting for G1|G1: changes requested|G1 approval not applied)$/.test(e.title));
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked") || !parkedWays(r).includes(d)) return null;
   if (DEPLOY_STOPS.includes(r.parkCause)) return deployParked(r, v, d, reason, at);
+  // Nothing failed on a request a person stopped, so nothing is reset: it goes on as if it had not been stopped.
+  if (r.parkCause === "stopped" && d === "resume") {
+    return enter({ ...noted(r, "parked", v, reason, at), parkCause: null, from: null }, r.from!, at, human(v, "Run resumed", `The run goes on where it stopped.${said(reason)}`, at));
+  }
   if (d !== "close" && r.from && DEPLOY_STAGES.includes(r.from)) {
     if (d === "replan") return null;
     const again: Partial<RunState> = r.from === "staging" ? { applying: { kind: "staging", ready: false, sha: deploySha(r) } } : {};
@@ -1478,12 +1545,18 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
     return enter({ ...r, closed: true, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
   }
-  const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
     if (r.triage?.path !== "full") return null;
-    return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
+    // Only an approved plan is rewritten inside what was agreed and goes straight back to the code. One G1 never approved
+    // (stopped while it was planned, G1 past its time, an approval git no longer matched) is written like the first: G1 is asked.
+    const again: Partial<RunState> = planApproved(r) ? { replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } } : { replanning: false };
+    // An approved merge that was not applied yet lapses: whoever asks for a new plan does not want this version in the app.
+    const lapsed = r.applying?.kind === "merge" ? r.applying : null;
+    const notMerged = lapsed ? [ev("Orchestrator", "G2 approval not applied", `${lapsed.by} approved G2; a new plan was asked for before the merge. Nothing was merged.`, at)] : [];
+    return enter({ ...fresh, ...rebase, ...(lapsed ? { applying: null } : {}), ...(r.turn ? { turn: null } : {}), ...again }, "planning", at, ...notMerged,
       human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.

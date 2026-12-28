@@ -55,7 +55,8 @@ export function TimeControls({ placement = "header" }: { placement?: "header" | 
   function move(direction: -1 | 1) { const next = moveTimeRange(range.selection, direction, Date.now()); if (next) apply(next); }
   const refreshProps = { interval, onInterval: (value: number) => update({ refresh: value ? String(value) : "" }, true), onRefresh: () => void refresh(), busy: fetching, paused };
   if (!scope || (placement === "list" && (path === "/" || path === "/me/sessions"))) return null;
-  return <div className={placement === "list" ? "flex min-w-0 items-center gap-2 md:hidden [&_[data-slot=refresh-control]>button]:w-11" : "flex h-8 w-full min-w-0 items-center justify-end gap-2"} aria-label={t("time.controls")}>
+  // On the phone the interval button is 44 px: "Off" and "10s" fit, "Paused" stuck out of it, so there it is the arrow alone.
+  return <div className={placement === "list" ? "flex min-w-0 items-center gap-2 md:hidden [&_[data-slot=refresh-control]>button]:w-11 [&_[data-slot=refresh-control]>button]:justify-center [&_[data-slot=refresh-paused]]:hidden" : "flex h-8 w-full min-w-0 items-center justify-end gap-2"} aria-label={t("time.controls")}>
     {scoped && <>
       <Button variant="secondary" size="icon" aria-label={t("time.previous")} className="max-md:hidden" onClick={() => move(-1)}><Icon icon={ChevronLeftIcon} /></Button>
       <DateRangeControl label={range.label} value={range.selection} onChange={apply} refresh={refreshProps} />

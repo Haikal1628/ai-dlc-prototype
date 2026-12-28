@@ -17,7 +17,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
 import { stateArt } from "./components/state-art";
-import { useAidlcReadAgain } from "./use-aidlc";
+import { useAidlcReadAgain } from "./use-aidlc-home";
 import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
 import { ClearFilters } from "./components/clear-filters";
 import { Deciders } from "./components/deciders";

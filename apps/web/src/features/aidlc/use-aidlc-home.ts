@@ -1,9 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { api } from "@/lib/client/api";
-import { aidlcHome } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcHome } from "@/lib/shared/queries";
 
 /**
  * Home's data: the AI-DLC bar (in every signed-in page's first load) reads only the projects and the waiting decisions,
@@ -14,4 +15,27 @@ export function useAidlcHomeData(projectId?: string, range: "today" | "7d" | "30
   const { key, url } = aidlcHome(projectId, range, part);
   // A new range keeps the last answer on screen under the busy line (AGENTS §8: no skeleton on a filter change).
   return useQuery({ queryKey: key, queryFn: () => api<AidlcHomeDto>(url), placeholderData: (prev) => prev });
+}
+
+/**
+ * A page whose rows come from many spaces (Home, Decisions, Requests, Projects) has no one stream to follow: its reads, the
+ * sidebar's counts with them, are asked again every `seconds` while the page is in view, and at once for someone who comes
+ * back to the tab. Never offline or under an open dialog or menu (the shell's own refresh rule), so nothing moves there; a
+ * panel beside the page, such as Help, is neither.
+ */
+export function useAidlcReadAgain(seconds: number) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let last = Date.now();
+    const again = () => {
+      // Half the time is enough to pass a regular turn, and going back and forth between tabs asks nothing twice.
+      if (document.hidden || !navigator.onLine || Date.now() - last < seconds * 500) return;
+      if (document.querySelector('[role="dialog"]:not([aria-modal="false"]), [data-state="open"][role="menu"]')) return;
+      last = Date.now();
+      void qc.invalidateQueries({ queryKey: AIDLC_KEY }, { cancelRefetch: false });
+    };
+    const id = setInterval(again, seconds * 1000);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", again); };
+  }, [qc, seconds]);
 }

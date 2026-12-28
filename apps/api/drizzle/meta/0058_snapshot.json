@@ -1,6 +1,6 @@
 {
-  "id": "862d01b3-098b-4caa-ae71-7e4a829b823a",
-  "prevId": "980b8c9d-0289-4bad-be45-4b9e1c394b1b",
+  "id": "d1e51b57-3c84-4fe7-bc14-e91d83ffe9c0",
+  "prevId": "9a4cb174-9ce6-472c-b062-935085cbb303",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -790,424 +790,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.aidlc_design_pictures": {
-      "name": "aidlc_design_pictures",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "space_id": {
-          "name": "space_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "design_id": {
-          "name": "design_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "width": {
-          "name": "width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "height": {
-          "name": "height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "aidlc_design_pictures_space_id_spaces_id_fk": {
-          "name": "aidlc_design_pictures_space_id_spaces_id_fk",
-          "tableFrom": "aidlc_design_pictures",
-          "tableTo": "spaces",
-          "columnsFrom": [
-            "space_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "aidlc_design_pictures_design_fkey": {
-          "name": "aidlc_design_pictures_design_fkey",
-          "tableFrom": "aidlc_design_pictures",
-          "tableTo": "aidlc_designs",
-          "columnsFrom": [
-            "space_id",
-            "design_id"
-          ],
-          "columnsTo": [
-            "space_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "aidlc_design_pictures_key": {
-          "name": "aidlc_design_pictures_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "design_id",
-            "key"
-          ]
-        },
-        "aidlc_design_pictures_position": {
-          "name": "aidlc_design_pictures_position",
-          "nullsNotDistinct": false,
-          "columns": [
-            "design_id",
-            "position"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "aidlc_design_pictures_count": {
-          "name": "aidlc_design_pictures_count",
-          "value": "\"aidlc_design_pictures\".\"position\" >= 0 and \"aidlc_design_pictures\".\"position\" < 202"
-        },
-        "aidlc_design_pictures_key_shape": {
-          "name": "aidlc_design_pictures_key_shape",
-          "value": "\"aidlc_design_pictures\".\"key\" ~ '^(design-system/(light|dark)|(?!design-system/)[a-z0-9][a-z0-9-]{0,39}/(data|loading|empty|error|stale)-(light|dark))$'"
-        },
-        "aidlc_design_pictures_sha256": {
-          "name": "aidlc_design_pictures_sha256",
-          "value": "\"aidlc_design_pictures\".\"sha256\" ~ '^[0-9a-f]{64}$'"
-        },
-        "aidlc_design_pictures_size": {
-          "name": "aidlc_design_pictures_size",
-          "value": "\"aidlc_design_pictures\".\"size\" between 1 and 10485760"
-        },
-        "aidlc_design_pictures_sides": {
-          "name": "aidlc_design_pictures_sides",
-          "value": "\"aidlc_design_pictures\".\"width\" between 1 and 20000 and \"aidlc_design_pictures\".\"height\" between 1 and 20000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.aidlc_designs": {
-      "name": "aidlc_designs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "space_id": {
-          "name": "space_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "screens": {
-          "name": "screens",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "not_in_code": {
-          "name": "not_in_code",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked": {
-          "name": "checked",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "frames": {
-          "name": "frames",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cost_usd": {
-          "name": "cost_usd",
-          "type": "numeric(12, 6)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cost_lower_bound": {
-          "name": "cost_lower_bound",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "ms": {
-          "name": "ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "aidlc_designs_running": {
-          "name": "aidlc_designs_running",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"aidlc_designs\".\"state\" = 'running'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "aidlc_designs_project": {
-          "name": "aidlc_designs_project",
-          "columns": [
-            {
-              "expression": "space_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "aidlc_designs_run": {
-          "name": "aidlc_designs_run",
-          "columns": [
-            {
-              "expression": "space_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "aidlc_designs_space_id_spaces_id_fk": {
-          "name": "aidlc_designs_space_id_spaces_id_fk",
-          "tableFrom": "aidlc_designs",
-          "tableTo": "spaces",
-          "columnsFrom": [
-            "space_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "aidlc_designs_project_fkey": {
-          "name": "aidlc_designs_project_fkey",
-          "tableFrom": "aidlc_designs",
-          "tableTo": "aidlc_projects",
-          "columnsFrom": [
-            "space_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "space_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "aidlc_designs_run_fkey": {
-          "name": "aidlc_designs_run_fkey",
-          "tableFrom": "aidlc_designs",
-          "tableTo": "aidlc_runs",
-          "columnsFrom": [
-            "space_id",
-            "run_id"
-          ],
-          "columnsTo": [
-            "space_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "aidlc_designs_space_id_id_unique": {
-          "name": "aidlc_designs_space_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "space_id",
-            "id"
-          ]
-        },
-        "aidlc_designs_version": {
-          "name": "aidlc_designs_version",
-          "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "version"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "aidlc_designs_state": {
-          "name": "aidlc_designs_state",
-          "value": "\"aidlc_designs\".\"state\" in ('pending', 'running', 'failed', 'done', 'skipped')"
-        },
-        "aidlc_designs_reason": {
-          "name": "aidlc_designs_reason",
-          "value": "(\"aidlc_designs\".\"reason\" is not null) = (\"aidlc_designs\".\"state\" = 'failed') and \"aidlc_designs\".\"reason\" ~ '^[A-Za-z]{1,40}$'"
-        },
-        "aidlc_designs_version_shape": {
-          "name": "aidlc_designs_version_shape",
-          "value": "(\"aidlc_designs\".\"version\" is not null) = (\"aidlc_designs\".\"state\" = 'done') and \"aidlc_designs\".\"version\" ~ '^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$'"
-        },
-        "aidlc_designs_screens": {
-          "name": "aidlc_designs_screens",
-          "value": "case when jsonb_typeof(\"aidlc_designs\".\"screens\") = 'array' then jsonb_array_length(\"aidlc_designs\".\"screens\") between (\"aidlc_designs\".\"state\" = 'done')::int and 20 else false end"
-        },
-        "aidlc_designs_times": {
-          "name": "aidlc_designs_times",
-          "value": "(\"aidlc_designs\".\"finished_at\" is not null) = (\"aidlc_designs\".\"state\" in ('failed', 'done', 'skipped')) and (\"aidlc_designs\".\"started_at\" is not null or \"aidlc_designs\".\"state\" in ('pending', 'failed'))"
-        },
-        "aidlc_designs_spent": {
-          "name": "aidlc_designs_spent",
-          "value": "\"aidlc_designs\".\"cost_usd\" >= 0 and \"aidlc_designs\".\"ms\" >= 0 and \"aidlc_designs\".\"attempts\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.aidlc_member_flags": {
       "name": "aidlc_member_flags",
       "schema": "",
@@ -1764,16 +1346,15 @@
           "primaryKey": false,
           "notNull": false
         },
-        "figma": {
-          "name": "figma",
-          "type": "text",
+        "live_check": {
+          "name": "live_check",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'unasked'"
+          "notNull": false
         },
-        "figma_file_key": {
-          "name": "figma_file_key",
-          "type": "text",
+        "live_off": {
+          "name": "live_off",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1803,13 +1384,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "aidlc_projects_figma_file_key_unique": {
-          "name": "aidlc_projects_figma_file_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "figma_file_key"
-          ]
-        },
         "aidlc_projects_space_id_unique": {
           "name": "aidlc_projects_space_id_unique",
           "nullsNotDistinct": false,
@@ -1828,14 +1402,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "aidlc_projects_figma": {
-          "name": "aidlc_projects_figma",
-          "value": "\"aidlc_projects\".\"figma\" in ('on', 'off', 'unasked')"
-        },
-        "aidlc_projects_figma_file_key": {
-          "name": "aidlc_projects_figma_file_key",
-          "value": "\"aidlc_projects\".\"figma_file_key\" ~ '^[0-9A-Za-z]{22,128}$'"
-        },
         "aidlc_projects_setup": {
           "name": "aidlc_projects_setup",
           "value": "\"aidlc_projects\".\"setup\" in ('ready', 'pending', 'failed')"
@@ -2157,13 +1723,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "figma": {
-          "name": "figma",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",

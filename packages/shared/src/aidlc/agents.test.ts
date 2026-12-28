@@ -3,7 +3,7 @@ import { makeEvent, parseEvent, toEvents } from "./events";
 import { lineCode, statusLine } from "./status";
 import {
   CONDITIONAL_AGENTS, POLICY, answerQuestion, buildReady, decideG2, directions, qaResult, upgradeToFull, askQuestion, ciResult, decideG1, decideParked, gateFailed, hasScreenTask, intakeDone, newRun, planReady,
-  requirementsReady, reviewReady, rosterUpdate, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
+  requirementsReady, rerouteToFull, reviewReady, rosterUpdate, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
 } from "./run";
 
 /** The eight agents of PRD 0.36 section 4.5, as pure transitions. */
@@ -37,10 +37,13 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(r.log.slice(-2).map((e) => e.actor)).toEqual(["Architect", "Orchestrator"]);
   });
 
-  it("a run without conditional roles reads as before: no list, the core agent of each stage", () => {
+  it("a run with no conditional agent on lists the six too, the three that are off as off (PRD 4.5.3)", () => {
     const r = start([]);
     expect(r.roles).toBeUndefined();
-    expect(r.roster).toBeUndefined();
+    expect(r.roster?.map((e) => [e.agent, e.assigned, e.reason])).toEqual([
+      ["Planner", true, "fullPath"], ["Architect", false, "off"], ["Designer", false, "off"], ["Builder", true, "everyRun"], ["Security", false, "off"], ["QA", true, "everyRun"],
+    ]);
+    expect(r.log.filter((e) => e.roster).map((e) => e.title)).toEqual(["Agents for this run"]);
     expect(turnOf(r)).toBe("Planner");
     expect(planReady(r, 3, M).stage).toBe("g1");
   });
@@ -51,6 +54,13 @@ describe("the eight agents (PRD 4.5)", () => {
     expect([r.triage?.path, turnOf(r)]).toEqual(["light", "Builder"]);
     expect(r.roster!.find((e) => e.agent === "Designer")).toEqual({ agent: "Designer", assigned: false, reason: "lightPath" });
     expect(rosterUpdate(r, "Designer", true, 3)).toBe(r);
+  });
+
+  it("a list that says the same is not written again, though the database gives its keys back in another order", () => {
+    const r = rosterUpdate(start(["Security"]), "Security", false, 3), events = r.log.filter((e) => e.roster).length;
+    const back = { ...r, roster: r.roster!.map(({ agent, assigned, reason }) => ({ agent, reason, assigned })) };
+    expect(rosterUpdate(back, "Security", false, 4).log.filter((e) => e.roster)).toHaveLength(events);
+    expect(rosterUpdate(back, "Security", true, 4).log.filter((e) => e.roster)).toHaveLength(events + 1);
   });
 
   it("a question keeps the agent whose turn it was; a replan from a park goes to the System Analyst", () => {
@@ -66,6 +76,27 @@ describe("the eight agents (PRD 4.5)", () => {
     // Resumed, it goes back to planning and to the same agent: never to the code before G1.
     const resumed = decideParked(parked, { person: "Eko", role: waitingOn(parked)! }, "resume", "Try again", 8)!;
     expect([resumed.stage, turnOf(resumed)]).toEqual(["planning", "Architect"]);
+  });
+
+  it("a High-risk request has the Security Engineer from the start, whatever its files are called (PRD 5.2); any other waits for the change", () => {
+    const security = (r: RunState) => { const e = r.roster!.find((x) => x.agent === "Security")!; return `${e.assigned} ${e.reason}`; };
+    const at = (title: string, text: string, roles: readonly ConditionalAgent[] = ["Security"]) => triaged(intakeDone(newRun({ id: 1, title, text, requester: "Rina", at: 0, roles }), 1), 2);
+    const checked = (r: RunState, touched: boolean) => ciResult(rosterUpdate({ ...r, stage: "ci" }, "Security", touched, 5), true, 6, 100);
+    const high = at("Add QRIS", "Customers pay with a transfer.");
+    expect([high.triage!.risk, security(high)]).toEqual(["High", "true highRisk"]);
+    expect(high.log.at(-1)!.text).toContain("Security Engineer (the request is high risk)");
+    // Its files say nothing (src/kasir.ts): it is still reviewed. A sensitive path among them is the closer reason.
+    expect([security(checked(high, false)), turnOf(checked(high, false))]).toEqual(["true highRisk", "Security"]);
+    expect([security(checked(high, true)), turnOf(checked(high, true))]).toEqual(["true highRiskPath", "Security"]);
+    const medium = at(FEATURE.title, FEATURE.text);
+    expect(security(medium)).toBe("false awaitsDiff");
+    expect([security(checked(medium, false)), turnOf(checked(medium, false))]).toEqual(["false noHighRiskPath", "QA"]);
+    // Moved up because its change touched a sensitive path: high risk from there on.
+    const light = at("Fix typo in the greeting label", "The greeting label has a typo that users notice.");
+    expect(security(light)).toBe("false awaitsDiff");
+    expect(security(rerouteToFull({ ...light, stage: "building" }, "The diff touches the high-risk path auth (src/auth/a.ts).", 5))).toBe("true highRisk");
+    // A role that is not enabled is never called.
+    expect(security(at("Add QRIS", "Customers pay with a transfer.", ["Architect"]))).toBe("false off");
   });
 
   it("Security Medium sends the work back and counts as a rework; when the reworks and the replan are used up, the run parks", () => {
@@ -149,6 +180,12 @@ describe("directions: what people decided, for the agent that acts on it", () =>
     const r = decideParked(parked, { person: "Rina", role: waitingOn(parked)! }, "replan", "Split the page in two.", 10)!;
     expect(directions(r, "plan").map((d) => [d.title, d.reason])).toEqual([["G2: rework requested", "Use the brand colour."], ["Manual replan", "Split the page in two."]]);
     expect(reasons(r, "build")).toEqual(["Use the brand colour."]);
+  });
+  it("a stopped run sent on with a reason: whoever works next hears it; sent on without a word, nothing is added", () => {
+    const parked = gateFailed(decideG1(planReady(start([]), 3, M), OWNER, "approve", "", 4)!, "Outside.", 5, M, "Builder");
+    const by = { person: "Eko", role: waitingOn(parked)! };
+    for (const k of ["plan", "review", "build"] as const) expect(directions(decideParked(parked, by, "resume", "The test key is back.", 6)!, k), k).toEqual([{ title: "Run resumed", reason: "The test key is back." }]);
+    expect(directions(decideParked(parked, by, "resume", "", 6)!, "build")).toEqual([]);
   });
   it("a rework request on the light path, then a move to the full path: the Business Analyst, the System Analyst and the Solution Architect hear of it", () => {
     const light = atG2({ title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." });

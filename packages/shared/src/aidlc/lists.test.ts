@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { decisionDue } from "./due";
 import type { HomeProject, HomeRun } from "./home";
 import { decisionWaits, listRun, requestStatus, STATUS_STAGES, type ListProject } from "./lists";
 import type { Project } from "./members";
@@ -75,6 +76,8 @@ describe("decisionWaits (Decisions: Waiting for me, Waiting for others)", () => 
   it("the deadline is when the wait began plus the project's SLA hours; recorded runs are never a decision", () => {
     const w = decisionWaits({ viewer: "owen", projects: [p("a", { slaHours: 8 } as Partial<HomeProject>)], runs: [...runs, row("a", atG1(9, T), { source: "recorded" })], names, now: T });
     expect(w.mine.map((x) => [x.number, x.dueAt])).toEqual([[4, T - H + 8 * H], [3, T - 9 * H + 8 * H], [1, T - 5 * H + 8 * H], [2, T - 3 * H + 8 * H]]);
+    // The decision card on the run's own page says the same moment.
+    for (const x of w.mine) expect(decisionDue(x.run, x.kind, 8)!.at, `#${x.number}`).toBe(x.dueAt);
   });
 
   it("a row carries the run without its log, for the sentence of what it is about", () => {

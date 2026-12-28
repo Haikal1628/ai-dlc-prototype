@@ -18,6 +18,19 @@ describe("plannedFiles: the files a plan names", () => {
   it("leaves out words with a dot that are not paths: versions, sentences, addresses", () => {
     expect(plannedFiles("Use v1.2.3 here. Then e.g. this. See https://example.com/a/b.html and ./src/a.ts.")).toEqual(["src/a.ts"]);
   });
+  it("reads a name with an accent or in another script whole, not up to its first such letter", () => {
+    expect(plannedFiles("- [ ] T1 change `src/café.ts`, src/résumé/daftar.ts and `src/挨拶.ts`.")).toEqual(["src/café.ts", "src/résumé/daftar.ts", "src/挨拶.ts"]);
+  });
+  it("reads the folders a web framework routes by, and leaves out brackets that only stand around a path", () => {
+    expect(plannedFiles("Change `src/app/(shop)/[id]/page.tsx`, `pages/[...slug].tsx`, `pages/[[...all]].tsx` and src/app/@modal/(.)photo/page.tsx."))
+      .toEqual(["src/app/(shop)/[id]/page.tsx", "pages/[...slug].tsx", "pages/[[...all]].tsx", "src/app/@modal/(.)photo/page.tsx"]);
+    expect(plannedFiles("The page (src/a.ts) and [src/b.ts](src/b.ts), src/c.ts(new), see [src/d.ts].")).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"]);
+  });
+  it("a long line of path-like words is read at once", () => {
+    const t0 = performance.now();
+    plannedFiles(`src/${"a".repeat(40_000)}(${"[".repeat(5_000)}`);
+    expect(performance.now() - t0).toBeLessThan(1_000);
+  });
 });
 
 describe("clashWarning", () => {

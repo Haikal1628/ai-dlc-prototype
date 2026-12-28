@@ -12,9 +12,11 @@
 .claude
 docs
 **/.DS_Store
-# Tests never reach an image (apps/api: modules/*/tests, kernel/tests, test/; web: e2e and the *.test.ts beside the source).
+# Tests never reach an image (apps/api: modules/*/tests, kernel/tests, test/; apps/engine: test/; web: e2e and the *.test.ts
+# beside the source).
 **/tests
 apps/api/test
+apps/engine/test
 **/*.test.ts
 **/*.test.tsx
 # Test-only configs that import tests/e2e (type-checked by next build when present).

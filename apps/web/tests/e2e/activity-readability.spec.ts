@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { axeSerious, csrfOf, expectNoHorizontalScroll } from "./helpers";
+import { axeSerious, BUN, csrfOf, expectNoHorizontalScroll } from "./helpers";
 
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
@@ -58,7 +58,7 @@ function recordedFixtures(marker: string) {
     ...["constructor", "__proto__", "toString"].map(action => ({ action, before: null, after: { legacy: "Recorded text" } })),
   ].map(row => ({ ...row, id: randomUUID() }));
   const script = 'import { db, client } from "./src/kernel/db.ts"; import { activity } from "./src/modules/audit/schema.ts"; import { sql } from "drizzle-orm"; const rows = JSON.parse(process.env.ACTIVITY_FIXTURES).map(r => ({...r, before: r.before === null ? null : sql`${{value:r.before}}::jsonb->\'value\'`, after: r.after === null ? null : sql`${{value:r.after}}::jsonb->\'value\'`, actorName: process.env.ACTIVITY_MARKER, targetType: "role", targetId: r.id, targetLabel: process.env.ACTIVITY_MARKER})); await db.insert(activity).values(rows); await client.close();';
-  execFileSync("bun", ["-e", script], { cwd: path.resolve(import.meta.dirname, "../../../../apps/api"), env: { ...process.env, DATABASE_URL: process.env.E2E_DB, ACTIVITY_MARKER: marker, ACTIVITY_FIXTURES: JSON.stringify(rows) }, stdio: "pipe" });
+  execFileSync(BUN, ["-e", script], { cwd: path.resolve(import.meta.dirname, "../../../../apps/api"), env: { ...process.env, DATABASE_URL: process.env.E2E_DB, ACTIVITY_MARKER: marker, ACTIVITY_FIXTURES: JSON.stringify(rows) }, stdio: "pipe" });
   return rows;
 }
 

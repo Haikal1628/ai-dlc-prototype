@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import { maskText } from "@starterkit/shared/log-redact";
-import { git } from "./git";
+import { git, PLAIN } from "./git";
 import { isRunFile } from "./project";
 
 /**
@@ -57,7 +57,7 @@ export async function patchesOf(
       continue;
     }
     if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
-    const diff = (await git(dir, "diff", "--no-color", "--no-ext-diff", base, "--", file)).stdout ?? "";
+    const diff = (await git(dir, "diff", ...PLAIN, base, "--", `:(literal)${file}`)).stdout ?? "";
     if (!diff.trim() || /^Binary files |^GIT binary patch/m.test(diff)) { out.push({ file }); continue; }
     shown++;
     out.push({ file, patch: capped(diff) });

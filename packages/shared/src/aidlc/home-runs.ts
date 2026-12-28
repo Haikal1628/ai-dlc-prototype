@@ -1,6 +1,6 @@
 import { jakartaDayStart } from "./caps";
 import { workLog } from "./human-review";
-import { limits, type RunState, type Stage } from "./run";
+import { ENDED_STAGES, limits, type RunState } from "./run";
 
 /**
  * Home v4 (PRD 0.83): the Runs card, the per-project hourly bars and the typical decision wait, from the logged events
@@ -24,11 +24,13 @@ export type Hourly = Record<DotState, number>;
 export interface RunRow { id: string; projectId: string; spaceId: string; updatedAt: number; run: RunState }
 
 const H = 3_600_000, D = 24 * H;
-const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
+/** Its change is in the app: merged (no release step), or released. A rolled back one is not, so it is not counted here. */
+export const inApp = (r: RunState): boolean => r.stage === "merged" || r.stage === "live";
 
 export function dotState(r: RunState): DotState {
-  if (r.stage === "merged") return "merged";
-  if (r.stage === "rejected" || r.stage === "killed") return "rejected";
+  // A step still to be done keeps it running: a merged run whose release starts, a live one being rolled back.
+  if (inApp(r) && !r.applying) return "merged";
+  if (!inApp(r) && ENDED_STAGES.includes(r.stage)) return "rejected";
   if (r.stage === "parked") return "paused";
   return r.log.at(-1)?.title === "Queued" ? "queued" : "running";
 }
@@ -46,7 +48,7 @@ export function windowOf(range: HomeRange, now: number) {
   return { from: now - len, prevFrom: now - 2 * len, prevTo: now - len };
 }
 
-const mergedAt = (r: RunState) => r.stage === "merged" ? (r.log.findLast((e) => e.title === "Merged")?.at ?? r.at) : null;
+const mergedAt = (r: RunState) => inApp(r) ? (r.log.findLast((e) => e.title === "Merged")?.at ?? r.at) : null;
 
 export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: number; spentToday: number | null }): RunsBlock {
   const { from, prevFrom, prevTo } = windowOf(i.range, i.now);
@@ -54,14 +56,14 @@ export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: n
   const previous = i.rows.filter((x) => x.run.created >= prevFrom && x.run.created < prevTo).length;
   const took = i.rows.map((x) => ({ at: mergedAt(x.run), start: x.run.created })).filter((m): m is { at: number; start: number } => m.at !== null && i.now - m.at <= 30 * D);
   const dots = inWin.map((x) => ({ runId: x.id, spaceId: x.spaceId, number: x.run.id, projectId: x.projectId, at: x.run.created, state: dotState(x.run) }));
-  const attention = i.rows.filter((x) => !ENDED.includes(x.run.stage) && x.run.stage !== "parked").map((x) => {
+  const attention = i.rows.filter((x) => !ENDED_STAGES.includes(x.run.stage) && x.run.stage !== "parked").map((x) => {
     const l = limits(x.run);
     const kind = l.rework.used > 0 && l.rework.max - l.rework.used === 1 ? "qaLastTry" as const : l.ci.used > 0 && l.ci.max - l.ci.used === 1 ? "ciLastTry" as const : null;
     return kind && { x, kind, left: 1 };
   }).filter((a) => !!a).sort((a, b) => b.x.run.at - a.x.run.at)[0];
   return {
     range: i.range, from, started: inWin.length, previous,
-    ended: inWin.filter((x) => ENDED.includes(x.run.stage)).length, merged: inWin.filter((x) => x.run.stage === "merged").length,
+    ended: inWin.filter((x) => ENDED_STAGES.includes(x.run.stage)).length, merged: inWin.filter((x) => inApp(x.run)).length,
     typicalMs: median(took.map((m) => m.at - m.start)),
     spentUsd: i.spentToday,
     queued: i.rows.filter((x) => dotState(x.run) === "queued").length,

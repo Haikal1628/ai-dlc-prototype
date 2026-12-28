@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { DESIGN_LIMITS, DESIGN_PICTURES_MAX } from "@starterkit/shared/aidlc/figma";
 import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { LiveCheck, LiveOff } from "@starterkit/shared/aidlc/live-check";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
 import { users } from "../users/schema";
@@ -66,6 +67,10 @@ export const aidlcProjects = pgTable(
     setupError: text("setup_error"),
     /** Where its code came from (F-A5: empty, a folder on this computer or GitHub); null for a project made before. */
     setupSource: jsonb("setup_source"),
+    /** How the version in production is doing, as the worker last saw it (`live-watch.ts`); null: nothing live, or not looked at yet. */
+    liveCheck: jsonb("live_check").$type<LiveCheck>(),
+    /** A person turned the version in production off (`live-watch.ts` `switchLive`); null: it is to run. */
+    liveOff: jsonb("live_off").$type<LiveOff>(),
     /**
      * Figma (PRD 1.27; Alvien, 28 Dec 2026): on, off, or not asked yet, which makes no call either. A new app starts on
      * (`newAppSettings`). The key of the project's one file, written by the worker only and kept while Figma is off.
@@ -280,7 +285,8 @@ export const aidlcArtifacts = pgTable(
  */
 /**
  * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
- * set, no agent step runs in any project (a new request waits until it is off). No row = off.
+ * set, no agent step runs in any project (a new request waits until it is off). No row = off. `workerSeenAt`: the worker's
+ * last sign of life, one for the whole installation (`worker-seen.ts`).
  */
 export const aidlcOrg = pgTable(
   "aidlc_org",
@@ -289,6 +295,7 @@ export const aidlcOrg = pgTable(
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
     killReason: text("kill_reason"),
+    workerSeenAt: time("worker_seen_at"),
   },
   (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
 );
@@ -302,6 +309,28 @@ export const aidlcProjectCreators = pgTable("aidlc_project_creators", {
   grantedBy: uuid("granted_by").notNull(),
   grantedAt: time("granted_at").notNull().defaultNow(),
 });
+
+/**
+ * The keys a project's releases need (kontrak G3 section 6), filled in by the app's Admin: `value_enc` = encryptSecret(the
+ * value, AAD `deployKeyAad`). Only the worker reads a value, for a deploy step; no answer, log or activity entry holds one.
+ */
+export const aidlcDeployKeys = pgTable(
+  "aidlc_deploy_keys",
+  {
+    spaceId: space(),
+    projectId: uuid("project_id").notNull(),
+    name: text("name").notNull(),
+    valueEnc: text("value_enc").notNull(),
+    setBy: uuid("set_by").notNull(),
+    setAt: time("set_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "aidlc_deploy_keys_pkey", columns: [t.projectId, t.name] }),
+    foreignKey({ name: "aidlc_deploy_keys_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    check("aidlc_deploy_keys_name", sql`${t.name} ~ '^[A-Z_][A-Z0-9_]{0,63}$'`),
+  ],
+);
+export const deployKeyAad = (projectId: string, name: string) => `aidlc:${projectId}:deploy_key:${name}`;
 
 /**
  * Q17 (PRD 1.18): a Member's two permissions in a space, set by the project's Product Owner or the app's Admin. No row
@@ -426,7 +455,7 @@ export const aidlcAttachments = pgTable(
 /**
  * One drawing of a project's design in Figma (rancangan-figma.md, step 3): its job, what came out of it and what it cost.
  * Drawing again, also after "Ask for changes", makes a new row: a done one never changes (trigger in
- * drizzle/0057_aidlc_designs.sql), so a plan's approval can name the design it was given for. One runs at a time per
+ * drizzle/0061_aidlc_designs.sql), so a plan's approval can name the design it was given for. One runs at a time per
  * project, since two would write the same file.
  */
 export const aidlcDesigns = pgTable(

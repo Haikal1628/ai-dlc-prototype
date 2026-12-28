@@ -3,7 +3,7 @@
 // store; no job, no decision row; refused on a recorded run and while the run works.
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { REVIEW_STALE, REVIEW_WORKING } from "@starterkit/shared/aidlc/human-review";
+import { REFUSALS } from "@starterkit/shared/aidlc/refusals";
 import { buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
@@ -108,14 +108,14 @@ describe("check QA's result (PRD 11.1)", () => {
     const seq = await verdictSeq(id);
     const old = await check("owen", id, { label: "confirmed", blind: true, verdictSeq: seq - 1 });
     expect(old.status).toBe(409);
-    expect((await json(old)).error.message).toBe(REVIEW_STALE);
+    expect((await json(old)).error.message).toBe(REFUSALS["refusal.reviewStale"]);
     expect((await check("owen", id, { label: "retracted", blind: true, verdictSeq: seq })).status).toBe(409);
 
     const working = await place(2, judged("FAIL"));
     expect((await detail("owen", working)).viewer.review).toBeNull();
     const w = await check("owen", working, { label: "confirmed", blind: true, verdictSeq: await verdictSeq(working) });
     expect(w.status).toBe(409);
-    expect((await json(w)).error.message).toBe(REVIEW_WORKING);
+    expect((await json(w)).error.message).toBe(REFUSALS["refusal.reviewWorking"]);
 
     const recorded = await place(3, verified, "recorded");
     expect((await check("owen", recorded, { label: "confirmed", blind: true, verdictSeq: await verdictSeq(recorded) })).status).toBe(409);

@@ -30,8 +30,10 @@ const LOCK_KINDS = {
   aidlcProject: 6, aidlcAgent: 7, aidlcCi: 8,
   /** AI-DLC attached files (F-A7): one person's uploads count their 20 waiting files one at a time. */
   aidlcAttachments: 9,
+  /** AI-DLC: a project's production, changed by a release or a rollback, or looked at and started again by the worker. */
+  aidlcProduction: 10,
   /** AI-DLC: one design at a time per project, held for the whole drawing (it writes the project's one Figma file). */
-  aidlcDesign: 10,
+  aidlcDesign: 11,
 } as const;
 
 /**

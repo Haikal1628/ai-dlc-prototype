@@ -1,7 +1,7 @@
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
-import { ApiError } from "../../kernel/errors";
 import type { Ctx } from "../auth";
 import { APP_ADMIN_ROLE, projectSpaces } from "./app-admin";
+import { refuse } from "./refuse";
 
 /**
  * Who opens the AI-DLC admin pages (Q9, design's ruling 21 Dec 2026): the app's Admins, the global role Admin or
@@ -11,7 +11,7 @@ import { APP_ADMIN_ROLE, projectSpaces } from "./app-admin";
  * next request.
  */
 export function requireAppAdmin(ctx: Ctx): void {
-  if (!isAppAdmin(ctx.user.roles)) throw new ApiError("forbidden", "Only an Admin can open the admin pages.");
+  if (!isAppAdmin(ctx.user.roles)) throw refuse("forbidden", "refusal.adminPages");
 }
 
 /**

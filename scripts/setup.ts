@@ -87,7 +87,7 @@ async function main() {
   await run("bun", "src/modules/reports/volume.ts").catch(() => console.warn("Report storage is unavailable."));
   await run("bun", "run", "db:seed");
   await run("bun", "run", "db:seed:demo");
-  console.log("Setup done. Start web and API with `bun run dev`.");
+  console.log("Setup done. Start the web, the API and its worker with `bun run dev`.");
 }
 
 if (import.meta.main) await main();

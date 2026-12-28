@@ -3,7 +3,7 @@ import { partsProblem } from "@starterkit/shared/aidlc/parts";
 import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Area, type Policy } from "@starterkit/shared/aidlc/run";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { sh } from "./proc";
+import { gitRun } from "./git";
 
 /**
  * A target project's settings, read by the engine from `.aidlc/project.json` on the base branch. An agent never changes
@@ -15,7 +15,7 @@ import { sh } from "./proc";
 /**
  * `highRiskPaths`: the project's high-risk paths for triage layer 2 (PRD §5.2); the default list when not set.
  * `browser`: the page the browser check opens after green CI (`src/browser.ts`), a file of the project such as
- * `index.html`; not set, no browser check.
+ * `index.html`; not set, the plain page the change is tried on, when it has one (`pagesToOpen`).
  * `areas`: the parts of the app a request may name, each a set of folders inside `builderPaths` (contract 0.79 section
  * 3.1); none: one implicit area, the whole app. `sharedPaths`: folders every area's run may write, as a full-path change.
  */
@@ -57,7 +57,7 @@ function browserOf(x: unknown): { entry: string } | undefined {
  * its documents and locked acceptance test. The API numbers its runs by the same rule with its own git (parts-git.ts).
  */
 export async function lastRunOnMain(dir: string): Promise<number> {
-  const r = await sh(["git", "ls-tree", "-d", "--name-only", "refs/heads/main:.aidlc/runs"], dir, 10_000);
+  const r = await gitRun(["ls-tree", "-d", "--name-only", "refs/heads/main:.aidlc/runs"], dir, 10_000);
   return r.exit === 0 ? lastRunOf(r.out) : 0;
 }
 
@@ -82,7 +82,7 @@ const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is st
 /** The settings as `main` holds them, so a run branch cut before a settings change still gets it; the working copy without `main`. */
 async function projectText(dir: string): Promise<string> {
   if (existsSync(dir)) {
-    const r = await sh(["git", "show", "refs/heads/main:.aidlc/project.json"], dir);
+    const r = await gitRun(["show", "refs/heads/main:.aidlc/project.json"], dir);
     if (r.exit === 0) return r.out;
   }
   return readFileSync(path.join(dir, ".aidlc/project.json"), "utf8");
@@ -105,7 +105,7 @@ export async function readProject(dir: string): Promise<ProjectConfig> {
  */
 export async function projectPolicy(dir: string): Promise<Policy> {
   if (!existsSync(dir)) return POLICY;
-  const r = await sh(["git", "show", "refs/heads/main:.aidlc/project.json"], dir);
+  const r = await gitRun(["show", "refs/heads/main:.aidlc/project.json"], dir);
   if (r.exit !== 0) return POLICY;
   try {
     const raw = JSON.parse(r.out) as Record<string, unknown>;

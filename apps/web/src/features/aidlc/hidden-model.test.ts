@@ -31,7 +31,7 @@ describe("Masked: the hidden part in words, its reason as its title", () => {
     const { both } = await import("./components/render.test-util");
     const { Masked } = await import("./components/masked");
     const v = both(h("p", null, h(Masked, { line: "key=[redacted]" })));
-    expect(v.en).toContain("key=<span data-slot=\"hidden\" title=\"The engine hid it before it left the run: it looked like a password, a key, a token, an email address or a phone number.\" class=\"italic text-code-mute\">[hidden: secret or personal data]</span>");
+    expect(v.en).toContain("key=<span data-slot=\"hidden\" title=\"The engine hid it before it was saved: it looked like a password, a key, a token, an email address or a phone number.\" class=\"italic text-code-mute\">[hidden: secret or personal data]</span>");
     expect(v.id).toContain("[disembunyikan: rahasia atau data pribadi]");
     const f = both(h("p", null, h(Masked, { line: "  [redacted]", file: ".env" })));
     expect(f.en).toContain("[hidden: the file&#x27;s name looks like it holds secrets]");
@@ -48,6 +48,6 @@ describe("Masked in documents, diff lines and Security findings", () => {
     expect(doc).toContain("Mail <span data-slot=\"hidden\"");
     expect(doc).toContain("class=\"italic text-fg-3\">[hidden: secret or personal data]</span> for access.");
     const code = both(h("p", null, h(Masked, { line: "const k = [redacted];", render: (s: string) => h("b", null, s) }))).en;
-    expect(code).toBe("<p><b>const k = </b><span data-slot=\"hidden\" title=\"The engine hid it before it left the run: it looked like a password, a key, a token, an email address or a phone number.\" class=\"italic text-code-mute\">[hidden: secret or personal data]</span><b>;</b></p>");
+    expect(code).toBe("<p><b>const k = </b><span data-slot=\"hidden\" title=\"The engine hid it before it was saved: it looked like a password, a key, a token, an email address or a phone number.\" class=\"italic text-code-mute\">[hidden: secret or personal data]</span><b>;</b></p>");
   });
 });

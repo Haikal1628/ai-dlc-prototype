@@ -36,6 +36,15 @@ describe("homeSummary", () => {
     expect(owen.needsAction.items[1]).toMatchObject({ pool: ["Rina"] });
   });
 
+  it("a Product Owner role lent for an away period (PRD 4.4) brings its decisions while the period runs; the project still names the person's own role", () => {
+    const lent = (start: number, end: number) => p("a", { project: { members: [...team.members, { person: "lia", roles: ["Member"] }], delegations: [{ from: "owen", to: "lia", role: "Owner", start, end }] } });
+    const seen = (start: number, end: number) => homeSummary({ viewer: "lia", projects: [lent(start, end)], runs: [row("a", atG1(1, T - H))], names, now: T });
+    const now = seen(T - H, T + H);
+    expect(now.needsAction.items.map((c) => [c.number, c.pool])).toEqual([[1, ["Rina", "Owen"]]]);
+    expect([now.projects[0]!.roles, now.runs.spentUsd]).toEqual([["Member"], null]);
+    expect([seen(T + 1, T + H), seen(T - H, T)].map((s) => s.needsAction.total)).toEqual([0, 0]);
+  });
+
   it("tiles: active projects N of M, running by stage, waiting on people, parked, merged in 7 days, cost for everyone", () => {
     const merged = { ...decideG2(verified(5, T - 2 * H), { person: "dimas", role: "Approver" }, "approve", "", T - 2 * H)!, stage: "merged" as const };
     const runs = [row("a", base(1)), row("a", verified(2, T)), row("a", parked(3, T)), row("a", merged), row("b", { ...merged, id: 6, stage: "merged" as const }, { updatedAt: T - 8 * 24 * H })];

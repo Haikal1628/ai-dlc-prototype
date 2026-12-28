@@ -38,13 +38,15 @@ export const QUEUES = {
   aidlcSetup: "aidlc.setup",
   /** F-A5: send a run's approved merge to its project's source folder or GitHub repository, never forced; one per run. */
   aidlcPush: "aidlc.push",
+  /** Look at one project's live app now: a person turned it off or on (PRD 8.6); one per project. */
+  aidlcLive: "aidlc.live",
   /** After a merge: the project's oldest waiting design is drawn in Figma; one per project, since two would write one file. */
   aidlcFigma: "aidlc.figma",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1, "aidlc.push": 1, "aidlc.figma": 1 };
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1, "aidlc.push": 1, "aidlc.live": 1, "aidlc.figma": 1 };
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -73,6 +75,7 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   // A copy from GitHub may take minutes (setupRepo allows 10).
   "aidlc.setup": { heartbeatSeconds: 30, expireInSeconds: 900 },
   "aidlc.push": { heartbeatSeconds: 30, expireInSeconds: 900, retryLimit: 5, retryDelay: 30, retryBackoff: true },
+  "aidlc.live": { heartbeatSeconds: 30, expireInSeconds: 900 },
   // Agent calls, like aidlc.advance: no time limit.
   "aidlc.figma": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
 };
@@ -234,6 +237,11 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
     running.delete(b);
     await b.stop({ graceful: true, timeout: STOP_GRACE_MS, close: false });
   };
+}
+
+/** Takes no new job of `queue` in this process and waits for its running ones, however long they take. The other queues go on. */
+export async function finishQueue(queue: QueueName): Promise<void> {
+  await Promise.all([...running].map((b) => b.offWork(queue, { wait: true })));
 }
 
 /**

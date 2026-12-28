@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_projects" ADD COLUMN "live_off" jsonb;

@@ -183,7 +183,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const el = await mount(g3());
     // G3's parts load on demand: wait for them as the browser would.
     const ready = await part(el, '[data-slot="g3-ready"]');
-    expect(ready.textContent).toContain("Read from main before the change was added");
+    expect(ready.textContent).toContain("Read from the app's code before the change was added");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
@@ -194,7 +194,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
     const el = await mount(g3());
     const facts = await part(el, '[data-slot="g3-facts"]');
-    for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
+    for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from request #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
   });
   it("a first release has no version to put back, and says so", async () => {
     const el = await mount(g3({ release: { title: "x", users: "y", approval: null, before: null } }));
@@ -363,6 +363,11 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     await act(async () => root!.unmount());
     expect((await part(await mount(g1(), "id"), '[data-slot="decision-tip"]')).textContent).toContain("Pertama kali menyetujui rencana?");
   });
+  it("Q24: a person who may not decide gets no tip that says the run waits for them", async () => {
+    const el = await mount(g2({ blocked: "This needs a Product Owner." }));
+    await part(el, '[data-slot="recommendation"]');
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+  });
   it("Q24: the tip sits in the flow on G1, a question and a parked card too, before what is decided on", async () => {
     for (const p of [g1(), parked(), { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none } as DecisionCardProps]) {
       const el = await mount(p);
@@ -399,7 +404,24 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(meaning.hasAttribute("data-open")).toBe(false);
     expect(both(card(g2({ readOnly: true }))).en).not.toContain("decoration-dashed");
     expect(both(card(g3())).en).not.toContain("decoration-dashed");
-    expect(both(card(parked())).id).toContain("Run ini ");
+    expect(both(card(parked())).id).toContain("Request ini ");
+  });
+  it("the deadline under the title on every card that has one, also for a viewer who may not decide; late says so with an icon, not by colour alone", async () => {
+    const H = 3_600_000, due = { at: Date.now() + 5.5 * H, pauses: Date.now() + 29.5 * H };
+    for (const p of [g1({ due }), g2({ due, readOnly: true }), g2({ due, blocked: "This needs a Product Owner." })]) {
+      const el = await mount(p);
+      const line = await part(el, "[data-slot=decision-due]");
+      expect(line.textContent).toBe("Due in 5 h. After that, the Admins are told too.");
+      expect(line.closest("header")).not.toBeNull();
+      await act(async () => root?.unmount());
+    }
+    const late = await part(await mount(g1({ due: { at: Date.now() - 2.5 * H, pauses: Date.now() + 21.5 * H } })), "[data-slot=decision-due]");
+    expect(late.textContent).toBe("Overdue by 2 h. If it still waits in 21 h, the request is paused.");
+    expect(late.querySelector("svg")).not.toBeNull();
+    await act(async () => root?.unmount());
+    const none = await mount(g3());
+    await part(none, '[data-slot="g3-ready"]');
+    expect(none.querySelector("[data-slot=decision-due]")).toBeNull();
   });
   it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)
@@ -441,14 +463,14 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>How should it go on\?<\/legend>.*type="radio"/s);
     // The title already asks it: the group's legend stays for screen readers only, not shown twice.
     expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
-    for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
+    for (const s of ["Make a new plan", "Try again", "Close the request"]) expect(en).toContain(s);
     expect(id).toContain("Tidak ada yang masuk ke aplikasi; pekerjaannya disimpan.");
     expect(en).toContain("Plan first, then build.");
     for (const s of ["Same plan, tries reset.", "The work ends here."]) expect(en).not.toContain(s);
     expect(both(card(parked({ ways: ["resume", "close"], recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
     // A project that is not live only closes (parkedWays): the card offers no way the server would refuse.
     const closeOnly = both(card(parked({ ways: ["close"], recommendation: { choice: null, because: "personCall" } }))).en;
-    expect(closeOnly).toContain("Close the run");
+    expect(closeOnly).toContain("Close the request");
     for (const s of ["Make a new plan", "Try again"]) expect(closeOnly).not.toContain(s);
   });
 
@@ -526,15 +548,15 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(onDecide).toHaveBeenLastCalledWith({ choice: "resume", reason: "", followed: false });
   });
 
-  it("Close the run confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
+  it("Close the request confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
     const onDecide = vi.fn();
     const el = await mount(parked({ onDecide }));
     await act(async () => el.querySelector<HTMLInputElement>('input[value="close"]')!.click());
     await act(async () => button(el, "Go on with this choice").click());
     expect(onDecide).not.toHaveBeenCalled();
     for (let i = 0; i < 20 && !document.body.textContent?.includes("can't be reopened"); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
-    expect(document.body.textContent).toContain("Nothing from this run goes into the app, and it can't be reopened.");
-    const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the run" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
+    expect(document.body.textContent).toContain("Nothing from this request goes into the app, and it can't be reopened.");
+    const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the request" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
     await act(async () => confirm.click());
     for (let i = 0; i < 10 && !onDecide.mock.calls.length; i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
     expect(onDecide).toHaveBeenCalledWith({ choice: "close", reason: "", followed: false });
@@ -548,6 +570,19 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain("The work you approved goes into the app. No agent runs again.");
     expect(en).not.toContain("Same plan, tries reset.");
     expect(id).not.toMatch(/\{\w+\}/);
+  });
+
+  it("a request a person stopped (PRD 1.34): it goes on where it stopped, no new try and no limits reset, and a press sends the same decision", async () => {
+    const onDecide = vi.fn(), stopped = parked({ goesOn: true, recommendation: null, happened: "Rina stopped this request.", cause: "The work was stopped on purpose; nothing failed. No reason given.", onDecide });
+    const el = await mount(stopped);
+    expect(el.querySelector('[data-slot="parked-facts"]')!.textContent).toBe("Rina stopped this request. The work was stopped on purpose; nothing failed. No reason given. Nothing went into the app; the work is kept.");
+    await act(async () => el.querySelector<HTMLInputElement>('input[value="resume"]')!.click());
+    expect(el.textContent).toContain("Go on where it stopped");
+    expect(el.textContent).toContain("Same plan, same step.");
+    expect(el.textContent).not.toMatch(/Try again|tries reset/);
+    await act(async () => button(el, "Go on with this choice").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "resume", reason: "", followed: false });
+    expect(both(card(stopped)).id).toContain("Lanjutkan dari tempatnya berhenti");
   });
 
   it("parked without a recommendation: nothing is picked, and Go on says why it waits", async () => {

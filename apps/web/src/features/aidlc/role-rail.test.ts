@@ -17,6 +17,11 @@ describe("roleRail", () => {
     ]);
     expect(states(base({ stage: "building", roster: null })).map((s) => s.split(":")[0])).toEqual(["Planner", "Architect", "Designer", "Builder", "Security", "QA"]);
   });
+  it("a role that is turned off says so, apart from one this request does not need", () => {
+    const roster = [{ agent: "Architect", assigned: false, reason: "off" }, { agent: "Designer", assigned: false, reason: "noUiTasks" }, { agent: "Security", assigned: false, reason: "awaitsDiff" }] as RunState["roster"];
+    const rail = roleRail(base({ stage: "building", roster }), null);
+    expect(rail.filter((x) => x.state === "skipped").map((x) => [x.agent, x.off])).toEqual([["Architect", true], ["Designer", undefined], ["Security", undefined]]);
+  });
   it("the stage's core role works when no turn is named; between stages nobody works", () => {
     expect(states(base({ stage: "building" }))).toContain("Builder:now");
     expect(states(base({ stage: "ci" }))).toEqual(expect.arrayContaining(["Builder:done", "QA:next"]));
@@ -35,6 +40,12 @@ describe("roleRail", () => {
     expect(states(base({ stage: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:asking", "QA:next"]));
     // Parked because nobody answered: at the agent that asked, not at the start.
     expect(states(base({ stage: "parked", from: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:stopped"]));
+  });
+  it("the task count is the Software Engineer's: another agent at work shows none", () => {
+    for (const [stage, turn] of [["planning", "Planner"], ["building", "Designer"], ["qa", "QA"]] as const) {
+      const now = roleRail(base({ stage, turn }), { done: 1, total: 3 }).find((x) => x.state === "now");
+      expect(now, turn).toEqual({ agent: turn, state: "now" });
+    }
   });
   it("from the merge on every role that worked is done: test server, G3, release, live, rolled back", () => {
     for (const stage of ["staging", "g3", "releasing", "live", "rolledBack"] as const)

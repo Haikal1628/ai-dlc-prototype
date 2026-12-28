@@ -1,10 +1,10 @@
 import { eventFlows } from "@starterkit/shared/aidlc/event-flows.test-util";
 import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
-import { triage } from "@starterkit/shared/aidlc/run";
+import { triage } from "@starterkit/shared/aidlc/triage";
 import { pushText, takeText } from "@starterkit/shared/aidlc/source-push";
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import { storedText } from "./stored-text";
 import { ruleWords } from "./triage-words";
 
@@ -41,8 +41,10 @@ describe("a run's log in plain words, both languages (B9)", () => {
   });
   it("the agents of a run: names and reasons in the page's language, none said as none", () => {
     expect(storedText(id, "Assigned: System Analyst (full path), Software Engineer (every run). Not assigned: UI/UX Designer (tasks.md has a screen task)."))
-      .toBe("Yang bekerja: Analis Sistem (perubahan besar), Software Engineer (semua run). Tidak diperlukan: Desainer UI/UX (ada layar yang dibuat di rencana).");
-    expect(storedText(en, "Assigned: QA Engineer (every run). Not assigned: none.")).toBe("Working on it: QA Engineer (every run). Not needed: none.");
+      .toBe("Yang bekerja: Analis Sistem (perubahan besar), Software Engineer (semua request). Yang tidak ikut: Desainer UI/UX (ada layar yang dibuat di rencana).");
+    expect(storedText(en, "Assigned: QA Engineer (every run). Not assigned: none.")).toBe("Working on it: QA Engineer (every request). Not working on it: none.");
+    expect(storedText(id, "Assigned: Software Engineer (every run). Not assigned: Solution Architect (role not enabled)."))
+      .toBe("Yang bekerja: Software Engineer (semua request). Yang tidak ikut: Arsitek Solusi (dimatikan).");
     expect(storedText(id, "The light-path change is set aside; the work restarts on the full path. Changed: src/a.ts (1 lines), src/b.ts (12 lines)."))
       .toBe("Perubahan yang sudah dibuat disisihkan; pekerjaan dimulai lagi dengan rencana dulu. Yang sempat diubah: src/a.ts (1 baris), src/b.ts (12 baris).");
   });

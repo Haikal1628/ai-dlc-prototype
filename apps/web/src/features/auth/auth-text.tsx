@@ -36,7 +36,7 @@ export function authErrorText(t: AuthT, e: unknown, flow: "password" | "device" 
     case "invalid_code": return t(flow === "reset" ? "error.link" : "error.code");
     case "unauthenticated": return t(flow === "device" ? "error.device" : "error.expired");
     case "rate_limited": {
-      const wait = /(\d+) (second|minute)/.exec(e.message);
+      const wait = /(\d+) (second|minute)/.exec(e.original);
       return wait ? t(wait[2] === "minute" ? "error.limitedMinutes" : "error.limitedSeconds", { n: wait[1]! }) : t("error.limited");
     }
     case "csrf": case "forbidden": return t("error.reload");

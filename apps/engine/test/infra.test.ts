@@ -180,6 +180,24 @@ describe("deterministic gate", () => {
     write(dir, ".aidlc/runs/2/plan.md", "other run");
     expect((await gate(dir, { role: "planner", runId: 1, cfg, base: base2, killFile: noKill })).ok).toBe(false);
   });
+  test("the System Analyst adds this request's locked tests; one that is there already only a person changes (PRD 7.3)", async () => {
+    const { dir, cfg, base } = await setup("gate-planner-old");
+    const old = "test/acceptance/greet.accept.test.ts", was = readFileSync(path.join(dir, old), "utf8");
+    const planner = (at: string) => gate(dir, { role: "planner", runId: 1, cfg, base: at, from: base, killFile: noKill });
+    for (const change of ["", `${was}// weakened\n`, null]) {
+      if (change === null) rmSync(path.join(dir, old));
+      else write(dir, old, change);
+      expect(await planner(base)).toEqual({ ok: false, reason: `The System Analyst changed a locked acceptance test: ${old}.` });
+      expect(readFileSync(path.join(dir, old), "utf8")).toBe(was);
+    }
+    // Its own it writes again while the plan is being agreed.
+    write(dir, "test/acceptance/run-1.accept.test.ts", "// first");
+    expect((await planner(base)).ok).toBe(true);
+    await apply(dir, "plan");
+    write(dir, "test/acceptance/run-1.accept.test.ts", "// second");
+    expect((await planner(await head(dir))).ok).toBe(true);
+  });
+
   test("CI runs the project's code without the person's home folder (no sign-in files to read)", async () => {
     const { dir, cfg } = await setup("ci-home");
     const probe = { ...cfg, ci: [["bun", "-e", "console.log(JSON.stringify([process.env.HOME ?? '', process.env.USERPROFILE ?? '']))"]] };
@@ -206,6 +224,20 @@ describe("deterministic gate", () => {
     const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
     expect(g.ok).toBe(false);
     if (!g.ok) expect(g.reason).toMatch(/lines/i);
+  });
+  // T1 (update-haikal.md 4.1): run #3 lost a whole screen design of 515 lines to a limit meant for code.
+  test("the run's documents and sketches do not count against the size limit; what is written beside them does", async () => {
+    const { dir, cfg, base } = await setup("gate-size-docs");
+    const long = (n: number, line: string) => Array.from({ length: n }, (_, i) => `${line} ${i}`).join("\n");
+    write(dir, ".aidlc/runs/1/design.md", long(cfg.maxDiffLines, "- screen"));
+    write(dir, ".aidlc/runs/1/sketch.svg", long(cfg.maxDiffLines, "<rect/>"));
+    const drawn = await gate(dir, { role: "designer", runId: 1, cfg, base, killFile: noKill });
+    expect(drawn).toMatchObject({ ok: true, files: [".aidlc/runs/1/design.md", ".aidlc/runs/1/sketch.svg"], lines: 2 * cfg.maxDiffLines });
+    const plan = await setup("gate-size-plan");
+    write(plan.dir, ".aidlc/runs/1/spec.md", long(cfg.maxDiffLines, "- rule"));
+    write(plan.dir, "test/acceptance/run-1.accept.test.ts", long(cfg.maxDiffLines + 1, "// check"));
+    const planned = await gate(plan.dir, { role: "planner", runId: 1, cfg, base: plan.base, killFile: noKill });
+    expect(planned).toMatchObject({ ok: false, reason: `The change has ${cfg.maxDiffLines + 1} lines, over the limit of ${cfg.maxDiffLines}.` });
   });
   test("an agent that committed by itself is refused", async () => {
     const { dir, cfg, base } = await setup("gate-commit");
@@ -234,9 +266,11 @@ describe("child process lines", () => {
   test("onLine gets each stdout line as it comes, the result still holds all of it, a throwing watcher changes nothing", async () => {
     const { sh } = await import("../src/proc");
     const seen: string[] = [];
-    const r = await sh([process.execPath, "-e", "process.stdout.write('a\\r\\nb\\n'); await Bun.sleep(20); process.stdout.write('c')"], process.cwd(), 30_000, undefined, (l) => {
-      seen.push(l);
-      if (l === "a") throw new Error("watcher broke");
+    const r = await sh([process.execPath, "-e", "process.stdout.write('a\\r\\nb\\n'); await Bun.sleep(20); process.stdout.write('c')"], process.cwd(), 30_000, undefined, {
+      onLine: (l) => {
+        seen.push(l);
+        if (l === "a") throw new Error("watcher broke");
+      },
     });
     expect(seen).toEqual(["a", "b", "c"]);
     expect(r.exit).toBe(0);

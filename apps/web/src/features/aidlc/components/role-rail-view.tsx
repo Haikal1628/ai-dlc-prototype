@@ -60,7 +60,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
         const at = r.state === "now" && !still;
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")
           : r.state === "now" ? (r.task != null && r.of != null ? t("work.role.task", { n: r.task, m: r.of }) : t("work.role.now"))
-            : t(`work.role.${r.state}`);
+            : t(`work.role.${r.off ? "off" : r.state}`);
         const name = `${t.actor(r.agent)} · ${words}`;
         const filled = REACHED.has(r.state);
         const pct = r.task != null && r.of ? Math.round(((r.task - 1) / r.of) * 100) : 0;
@@ -77,7 +77,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
               <span aria-hidden="true" data-slot="role-circle"
                 className={cn("relative grid place-items-center rounded-full transition-transform duration-(--dur-fast)", open === r.agent && "scale-108",
                   r.state === "skipped" ? "size-5.5 border-2 border-dashed border-line bg-sheet text-fg-3"
-                    : filled ? cn(r.state === "now" ? "size-8.5" : "size-7", roleFill(r.agent), "text-role-on") : "size-7 bg-card text-fg-3 inset-ring-2 inset-ring-line")}>
+                    : filled ? cn(r.state === "now" ? "size-8.5" : "size-7", roleFill(r.agent)) : "size-7 bg-card text-fg-3 inset-ring-2 inset-ring-line")}>
                 <RoleGlyph agent={r.agent} raised={filled} size={r.state === "skipped" ? 12 : 14} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
                 {r.state === "now" && (
                   <svg data-slot="role-ring" viewBox="0 0 80 80" className="absolute -inset-1.25 size-11 -rotate-90 fill-none stroke-4">

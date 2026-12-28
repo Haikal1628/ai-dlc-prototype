@@ -9,7 +9,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { type ActionInput, validateActionInput, validateConfirmText } from "../lib/action-input";
-import { activeElement, focusBack, returnTarget } from "./focus-return";
+import { focusBack, openerNow, returnTarget } from "./focus-return";
 import { useKitT } from "./kit-words";
 
 type Props = {
@@ -67,13 +67,6 @@ type Props = {
 const FIELD = "grid gap-1.5";
 const LABEL = "text-label text-fg";
 const ERR = "text-body-sm text-down-ink";
-
-/** The element that has focus now; for an item of a (closing) menu, the button that opened the menu. */
-function openerNow(): HTMLElement | null {
-  const e = activeElement();
-  const trigger = e?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
-  return (trigger ? document.getElementById(trigger) : null) ?? e;
-}
 
 /** Risky-action confirmation (spec §7): impact, required reason, audit note, optional ticket, optional typed name. */
 export function ConfirmActionDialog(p: Props) {

@@ -1,5 +1,6 @@
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Stage } from "@starterkit/shared/aidlc/run";
+import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import type { T } from "./i18n";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
@@ -54,7 +55,7 @@ export type ProjectFilter = "all" | "working" | "idle" | "archived";
 type Listed = { name: string; idle: boolean; archived: boolean };
 /**
  * The Projects list (PRD 0.37): the filter and a name search, projects with nothing running last (dimmed on the page),
- * the rest in the order the API gave (by name). At most 50 projects, Home's bound, so it is filtered here.
+ * the rest in the order the API gave (by name). At most 200 projects, Home's bound, so it is filtered here.
  */
 export function projectList<P extends Listed>(projects: readonly P[], filter: ProjectFilter, q: string): P[] {
   const needle = q.trim().toLowerCase();
@@ -97,3 +98,7 @@ export const managesMembers = (can: readonly string[], own = false): boolean => 
 /** The viewer's roles in a project, each word once; a project they reach with no role of their own reads Member. */
 export const yourRoles = (t: T, roles: readonly string[]): string =>
   [...new Set(roles.map((r) => t(`projectRole.${r as ProjectRole}`)))].join(", ") || t("projects.member");
+
+/** Why Delete project can't be pressed: only an Admin may, and a live app the engine runs is turned off and has stopped first. */
+export const deleteBlock = (admin: boolean, app: AidlcProjectDto["liveApp"]) =>
+  !admin ? "projectManage.deleteAdmin" as const : app?.ours && !(app.off && app.check?.why === "off") ? "projectManage.deleteLive" as const : null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, parseEvent, toEvents } from "./events";
-import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, notCheckedOf, qaCriteriaOf, whatToTryOf } from "./evidence";
+import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, notCheckedOf, PROOFS, proofGiven, qaCriteriaOf, whatToTryOf } from "./evidence";
 import { buildReady, ciResult, decideG1, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
 
 // Design's ruling on the QA Evaluator view (gap 1): every "QA verdict" event carries the QA Engineer's goals, not only a
@@ -21,6 +21,16 @@ describe("QA verdict events carry the goals", () => {
     const verdict = r.log.find((e) => e.title === "QA verdict: FAIL");
     expect(verdict?.criteria).toEqual(goals);
     expect(toEvents(r).find((e) => e.title === "QA verdict: FAIL")?.criteria).toEqual(goals);
+  });
+  it("what settled each goal rides along: a test, a picture or reading the code; not said stays not said", () => {
+    const told = PROOFS.map((proof) => ({ ...goals[0]!, proof }));
+    const e = toEvents(qaResult(atQa(), "FAIL", T, M, undefined, undefined, undefined, qaCriteriaOf([...told, ...goals]))).find((x) => x.title === "QA verdict: FAIL")!;
+    expect(parseEvent(JSON.parse(JSON.stringify(e)))?.criteria?.map((c) => c.proof)).toEqual([...PROOFS, undefined]);
+    expect(e.criteria!.at(-1)).toEqual(goals[0]);
+    expect(parseEvent({ ...JSON.parse(JSON.stringify(e)), criteria: [{ ...goals[0], proof: "a feeling" }] })).toBeNull();
+    // A picture nobody took proves nothing.
+    expect(proofGiven([...told, ...goals], 0).map((c) => c.proof)).toEqual(["test", "code", "code", undefined]);
+    expect(proofGiven(told, 2)).toEqual(told);
   });
   it("what QA did not check rides on the verdict too: a list, an empty list (nothing left out), or absent (not told)", () => {
     const say = (left?: string[]) => {

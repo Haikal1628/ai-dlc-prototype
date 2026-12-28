@@ -23,7 +23,7 @@ export function RefreshControl({ interval, onInterval, onRefresh, busy, paused }
     </Button>
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button type="button" variant="ghost" aria-label={k("kit.autoRefreshInterval")} disabled={!!paused} className="h-full w-22 justify-between rounded-l-none border-0 border-l border-line text-body-sm">
-        {paused ? k("kit.paused") : interval === 0 ? k("kit.off") : interval < 60 ? `${interval}s` : `${interval / 60}m`}<Icon data-slot="disclosure-icon" icon={ChevronDownIcon} className="size-3" />
+        {paused ? <span data-slot="refresh-paused">{k("kit.paused")}</span> : interval === 0 ? k("kit.off") : interval < 60 ? `${interval}s` : `${interval / 60}m`}<Icon data-slot="disclosure-icon" icon={ChevronDownIcon} className="size-3" />
       </Button></DropdownMenuTrigger>
       <DropdownMenuContent lang={k.lang} aria-label={k("kit.autoRefreshInterval")} className="w-44">
         <DropdownMenuRadioGroup value={String(interval)} onValueChange={(value) => onInterval(Number(value) as RefreshInterval)}>

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "./settings";
-import { CreateAidlcProjectBody, UpdateAidlcProjectBody } from "../contracts/aidlc";
+import { UpdateAidlcProjectBody } from "../contracts/aidlc";
 
 describe("AI-DLC project settings limits (PRD 12.4 Settings)", () => {
-  it("the SLA default and range; a new project's body leaves the deadline to the organisation's ground rules (Q12)", () => {
+  it("the SLA default and range", () => {
     expect(DEFAULT_SLA_HOURS).toBe(24);
     expect(SLA_RANGE).toEqual({ min: 1, max: 720 });
-    expect(CreateAidlcProjectBody.parse({ name: "A", repoPath: "a" }).slaHours).toBeUndefined();
     expect(UpdateAidlcProjectBody.safeParse({ slaHours: SLA_RANGE.max + 1 }).success).toBe(false);
     expect(UpdateAidlcProjectBody.safeParse({ slaHours: SLA_RANGE.min }).success).toBe(true);
   });

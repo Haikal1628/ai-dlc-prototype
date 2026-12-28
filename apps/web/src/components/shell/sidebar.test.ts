@@ -33,7 +33,7 @@ describe("sidebar (decision 33)", () => {
     const badge = bar.slice(bar.indexOf("export function DecisionBadge"), bar.indexOf("export function ProjectsBadge"));
     expect(badge).not.toContain("CountBadge");
     expect(badge).toContain("bg-brand-accent");
-    expect(badge).toContain('className="sr-only">{t("bar.bellLabel"');
+    expect(badge).toContain('className="sr-only">{waitingText(t, total)}');
   });
   it("Sidebar v4: the floating frame draws the current item as a card with a thin line and the headings in spaced capitals", () => {
     expect(s).toContain('floating ? "bg-card text-fg shadow-xs ring-1 ring-line"');

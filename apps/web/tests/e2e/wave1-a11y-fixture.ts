@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
+import { BUN } from "./helpers";
 
 /** Only the disposable E2E database. A killed process cannot run finally: the next run's reset/beforeAll cleans it.
  * Also a SQL-free CLI for the manual AT script: E2E_DB=... bun .../wave1-a11y-fixture.ts capped|clean.
  */
 export function fixtureSql(statement: string) {
   if (!URL.parse(process.env.E2E_DB ?? "")?.pathname.endsWith("_e2e")) throw new Error("W2-7 fixture requires an isolated _e2e database");
-  execFileSync("bun", ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W27_SQL); await db.close();"], { env: { ...process.env, W27_SQL: statement } });
+  execFileSync(BUN, ["-e", "const db = new Bun.SQL(process.env.E2E_DB); await db.unsafe(process.env.W27_SQL); await db.close();"], { env: { ...process.env, W27_SQL: statement } });
 }
 export const cleanCapped = () => fixtureSql("delete from approval_requests where subject_id like 'w27-%'");
 export function seedCapped() {

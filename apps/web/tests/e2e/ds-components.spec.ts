@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { axeSerious, expectNoHorizontalScroll, settleAnimations } from "./helpers";
+import { axeSerious, expectNoHorizontalScroll, hydrated, settleAnimations } from "./helpers";
 test.use({ storageState: AUTH_STATE, reducedMotion: "reduce" });
 
 test("account belongs to sidebar, route tabs use grey, and time controls are module scoped", async ({ page }) => {
@@ -11,6 +11,7 @@ test("account belongs to sidebar, route tabs use grey, and time controls are mod
   const active = page.getByRole("navigation", { name: "Account", exact: true }).getByRole("link", { name: "Profile" });
   expect(await active.evaluate(el => { const probe = document.createElement("span"); probe.style.backgroundColor = "var(--tray)"; el.appendChild(probe); const matches = getComputedStyle(el).backgroundColor === getComputedStyle(probe).backgroundColor; probe.remove(); return matches; })).toBe(true);
   await page.goto("/users");
+  await hydrated(page);
   await expect(page.getByRole("button", { name: /^Time range:/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh now", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Auto-refresh interval", exact: true }).click();

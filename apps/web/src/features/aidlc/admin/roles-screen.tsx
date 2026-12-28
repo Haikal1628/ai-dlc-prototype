@@ -15,7 +15,7 @@ function Cell({ cell }: { cell: MatrixCell }) {
   const t = useT();
   if (cell === "yes") return <span className="inline-grid size-6 place-items-center rounded-full bg-healthy-soft text-healthy-ink"><Icon icon={CheckIcon} className="size-4" /><span className="sr-only">{t("members.yes")}</span></span>;
   if (cell === "no") return <span className="text-body-sm text-fg-3"><span aria-hidden="true">-</span><span className="sr-only">{t("members.no")}</span></span>;
-  return <span className="text-body-sm text-fg-2">{t(cell === "whenAllowed" ? "admin.roles.whenAllowed" : "admin.roles.ownWhenAllowed")}</span>;
+  return <span className="text-body-sm text-fg-2">{t(`admin.roles.${cell}`)}</span>;
 }
 
 /** One of the two rules under the matrix: a plain card with its icon, no badge. */

@@ -315,7 +315,7 @@ it.each(["queued", "running"] as const)(
         const [job] = await queue.fetch(name, { includeMetadata: true, ignoreStartAfter: true });
         expect(job).toMatchObject({ state: "active", retryCount: attempt, retryLimit: 2, expireInSeconds: 1, data: q.job });
         if (attempt === 2 && state === "running") {
-          child = Bun.spawn(["bun", "test/helpers/mapping-worker.ts", JSON.stringify({ id: job!.id, data: job!.data })], {
+          child = Bun.spawn([process.execPath, "test/helpers/mapping-worker.ts", JSON.stringify({ id: job!.id, data: job!.data })], {
             env: process.env,
             stdout: "ignore",
             stderr: "inherit",

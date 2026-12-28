@@ -718,7 +718,7 @@ describe("stopped by the kill switch", () => {
   });
   test("a program ends at once and gives back what it wrote", async () => {
     const stop = new AbortController(), t = Date.now();
-    const r = await sh([process.execPath, "-e", "console.log('begun'); setTimeout(() => {}, 60_000)"], SCRATCH, 0, undefined, () => stop.abort(), stop.signal);
+    const r = await sh([process.execPath, "-e", "console.log('begun'); setTimeout(() => {}, 60_000)"], SCRATCH, 0, undefined, { onLine: () => stop.abort(), signal: stop.signal });
     expect(r.stdout).toContain("begun");
     expect(r.exit).not.toBe(0);
     expect(Date.now() - t).toBeLessThan(20_000);

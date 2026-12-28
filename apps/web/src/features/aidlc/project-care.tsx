@@ -18,10 +18,12 @@ import { api, errorText } from "@/lib/client/api";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { dialogWords } from "./dialog-words";
 import { useT } from "./i18n/lang";
+import { LiveOffDialog } from "./components/live-off-dialog";
+import { useLiveSwitch } from "./use-aidlc";
 
 const url = (space: string, what: string) => `/api/spaces/${encodeURIComponent(space)}/aidlc/project/${what}`;
 
-export type CareAction = "archive" | "delete";
+export type CareAction = "archive" | "delete" | "liveOff";
 /**
  * Archive project and Delete project, from the ⋯ menu of the project's page (PRD 1.31). Both say what happens first;
  * Delete also asks for the project's name, since its history can't be brought back.
@@ -32,10 +34,12 @@ export function ProjectCareDialog({ space, project, action, onClose }: { space: 
   const router = useRouter();
   const name = project.name;
   const shared = { ...dialogWords(t), open: true, onOpenChange: (o: boolean) => { if (!o) onClose(); }, auditFields: false as const, reasons: [], destructive: true, onCloseAutoFocus: returnToMore };
+  const switchLive = useLiveSwitch(space);
+  if (action === "liveOff") return <LiveOffDialog onClose={onClose} onConfirm={(reason) => switchLive(false, reason)} onCloseAutoFocus={returnToMore} />;
   if (action === "archive") {
     return (
       <LazyConfirmActionDialog {...shared} title={t("projectManage.archiveTitle", { name })} description={t("projectManage.archiveBody")}
-        impact={[t("projectManage.archiveImpact1"), t("projectManage.archiveImpact2"), t("projectManage.archiveImpact3")]} actionLabel={t("projectManage.archive")}
+        impact={[t("projectManage.archiveImpact1"), t("projectManage.archiveImpact2"), t("projectManage.archiveImpact3"), ...(project.liveApp && !project.liveApp.off ? [t("projectManage.archiveImpactLive")] : [])]} actionLabel={t("projectManage.archive")}
         onConfirm={async () => {
           await api<AidlcProjectDto>(url(space, "archive"), { method: "POST", body: JSON.stringify({ archived: true }) });
           toast.success(t("projectManage.archived", { name }));
@@ -45,7 +49,7 @@ export function ProjectCareDialog({ space, project, action, onClose }: { space: 
   }
   return (
     <LazyConfirmActionDialog {...shared} title={t("projectManage.deleteTitle", { name })} description={t("projectManage.deleteBody")} confirmText={name.trim().replace(/\s+/g, " ")}
-      impact={[t("projectManage.deleteImpact1"), t("projectManage.deleteImpact2", { app: BRAND.name }), t(project.setup.sentTo ? "projectManage.deleteImpact3" : "projectManage.deleteImpact3None")]}
+      impact={[t("projectManage.deleteImpact1"), t("projectManage.deleteImpact2", { app: BRAND.name }), ...(project.liveApp ? [t("projectManage.deleteImpactLive")] : []), t(project.setup.sentTo ? "projectManage.deleteImpact3" : "projectManage.deleteImpact3None")]}
       actionLabel={t("projectManage.delete")}
       onConfirm={async (v) => {
         await api(url(space, "delete"), { method: "POST", body: JSON.stringify({ name: v.confirm.trim() }) });

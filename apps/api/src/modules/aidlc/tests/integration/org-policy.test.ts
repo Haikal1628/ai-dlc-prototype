@@ -3,7 +3,7 @@
 // under way (mockup: "Changes apply to new requests"). The numbers reach the engine; extra careful areas add to the
 // repository's list; a trial agent turned off is called in no project.
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { and, asc, eq } from "drizzle-orm";
 import { BUILT_IN_PATHS, ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -199,15 +199,12 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
     expect(actors).toContain("Security");
   });
 
-  it("the organisation's deadline is a new project's default; a project made with its own keeps it, an old one is unchanged", async () => {
+  it("the organisation's deadline is a new project's default; an old one is unchanged", async () => {
     expect((await save({ baseVersion: null, slaHours: 8, extraAreas: [{ name: "Billing", paths: ["billing/"] }] })).status).toBe(200);
     expect((await db.select({ h: aidlcProjects.slaHours }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.h).toBe(24);
-    const repo = `${DIR}/new-${process.pid}-${n++}`;
-    mkdirSync(path.join(SCRATCH, repo), { recursive: true });
-    const base = `/v1/spaces/${f.otherSpaceId}/aidlc/project`;
-    const made = await call("POST", base, { token: f.superadmin, body: { name: "Reports", repoPath: repo } });
+    const made = await call("POST", "/v1/aidlc/projects", { token: admin, body: { name: `Reports ${process.pid}`, location: null } });
     expect(made.status).toBe(201);
-    const body = await json<{ slaHours: number; defaults: { policyVersion: string; highRiskPaths: string[] } }>(made);
+    const { project: body } = await json<{ project: { slaHours: number; defaults: { policyVersion: string; highRiskPaths: string[] } } }>(made);
     expect(body).toMatchObject({ slaHours: 8, defaults: { policyVersion: "org-1" } });
     // The default careful areas a project's Settings shows: the six built-in ones and the Admin's.
     expect(body.defaults.highRiskPaths).toEqual([...BUILT_IN_PATHS, "billing/"]);

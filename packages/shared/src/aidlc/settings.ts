@@ -7,11 +7,13 @@ import type { ConditionalAgent } from "./run";
 export const DEFAULT_SLA_HOURS = 24;
 /**
  * The agents a project turns on for its new runs (owner, 22 Dec 2026; the terminal's `--roles`), in this order; the
- * database's check (`aidlc_projects_agent_roles`) allows the same three. Off until someone who manages the project turns
- * one on, but for the Designer of a new app's project, on from the start (Alvien, 28 Dec 2026; the API's `newAppSettings`).
+ * database's check (`aidlc_projects_agent_roles`) allows the same three. Off until the project's Product Owner or
+ * an Admin turns one on, but for a new app's (`NEW_APP_AGENTS`).
  */
 export const PROJECT_AGENTS = ["Architect", "Designer", "Security"] as const satisfies readonly ConditionalAgent[];
 export type ProjectAgent = (typeof PROJECT_AGENTS)[number];
+/** On from the start in a project that begins without code: its screens are made from nothing (PRD 1.33, Alvien, 28 Dec 2026). */
+export const NEW_APP_AGENTS: readonly ProjectAgent[] = ["Designer"];
 export const SLA_RANGE = { min: 1, max: 720 } as const;
 /** High-risk paths: how many, and how long each. */
 export const PATHS_MAX = 100;

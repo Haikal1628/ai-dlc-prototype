@@ -11,6 +11,8 @@ export type BackendInit = {
   method?: string; body?: BodyInit | null; contentType?: string; token?: string | null; challenge?: string | null;
   /** The browser's request (or a server component's headers): client IP and user agent for the API. */
   req?: { headers: Headers; signal?: AbortSignal };
+  /** A read the page made by itself, with nobody at it: it does not keep the session alive. */
+  unattended?: boolean;
   /**
    * A request's attached file (forward.ts `isUpload` only): the body streams; its checked, encoded name goes in
    * X-Attachment-Name; `over()` true means the stream was cut at 10 MB, not that the API failed.
@@ -51,6 +53,8 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
   // query string is an ordinary JSON call (design ruling on WB 4c D).
   const sse = method === "GET" && (pathname === "/v1/notifications/stream" || (path === pathname && new RegExp("^/v1/spaces/" + id + "/aidlc/stream$").test(pathname)));
   const streaming = sse || download;
+  // A page opens its stream again every few minutes, whoever is there; its other requests tell whether someone is.
+  if (init.unattended || sse) headers.set("X-Unattended", "1");
   const handshake = new AbortController();
   const handshakeTimer = streaming ? setTimeout(() => handshake.abort(), 10_000) : undefined;
   // An upload of 10 MB on a slow line: 5 minutes in all, and the browser going away aborts it (the API removes the part).

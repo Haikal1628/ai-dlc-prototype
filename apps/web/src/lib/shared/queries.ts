@@ -261,12 +261,15 @@ export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "t
   return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : []), ...(p ? [`part:${p}`] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
 };
 /** Q8: the AI-DLC bar's search, runs, projects and people (the palette; text already trimmed and cut). */
+/** Whether the worker runs: asked again by the line on top of every page. */
+export const aidlcWorker = () => ({ key: [...AIDLC_KEY, "worker"] as const, url: "/api/aidlc/worker" });
 export const aidlcSearch = (q: string) => ({ key: [...AIDLC_KEY, "search", q] as const, url: `/api/aidlc/search?q=${encodeURIComponent(q)}` });
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 /** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */
 /** A run's attached files (F-A7), at most 5, for its Files tab. */
 export const aidlcRunAttachments = (space: string, id: string) => ({ key: [...AIDLC_KEY, "attachments", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/attachments` });
 export const aidlcParts = (space: string) => ({ key: [...AIDLC_KEY, "parts", space] as const, url: `${aidlcRoot(space)}/parts` });
+export const aidlcDeployKeys = (space: string) => ({ key: [...AIDLC_KEY, "deploy-keys", space] as const, url: `${aidlcRoot(space)}/project/deploy-keys` });
 export const aidlcPartMatch = (space: string, text: string, part: string | null = null) => ({ key: [...AIDLC_KEY, "parts", space, "match", text, part] as const, url: `${aidlcRoot(space)}/parts/match` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
 export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({

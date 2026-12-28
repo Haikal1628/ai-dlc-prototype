@@ -10,7 +10,7 @@ import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { type Location, problemText, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import type { FigmaChoice } from "@starterkit/shared/aidlc/figma";
-import type { ProjectAgent } from "@starterkit/shared/aidlc/settings";
+import { NEW_APP_AGENTS } from "@starterkit/shared/aidlc/settings";
 import { repoPathProblem } from "./rules";
 
 export { SIGN_IN_OWNER };
@@ -21,20 +21,21 @@ export type Source =
   | { kind: "empty" }
   | { kind: "github"; url: string; owner: string; repo: string; empty: boolean }
   | { kind: "folder"; path: string };
-/** A new app: nothing in it yet, neither here nor at its GitHub address. The one place that decides it. */
-export const isNewApp = (s: Source): s is Extract<Source, { kind: "empty" }> | (Extract<Source, { kind: "github" }> & { empty: true }) => s.kind === "empty" || (s.kind === "github" && s.empty);
+/** Begins without code: started empty, or a GitHub repository with nothing in it yet. */
+export const isNewApp = (s: Source): s is Extract<Source, { kind: "empty" }> | (Extract<Source, { kind: "github" }> & { empty: true }) =>
+  s.kind === "empty" || (s.kind === "github" && s.empty);
 /**
  * What a new app's project starts with (Alvien, 28 Dec 2026): the UI/UX Designer and Figma on. Any other project keeps the
  * settings' own defaults (Figma not asked yet), and whoever manages the project may change them later.
  */
-export const newAppSettings = (s: Source) => (isNewApp(s) ? { agentRoles: ["Designer"] satisfies ProjectAgent[], figma: "on" satisfies FigmaChoice } : {});
+export const newAppSettings = (s: Source) => (isNewApp(s) ? { agentRoles: [...NEW_APP_AGENTS], figma: "on" satisfies FigmaChoice } : {});
 export type Checked = { ok: true; source: Source } | { ok: false; code: "bad_request" | "duplicate"; problem: string };
 /** `git ls-remote` of a GitHub address; `signIn` lets the machine's credential helper answer. */
 export type LsRemote = (url: string, signIn: boolean, deadline?: number) => Promise<{ ok: boolean; out: string }>;
 
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ALLOW_PROTOCOL: "https" };
-/** The settings every git call here runs with: no hooks, no file-system monitor, nothing a repository's config may start. */
-export const SAFE_GIT = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.askPass=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always"];
+/** The settings every git call here runs with: no hooks, no file-system monitor, no signing, nothing a repository's config may start. */
+export const SAFE_GIT = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.askPass=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.file.allow=always"];
 
 export function gitEnv(extra: Record<string, string> = {}): Record<string, string> {
   return { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "", HOME: process.env.HOME ?? process.env.USERPROFILE ?? "", USERPROFILE: process.env.USERPROFILE ?? "", APPDATA: process.env.APPDATA ?? "", LOCALAPPDATA: process.env.LOCALAPPDATA ?? "", ...NO_PROMPT, ...extra };

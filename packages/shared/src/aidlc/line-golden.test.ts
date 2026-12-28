@@ -22,11 +22,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1": {
-    "line": "Waiting on a Product Owner to approve the plan. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to approve the plan. Last event 3 h ago.",
     "card": null
   },
   "needsInput": {
-    "line": "Waiting on a Product Owner to answer the question. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to answer the question. Last event 3 h ago.",
     "card": null
   },
   "building": {
@@ -66,11 +66,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1 escalated": {
-    "line": "Waiting on a Product Owner to approve the plan. Escalated: the Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to approve the plan. Last event 3 h ago.",
     "card": null
   },
   "needsInput escalated": {
-    "line": "Waiting on a Product Owner to answer the question. Escalated: the Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to answer the question. Last event 3 h ago.",
     "card": null
   },
   "building rework": {
@@ -303,6 +303,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
+  },
+  "parked stopped": {
+    "line": "Paused: A person stopped this request. Waiting on a Product Owner. Last event 3 h ago.",
+    "card": {
+      "what": "A person stopped this request.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "person",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "Nothing failed, so no limit was used: the run goes on where it stopped.",
+      "next": "An Owner decides: let it go on where it stopped, or close the run."
+    }
+  },
+  "parked stopped escalated full": {
+    "line": "Paused: A person stopped this request. Waiting on a Product Owner. Last event 3 h ago.",
+    "card": {
+      "what": "A person stopped this request.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "person",
+      "impact": "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "Nothing failed, so no limit was used: the run goes on where it stopped.",
+      "next": "An Owner decides (or, once escalated, the project Admin): let it go on where it stopped, replan, or close the run."
     }
   },
   "parked gate with gate text": {

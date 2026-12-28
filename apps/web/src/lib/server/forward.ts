@@ -103,6 +103,7 @@ export async function forward(req: Request): Promise<Response> {
   const sent = body?.size ? body : null;
   const res = await backend(path, {
     method: req.method, body: sent, contentType: sent ? (req.headers.get("content-type") ?? "application/json") : undefined, token, req,
+    unattended: !mutation && req.headers.get("x-unattended") === "1",
   });
   if (res.status === 401 && token) s.destroy();
   return relay(res);

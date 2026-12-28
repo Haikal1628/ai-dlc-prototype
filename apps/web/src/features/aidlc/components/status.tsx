@@ -38,8 +38,11 @@ export function RiskBadge({ risk }: { risk: Risk }) {
   return <CategoryChip slot={RISK_SLOT[risk]} label={t(`risk.${risk}`)} />;
 }
 
-export type RunSource = "live" | "recorded";
-/** Live or Recorded run (decision 34: no Practice mode): a dot and always visible text (TR rules), what it means as the title and for screen readers. */
+export type RunSource = "live" | "recorded" | "sample";
+/**
+ * Live, Recorded or a sample project's made-up data (decision 34: no Practice mode, so nobody works in a sample; TR-09: it
+ * is never called Live): a dot and always visible text (TR rules), what it means as the title and for screen readers.
+ */
 export function DataSourceLabel({ source, className }: { source: RunSource; className?: string }) {
   const t = useT();
   return (

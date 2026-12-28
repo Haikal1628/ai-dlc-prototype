@@ -159,8 +159,21 @@ describe("ciRounds: the checks as CI ran them, round by round (PRD 12.11, CI ful
     expect(r[0]!.checks[2]!.lines).toEqual(["(pass) a", "(fail) b"]);
     expect(ciRounds([])).toEqual([]);
   });
-  it("names a check by its command: lint, build, tests, the browser check, else the command itself", () => {
-    expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "other"]);
+  it("a round the system stopped, because a check could not run here, ends there: what runs after the resume is a new round", () => {
+    seq = 0;
+    const cmd = (command: string, exit: number) => ev({ actor: "CI", kind: "command", source: "system", command, exit, ms: 100, text: "" });
+    const stop = ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Step could not be finished" });
+    const rounds = (events: Parameters<typeof ciRounds>[0]) => ciRounds(events).map((x) => `${x.n}:${x.result}:${x.checks.map((c) => `${c.kind}${c.exit}`).join(",")}`);
+    expect(rounds([cmd("bun test", 0), cmd("browser check (index.html)", 3), stop])).toEqual(["1:failed:test0,browser3"]);
+    expect(rounds([cmd("bun test", 0), cmd("browser check (index.html)", 3), stop, cmd("bun test", 0), cmd("browser check (index.html)", 0), ev({ actor: "CI", kind: "step", source: "system", title: "CI green" })]))
+      .toEqual(["1:failed:test0,browser3", "2:passed:test0,browser0"]);
+    // A stop outside a round makes none.
+    expect(rounds([stop])).toEqual([]);
+  });
+  it("names a check by its command: lint, build, tests, the browser check, the deploy check, else the command itself", () => {
+    expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "deploy check (bun src/serve.ts)", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "deploy", "other"]);
+    // The engine's own two checks name the project's command: that never makes them a build or a test.
+    expect(["deploy check (bun run build)", "browser check (test/index.html)"].map(checkKind)).toEqual(["deploy", "browser"]);
   });
 });
 

@@ -41,7 +41,7 @@ describe("setupRepo", () => {
     expect(await setupRepo({ kind: "empty" }, { root, slug: "shop", projectId: ID })).toMatchObject({ ok: true });
     expect(run(target(), "branch", "--show-current")).toBe("main");
     expect(log()).toEqual([STARTER_MESSAGE]);
-    expect(settings()).toMatchObject({ builderPaths: ["src/", "test/", "index.html", "package.json", "README.md"], maxDiffLines: 400 });
+    expect(settings()).toMatchObject({ builderPaths: ["src/", "test/", "index.html", "package.json", "README.md", ".gitignore"], maxDiffLines: 400 });
   });
 
   it("a folder: copied with the source as origin; the starter commit reads the repository's own parts and test script", async () => {
@@ -49,7 +49,7 @@ describe("setupRepo", () => {
     expect(await setupRepo({ kind: "folder", path: src }, { root, slug: "shop", projectId: ID })).toMatchObject({ ok: true });
     expect(run(target(), "remote", "get-url", "origin").replaceAll("\\", "/")).toBe(src);
     expect(log()).toEqual([STARTER_MESSAGE, "init"]);
-    expect(settings()).toMatchObject({ ci: [["bun", "test"]], builderPaths: ["package.json", "src/", "test/", "index.html", "README.md"] });
+    expect(settings()).toMatchObject({ ci: [["bun", "test"]], builderPaths: ["package.json", "src/", "test/", "index.html", "README.md", ".gitignore"] });
     // Nothing is pushed: the source has no new commit.
     expect(run(src, "log", "--format=%s", "main")).toBe("init");
   });
