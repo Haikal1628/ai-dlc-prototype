@@ -3,7 +3,8 @@ import path from "node:path";
 import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { repoPathProblem } from "./rules";
 
-const isFolder = (at: string) => statSync(at, { throwIfNoEntry: false })?.isDirectory() ?? false;
+// Caught, not `throwIfNoEntry`: a path below a file still throws ENOTDIR on Linux, and that stopped the start.
+const isFolder = (at: string) => { try { return statSync(at).isDirectory(); } catch { return false; } };
 /**
  * The repositories root as the API and the worker start: a new checkout has none, and "New project" was refused until
  * somebody made it by hand. In production a folder that is not there is only said, since it may be a disk not mounted.
