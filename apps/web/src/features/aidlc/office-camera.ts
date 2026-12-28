@@ -1,5 +1,5 @@
-import { DESKS, FLOOR, TABLE, TABLE_ANGLE, tableSeat } from "./office-layout";
-import type { OfficeScene, OfficeWho } from "./office-model";
+import { DESKS, FLOOR, TABLE, TABLE_ANGLE, WAIT_SHELF, tableSeat } from "./office-layout";
+import type { OfficeWho } from "./office-model";
 import type { Pt } from "./office-walk";
 
 /**
@@ -47,8 +47,17 @@ export function followShot(p: Pt, heading: number): Shot {
   return { pos: [p.x - fx * 2.4, 2.1, p.z - fz * 2.4], look: [p.x + fx * 2, 1, p.z + fz * 2], fov: 40 };
 }
 
-/** The camera the scene asks for when the viewer has chosen nothing: the table on a person's turn, else the top view. */
-export const autoShot = (scene: Pick<OfficeScene, "chair">): Shot => (scene.chair ? tableShot(scene.chair) : OVERVIEW);
+/** The whole round table and everyone at it (§12.12.4, steps 2, 3 and 9), from the top view's side, so the way down is short. */
+export const GATHER: Shot = { pos: [TABLE.x + 4.6, 5.2, TABLE.z + 4.7], look: [TABLE.x, 0.9, TABLE.z], fov: 34 };
+/** The waiting shelf with the run whose decision ran out of time, from inside the room. */
+export const SHELF: Shot = { pos: [WAIT_SHELF.x + 2.2, 2.4, WAIT_SHELF.z - 3.4], look: [WAIT_SHELF.x, 1.05, WAIT_SHELF.z], fov: 34 };
+
+/**
+ * The camera the scene asks for when the viewer has chosen nothing (§12.12.4, §12.12.6): the lit chair once its person sits
+ * in it, the table while people gather there, the waiting shelf, else the top view.
+ */
+export const autoShot = (s: { chair: "owner" | "approver" | null; gathered?: boolean; shelved?: boolean }): Shot =>
+  s.shelved ? SHELF : s.chair ? tableShot(s.chair) : s.gathered ? GATHER : OVERVIEW;
 
 const mix = (a: V3, b: V3, p: number): V3 => [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p, a[2] + (b[2] - a[2]) * p];
 /** Part way (0 to 1) from one shot to another. */
@@ -80,4 +89,15 @@ export function boxOver(p: { x: number; y: number; behind: boolean }, box: { w: 
   if (p.behind) return null;
   const fit = (v: number, size: number, room: number) => Math.max(EDGE, Math.min(v, room - size - EDGE));
   return { x: fit(p.x - box.w / 2, box.w, canvas.w), y: fit(p.y - box.h, box.h, canvas.h) };
+}
+export interface Label { x: number; y: number; w: number; h: number }
+/** Moves a label off the ones already placed: above the one it would cover, or under it where there is no room above. */
+export function clearOf(box: Label, placed: readonly Label[], room: number): Label {
+  let at = box;
+  for (const p of [...placed].sort((a, b) => b.y - a.y)) {
+    if (at.x >= p.x + p.w || at.x + at.w <= p.x || at.y >= p.y + p.h || at.y + at.h <= p.y) continue;
+    const up = p.y - at.h;
+    at = { ...at, y: up >= EDGE ? up : Math.min(p.y + p.h, room - at.h - EDGE) };
+  }
+  return at;
 }

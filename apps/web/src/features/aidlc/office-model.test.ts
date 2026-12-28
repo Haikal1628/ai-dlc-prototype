@@ -77,8 +77,8 @@ describe("officeOf: the storyboard stage from the run's step", () => {
     expect(p.chair).toBe("approver");
     expect(placeOf(p)).toMatchObject({ approver: "table", owner: "out", builder: "table" });
     expect(office("ci", { stopped: true }).chair).toBe("owner");
-    expect(office(null).live).toBe(true);
-    expect(office("g2").live).toBe(false);
+    expect(office(null).release).toBe("live");
+    expect(office("g2").release).toBe("off");
   });
 });
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DESKS, TABLE, TABLE_ANGLE, deskSeat, tableSeat } from "./office-layout";
-import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, boxOver, dashShot, blend, deskShot, easeOf, followShot, tableShot, type Shot } from "./office-camera";
+import { DESKS, TABLE, TABLE_ANGLE, WAIT_SHELF, deskSeat, tableSeat } from "./office-layout";
+import { DASH, GATHER, HEAD_CLEAR, SHELF, OVERVIEW, autoShot, boxOver, clearOf, dashShot, blend, deskShot, easeOf, followShot, tableShot, type Shot } from "./office-camera";
 import type { OfficeScene } from "./office-model";
 
-const scene = (chair: OfficeScene["chair"]) => ({ chair } as OfficeScene);
+const scene = (chair: OfficeScene["chair"]) => ({ chair });
 const dist2 = (s: Shot, x: number, z: number) => Math.hypot(s.pos[0] - x, s.pos[2] - z);
 /** Where the camera looks, as a unit vector on the floor. */
 const dir = (s: Shot) => { const dx = s.look[0] - s.pos[0], dz = s.look[2] - s.pos[2], n = Math.hypot(dx, dz); return [dx / n, dz / n] as const; };
@@ -28,6 +28,20 @@ describe("3D office camera (PRD 12.12.6, 12.12.7)", () => {
         expect(Math.hypot(...e.map((v, i) => v - d[i]! * k)), `${w} in front of ${who}`).toBeGreaterThan(0.75);
       }
     }
+  });
+  it("down to the whole table while people gather, before anyone's chair is framed; to the waiting shelf when time ran out", () => {
+    expect(autoShot({ chair: null, gathered: true })).toEqual(GATHER);
+    expect(autoShot({ chair: "owner", gathered: true })).toEqual(tableShot("owner"));
+    expect(autoShot({ chair: null, gathered: true, shelved: true })).toEqual(SHELF);
+    // Every chair at the table is in the picture, on a window as narrow as 1280 x 800 leaves it.
+    const inView = (s: Shot, x: number, y: number, z: number) => {
+      const f = s.look.map((v, i) => v - s.pos[i]!), n = Math.hypot(...f), F = f.map((v) => v / n), R = [-F[2]!, 0, F[0]!], rn = Math.hypot(...R), Rn = R.map((v) => v / rn);
+      const U = [Rn[1]! * F[2]! - Rn[2]! * F[1]!, Rn[2]! * F[0]! - Rn[0]! * F[2]!, Rn[0]! * F[1]! - Rn[1]! * F[0]!];
+      const d = [x - s.pos[0], y - s.pos[1], z - s.pos[2]], dot = (a: number[]) => a.reduce((k, v, i) => k + v * d[i]!, 0), k = Math.tan((s.fov * Math.PI) / 360) * dot(F);
+      return Math.abs(dot(U)) < k && Math.abs(dot(Rn)) < k * 1.6;
+    };
+    for (const w of Object.keys(TABLE_ANGLE) as (keyof typeof TABLE_ANGLE)[]) { const c = tableSeat(w); expect(inView(GATHER, c.x, 1.7, c.z), w).toBe(true); expect(inView(GATHER, c.x, 0.4, c.z), w).toBe(true); }
+    expect(inView(SHELF, WAIT_SHELF.x - 0.8, 1.2, WAIT_SHELF.z) && inView(SHELF, WAIT_SHELF.x + 0.8, 0.2, WAIT_SHELF.z)).toBe(true);
   });
   it("a desk's POV: at the sitter's head, which is left out of the picture, looking at the monitors in front of them", () => {
     for (const who of Object.keys(DESKS) as (keyof typeof DESKS)[]) {
@@ -70,6 +84,14 @@ describe("3D office camera (PRD 12.12.6, 12.12.7)", () => {
     expect(boxOver({ x: 400, y: 200, behind: true }, box, canvas)).toBeNull();
     // A box wider than the canvas starts at its margin.
     expect(boxOver({ x: 400, y: 200, behind: false }, { w: 900, h: 60 }, canvas)?.x).toBe(8);
+  });
+  it("labels never cover each other: the later one goes above, or under where there is no room above", () => {
+    const said = { x: 100, y: 100, w: 200, h: 40 };
+    expect(clearOf({ x: 150, y: 110, w: 80, h: 30 }, [said], 480)).toEqual({ x: 150, y: 70, w: 80, h: 30 });
+    expect(clearOf({ x: 400, y: 110, w: 80, h: 30 }, [said], 480)).toEqual({ x: 400, y: 110, w: 80, h: 30 });
+    expect(clearOf({ x: 150, y: 20, w: 80, h: 30 }, [{ ...said, y: 10 }], 480).y).toBe(50);
+    // Pushed off one onto the next: clear of both.
+    expect(clearOf({ x: 150, y: 110, w: 80, h: 30 }, [{ ...said, y: 60 }, said], 480).y).toBe(30);
   });
   it("the wall screen's shot: straight in front of it, the whole screen in view", () => {
     const s = dashShot();

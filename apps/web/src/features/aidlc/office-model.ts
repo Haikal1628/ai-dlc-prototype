@@ -1,4 +1,4 @@
-import type { Step, StepKey } from "@starterkit/shared/aidlc/run";
+import type { ParkCause, Step, StepKey } from "@starterkit/shared/aidlc/run";
 import type { Desk, Network } from "./network";
 
 /**
@@ -15,14 +15,18 @@ export type OfficeDoing = "work" | "wait" | "idle";
 export interface OfficeScene {
   stage: OfficeStage; light: boolean;
   who: Record<OfficeWho, { place: OfficePlace; doing: OfficeDoing }>;
-  /** The empty chair lit for the person whose turn it is (§12.12.3). */
+  /** Whose decision the run waits for. */
+  turn: "owner" | "approver" | null;
+  /** The empty chair lit for them (§12.12.3); dark on the waiting shelf. */
   chair: "owner" | "approver" | null;
+  /** A decision's time ran out: the run lies on the waiting shelf, nobody gathers and the chair is dark (§12.12.4). */
+  shelved: boolean;
   /** dim: no one gathered; lit: gathered at a run's start or end; turn: a person decides (yellow). */
   table: "dim" | "lit" | "turn";
   /** The rack's lamp, as the network's gate: checks running, passed (also when a later check sent the work back), or the run sent back by them. */
   ci: "off" | "run" | "pass" | "fail";
-  /** The release lamp beside the wall dashboard (v2 mockup): the change is live. */
-  live: boolean;
+  /** The release lamp beside the wall dashboard (v2 mockup): green once the change is live, red when the release is taken back. */
+  release: "off" | "live" | "back";
   /** The kinds of work on the Software Engineer's desk while it works (pesanan C3), in words; null: none shown. */
   builderLabel?: string | null;
 }
@@ -32,14 +36,25 @@ const STAGE: Record<StepKey, OfficeStage> = { request: "arrival", triage: "gathe
   // The office has no room for the deploy steps yet (kontrak G3): the test server, the release approval and the
   // release itself read as the release stage. Once live, every step is done and so is the office.
   staging: "merge", g3: "merge", live: "merge" };
-/** The stages when everyone on the run sits at the round table (§12.12.3): a run comes in, or a person is needed. */
+/** The stages when everyone on the run sits at the round table (§12.12.3): a run comes in, or a person is needed. A question and
+ * the release approval keep their own stage; the person they wait for gathers everyone too. */
 const GATHERED: readonly OfficeStage[] = ["gather", "planning", "g1", "verified", "g2", "parked"];
+/** The stops where a person's time ran out: the run goes to the waiting shelf (§12.12.4, "G1 timeout"). */
+const TIMED_OUT: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
+
+/** What the steps and the network don't say. */
+export interface OfficeFacts {
+  applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null;
+  parkCause?: ParkCause | null;
+  /** The release is being taken back, or was. */
+  back?: boolean;
+}
 
 /**
  * `applying`: a decision's git effect the worker has yet to apply (the run's `applying`). The decision is taken, so no chair
  * is lit for it: a G1 being locked has no Owner's turn left, and a G2 being merged is the release stage (§12.12.4 no 11).
  */
-export function officeOf(steps: readonly Step[], network: Network, o: { applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } = {}): OfficeScene {
+export function officeOf(steps: readonly Step[], network: Network, o: OfficeFacts = {}): OfficeScene {
   const desks = new Map(network.columns.flat().map((d) => [d.id, d] as const));
   const desk = (id: string): Desk | undefined => desks.get(id);
   const at = steps.find((s) => s.state === "current" || s.state === "stopped");
@@ -47,10 +62,12 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
   const stage: OfficeStage = o.applying === "merge" && at?.state !== "stopped" ? "merge"
     : !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? (network.ended ? "ended" : "parked") : STAGE[at.key];
   const light = steps.find((s) => s.key === "planning")?.state === "skipped";
-  const gathered = GATHERED.includes(stage);
   const waiting = (id: string) => desk(id)?.state === "waiting";
-  const chair: OfficeScene["chair"] = decided || network.ended ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
+  const turn: OfficeScene["turn"] = decided || network.ended ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
     : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : waiting("owner") ? "owner" : waiting("approver") ? "approver" : null;
+
+  const shelved = stage === "parked" && !!o.parkCause && TIMED_OUT.includes(o.parkCause);
+  const chair = shelved ? null : turn, gathered = !shelved && (GATHERED.includes(stage) || !!chair);
 
   const who = {} as OfficeScene["who"];
   for (const id of OFFICE_WHO) {
@@ -69,11 +86,11 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
 
   const gate = desk("ci");
   const ci: OfficeScene["ci"] = stage === "ci" ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
-  return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done", builderLabel: o.builderLabel ?? null };
+  return { stage, light, who, turn, chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off", builderLabel: o.builderLabel ?? null };
 }
 
 /** The office with no run (PRD 0.93): the agents rest at their desks, the Owner and the Approver are out. */
 export function restScene(): OfficeScene {
   const who = Object.fromEntries(OFFICE_WHO.map((w) => [w, { place: w === "owner" || w === "approver" ? "out" : "desk", doing: "idle" }])) as OfficeScene["who"];
-  return { stage: "rest", light: false, who, chair: null, table: "dim", ci: "off", live: false };
+  return { stage: "rest", light: false, who, turn: null, chair: null, shelved: false, table: "dim", ci: "off", release: "off" };
 }

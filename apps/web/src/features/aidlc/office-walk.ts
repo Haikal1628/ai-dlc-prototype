@@ -1,4 +1,4 @@
-import { CONSOLE, CORRIDOR, DESKS, GLASS, TABLE, TABLE_ANGLE, deskSeat, liftSpot, tableSeat } from "./office-layout";
+import { CABINET_STAND, CONSOLE, CORRIDOR, DESKS, GLASS, SHELF_STAND, TABLE, TABLE_ANGLE, WAIT_SHELF, besideDesk, deskSeat, liftSpot, tableSeat } from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
 
 /**
@@ -10,8 +10,9 @@ import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
  */
 export interface Pt { x: number; z: number }
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
-/** `lift`: in the car of the west lift, the only way in and out of floor 14 (§12.12.7a). */
-export type Spot = { kind: "desk"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" } | { kind: "lift" };
+/** `lift`: in the car of the west lift, the only way in and out of floor 14 (§12.12.7a). `beside`: standing at a colleague's
+ * desk to hand something over; `shelf` and `cabinet`: before the waiting shelf and the archive (§12.12.4). */
+export type Spot = { kind: "desk" | "beside"; who: Agent } | { kind: "table"; who: OfficeWho } | { kind: "console" | "shelf" | "cabinet" | "lift" };
 
 /** Walking pace, metres per second. */
 export const PACE = 1.3;
@@ -21,13 +22,30 @@ const AISLE_Z = -2.2, LEFT_X = -4.9, RING = 2.4, CLEAR = 2.15;
 const GAP_X = GLASS.x0 + 0.45;
 /** In front of the glass room's front-left corner (the mockup's h1): a walk that would cut the glass goes by here. */
 const CORNER: Pt = { x: 2.6, z: -0.7 };
+/** From the waiting shelf back into the room, past the round table's chairs. */
+const SHELF_WAY: Pt = { x: 3.05, z: 2.4 };
 const LIFT = liftSpot(0);
 
 export function spotOf(s: Spot): Pt {
   if (s.kind === "desk") return deskSeat(s.who);
   if (s.kind === "table") return tableSeat(s.who);
+  if (s.kind === "beside") return besideDesk(s.who);
   if (s.kind === "console") return { x: CONSOLE.x, z: CONSOLE.z };
+  if (s.kind === "shelf") return { ...SHELF_STAND };
+  if (s.kind === "cabinet") return { ...CABINET_STAND };
   return LIFT.inside;
+}
+/** The places with a chair: whoever is there sits. */
+export const seated = (s: Spot | null): boolean => s?.kind === "desk" || s?.kind === "table";
+const toward = (a: Pt, b: Pt) => Math.atan2(a.x - b.x, a.z - b.z);
+/** Which way someone at a place faces: their desk, the table's middle, the console, the colleague they hand something to. */
+export function facing(s: Spot): number {
+  const at = spotOf(s);
+  if (s.kind === "desk") return DESKS[s.who].ry;
+  if (s.kind === "table") return toward(at, TABLE);
+  if (s.kind === "beside") return toward(at, deskSeat(s.who));
+  if (s.kind === "shelf") return toward(at, WAIT_SHELF);
+  return s.kind === "lift" ? Math.PI : 0;
 }
 
 /** From a place outward to the open floor: the way out of it, the reverse of the way in. */
@@ -35,10 +53,13 @@ function wayOut(s: Spot): Pt[] {
   const at = spotOf(s);
   if (s.kind === "lift") return [at, LIFT.out, ...CORRIDOR];
   if (s.kind === "console") return [at, { x: CONSOLE.x, z: AISLE_Z }];
+  if (s.kind === "shelf") return [at, SHELF_WAY];
+  if (s.kind === "cabinet") return [at, { x: 8.25, z: GLASS.z1 }, CORRIDOR.at(-1)!];
   if (s.kind === "table") {
     const a = TABLE_ANGLE[s.who];
     return [at, { x: TABLE.x + Math.cos(a) * RING, z: TABLE.z + Math.sin(a) * RING }];
   }
+  if (s.kind !== "desk" && s.kind !== "beside") return [at];
   if (DESKS[s.who].ry !== 0) return [at, { x: LEFT_X, z: at.z }];
   const out = [at, { x: at.x, z: AISLE_Z }];
   // Inside the QA glass room: along its back to the gap, then out through it.
@@ -87,6 +108,28 @@ export function route(from: Spot, to: Spot): Pt[] {
   const out = wayOut(from), into = wayOut(to).reverse();
   const pts = [...out, ...across(out.at(-1)!, into[0]!), ...into];
   return pts.filter((p, i) => i === 0 || !same(p, pts[i - 1]!));
+}
+
+/**
+ * Sent somewhere else while still on the way: on along the same route, or back along it (`from`, unless they were turned
+ * round before), until the new way is met; the shorter of the two. Never a straight line across whatever stands between.
+ */
+export function reroute(w: { from?: Spot; to: Spot; path: readonly Pt[]; d: number }, next: Spot): Pt[] {
+  const at = along(w.path, w.d), here = { x: at.x, z: at.z };
+  let i = 1;
+  for (let left = w.d; i < w.path.length - 1; i++) { const l = Math.hypot(w.path[i]!.x - w.path[i - 1]!.x, w.path[i]!.z - w.path[i - 1]!.z); if (left <= l) break; left -= l; }
+  const on = (a: Pt, b: Pt, p: Pt) => segDist(a, b, p) < 1e-3;
+  /** Along `lead` until it meets `way`, then on by that. */
+  const join = (lead: readonly Pt[], way: readonly Pt[]): Pt[] => {
+    for (let k = 0; k < lead.length; k++) {
+      for (let j = way.length - 1; j > 0; j--) if (on(way[j - 1]!, way[j]!, lead[k]!)) return [...lead.slice(0, k + 1), ...way.slice(j)];
+      const b = lead[k + 1];
+      if (b) for (let j = way.length - 1; j >= 0; j--) if (on(lead[k]!, b, way[j]!)) return [...lead.slice(0, k + 1), ...way.slice(j)];
+    }
+    return [...lead, ...way];
+  };
+  const ways = [join([here, ...w.path.slice(i)], route(w.to, next)), ...(w.from ? [join([here, ...w.path.slice(0, i).reverse()], route(w.from, next))] : [])];
+  return ways.sort((a, b) => pathLength(a) - pathLength(b))[0]!.filter((p, k, all) => k === 0 || !same(p, all[k - 1]!));
 }
 
 export function pathLength(p: readonly Pt[]): number {

@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import { isDeployEffect, limits, steps, type RunState } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { builderFields } from "../detail-model";
-import { networkOfRun } from "../network";
 import { stood } from "../run-place";
-import { costBy } from "../office-card";
 import { PICK_START, officeFocus, pickAuto, pickNext, pickOf, pickRun, pickTop, urgentOf } from "../office-focus";
 import { OFFICE_ROLE } from "../office-layout";
 import { restScene } from "../office-model";
@@ -36,7 +34,7 @@ export default function OfficeEntry({ screen, project }: { screen: OfficeScreenS
   // Settled at render: the run on screen stays until the viewer moves it; one that ended hands back to automatic.
   const pick = pickOf(chosen, ids);
   const at = list.find((x) => x.runId === pick.shown) ?? null;
-  const { data: d, words, project: projectName, pending, failed } = useOfficeRun(at);
+  const { data: d, words, log, project: projectName, pending, failed } = useOfficeRun(at);
   // A run that became more urgent: a small notice, never a jump (§12.12.5).
   const urgent = list.find((x) => x.runId === urgentOf(pick, ids));
   const runs: OfficeRuns | undefined = at ? {
@@ -53,9 +51,9 @@ export default function OfficeEntry({ screen, project }: { screen: OfficeScreenS
   const recorded = d.source === "recorded", policy = ruledBy(d.rules), s = steps(stood(run, recorded));
   const go = (query = "") => { screen.close(); router.push(`/aidlc/requests/${encodeURIComponent(at.runId)}${query}`); };
   return (
-    <OfficeLayer {...common} pending={pending} from={{ steps: s, limits: limits(run, policy), net: networkOfRun(run, { recorded, policy }), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
+    <OfficeLayer {...common} pending={pending} from={{ steps: s, limits: limits(run, policy), net: { run, log, mine: false, recorded, policy, newest: log.length > 0 }, applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
-      narration={words.line.text} project={projectName} waiting={d.waitingFor} costs={costBy(run.log)}
+      narration={words.line.text} project={projectName} waiting={d.waitingFor}
       cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0) }}
       onSeeWork={(who) => go(`?work=${OFFICE_ROLE[who]}`)} onOpenDecision={() => go()} />
   );

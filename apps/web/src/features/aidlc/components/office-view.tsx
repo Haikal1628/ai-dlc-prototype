@@ -11,6 +11,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowLeftIcon, ArrowRightIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
 import { usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
+import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { deskRole, type Network } from "../network";
 import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
@@ -19,7 +20,9 @@ import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageTone, stageWord,
 import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE } from "../office-layout";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
+import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
 import { bubbleOf, type Said } from "../office-walk";
+import type { Say } from "../office/crew";
 import type { Office, Pickable } from "../office/office-scene";
 import type { WaitingFor } from "../plain-words";
 import { OfficeStill } from "./office-still";
@@ -36,6 +39,10 @@ const ROLE_DOT: Record<OfficeWho, string> = {
   owner: "bg-fg-3", approver: "bg-fg-3", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
   builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
 };
+/** The folder's label: why the run is paused, the round it was sent back in, or what the QA Engineer found. */
+const TAG: Record<FolderTag["tone"], string> = { wait: "bg-degraded-mark", down: "bg-down-mark", ok: "bg-healthy-mark" };
+/** The checks' rack and the release lamp, when a line of theirs is shown. */
+const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark" };
 /** Both bars: 40 px high, the same corners, one flat surface. */
 const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay";
 /** One line under the title, only for what needs someone or a way back. */
@@ -66,8 +73,10 @@ export interface OfficeRuns {
  * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
  * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, escRef, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
+  /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
+  told?: Told | null;
   /** Each desk's status in words with its counter (network `deskStatus`), for the card and the roster. */
   status?: Partial<Record<OfficeWho, string>>;
   /** The run's network and what each agent has cost, for the card. */
@@ -92,11 +101,17 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
   const dark = useTheme().resolvedTheme === "dark";
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const host = useRef<HTMLDivElement>(null), office = useRef<Office | null>(null);
-  const bubbleEl = useRef<HTMLDivElement>(null), tagEl = useRef<HTMLDivElement>(null);
-  const bubble = bubbleOf(scene, said);
-  const speaker = bubble?.who ?? null;
-  const latest = useRef({ scene, speaker, run, pending });
-  useEffect(() => { latest.current = { scene, speaker, run, pending }; if (!pending) office.current?.show(scene, speaker, run); }, [scene, speaker, run, pending]);
+  const bubbleEl = useRef<HTMLDivElement>(null), tagEl = useRef<HTMLDivElement>(null), folderEl = useRef<HTMLDivElement>(null), tabletEl = useRef<HTMLDivElement>(null);
+  /** Whoever says a line while the folder changes hands: it goes before what is said at the table. */
+  const [handing, setHanding] = useState<Say | null>(null);
+  const talk = bubbleOf(scene, said), speaker = talk?.who ?? null;
+  const line = handing && told?.lines[handing.seq], bubble: Spoken | null = line ? { who: handing.who, text: line, key: `say:${handing.seq}` }
+    : handing ? null : talk ?? (told?.release ? { who: "release", text: told.release.text, key: `release:${told.release.seq}` } : null);
+  const latest = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    latest.current = pending ? null : () => office.current?.show(scene, { run, speaker, story: told?.story, tag: told?.tag });
+    latest.current?.();
+  }, [scene, told, speaker, run, pending]);
   // The first run is here: from then on another one on its way leaves the office on screen.
   const [begun, setBegun] = useState(!pending);
   if (!begun && !pending) setBegun(true);
@@ -165,12 +180,12 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
         onPick: (who) => pick.current(who),
         onFollowStart: () => { setCard(null); setCamera("follow"); },
         onFollowEnd: () => setCamera(null),
+        onSay: setHanding,
       });
-      const now = latest.current;
-      if (!now.pending) office.current.show(now.scene, now.speaker, now.run);
+      latest.current?.();
       return office.current.ready.then(() => { if (on) setLoaded("scene"); });
     }).catch(() => { if (on) setLoaded("failed"); });
-    return () => { on = false; office.current?.dispose(); office.current = null; };
+    return () => { on = false; office.current?.dispose(); office.current = null; setHanding(null); };
   }, [reduced, gl, dark]);
 
   // Draw the wall screen once the scene is up, and again whenever its words change.
@@ -178,7 +193,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
   useEffect(() => { dashRef.current = dash; });
   useEffect(() => { if (live) office.current?.dash(dashRef.current); }, [live, dashKey]);
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
-  useEffect(() => { if (live) office.current?.follow(bubbleEl.current); }, [live]);
+  useEffect(() => { if (live) { office.current?.follow(bubbleEl.current); office.current?.pin(folderEl.current, "folder"); office.current?.pin(tabletEl.current, "tablet"); } }, [live]);
 
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
   const named: Pickable | null = live && !full && !camera ? keyed ?? hover : null;
@@ -216,7 +231,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
           <div data-slot="office-need" className={LINE}>
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-degraded-mark" />
             <span className={onOpenDecision ? undefined : "pr-2"}>{need}</span>
-            {onOpenDecision && <Button type="button" size="sm" onClick={() => onOpenDecision(scene.chair!)}>{t("office.openDecision")}</Button>}
+            {onOpenDecision && <Button type="button" size="sm" onClick={() => onOpenDecision(scene.turn!)}>{t("office.openDecision")}</Button>}
           </div>
         ) : null}
         {runs?.urgent && (
@@ -277,8 +292,22 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
 
       <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible")} />
       {live && (
-        <div ref={bubbleEl} data-slot="office-bubble" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
-          {bubble && !camera && <SpeechBubble key={bubble.key} who={bubble.who} name={deskRole(t, { role: OFFICE_ROLE[bubble.who] })} text={bubble.text} />}
+        <div ref={bubbleEl} data-slot="office-bubble" data-who={bubble?.who} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
+          {bubble && !camera && <SpeechBubble key={bubble.key} dot={dotOf(bubble.who, scene)} name={nameOf(t, bubble.who)} text={bubble.text} />}
+        </div>
+      )}
+      {live && (
+        <div ref={tabletEl} data-slot="office-tablet" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-1">
+          {told?.table && !camera && !full && (
+            <div className="grid max-w-64 gap-0.5 rounded-md bg-card px-3 py-2 shadow-overlay"><span className="text-label text-fg">{told.table.title}</span><span className="line-clamp-4 text-body-sm text-fg-2">{told.table.text}</span></div>
+          )}
+        </div>
+      )}
+      {live && (
+        <div ref={folderEl} data-slot="office-folder" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-1">
+          {told?.tag && !camera && !full && !handing && (
+            <span className="flex max-w-64 items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label text-fg shadow-overlay"><span className={cn("size-2 shrink-0 rounded-full", TAG[told.tag.tone])} />{told.tag.text}</span>
+          )}
         </div>
       )}
       {live && (
@@ -293,7 +322,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
       )}
       {!live && (
         <div className={cn("absolute inset-0 grid place-items-center py-24 pl-16", still ? "pr-88" : "pr-16")}>
-          <OfficeStill scene={scene} className={mode === "loading" ? "opacity-60" : undefined} />
+          <OfficeStill scene={scene} folder={told?.story.folder?.at} className={mode === "loading" ? "opacity-60" : undefined} />
         </div>
       )}
 
@@ -317,7 +346,9 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
             </button>
           );
         })}
-        {bubble && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {deskRole(t, { role: OFFICE_ROLE[bubble.who] })} · {bubble.text}</p>}
+        {told?.table && <p className="m-0 text-body-sm text-fg" data-slot="office-table-words"><span className="font-medium">{told.table.title}</span> · {told.table.text}</p>}
+        {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
+        {talk && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, talk.who)} · {talk.text}</p>}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
       </div>
 
@@ -325,18 +356,25 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, n
         <WhoCard key={card} who={card} detail={officeDetail(t, scene, card, { status: status[card], net, now: narration, cost: costs?.[card] })} onClose={closeCard}
           watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
           onSeeWork={onSeeWork ? () => onSeeWork(card) : undefined}
-          onOpenDecision={scene.chair === card && onOpenDecision ? () => onOpenDecision(card) : undefined} />
+          onOpenDecision={scene.turn === card && onOpenDecision ? () => onOpenDecision(card) : undefined} />
       )}
     </section>
   );
 }
 
+/** Whoever a bubble belongs to: someone in the room, the checks' rack or the release lamp. */
+type Speaker = OfficeWho | "rack" | "release";
+interface Spoken { who: Speaker; text: string; key: string }
+const nameOf = (t: T, who: Speaker): string => who === "rack" ? t("net.role.CI") : who === "release" ? t("office.release") : deskRole(t, { role: OFFICE_ROLE[who] });
+const dotOf = (who: Speaker, scene: OfficeScene): string => who === "rack" ? CI[scene.ci] : who === "release" ? (scene.release === "back" ? "bg-down-mark" : "bg-healthy-mark") : ROLE_DOT[who];
+const folderPlace = (t: T, at: FolderAt): string => isDesk(at) ? t("office.folder.desk", { who: deskRole(t, { role: OFFICE_ROLE[at] }) }) : t(`office.folder.${at}`);
+
 /** The bubble over a speaker's head: their role with its dot, then the line, typed one word after another (CSS only). */
-function SpeechBubble({ who, name, text }: { who: OfficeWho; name: string; text: string }) {
+function SpeechBubble({ dot, name, text }: { dot: string; name: string; text: string }) {
   const words = text.split(/\s+/).filter(Boolean);
   return (
     <div className="grid max-w-64 gap-0.5 rounded-md border border-line bg-card px-3 py-2 shadow-overlay">
-      <span className="flex items-center gap-1.5 text-caption text-fg-2"><span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />{name}</span>
+      <span className="flex items-center gap-1.5 text-caption text-fg-2"><span className={cn("size-2 shrink-0 rounded-full", dot)} />{name}</span>
       <span className="typed-text text-body-sm text-fg">
         {words.map((w, i) => <Fragment key={i}>{i > 0 && " "}<span data-word style={{ "--i": i } as CSSProperties}>{w}</span></Fragment>)}
       </span>

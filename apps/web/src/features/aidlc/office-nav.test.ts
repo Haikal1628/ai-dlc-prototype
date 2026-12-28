@@ -3,7 +3,7 @@ import { getT } from "./i18n";
 import { arrowTo, autoDraw, drawOf, escStep, needOf, readQuality, stageTone, stageWord, writeQuality } from "./office-nav";
 import type { OfficeScene } from "./office-model";
 
-const s = (stage: OfficeScene["stage"], chair: OfficeScene["chair"] = null) => ({ stage, chair });
+const s = (stage: OfficeScene["stage"], turn: OfficeScene["turn"] = null) => ({ stage, turn });
 const en = getT("en"), id = getT("id");
 
 describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {

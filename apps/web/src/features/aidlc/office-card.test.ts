@@ -6,7 +6,7 @@ import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeScene } from "./office-model";
 
 const scene = {
-  chair: "owner",
+  turn: "owner",
   who: { owner: { place: "table", doing: "wait" }, builder: { place: "desk", doing: "work" }, qa: { place: "desk", doing: "idle" } },
 } as unknown as OfficeScene;
 

@@ -4,14 +4,14 @@ import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeDoing, OfficeScene, OfficeWho } from "./office-model";
 import { usdText } from "./usd";
 
-type Scene = Pick<OfficeScene, "who" | "chair">;
+type Scene = Pick<OfficeScene, "who" | "turn">;
 /**
  * What the 3D office says about someone in one line for screen readers and the still view (PRD §12.12.7): the role, the
  * status (the desk's own words with its counter, as the 2D network says it), the run they are on, and for a person whose
  * turn it is, that the decision waits on them. On the canvas, pointing at someone shows the role alone.
  */
 export function officeCard(t: T, scene: Scene, who: OfficeWho, o: { status?: string; run: string }): { title: string; lines: string[] } {
-  const it = scene.who[who], turn = scene.chair === who;
+  const it = scene.who[who], turn = scene.turn === who;
   const status = (!turn && o.status) || `${t(`office.place.${it.place}`)} · ${t(`office.doing.${it.doing}`)}`;
   const onRun = it.place !== "out" && it.doing !== "idle";
   return { title: deskRole(t, { role: OFFICE_ROLE[who] }), lines: [status, ...(onRun ? [o.run] : []), ...(turn ? [t("office.turn")] : [])] };
@@ -43,8 +43,8 @@ export function officeDetail(t: T, scene: Scene, who: OfficeWho, o: { status?: s
     ...(agent(who) && o.cost !== undefined ? [[t("office.cost"), usdText(o.cost)] as [string, string]] : []),
   ];
   // At the table everyone waits; the dot says what their own part of the run is doing, as the words beside it do.
-  const tone = scene.chair === who || ON.includes(desk.state) ? base.tone : "idle";
-  return { ...base, tone, doing: scene.chair === who ? t("office.turn") : doingOf(t, desk, o.net!, o.now, role), rows, work: used && agent(who) };
+  const tone = scene.turn === who || ON.includes(desk.state) ? base.tone : "idle";
+  return { ...base, tone, doing: scene.turn === who ? t("office.turn") : doingOf(t, desk, o.net!, o.now, role), rows, work: used && agent(who) };
 }
 
 function doingOf(t: T, d: Desk, net: Network, now: string, role: (id: string) => string): string {

@@ -333,6 +333,14 @@ function pose0(state: PoseState, t: number, k: number, o: PoseOpts): Joints {
   return J;
 }
 
+/** Part way (0 to 1) from one pose to another: standing up from a chair and sitting down in it. */
+export function blendPose(a: Joints, b: Joints, u: number): Joints {
+  if (u <= 0) return a;
+  if (u >= 1) return b;
+  const mix = (x = 0, y = 0) => x + (y - x) * u, limb = (k: "knee" | "ank" | "el" | "wr") => both(lerp3(a[k][-1], b[k][-1], u), lerp3(a[k][1], b[k][1], u));
+  return { ...b, hipY: mix(a.hipY, b.hipY), knee: limb("knee"), ank: limb("ank"), el: limb("el"), wr: limb("wr"), pitch: mix(a.pitch, b.pitch), yaw: mix(a.yaw, b.yaw), roll: mix(a.roll, b.roll), palm: mix(a.palm, b.palm), toe: undefined };
+}
+
 /** The guard: navy uniform, cap with a badge, a radio on the belt (the mockup's `is`). In the scene, not among the cast. */
 export function makeGuard({ s, M, put, rb }: Kit): Rig {
   const rig = makeRig({ skin: 0x9a6a48, shirt: 0x1f2a44, collar: "shirt", placket: true, long: true, pants: 0x1a2133, shoes: 0x16161a, kind: "loafer", belt: 0x101114, hair: 0x111111, style: "short" });

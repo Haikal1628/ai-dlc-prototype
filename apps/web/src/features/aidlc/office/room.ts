@@ -24,13 +24,16 @@ const DIVIDER: Record<Agent, number> = {
   planner: 0x8a7cf2, architect: 0x2fa3a3, designer: 0xe86fa8, builder: 0x3fae74, qa: 0x4a86e0, security: 0xd2483a,
 };
 export const TOP = 0.955;
+/** The tablet lying on the round table, where the mockup has it: dark at rest, lit while people gather. */
+export const TABLET = { x: TABLE.x + 0.1, z: TABLE.z - 0.7, ry: -0.3 } as const;
 
 export interface Room {
   /** Per frame: scrolling screens, the clock, the rack console while the checks run. */
   tick(t: number): void;
   show(scene: OfficeScene): void;
-  /** The round table's chairs, by whose they are. */
+  /** The round table's chairs, by whose they are, and the ones at the desks: they roll as their sitter gets up (crew.ts). */
   tableChair: Map<OfficeWho, THREE.Group>;
+  deskChair: Map<Agent, THREE.Group>;
   /** The two lifts, the only way in and out (the scene opens them for a rider). */
   lift: Shell["lift"];
   /** Each agent's workstation (desk, screens, chair), for pointing at a desk to inspect it. */
@@ -49,7 +52,7 @@ export function buildRoom(k: Kit): Room {
 
   const shell = buildShell(k);
 
-  // Three pale wooden cabinets on the back wall, with folders and a trailing plant on top, and the whiteboard with notes.
+  // Three pale wooden cabinets on the back wall, with folders (clear of the release lamp) and a trailing plant on top, and the whiteboard with notes.
   {
     const g = G(-1.22, 0, FLOOR.back), box = M(dark ? 0xb08a62 : 0xe2cfb0), front = M(dark ? 0xc49a6e : 0xecdcc0, { roughness: 0.75 }), pull = M(0x2a2c34, { roughness: 0.4 });
     put(g, rb(2.46, 0.72, 0.36, 0.02), box, 0, 2.89, 0.18);
@@ -58,7 +61,7 @@ export function buildRoom(k: Kit): Room {
       put(g, rb(0.76, 0.66, 0.02, 0.01), front, x, 2.89, 0.37);
       put(g, rb(0.016, 0.22, 0.02, 0.006), pull, x + (i === 0 ? 0.3 : -0.3), 2.8, 0.39);
     }
-    [0x3f6fd8, 0xe0a23a, 0x3fae74, 0x8a5bd6].forEach((c, i) => put(g, rb(0.07, 0.3, 0.26, 0.01), M(c, { roughness: 0.7 }), -1 + i * 0.085, 3.4, 0.18));
+    [0x3f6fd8, 0xe0a23a, 0x3fae74, 0x8a5bd6].forEach((c, i) => put(g, rb(0.07, 0.3, 0.26, 0.01), M(c, { roughness: 0.7 }), -0.4 + i * 0.085, 3.4, 0.18));
     put(g, rb(0.22, 0.16, 0.2, 0.03), M(0xf2ede6), 0.85, 3.33, 0.18);
     for (let i = 0; i < 5; i++) put(g, new THREE.IcosahedronGeometry(0.09 - i * 0.008, 0), M(0x4f9a52, { flatShading: true }), 0.85 + (i % 2 ? 0.07 : -0.05), 3.42 - i * 0.13, 0.3 + (i ? 0.06 : 0));
   }
@@ -174,7 +177,7 @@ export function buildRoom(k: Kit): Room {
   const FILM = [0x2c3e6b, 0x6b3c2c, 0x2c6b4a, 0x5a2c6b, 0x8a6a2c];
   const filmMat = new THREE.MeshBasicMaterial({ color: FILM[0], toneMapped: false });
   const filming = new Set<Agent>(), working = new Set<Agent>();
-  const deskGroup = new Map<Agent, THREE.Group>();
+  const deskGroup = new Map<Agent, THREE.Group>(), deskChair = new Map<Agent, THREE.Group>();
   for (const who of Object.keys(DESKS) as Agent[]) {
     const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), kinds = DESK_SCREENS[who], single = kinds.length === 1;
     put(g, rb(1.9, 0.07, 0.85, 0.02), M(P.desk, { roughness: 0.4 }), 0, 0.92, 0);
@@ -195,10 +198,10 @@ export function buildRoom(k: Kit): Room {
     put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
     put(g, rb(0.08, 0.02, 0.12, 0.02), M(0x2a2b30), 0.42, 0.97, 0.14);
     mug(g, 0.75, TOP, 0.2, 0xe8573f);
-    if (who === "designer") plant(g, -0.75, TOP, -0.1, 0.45); else stack(g, -0.7, TOP, 0.15, 2);
+    if (who === "designer") plant(g, -0.75, TOP, -0.1, 0.45); else stack(g, -0.74, TOP, 0.1, 2);
     const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
     glow.position.set(0, 1.4, 0.3); g.add(glow);
-    chair(g, 0, 0.7, 0);
+    deskChair.set(who, chair(g, 0, 0.7, 0));
     desks.set(who, { work, idle, screens, glow, tall });
     deskGroup.set(who, g);
   }
@@ -211,9 +214,13 @@ export function buildRoom(k: Kit): Room {
   put(s, new THREE.CylinderGeometry(TABLE.r + 0.02, TABLE.r + 0.02, 0.03, 48), rim, C[0], 0.87, C[1]);
   put(s, new THREE.CylinderGeometry(0.08, 0.08, 0.84, 12), M(P.metal, { metalness: 0.6 }), C[0], 0.44, C[1]);
   put(s, new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), M(P.metal, { metalness: 0.6 }), C[0], 0.02, C[1]);
-  put(s, rb(0.4, 0.02, 0.3, 0.01), M(0xffffff), C[0] + 0.6, 0.97, C[1] + 0.35, 0, 0.4);
   mug(s, C[0] - 0.65, 0.96, C[1] + 0.25, 0x4a7fd4);
-  put(s, rb(0.34, 0.02, 0.24, 0.01), M(0x2a2b30), C[0] + 0.1, 0.97, C[1] - 0.7, 0, -0.3);
+  // The tablet: its page fills with plain bars while the plan is written (§12.12.4, step 3), never invented words.
+  const tablet = G(TABLET.x, 0.97, TABLET.z, TABLET.ry);
+  put(tablet, rb(0.34, 0.02, 0.24, 0.01), M(0x2a2b30), 0, 0, 0);
+  const page = put(tablet, new THREE.PlaneGeometry(0.31, 0.21), new THREE.MeshBasicMaterial({ color: 0xfbfaf7, toneMapped: false }), 0, 0.0115, 0, -Math.PI / 2);
+  const bars = [0.2, 0.26, 0.23, 0.26, 0.17].map((w, i) => put(tablet, new THREE.PlaneGeometry(w, i ? 0.011 : 0.02), new THREE.MeshBasicMaterial({ color: i ? 0x9aa3b5 : 0x4a5263 }), -0.135 + w / 2, 0.0125, -0.075 + i * 0.036, -Math.PI / 2));
+  let writing: number | null = null;
   lamp(C[0], 2.4, C[1], 0xffd090, 3, 5);
   put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.1, 6), M(0x222222), C[0], 3.9, C[1]);
   put(s, new THREE.ConeGeometry(0.45, 0.3, 32, 1, true), M(0x2a2a30, { side: THREE.DoubleSide }), C[0], 3.25, C[1]);
@@ -262,7 +269,7 @@ export function buildRoom(k: Kit): Room {
     const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), new THREE.MeshBasicMaterial({ map: rackTex, toneMapped: false }));
     sc.position.set(0, 0.2, 0.014); lid.add(sc);
   }
-  const ciLamp = E(0x3a3d46, 4);
+  const ciLamp = E(0x3a3d46, 0);
   put(s, new THREE.SphereGeometry(0.09, 16, 12), ciLamp, RACK.x, 2.16, RACK.z + 0.25);
 
   // The QA glass room, right back, closed on the east: its one way in is the gap at the front left.
@@ -283,18 +290,20 @@ export function buildRoom(k: Kit): Room {
     for (const z of [z0, GLASS.z0 + 0.03]) put(s, rb(0.07, 2.6, 0.07, 0.01), fr, GLASS.x1, 1.3, z);
   }
 
+  const shelfMat = E(0xff9b30, 1.8);
   // Two archive cabinets against the back wall, the waiting shelf in front, plants, and the idle corners.
   {
     const g = G(CABINETS.x, 0, CABINETS.z), steel = M(0xb9bec8, { metalness: 0.3, roughness: 0.5 }), pull = M(0x555555);
     for (let c = 0; c < 2; c++) {
       put(g, rb(0.6, 1.4, 0.6, 0.03), steel, -0.35 + c * 0.65, 0.7, 0);
-      for (let i = 0; i < 3; i++) put(g, rb(0.4, 0.03, 0.03, 0.01), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
+      // The first cabinet's top drawer opens (carried.ts) and has its own.
+      for (let i = 0; i < (c ? 3 : 2); i++) put(g, rb(0.4, 0.03, 0.03, 0.01), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
     }
   }
   {
     const g = G(WAIT_SHELF.x, 0, WAIT_SHELF.z, WAIT_SHELF.ry);
     put(g, rb(1.6, 1.1, 0.45, 0.03), M(P.wood), 0, 0.55, 0);
-    put(g, rb(1.5, 0.05, 0.4, 0.01), E(0xff9b30, 1.8), 0, 1.12, 0);
+    put(g, rb(1.5, 0.05, 0.4, 0.01), shelfMat, 0, 1.12, 0);
     stack(g, -0.4, 1.14, 0, 2);
   }
   for (const [x, z, kk] of [[-7.2, -4.1, 1.1], [-7.5, 2.75, 1], [-10.2, -0.3, 1], [2.2, 4.4, 1], [-1.4, 4.45, 1.1]] as const) plant(s, x, 0, z, kk);
@@ -333,7 +342,7 @@ export function buildRoom(k: Kit): Room {
   };
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
-    tableChair, lift: shell.lift, deskGroup,
+    tableChair, deskChair, lift: shell.lift, deskGroup,
     materials: [...[...desks.values()].flatMap((d) => [...d.work, ...d.idle]), filmMat, signMat],
     film(who, on) {
       if (on === filming.has(who) || working.has(who)) return;
@@ -346,6 +355,9 @@ export function buildRoom(k: Kit): Room {
       for (const sc of scroll) if (sc.on) sc.t.offset.y = (1 - sc.t.repeat.y) - ((t * sc.speed) % (1 - sc.t.repeat.y));
       tickClock();
       corners.tick(t);
+      if (writing !== null) { if (writing < 0) writing = t; bars.forEach((b, i) => { b.visible = page.visible && t - writing! > i * 1.6; }); }
+      // The rack's lamp blinks while the checks run (§12.12.4 "Pola serah terima").
+      ciLamp.emissiveIntensity = ci === "off" || (ci === "run" && Math.floor(t * 3) % 2) ? 0 : 0.7;
       if (filming.size) filmMat.color.setHex(FILM[Math.floor(t / 2.5) % FILM.length]!);
       // While the checks run, the console counts through its rows (a loop: the real duration is not known here).
       drawRack(ci, ci === "run" ? Math.floor((t - ciSince) / 2.5) % 3 : 0);
@@ -363,10 +375,16 @@ export function buildRoom(k: Kit): Room {
         m.emissive.set(lit ? 0xffb040 : 0x000000); m.emissiveIntensity = lit ? 2.4 : 0;
         if (lit) { chairGlow.position.set(g.position.x, 1.4, g.position.z); chairGlow.intensity = dark ? 14 : 9; }
       }
-      if (!scene.chair) chairGlow.intensity = 0;
+      // Time ran out: the light goes from the chair to the waiting shelf (§12.12.4).
+      if (scene.shelved) { chairGlow.position.set(WAIT_SHELF.x, 1.7, WAIT_SHELF.z - 0.7); chairGlow.intensity = dark ? 14 : 9; }
+      else if (!scene.chair) chairGlow.intensity = 0;
+      shelfMat.emissiveIntensity = scene.shelved ? 3.2 : 1.8;
       rim.color.set(scene.table === "dim" ? 0x3a3d46 : 0xffb040);
       rim.emissive.set(scene.table === "dim" ? 0x000000 : 0xffb040);
       rim.emissiveIntensity = scene.table === "turn" ? 1.6 : scene.table === "lit" ? 0.6 : 0;
+      page.visible = scene.table !== "dim";
+      if (scene.stage !== "planning") writing = null; else writing ??= -1;
+      if (writing === null) for (const b of bars) b.visible = page.visible;
       const label = working.has("builder") && scene.builderLabel ? scene.builderLabel : null;
       if (label) drawSign(label);
       sign.visible = !!label;

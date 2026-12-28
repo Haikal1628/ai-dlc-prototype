@@ -1,7 +1,8 @@
 import { cn } from "@starterkit/ui/lib/cn";
 import { useT } from "../i18n/lang";
-import { CONSOLE, CORNERS, DESKS, FLOOR, GLASS, LIFTS, LOBBY, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, tableSeat } from "../office-layout";
+import { CABINETS, CONSOLE, CORNERS, DESKS, FLOOR, GLASS, LIFTS, LOBBY, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, tableSeat } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import { isDesk, type FolderAt } from "../office-story";
 
 /**
  * The office's still version (PRD §12.12.8, FR-UI-22): the same floor and the same people as the 3D scene, drawn flat
@@ -44,7 +45,16 @@ function spot(scene: OfficeScene, who: OfficeWho) {
   return who === "owner" || who === "approver" ? null : deskSeat(who);
 }
 
-export function OfficeStill({ scene, className }: { scene: OfficeScene; className?: string }) {
+/** Where the run's folder lies, as the scene puts it (office/carried.ts). */
+function folderSpot(at: FolderAt): { x: number; z: number } {
+  if (at === "table") return { x: TABLE.x + 0.4, z: TABLE.z - 0.1 };
+  if (at === "rack") return RACK;
+  if (at === "shelf") return WAIT_SHELF;
+  return isDesk(at) ? DESKS[at] : CABINETS;
+}
+
+/** `folder`: where the run's one folder is, when its log says. */
+export function OfficeStill({ scene, folder, className }: { scene: OfficeScene; folder?: FolderAt; className?: string }) {
   const t = useT();
   const floor = pts(OUTLINE.map((p) => [p.x, p.z] as const));
   const wall = (a: { X: number; Y: number }, b: { X: number; Y: number }, h = 60) => `${a.X},${a.Y} ${b.X},${b.Y} ${b.X},${b.Y - h} ${a.X},${a.Y - h}`;
@@ -80,7 +90,8 @@ export function OfficeStill({ scene, className }: { scene: OfficeScene; classNam
       <ellipse cx={iso(TABLE.x, TABLE.z).X} cy={iso(TABLE.x, TABLE.z).Y} rx={TABLE.r * S * 1.2} ry={TABLE.r * S * 0.7} data-slot="office-table" data-table={scene.table}
         className={scene.table === "turn" ? "fill-degraded-mark/40 stroke-degraded-mark" : scene.table === "lit" ? "fill-card stroke-progress-mark" : "fill-card stroke-line"} />
       {lit && <circle cx={iso(lit.x, lit.z).X} cy={iso(lit.x, lit.z).Y} r={11} data-slot="office-chair" className="fill-degraded-mark/50 stroke-degraded-mark" strokeWidth={2} />}
-      {scene.live && <circle cx={iso(-2.45, FLOOR.back).X} cy={iso(-2.45, FLOOR.back).Y - 44} r={5} data-slot="office-live" className="fill-healthy-mark" />}
+      {scene.release !== "off" && <circle cx={iso(-2.45, FLOOR.back).X} cy={iso(-2.45, FLOOR.back).Y - 44} r={5} data-slot="office-live" className={scene.release === "live" ? "fill-healthy-mark" : "fill-down-mark"} />}
+      {folder && <polygon points={turned(folderSpot(folder).x, folderSpot(folder).z, 0.2, 0.26, 0.2)} data-slot="office-folder" data-at={folder} className="fill-progress-mark stroke-card" />}
       {people.map(({ who, at }) => {
         const p = iso(at.x, at.z), working = scene.who[who].doing === "work";
         return (

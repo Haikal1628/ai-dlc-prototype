@@ -8,12 +8,13 @@ import { deskStatus, type Network } from "../network";
 import { costBy } from "../office-card";
 import { networkFrom, recentFrom, type RunNetwork } from "../run-network";
 import { OFFICE_WHO, officeOf, type OfficeScene, type OfficeWho } from "../office-model";
+import { takenBack, tellOf } from "../office-story";
 import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
 import type { OfficeScreenState } from "./office-screen";
 import OfficeView from "./office-view";
 
-type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net" | "escRef">;
+type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net" | "told" | "escRef">;
 
 /**
  * What the office's screen does once open, loaded with the office: it is a dialog, takes the focus, and as the fallback
@@ -63,10 +64,11 @@ export default function OfficeLayer({ screen, from, ...office }: Office & {
   }, [host, mode, close]);
   if (!host) return null;
   if ("scene" in from) return createPortal(<OfficeView scene={from.scene} {...office} escRef={esc} />, host);
-  const net = networkFrom(from.net, from.steps, from.limits);
+  const net = networkFrom(from.net, from.steps, from.limits), own = from.net && "run" in from.net ? from.net : null;
+  const scene = officeOf(from.steps, net, { applying: from.applying, builderLabel: from.builderLabel, parkCause: own?.run.parkCause, back: !!own && takenBack(own.run.log) });
   return createPortal(
-    <OfficeView scene={officeOf(from.steps, net, { applying: from.applying, builderLabel: from.builderLabel })} status={officeStatus(t, net)} net={net} escRef={esc} {...office}
-      costs={office.costs ?? (from.net && "run" in from.net ? costBy(from.net.run.log) : undefined)} said={office.said ?? recentFrom(t, from.net)} />,
+    <OfficeView scene={scene} told={own && tellOf(t, own.run, own.log, net, scene)} status={officeStatus(t, net)} net={net} escRef={esc} {...office}
+      costs={office.costs ?? (own ? costBy(own.run.log) : undefined)} said={office.said ?? recentFrom(t, from.net)} />,
     host,
   );
 }

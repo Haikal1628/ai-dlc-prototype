@@ -11,18 +11,18 @@ import { people, type WaitingFor } from "./plain-words";
 
 /** The dot beside the run's title: someone is at work, a person is needed, it is live, or nothing happens. */
 export type StageTone = "work" | "wait" | "done" | "off";
-type Now = Pick<OfficeScene, "stage" | "chair">;
+type Now = Pick<OfficeScene, "stage" | "turn">;
 export const stageTone = (s: Now): StageTone =>
-  s.stage === "parked" || s.chair ? "wait" : s.stage === "done" ? "done" : s.stage === "ended" || s.stage === "rest" ? "off" : "work";
+  s.stage === "parked" || s.turn ? "wait" : s.stage === "done" ? "done" : s.stage === "ended" || s.stage === "rest" ? "off" : "work";
 /** The run's state in one word. A person's turn is "Waiting" whatever the step; a paused run says so. */
-export const stageWord = (t: T, s: Now): string => t(`office.word.${s.chair && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
+export const stageWord = (t: T, s: Now): string => t(`office.word.${s.turn && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
 
 /** What the run needs a person for, by name where the page knows them ("Waiting for Rina's plan approval"); null: nobody. */
 export function needOf(t: T, s: Now, who: WaitingFor): string | null {
-  if (!s.chair) return null;
+  if (!s.turn) return null;
   const act = t(`office.act.${s.stage === "g1" ? "plan" : s.stage === "g2" ? "final" : s.stage === "parked" ? "decision" : "answer"}`);
   const names = who?.names.length ?? 0;
-  if (!who || (!who.you && !names)) return t("office.need.role", { act, who: deskRole(t, { role: OFFICE_ROLE[s.chair] }) });
+  if (!who || (!who.you && !names)) return t("office.need.role", { act, who: deskRole(t, { role: OFFICE_ROLE[s.turn] }) });
   if (who.you && !names) return t("office.need.you", { act });
   return t(!who.you && names === 1 ? "office.need.one" : "office.need.many", { act, who: people(t, who) });
 }

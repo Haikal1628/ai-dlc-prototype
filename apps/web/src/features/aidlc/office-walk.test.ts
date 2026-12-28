@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CORNERS, DESKS, GLASS, LIFTS, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, frontZ, onFloor, tableSeat } from "./office-layout";
+import { CABINETS, CORNERS, DESKS, GLASS, LIFTS, RACK, TABLE, WAIT_SHELF, deskSeat, floorOutline, frontZ, onFloor, tableSeat } from "./office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
-import { along, bubbleOf, pathLength, route, spotOf, type Pt, type Spot } from "./office-walk";
+import { along, bubbleOf, facing, pathLength, reroute, route, spotOf, type Pt, type Spot } from "./office-walk";
 
 /** Walking between places (PRD §12.12.3, 12.12.4): a pure route over the floor, never through a desk, the table or glass. */
 const AGENTS = OFFICE_WHO.filter((w) => w !== "owner" && w !== "approver") as Exclude<OfficeWho, "owner" | "approver">[];
 const SPOTS: Spot[] = [
   ...AGENTS.map((who) => ({ kind: "desk", who }) as const),
   ...OFFICE_WHO.map((who) => ({ kind: "table", who }) as const),
-  { kind: "console" }, { kind: "lift" },
+  { kind: "console" }, { kind: "lift" }, { kind: "shelf" }, { kind: "cabinet" }, ...AGENTS.map((who) => ({ kind: "beside", who }) as const),
 ];
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
 /** The closest a segment comes to a point. */
@@ -25,6 +25,16 @@ function crossesGlass(a: Pt, b: Pt): boolean {
   return false;
 }
 const seatOf = (s: Spot): Pt | null => s.kind === "table" ? tableSeat(s.who) : null;
+
+/** The piece of furniture a point is in, if any. */
+const BOXES: [string, { x: number; z: number; ry: number }, number, number][] = [
+  ...Object.entries(DESKS).map(([w, d]) => [w, d, 0.95, 0.43] as [string, typeof d, number, number]),
+  ["rack", { ...RACK, ry: 0 }, 0.4, 0.4], ["shelf", WAIT_SHELF, 0.8, 0.25], ["archive", { ...CABINETS, ry: 0 }, 0.65, 0.3],
+];
+const furniture = (p: Pt): string | undefined => BOXES.find(([, c, hw, hd]) => {
+  const dx = p.x - c.x, dz = p.z - c.z, k = Math.cos(c.ry), n = Math.sin(c.ry);
+  return Math.abs(dx * k - dz * n) < hw && Math.abs(dx * n + dz * k) < hd;
+})?.[0];
 
 describe("office routes (PRD §12.12.4)", () => {
   it("start where the walker is and end where they go, for every pair of places", () => {
@@ -50,6 +60,44 @@ describe("office routes (PRD §12.12.4)", () => {
     for (const a of SPOTS) for (const b of SPOTS) {
       const p = route(a, b);
       for (let i = 1; i < p.length; i++) expect(crossesGlass(p[i - 1]!, p[i]!), `${JSON.stringify(a)} -> ${JSON.stringify(b)}`).toBe(false);
+    }
+  });
+
+  it("sent elsewhere on the way: by the way they are on, never across the furniture or the glass, and not much longer than starting there", () => {
+    const bad = new Set<string>();
+    for (const a of SPOTS) for (const b of SPOTS) {
+      const path = route(a, b), l = pathLength(path);
+      if (l < 1) continue;
+      for (const part of [0.15, 0.5, 0.85]) for (const c of [SPOTS[1]!, SPOTS[4]!, SPOTS[9]!, a]) {
+        const p = reroute({ from: a, to: b, path, d: l * part }, c), here = along(path, l * part), end = spotOf(c), all = pathLength(p);
+        const id = `${JSON.stringify(a)} -> ${JSON.stringify(b)} at ${part} to ${JSON.stringify(c)}`;
+        if (Math.hypot(p[0]!.x - here.x, p[0]!.z - here.z) > 1e-6 || Math.hypot(p.at(-1)!.x - end.x, p.at(-1)!.z - end.z) > 1e-6) bad.add(`${id}: wrong ends`);
+        if (all > Math.min(l * part + pathLength(route(a, c)), l * (1 - part) + pathLength(route(b, c))) + 1e-6) bad.add(`${id}: a detour`);
+        for (let i = 1; i < p.length; i++) if (crossesGlass(p[i - 1]!, p[i]!)) bad.add(`${id}: through the glass`);
+        for (let d = 0; d <= all; d += 0.2) { const q = along(p, d); if (furniture(q)) bad.add(`${id}: through ${furniture(q)}`); }
+      }
+    }
+    expect([...bad]).toEqual([]);
+  });
+
+  it("never walk through a desk, the rack, the waiting shelf or the archive", () => {
+    const hits = new Set<string>();
+    for (const a of SPOTS) for (const b of SPOTS) {
+      const p = route(a, b), l = pathLength(p);
+      for (let d = 0; d <= l; d += 0.1) { const name = furniture(along(p, d)); if (name) hits.add(`${JSON.stringify(a)} -> ${JSON.stringify(b)} through ${name}`); }
+    }
+    expect([...hits]).toEqual([]);
+  });
+
+  it("someone handing a folder over stands beside the sitter, clear of their chair, turned to them", () => {
+    for (const who of AGENTS) {
+      const at = spotOf({ kind: "beside", who }), seat = deskSeat(who), ry = facing({ kind: "beside", who });
+      const d = Math.hypot(at.x - seat.x, at.z - seat.z);
+      expect(d).toBeGreaterThan(0.6);
+      expect(d).toBeLessThan(1);
+      expect(at.x - Math.sin(ry) * d).toBeCloseTo(seat.x);
+      expect(at.z - Math.cos(ry) * d).toBeCloseTo(seat.z);
+      expect(onFloor(at, 0.3)).toBe(true);
     }
   });
 
@@ -142,7 +190,7 @@ describe("walking along a route", () => {
 
 describe("the speech bubble (PRD §12.12.3, 12.12.7)", () => {
   const base = (o: Partial<Record<OfficeWho, OfficeScene["who"][OfficeWho]>> = {}): OfficeScene => ({
-    stage: "g1", light: false, chair: "owner", table: "turn", ci: "off", live: false,
+    stage: "g1", light: false, turn: "owner", chair: "owner", shelved: false, table: "turn", ci: "off", release: "off",
     who: Object.fromEntries(OFFICE_WHO.map((w) => [w, o[w] ?? { place: "out", doing: "idle" }])) as OfficeScene["who"],
   });
   it("one bubble: the newest line of the log said by someone at the round table or the checks' console", () => {

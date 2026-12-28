@@ -88,6 +88,10 @@ export const READING_TAKE = { x: 10.62, z: 2.64 } as const;
 export const WAIT_SHELF = { x: 3.6, z: 4.2, ry: Math.PI } as const;
 export const CABINETS = { x: 8.6, z: -4.68 } as const;
 
+/** Where someone stands to put a folder on the shelf or into the first cabinet's top drawer. */
+export const SHELF_STAND = { x: 3.35, z: 3.35 } as const;
+export const CABINET_STAND = { x: 8.25, z: -3.55 } as const;
+
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** Each agent's desk: its centre and which way the sitter faces (ry, radians; 0 faces the back wall). */
 export const DESKS: Record<Agent, { x: number; z: number; ry: number }> = {
@@ -99,6 +103,11 @@ export const DESKS: Record<Agent, { x: number; z: number; ry: number }> = {
 export function deskSeat(who: Agent): { x: number; z: number } {
   const d = DESKS[who];
   return { x: d.x + Math.sin(d.ry) * 0.68, z: d.z + Math.cos(d.ry) * 0.68 };
+}
+/** Where a colleague stands to hand something over: beside the sitter, clear of their chair, on the side the desk is open. */
+export function besideDesk(who: Agent): { x: number; z: number } {
+  const d = DESKS[who], s = Math.sin(d.ry), c = Math.cos(d.ry), [x, z] = d.ry === 0 ? [-0.65, 1.05] : [0.6, 1.3];
+  return { x: d.x + x * c + z * s, z: d.z - x * s + z * c };
 }
 /**
  * Each one's chair around the round table (angle in radians, 0 = +x). The mockup's four (Owner 3.55, System Analyst 4.35,
