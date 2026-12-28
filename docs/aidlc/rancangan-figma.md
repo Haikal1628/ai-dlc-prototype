@@ -55,3 +55,5 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 ## Diputuskan
 
 Akun Figma tim yang sudah login di laptop ini dipakai selama PoC (Alvien, 23 Des 2026).
+
+Satu uji nyata langkah 2 diizinkan (Alvien, 28 Des 2026: "boleh, jalankan uji nyatanya setelah langkah 1 lulus tes"): satu file Figma baru di akun Figma tim, berisi design system kecil dan satu layar dari TRIAL1. Uji berikutnya perlu izin baru.
