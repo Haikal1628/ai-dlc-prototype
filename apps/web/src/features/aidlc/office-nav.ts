@@ -2,7 +2,7 @@ import type { T } from "./i18n";
 import { deskRole } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeScene } from "./office-model";
-import { people, type WaitingFor } from "./plain-words";
+import { people, type WaitingFor } from "./who-words";
 
 /**
  * The 3D office's clean navigation (PRD §12.12.7, 1.06, Q46 and Q49): what the two bars, the one line for a person and Esc

@@ -6,7 +6,7 @@ import { titleWords } from "./localize";
 import type { Network } from "./network";
 import { OFFICE_ROLE } from "./office-layout";
 import type { OfficeScene, OfficeWho } from "./office-model";
-import { causeWords } from "./plain-words";
+import { causeWords } from "./who-words";
 import { ruleWords } from "./triage-words";
 
 /**

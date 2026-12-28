@@ -10,7 +10,7 @@ import { aidlcEvents, aidlcProject, aidlcRun } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { runWords } from "./localize";
 import type { FocusRun } from "./office-focus";
-import { eventPages } from "./use-run-events";
+import { eventPages } from "./event-pages";
 
 /**
  * The run's log, as the run page reads it and under its keys (use-run-events.ts): the office carries the run's folder by it

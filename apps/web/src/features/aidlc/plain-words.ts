@@ -1,27 +1,16 @@
 import type { AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { plainLine, type PlainCare, type PlainLine, type PlainStepKey, type PlainStepState } from "@starterkit/shared/aidlc/plain";
-import type { ParkCause, RunState } from "@starterkit/shared/aidlc/run";
+import type { RunState } from "@starterkit/shared/aidlc/run";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import type { T } from "./i18n";
+import { causeWords, people, type WaitingFor } from "./who-words";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman": the status sentence and the six-step label a first-time reader understands,
  * worded from the shared codes (`aidlc/plain.ts`). People are named; agents and gates are not.
  */
-export type WaitingFor = { you: boolean; names: readonly string[] } | null;
-
-/**
- * Who, one wording everywhere (design, approving `waitingFor`): "Dimas", "Dimas or Sari", "Dimas, Sari or 2 others";
- * the caller first as "you"; "someone" when nobody is named.
- */
-export function people(t: T, who: WaitingFor): string {
-  const all = [...(who?.you ? [t("plain.you")] : []), ...(who?.names ?? [])];
-  if (!all.length) return t("plain.someone");
-  if (all.length === 1) return all[0]!;
-  if (all.length === 2) return t("plain.or", { list: all[0]!, last: all[1]! });
-  const rest = all.length - 2;
-  return t("plain.or", { list: `${all[0]}, ${all[1]}`, last: t(rest === 1 ? "plain.oneOther" : "plain.others", { n: rest }) });
-}
+export { causeWords };
+export type { WaitingFor };
 
 /** A queued request's turn (Q53, PRD 1.08 and 1.10): the request ahead by number, or its place in line for the whole app. */
 export function turnWords(t: T, turn: { run: number; whole: boolean; next: boolean }, part: { name: string | null } | null): string {
@@ -32,8 +21,6 @@ export function turnWords(t: T, turn: { run: number; whole: boolean; next: boole
 /** Where a request row is now, in one sentence: its turn while it waits for one, else the plain line of its state. */
 export const whereWords = (t: T, r: Pick<AidlcRequestRowDto, "run" | "turn" | "part" | "waitingFor" | "decidedBy">): string =>
   r.turn ? turnWords(t, r.turn, r.part) : plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy);
-
-export const causeWords = (t: T, cause: ParkCause): string => t(`plain.cause.${cause}`);
 
 export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy: string | null): string {
   switch (line.kind) {

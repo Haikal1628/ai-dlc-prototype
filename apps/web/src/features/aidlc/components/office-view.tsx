@@ -25,7 +25,7 @@ import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-stor
 import { bubbleOf, type Said } from "../office-walk";
 import type { Say } from "../office/crew";
 import type { Office, Pickable } from "../office/office-scene";
-import type { WaitingFor } from "../plain-words";
+import type { WaitingFor } from "../who-words";
 import { OfficeStill } from "./office-still";
 
 /** What the stage area shows: the scene, or the still picture with why (reduced motion, no WebGL, a failed load). */
@@ -135,6 +135,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   /** Which idle agents are at a corner or on a stroll now, and whoever was dragged although they have work: said for a moment. */
   const [away, setAway] = useState<Partial<Record<Agent, Corner | "stroll">>>({});
   const [busy, setBusy] = useState<Agent | null>(null);
+  /** What came of the last "Send to", for a screen reader: the walk itself is only seen. */
+  const [sentTo, setSentTo] = useState("");
   useEffect(() => {
     if (!busy) return;
     const id = setTimeout(() => setBusy(null), DUR.flash * 1000);
@@ -152,7 +154,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
     opener.current = null;
     if (to?.isConnected) to.focus();
   };
-  const closeCard = () => { if (camera) toOffice(); setCard(null); refocus(); };
+  const closeCard = () => { if (camera) toOffice(); setCard(null); setSentTo(""); refocus(); };
   const choose = (w: Pickable | null) => {
     if (full) return;
     if (!w) { if (card && !camera) closeCard(); return; }
@@ -233,7 +235,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         <h3 id="office-stage">{t(`office.stage.${scene.stage}`)}</h3>
         <p aria-live="polite">{t("net.now")} · {narration}</p>
       </div>
-      <p role="status" className="sr-only">{full ? t("office.full.on") : ""}</p>
+      <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
 
       <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", hidden)}>
         <div data-slot="office-title" className={cn(BAR, "max-w-full pr-3")}>
@@ -378,7 +380,11 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
           watching={camera === "desk"} onWatch={live && isAgent(card) && scene.who[card].place === "desk" && !away[card] ? () => (camera === "desk" ? toOffice() : watch(card)) : undefined}
           send={idle ? {
             root, open: menu === "send", onOpen: (on) => setMenu(on ? "send" : null), away: away[idle] ?? null,
-            places: () => office.current?.places(idle) ?? null, to: (place) => { if (!office.current?.send(idle, place)) setBusy(idle); },
+            places: () => office.current?.places(idle) ?? null, to: (place) => {
+              const went = office.current?.send(idle, place);
+              if (!went) setBusy(idle);
+              setSentTo(`${nameOf(t, idle)}: ${!went ? t("office.busy") : place ? t("office.break", { place: t(`office.spot.${place}`).toLowerCase() }) : t("office.spot.desk")}`);
+            },
           } : undefined}
           onSeeWork={onSeeWork ? () => onSeeWork(card) : undefined}
           onOpenDecision={scene.turn === card && onOpenDecision ? () => onOpenDecision(card) : undefined} />
@@ -447,7 +453,10 @@ interface SendTo {
   places: () => Record<Corner, PlaceState> | null;
   to: (place: Corner | null) => void;
 }
-/** The same as dragging them there, for the keyboard (§12.12.7a). */
+/**
+ * The same as dragging them there, and the only way without a mouse (§12.12.7a). A place that is taken stays in the arrow
+ * keys' round, so its reason is read out; choosing it does nothing.
+ */
 function SendMenu({ root, open, onOpen, away, places, to }: SendTo) {
   const t = useT();
   const [at, setAt] = useState<Record<Corner, PlaceState> | null>(null);
@@ -457,7 +466,7 @@ function SendMenu({ root, open, onOpen, away, places, to }: SendTo) {
       <DropdownMenuContent container={root} align="start" side="top" className="w-56">
         {PLACES.map((p) => {
           const why = !at ? t("office.busy") : p === away ? t("office.spot.here") : at[p] === "open" ? null : t(`office.spot.${at[p]}`);
-          return <DropdownMenuItem key={p} disabled={!!why} onSelect={() => to(p)}>{t(`office.spot.${p}`)}{why && <span className="ml-auto text-fg-3">{why}</span>}</DropdownMenuItem>;
+          return <DropdownMenuItem key={p} aria-disabled={!!why || undefined} className={why ? "text-fg-3" : undefined} onSelect={(e) => { if (why) e.preventDefault(); else to(p); }}>{t(`office.spot.${p}`)}{why && <span className="ml-auto text-fg-3">{why}</span>}</DropdownMenuItem>;
         })}
         {away && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => to(null)}>{t("office.spot.desk")}</DropdownMenuItem></>}
       </DropdownMenuContent>

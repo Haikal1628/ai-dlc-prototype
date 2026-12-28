@@ -1,5 +1,5 @@
 import type { HomeSummary } from "@starterkit/shared/aidlc/home";
-import { PLAIN_STEPS } from "@starterkit/shared/aidlc/plain";
+import type { PlainStepKey } from "@starterkit/shared/aidlc/plain";
 import type { T } from "./i18n";
 import type { OfficeScene } from "./office-model";
 import { usdText } from "./run-page";
@@ -21,6 +21,9 @@ export interface Dash {
   line: string;
   cost: string;
 }
+
+/** PLAIN_STEPS, held equal by the test: importing the list would pull the page's plain words into the office's own file (bundle budget). */
+export const DASH_STEPS = ["request", "plan", "planApproval", "build", "finalApproval", "added"] as const satisfies readonly PlainStepKey[];
 
 type Stage = OfficeScene["stage"];
 const STEP: Record<Stage, number | null> = {
@@ -49,7 +52,7 @@ export function dashOf(t: T, home: DashHome | null, run: { title: string; projec
   return {
     title: t("office.dash.title"), sub: run.project, tiles, note: home ? null : t("office.dash.none"),
     request: run.title, project: run.project,
-    steps: PLAIN_STEPS.map((s) => t(`plain.step.${s}`)),
+    steps: DASH_STEPS.map((s) => t(`plain.step.${s}`)),
     step: STEP[run.stage], line: t(`office.dash.line.${LINE[run.stage] as "working"}`),
     cost: t("office.dash.cost", { cost: usdText(run.cost.spentUsd) }),
   };
