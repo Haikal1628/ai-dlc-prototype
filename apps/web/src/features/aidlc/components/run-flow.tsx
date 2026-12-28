@@ -25,7 +25,7 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, frame, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, frame, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null, waiting }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run its network is read from once drawn (or a ready network); without it, what the steps and limits alone say. */
@@ -43,6 +43,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   applying?: "start" | "rebase" | "lock" | "merge" | null;
   /** The kinds of work on the Software Engineer's desk in the 3D office (pesanan C3), in words. */
   builderLabel?: string | null;
+  /** Who decides now: the 3D office names them. */
+  waiting?: { you: boolean; names: readonly string[] } | null;
   /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
   stepper?: ReactNode;
   /** The run page (run-rapi): its card, with the path, Stepper | Network and View in 3D in the card's head. */
@@ -69,7 +71,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
     <>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
       {screen.host && <OfficeLayer screen={screen} from={{ steps, limits, net: network, applying, builderLabel }} narration={nowText} said={details}
-        onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
+        onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost} waiting={waiting}
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />

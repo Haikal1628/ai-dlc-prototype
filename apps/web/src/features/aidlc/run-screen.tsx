@@ -364,7 +364,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         // A recorded run whose log does not say where it ended: no drawing may claim a step.
         ? <Panel title={t("run.flow")} tabs={tabs} size="roomy"><EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /></Panel>
         : <RunFlow frame={(tools, body) => <Panel title={t("run.flow")} tabs={tabs} actions={tools} size="roomy" legendAt="foot" legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>{body}</Panel>} title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
+          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} people={people} waiting={d.waitingFor} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">

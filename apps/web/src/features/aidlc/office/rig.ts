@@ -55,7 +55,7 @@ function tubeGeo(pts: V3[], r0: number, r1: number, a: number, b: number) {
   return { geo, e0: path.getPoint(0), e1: path.getPoint(1) };
 }
 
-export interface Rig { g: THREE.Group; head: THREE.Group; apply(J: Joints): void; hand: THREE.Group; handL: THREE.Group }
+export interface Rig { g: THREE.Group; head: THREE.Group; neck: THREE.Object3D; apply(J: Joints): void; hand: THREE.Group; handL: THREE.Group }
 
 export function makeRig(o: Look): Rig {
   const g = new THREE.Group(), body = new THREE.Group();
@@ -70,7 +70,7 @@ export function makeRig(o: Look): Rig {
   const lathe = (prof: [number, number][], m: THREE.MeshStandardMaterial, y: number, sz: number) => mesh(body, new THREE.LatheGeometry(prof.map(([r, yy]) => new THREE.Vector2(r, yy)), 48), m, 0, y, 0, 1, 1, sz);
   lathe([[0, -0.07], [0.17, -0.07], [0.225, -0.01], [0.24, 0.14], [0, 0.16]], pants, -0.04, 0.62);
   lathe([[0, 0], [0.255, 0], [0.265, 0.12], [0.255, 0.3], [0.27, 0.48], [0.29, 0.6], [0.24, 0.7], [0.11, 0.76], [0, 0.77]], shirt, 0.06, 0.7);
-  mesh(body, cylG(0.075, 0.085, 0.2), skin, 0, 0.84, 0.01);
+  const neck = mesh(body, cylG(0.075, 0.085, 0.2), skin, 0, 0.84, 0.01);
   const dark = F(shade(o.shirt, 0.82));
   if (o.collar === "shirt" || o.collar === "polo") {
     mesh(body, cylG(0.098, 0.11, 0.06), shirt, 0, 0.8, 0);
@@ -120,6 +120,9 @@ export function makeRig(o: Look): Rig {
   else {
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(head, new THREE.SphereGeometry(0.09, 20, 16), hair, Math.cos(a) * 0.15, 0.16 + (i % 2) * 0.04, Math.sin(a) * 0.12 + 0.03); }
     mesh(head, new THREE.SphereGeometry(0.13, 24, 18), hair, 0, 0.22, 0.03);
+    // The back of the head, which the table's camera looks at.
+    mesh(head, new THREE.SphereGeometry(0.218, 32, 24), hair, 0, 0.06, 0.045, 1, 0.85, 1.02);
+    for (let i = 0; i < 5; i++) { const a = (0.14 + i * 0.18) * Math.PI; mesh(head, new THREE.SphereGeometry(0.075, 20, 16), hair, Math.cos(a) * 0.17, 0.02 - (i % 2) * 0.03, Math.sin(a) * 0.17 + 0.03); }
   }
   if (o.glasses) {
     const gm = F(o.glasses);
@@ -198,7 +201,7 @@ export function makeRig(o: Look): Rig {
     const bw = J.brow ?? 0;
     for (const [b, sd] of brows) { b.position.y = 0.09 + Math.max(0, bw) * 0.018 + Math.min(0, bw) * 0.008; b.rotation.z = sd * (-0.12 + Math.min(0, bw) * 0.35 - Math.max(0, bw) * 0.1); b.position.x = sd * (0.075 + Math.min(0, bw) * 0.008); }
   }
-  return { g, head, apply, hand: hands[1], handL: hands[-1] };
+  return { g, head, neck, apply, hand: hands[1], handL: hands[-1] };
 }
 
 // Poses: forward is −z; t in seconds; k a per-character offset, so no two move in step.

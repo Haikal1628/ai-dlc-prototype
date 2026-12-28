@@ -54,6 +54,32 @@ describe("OfficeView: the words outside the canvas", () => {
     expect(en).toContain('data-slot="office-still"');
     expect(en).not.toMatch(/class="[^"]*\b(badge|chip)\b/);
   });
+  it("two bars and nothing else over the room: the run with its state in one word, and the way to the next one", () => {
+    const runs = { at: 1, total: 3, next: none, others: [{ runId: "b", name: "#2 Export" }, { runId: "c", name: "#3 Login" }], pick: none, auto: null, urgent: null };
+    const { en, id } = both(h(OfficeView, { scene: scene("building"), narration: "Building.", title: "Add a due date", runs, onClose: none }));
+    const slots = (s: string) => [...s.matchAll(/data-slot="(office-(?:title|tools|need|urgent|following|dash-back|card|next-run|more|full))"/g)].map((m) => m[1]);
+    expect(slots(en)).toEqual(["office-title", "office-tools", "office-next-run", "office-more"]);
+    expect(en).toMatch(/>Add a due date<\/span><span[^>]*>Building<\/span>/);
+    expect(id).toMatch(/>Add a due date<\/span><span[^>]*>Membangun<\/span>/);
+    expect(en).toContain("1 of 3");
+    // Full view belongs to the 3D scene; the still picture has nothing to clear away.
+    expect(en).not.toContain("office-full");
+  });
+  it("only a person's turn adds a line: whose approval it waits for, with the way to decide", () => {
+    const wait = (waiting: { you: boolean; names: string[] } | null, open = true) =>
+      both(h(OfficeView, { scene: scene("g1"), narration: "", title: "Add a due date", waiting, onOpenDecision: open ? none : undefined, onClose: none }));
+    expect(wait({ you: false, names: ["Rina"] }).en).toContain("Waiting for Rina&#x27;s plan approval");
+    expect(wait({ you: false, names: ["Rina"] }).id).toContain("Menunggu persetujuan rencana Rina");
+    expect(wait({ you: true, names: [] }).en).toContain("Waiting for your plan approval");
+    expect(wait(null).en).toMatch(/data-slot="office-need"[\s\S]*>Open decision<\/button>/);
+    expect(wait(null, false).en).not.toContain("Open decision");
+  });
+  it("one tab stop for the people, the rest by the arrow keys", () => {
+    const { en } = both(h(OfficeView, { scene: scene("g1"), narration: "", onClose: none }));
+    const people = [...en.matchAll(/<button[^>]*data-who="[^"]+"[^>]*>/g)].map((m) => m[0]);
+    expect(people.length).toBeGreaterThan(3);
+    expect(people.filter((b) => b.includes('tabindex="0"'))).toHaveLength(1);
+  });
 });
 
 describe("RunFlow: View in 3D", () => {

@@ -1,0 +1,68 @@
+import type { T } from "./i18n";
+import { deskRole } from "./network";
+import { OFFICE_ROLE } from "./office-layout";
+import type { OfficeScene } from "./office-model";
+import { people, type WaitingFor } from "./plain-words";
+
+/**
+ * The 3D office's clean navigation (PRD §12.12.7, 1.06, Q46 and Q49): what the two bars, the one line for a person and Esc
+ * say and do. Pure, so the rules are tested without a canvas; components/office-view.tsx draws them.
+ */
+
+/** The dot beside the run's title: someone is at work, a person is needed, it is live, or nothing happens. */
+export type StageTone = "work" | "wait" | "done" | "off";
+type Now = Pick<OfficeScene, "stage" | "chair">;
+export const stageTone = (s: Now): StageTone =>
+  s.stage === "parked" || s.chair ? "wait" : s.stage === "done" ? "done" : s.stage === "ended" || s.stage === "rest" ? "off" : "work";
+/** The run's state in one word. A person's turn is "Waiting" whatever the step; a paused run says so. */
+export const stageWord = (t: T, s: Now): string => t(`office.word.${s.chair && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
+
+/** What the run needs a person for, by name where the page knows them ("Waiting for Rina's plan approval"); null: nobody. */
+export function needOf(t: T, s: Now, who: WaitingFor): string | null {
+  if (!s.chair) return null;
+  const act = t(`office.act.${s.stage === "g1" ? "plan" : s.stage === "g2" ? "final" : s.stage === "parked" ? "decision" : "answer"}`);
+  const names = who?.names.length ?? 0;
+  if (!who || (!who.you && !names)) return t("office.need.role", { act, who: deskRole(t, { role: OFFICE_ROLE[s.chair] }) });
+  if (who.you && !names) return t("office.need.you", { act });
+  return t(!who.you && names === 1 ? "office.need.one" : "office.need.many", { act, who: people(t, who) });
+}
+
+/** What is open over the plain office. `camera`: at a desk, at the wall screen, or following the Owner in. */
+export interface Open { menu: boolean; full: boolean; camera: boolean; card: boolean }
+/** What Esc (and the browser leaving full screen, which is the same key) takes back: one thing at a time, then the office. */
+export const escStep = (o: Open): keyof Open | "leave" => (o.menu ? "menu" : o.full ? "full" : o.camera ? "camera" : o.card ? "card" : "leave");
+
+/** The arrow keys go round the people in the room; Home and End to the first and the last. Null: another key. */
+export function arrowTo<W>(list: readonly W[], at: W, key: string): W | null {
+  const n = list.length, i = Math.max(0, list.indexOf(at));
+  if (!n) return null;
+  if (key === "ArrowRight" || key === "ArrowDown") return list[(i + 1) % n]!;
+  if (key === "ArrowLeft" || key === "ArrowUp") return list[(i + n - 1) % n]!;
+  return key === "Home" ? list[0]! : key === "End" ? list[n - 1]! : null;
+}
+
+/** How sharp the office is drawn, remembered on this device. Auto starts sharp and steps down on a slow one. */
+export const QUALITIES = ["high", "auto", "low"] as const;
+export type Quality = (typeof QUALITIES)[number];
+const KEY = "aidlc.office.quality";
+type Store = Pick<Storage, "getItem" | "setItem">;
+// Storage may be blocked or full: the choice then lasts as long as the office is open.
+export function readQuality(store: () => Store): Quality {
+  try { const q = store().getItem(KEY); return QUALITIES.find((x) => x === q) ?? "auto"; } catch { return "auto"; }
+}
+export function writeQuality(store: () => Store, q: Quality): void {
+  try { store().setItem(KEY, q); } catch { /* see above */ }
+}
+
+/** How the scene draws now: canvas pixels per CSS pixel, and every how many frames the shadows are drawn again. */
+export interface Draw { ratio: number; shadowEvery: number; slow: number }
+export const drawOf = (q: Quality, dpr: number): Draw =>
+  q === "high" ? { ratio: Math.min(dpr, 2), shadowEvery: 3, slow: 0 } : q === "low" ? { ratio: 0.75, shadowEvery: 12, slow: 0 } : { ratio: Math.min(dpr, 1.5), shadowEvery: 6, slow: 0 };
+const SLOW_MS = 28, PATIENCE = 45, FLOOR = 0.75;
+/** Auto, one frame later: after about a second more slow frames than quick ones, fewer shadows first, then fewer pixels. Never back up: it would flicker. */
+export function autoDraw(d: Draw, ms: number): Draw {
+  if (ms > 250) return d; // the tab was away, not slow
+  const slow = ms > SLOW_MS ? d.slow + 1 : Math.max(0, d.slow - 1);
+  if (slow <= PATIENCE) return slow === d.slow ? d : { ...d, slow };
+  return d.shadowEvery < 12 ? { ...d, shadowEvery: 12, slow: 0 } : { ...d, ratio: Math.max(FLOOR, d.ratio - 0.25), slow: 0 };
+}

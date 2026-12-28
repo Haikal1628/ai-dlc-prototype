@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { officeFocus, pickAuto, pickNext, pickOf, pickTop, urgentOf, PICK_START } from "./office-focus";
+import { officeFocus, pickAuto, pickNext, pickOf, pickRun, pickTop, urgentOf, PICK_START } from "./office-focus";
 import { officeRowShown } from "./office-screen";
 import { restScene, OFFICE_WHO } from "./office-model";
 
@@ -36,6 +36,13 @@ describe("the run the sidebar's View in 3D opens (PRD 0.93, §12.12.5)", () => {
 });
 
 describe("which run the office shows, and when it changes (§12.12.5)", () => {
+  it("a run chosen by name in the menu holds until the viewer goes back to automatic; one that has ended changes nothing", () => {
+    const ids = ["a", "b", "c"], picked = pickRun(pickOf(PICK_START, ids), ids, "c");
+    expect(picked).toEqual({ shown: "c", manual: true, seenTop: "a" });
+    expect(pickOf(picked, ids).shown).toBe("c");
+    expect(pickAuto(picked, ids)).toMatchObject({ shown: "a", manual: false });
+    expect(pickRun(pickOf(PICK_START, ids), ids, "gone").shown).toBe("a");
+  });
   it("starts on the most urgent run, automatic", () => {
     expect(pickOf(PICK_START, ["a", "b", "c"])).toEqual({ shown: "a", manual: false, seenTop: "a" });
     expect(pickOf(PICK_START, [])).toEqual(PICK_START);

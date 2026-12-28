@@ -7,8 +7,8 @@
 interface Named { number?: number; title?: string }
 export interface FocusCard extends Named { runId: string; spaceId: string; projectId: string; gate: "g1" | "g2" | "g3" | "answer" | "parked"; waitingMs: number; blocker: boolean }
 export interface FocusRow extends Named { id: string; spaceId: string; projectId: string; updatedAt: string; risk: string | null }
-/** `name`: "#12 Add a due date", for the office's notices. */
-export interface FocusRun { runId: string; spaceId: string; name: string }
+/** `name`: "#12 Add a due date", for the office's notices; `title`: the title alone, for its bar. */
+export interface FocusRun { runId: string; spaceId: string; name: string; title: string }
 const nameOf = (x: Named) => (x.number != null ? `#${x.number} ${x.title ?? ""}`.trim() : x.title ?? "");
 
 const GATE = { parked: 0, g3: 1, g2: 1, g1: 2, answer: 3 } as const;
@@ -20,10 +20,10 @@ export function officeFocus(i: { cards: readonly FocusCard[]; running: readonly 
   const soft = cards.filter((c) => c.gate === "answer" && !c.blocker).sort((a, b) => b.waitingMs - a.waitingMs);
   const newest = i.running.filter(scope).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const all = [
-    ...decide.map((c) => ({ runId: c.runId, spaceId: c.spaceId, name: nameOf(c) })),
-    ...newest.filter((r) => r.risk === "High").map((r) => ({ runId: r.id, spaceId: r.spaceId, name: nameOf(r) })),
-    ...newest.filter((r) => r.risk !== "High").map((r) => ({ runId: r.id, spaceId: r.spaceId, name: nameOf(r) })),
-    ...soft.map((c) => ({ runId: c.runId, spaceId: c.spaceId, name: nameOf(c) })),
+    ...decide.map((c) => ({ runId: c.runId, spaceId: c.spaceId, name: nameOf(c), title: c.title ?? "" })),
+    ...newest.filter((r) => r.risk === "High").map((r) => ({ runId: r.id, spaceId: r.spaceId, name: nameOf(r), title: r.title ?? "" })),
+    ...newest.filter((r) => r.risk !== "High").map((r) => ({ runId: r.id, spaceId: r.spaceId, name: nameOf(r), title: r.title ?? "" })),
+    ...soft.map((c) => ({ runId: c.runId, spaceId: c.spaceId, name: nameOf(c), title: c.title ?? "" })),
   ];
   const seen = new Set<string>();
   return all.filter((x) => !seen.has(x.runId) && !!seen.add(x.runId));
@@ -46,6 +46,9 @@ export function pickNext(p: FocusPick, ids: readonly string[]): FocusPick {
   if (!at.shown) return at;
   return { shown: ids[(ids.indexOf(at.shown) + 1) % ids.length]!, manual: true, seenTop: ids[0]! };
 }
+/** A run chosen by name in the menu: it holds until "Back to automatic", as "Next run" does. */
+export const pickRun = (p: FocusPick, ids: readonly string[], id: string): FocusPick =>
+  ids.includes(id) ? { shown: id, manual: true, seenTop: ids[0]! } : pickOf(p, ids);
 export function urgentOf(p: FocusPick, ids: readonly string[]): string | null {
   const top = ids[0] ?? null;
   return top && top !== p.shown && top !== p.seenTop ? top : null;

@@ -14,7 +14,7 @@ export type WaitingFor = { you: boolean; names: readonly string[] } | null;
  * Who, one wording everywhere (design, approving `waitingFor`): "Dimas", "Dimas or Sari", "Dimas, Sari or 2 others";
  * the caller first as "you"; "someone" when nobody is named.
  */
-function people(t: T, who: WaitingFor): string {
+export function people(t: T, who: WaitingFor): string {
   const all = [...(who?.you ? [t("plain.you")] : []), ...(who?.names ?? [])];
   if (!all.length) return t("plain.someone");
   if (all.length === 1) return all[0]!;

@@ -4,8 +4,9 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { DESKS, GUARD, LIFTS, LOBBY, TABLE, liftSpot } from "../office-layout";
 import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
-import { DASH, OVERVIEW, autoShot, blend, boxOver, dashShot, deskShot, easeOf, followShot, type Shot } from "../office-camera";
+import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, dashShot, deskShot, easeOf, followShot, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
+import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { PACE, along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
@@ -28,16 +29,19 @@ import { idleAct, type IdleAct } from "../office-idle";
 export interface Office {
   /** Settled once the first picture is drawn: until then the canvas is empty and the view shows its loader. */
   ready: Promise<void>;
-  /** Draw this scene; `speaker` (the bubble's) talks and the others at the table turn to them. */
-  show(scene: OfficeScene, speaker?: OfficeWho | null): void;
+  /** Draw this scene; `speaker` (the bubble's) talks and the others at the table turn to them. `run`: whose scene it is.
+   * Another run's people are at their places at once: only what happens on the run on screen makes anyone walk (§12.12.8). */
+  show(scene: OfficeScene, speaker?: OfficeWho | null, run?: string): void;
   /** Keep this element over the speaker's head each frame (the HTML bubble), hidden while no one seated speaks. */
   follow(el: HTMLElement | null): void;
   /** Point the camera (§12.12.6): the scene's own shot, a desk's POV, or following the Owner in (the arrival cinematic). */
   aim(focus: Focus): void;
   /** "Replay arrival": the Owner walks in from the lift to their chair again, the camera behind them. */
   replay(): void;
-  /** Where someone's head (or, out of the room, their desk) is on the canvas, in pixels: the hover card for keyboard focus. */
-  where(who: Pickable): { x: number; y: number } | null;
+  /** Keep this element (the hover name) over someone's head, their desk when they are out, or the wall screen. */
+  tag(el: HTMLElement | null, who: Pickable | null): void;
+  /** How sharp it is drawn (the menu's Quality). */
+  quality(q: Quality): void;
   /** Draw today's summary on the wall screen (office-dash.ts). */
   dash(d: Dash): void;
   dispose(): void;
@@ -48,10 +52,10 @@ export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "f
 /** What a pointer can rest on: someone, their desk (by whose it is), or the wall screen. */
 export type Pickable = OfficeWho | "dash";
 export interface OfficeEvents {
-  /** The pointer is over someone or a desk (null: over nothing), with where their head is on the canvas, in pixels. */
-  onHover?(who: Pickable | null, at: { x: number; y: number } | null): void;
-  /** Someone or a desk was clicked. A click on the Owner walking in starts the cinematic instead (§12.12.6). */
-  onPick?(who: Pickable): void;
+  /** The pointer is over someone or a desk (null: over nothing). */
+  onHover?(who: Pickable | null): void;
+  /** Someone or a desk was clicked (null: empty space). A click on the Owner walking in starts the cinematic instead (§12.12.6). */
+  onPick?(who: Pickable | null): void;
   /** The arrival cinematic started (a click on the Owner walking in, or replay()): the view offers "Skip". */
   onFollowStart?(): void;
   /** The cinematic ended (the Owner sat down): the view goes back to its own shot. */
@@ -82,10 +86,11 @@ interface Walk { path: Pt[]; len: number; d: number; wait: number; to: Spot | nu
 /** `riding`: back in the lift's car, seen until its doors have closed. */
 interface Body { rig: Rig; k: number; spot: Spot | null; walk: Walk | null; riding: boolean }
 
-export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEvents): Office {
+export function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality } & OfficeEvents): Office {
   const dark = o.dark;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  let level = o.quality, drawn = drawOf(level, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(drawn.ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   // Not PCFSoft: three replaces it with this one at the first draw, which throws away every shader compiled before.
@@ -159,7 +164,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   const props = new Map<OfficeWho, Props>([...people].map(([w, b]) => [w, makeProps(kit, b.rig)] as const));
   const IDLE = new Set<PoseState>(["coffee", "eat", "game", "book", "film", "stretch"]);
 
-  let scene: OfficeScene | null = null, speaker: OfficeWho | null = null, bubble: HTMLElement | null = null;
+  let scene: OfficeScene | null = null, shownRun = "", speaker: OfficeWho | null = null, bubble: HTMLElement | null = null;
   /** Seat a body at its place: at the desk facing it, at the table facing its middle, at the console. */
   const seat = (b: Body) => {
     const g = b.rig.g, sp = b.spot;
@@ -180,12 +185,12 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     // A rider steps out once the lift's doors have slid open.
     b.walk = { path, len, d: 0, wait: b.walk ? 0 : Math.max(from ? 0 : DUR.tween, arrive - len / PACE), to, carry };
   };
-  const place = (first: boolean) => {
+  const place = (atOnce: boolean) => {
     // The Owner (and the Approver) first: an agent heading for the table sets off once the Owner would be seated.
     let owner = 0, nth = 0;
     for (const w of ["owner", "approver", ...OFFICE_WHO.filter((x) => x !== "owner" && x !== "approver")] as OfficeWho[]) {
       const b = people.get(w)!, to = spotFor(w, scene!.who[w].place);
-      if (first) { b.spot = to; b.walk = null; seat(b); continue; }
+      if (atOnce) { b.spot = to; b.walk = null; b.riding = false; seat(b); continue; }
       if (sameSpot(b.walk ? b.walk.to : b.spot, to)) continue;
       const human = w === "owner" || w === "approver";
       const arrive = human ? 0 : (to?.kind === "table" ? owner + SPACING : 0) + SPACING * nth++;
@@ -212,7 +217,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
       g.rotation.y += wrap(at.heading - g.rotation.y) * Math.min(1, dt * 10);
       if (!at.done) continue;
       b.spot = wk.to; b.walk = null;
-      if (b.spot) seat(b); else b.riding = true;
+      if (!b.spot) { b.riding = true; continue; }
+      seat(b);
+      if (focus.kind === "auto") aimAt(target()); // the person whose turn it is has sat down
     }
   };
   // What each body does this frame: walking, standing up to go, or what its place and the scene say.
@@ -233,7 +240,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     if (it.doing === "work") return { st: TYPES.has(w) ? "type" : "mouse" };
     if (it.doing === "wait") return { st: "read" };
     // No task on this run: an idle activity at the desk, changing now and then (office-idle.ts).
-    return { st: it.place === "desk" && isAgent(w) ? idleAct(w, clock) : "stretch" };
+    const act = it.place === "desk" && isAgent(w) ? idleAct(w, clock) : "stretch";
+    // Watched from their own eyes, raised arms would cover the picture.
+    return { st: act === "stretch" && focus.kind === "desk" && focus.who === w ? "coffee" : act };
   };
   // A lift opens while someone steps out of it or comes near it, and closes behind them (DUR.tween).
   const open = [0, 0];
@@ -304,7 +313,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
   const ease = easeOf(EASE.standard);
   let focus: Focus = { kind: "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
-  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(scene ?? { chair: null });
+  // Down to the table once the person whose turn it is sits there: before that the camera would wait on an empty chair.
+  const seated = () => { const who = scene?.chair ?? null; return { chair: who && people.get(who)!.spot?.kind === "table" ? who : null }; };
+  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(seated());
   const aimAt = (to: Shot) => {
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
     move = { from: shot, to, t0: clock };
@@ -355,7 +366,14 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
       head.y += 0.45;
     }
     head.project(cam);
-    return { x: ((head.x + 1) / 2) * host.clientWidth, y: ((1 - head.y) / 2) * host.clientHeight };
+    return { x: ((head.x + 1) / 2) * host.clientWidth, y: ((1 - head.y) / 2) * host.clientHeight, behind: head.z > 1 };
+  };
+  let label: HTMLElement | null = null, labelled: Pickable | null = null;
+  const name = () => {
+    if (!label) return;
+    const p = labelled && headAt(labelled), at = p && boxOver(p, { w: label.offsetWidth, h: label.offsetHeight }, { w: host.clientWidth, h: host.clientHeight });
+    label.style.visibility = at ? "visible" : "hidden";
+    if (at) label.style.transform = `translate(${at.x}px, ${at.y}px)`;
   };
   let hovered: Pickable | null = null;
   const onMove = (e: PointerEvent) => {
@@ -363,14 +381,13 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     renderer.domElement.style.cursor = w ? "pointer" : "";
     if (w === hovered) return;
     hovered = w;
-    o.onHover?.(w, w ? headAt(w) : null);
+    o.onHover?.(w);
   };
-  const onLeave = () => { if (hovered) { hovered = null; o.onHover?.(null, null); } renderer.domElement.style.cursor = ""; };
+  const onLeave = () => { if (hovered) { hovered = null; o.onHover?.(null); } renderer.domElement.style.cursor = ""; };
   const onClick = (e: PointerEvent) => {
     const w = hit(e);
     // hit() left the ray set: the dispenser, when nobody stands before it.
     if (!w && ray.intersectObject(cooler.root, true).length) { spilt ??= clock; return; }
-    if (!w) return;
     if (w === "owner" && owner.walk && owner.walk.wait <= 0) { focus = { kind: "follow" }; move = null; o.onFollowStart?.(); return; }
     o.onPick?.(w);
   };
@@ -382,7 +399,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   let frames = 0, last = 0, compiled = false, gone = false;
   const frame = (t: number) => {
     if (!compiled) return;
-    const dt = Math.min(0.1, Math.max(0, t - last));
+    const ms = (t - last) * 1000, dt = Math.min(0.1, Math.max(0, t - last));
     last = t;
     clock = t;
     outside(t);
@@ -404,7 +421,14 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     }
     camera(dt);
     anchor();
-    if (frames++ % 6 === 0) renderer.shadowMap.needsUpdate = true;
+    name();
+    for (const { rig } of people.values()) rig.head.visible = rig.neck.visible = rig.head.getWorldPosition(head).distanceTo(cam.position) > HEAD_CLEAR;
+    if (level === "auto") {
+      const next = autoDraw(drawn, ms);
+      if (next.ratio !== drawn.ratio) renderer.setPixelRatio(next.ratio);
+      drawn = next;
+    }
+    if (frames++ % drawn.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
   };
 
@@ -437,11 +461,12 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
 
   return {
     ready,
-    show(next, said = null) {
-      const first = !scene;
+    show(next, said = null, run = "") {
+      const first = !scene, other = run !== shownRun;
       scene = next;
+      shownRun = run;
       speaker = said;
-      place(first);
+      place(first || other);
       if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
       room.show(next);
       liveMat.color.set(next.live ? 0x5fe08a : 0x3a3d46);
@@ -456,7 +481,13 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
       if (f.kind === "follow") { move = null; return; }
       aimAt(target());
     },
-    where: (w) => headAt(w),
+    tag(el, who) { label = el; labelled = who; name(); },
+    quality(q) {
+      if (q === level) return;
+      level = q; drawn = drawOf(q, window.devicePixelRatio || 1);
+      renderer.setPixelRatio(drawn.ratio);
+      size();
+    },
     dash: (d) => wall.draw(d),
     replay() {
       if (!scene || scene.who.owner.place !== "table") return;

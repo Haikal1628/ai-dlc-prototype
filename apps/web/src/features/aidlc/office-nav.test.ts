@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { getT } from "./i18n";
+import { arrowTo, autoDraw, drawOf, escStep, needOf, readQuality, stageTone, stageWord, writeQuality } from "./office-nav";
+import type { OfficeScene } from "./office-model";
+
+const s = (stage: OfficeScene["stage"], chair: OfficeScene["chair"] = null) => ({ stage, chair });
+const en = getT("en"), id = getT("id");
+
+describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
+  it("the title bar: one word and a dot; a person's turn is Waiting whatever the step, a paused run says Paused", () => {
+    expect([stageWord(en, s("planning")), stageTone(s("planning"))]).toEqual(["Planning", "work"]);
+    expect([stageWord(en, s("g1", "owner")), stageTone(s("g1", "owner"))]).toEqual(["Waiting", "wait"]);
+    expect([stageWord(en, s("build", "owner")), stageTone(s("build", "owner"))]).toEqual(["Waiting", "wait"]);
+    expect([stageWord(en, s("parked", "owner")), stageTone(s("parked", "owner"))]).toEqual(["Paused", "wait"]);
+    expect([stageTone(s("done")), stageTone(s("ended")), stageTone(s("rest"))]).toEqual(["done", "off", "off"]);
+    for (const x of ["arrival", "gather", "planning", "g1", "build", "ci", "qa", "verified", "g2", "merge", "done", "parked", "ended"] as const)
+      for (const t of [en, id]) expect(stageWord(t, s(x, x === "g1" ? "owner" : x === "g2" ? "approver" : null)), x).toMatch(/^\S+$/);
+  });
+  it("the line for a person names who and what for, or their role when no name is known; nothing without a turn", () => {
+    const rina = { you: false, names: ["Rina"] };
+    expect(needOf(en, s("g1", "owner"), rina)).toBe("Waiting for Rina's plan approval");
+    expect(needOf(id, s("g1", "owner"), rina)).toBe("Menunggu persetujuan rencana Rina");
+    expect(needOf(en, s("g2", "approver"), { you: true, names: [] })).toBe("Waiting for your final approval");
+    expect(needOf(en, s("parked", "owner"), { you: true, names: ["Owen"] })).toBe("Waiting for the decision from you or Owen");
+    expect(needOf(en, s("build", "owner"), rina)).toBe("Waiting for Rina's answer");
+    expect(needOf(en, s("g1", "owner"), null)).toMatch(/^Waiting for the plan approval from the \S/);
+    expect(needOf(en, s("build"), rina)).toBeNull();
+  });
+  it("Esc takes back one thing at a time: the menu, Full view, the camera, the card, then the office", () => {
+    const o = { menu: true, full: true, camera: true, card: true };
+    expect(escStep(o)).toBe("menu");
+    expect(escStep({ ...o, menu: false })).toBe("full");
+    expect(escStep({ ...o, menu: false, full: false })).toBe("camera");
+    expect(escStep({ ...o, menu: false, full: false, camera: false })).toBe("card");
+    expect(escStep({ menu: false, full: false, camera: false, card: false })).toBe("leave");
+  });
+  it("the arrow keys go round the people", () => {
+    const l = ["a", "b", "c"];
+    expect([arrowTo(l, "a", "ArrowDown"), arrowTo(l, "c", "ArrowRight"), arrowTo(l, "a", "ArrowUp"), arrowTo(l, "b", "Home"), arrowTo(l, "a", "End")]).toEqual(["b", "a", "c", "a", "c"]);
+    expect(arrowTo(l, "a", "Enter")).toBeNull();
+    expect(arrowTo([], "a", "ArrowDown")).toBeNull();
+  });
+  it("Quality is remembered on the device; an unknown or blocked store is Auto", () => {
+    const m = new Map<string, string>(), store = () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) });
+    expect(readQuality(store)).toBe("auto");
+    writeQuality(store, "low");
+    expect(readQuality(store)).toBe("low");
+    m.forEach((_, k) => m.set(k, "ultra"));
+    expect(readQuality(store)).toBe("auto");
+    const blocked = () => { throw new Error("SecurityError"); };
+    expect(readQuality(blocked)).toBe("auto");
+    expect(() => writeQuality(blocked, "high")).not.toThrow();
+  });
+  it("Auto draws fewer shadows, then fewer pixels, only after a run of slow frames; a hidden tab doesn't count", () => {
+    let d = drawOf("auto", 2);
+    const start = d;
+    expect(d.ratio).toBe(1.5);
+    for (let i = 0; i < 400; i++) d = autoDraw(d, i % 3 ? 16 : 40);
+    expect([d.ratio, d.shadowEvery]).toEqual([start.ratio, start.shadowEvery]);
+    expect(autoDraw(start, 5_000)).toEqual(start);
+    for (let i = 0; i < 46; i++) d = autoDraw(d, 40);
+    expect([d.ratio, d.shadowEvery]).toEqual([1.5, 12]);
+    for (let i = 0; i < 1_000; i++) d = autoDraw(d, 40);
+    expect(d.ratio).toBe(0.75);
+    expect(drawOf("high", 1).ratio).toBe(1);
+  });
+});
