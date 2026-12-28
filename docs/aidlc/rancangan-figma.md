@@ -31,16 +31,17 @@ Belum diuji: design system penuh, layar penuh, login yang kedaluwarsa, dua pangg
 5. **App lama:** sesudah merge, satu job di belakang menggambar layar yang berubah. Gagal tidak membatalkan merge; tampil "Figma not updated, try again".
 6. **Diperiksa program sebelum diserahkan:** setiap layar dan keadaan yang diminta ada, dan warna serta teks berasal dari variabel dan style.
 7. **Satu pekerjaan Figma pada satu waktu per project**, supaya dua job tidak menulis file yang sama.
+8. **Desain dilihat di web AI-DLC, tanpa membuka Figma** (Alvien, 28 Des 2026: "bisa ngga nanti design figmanya cukup dilihat di web aidlc aja tanpa harus membuka figma"). Sesudah panggilan selesai, mesin (bukan agent) meminta gambar PNG setiap layar dan halaman design system dari Figma, mengunduhnya hanya dari alamat milik Figma, lalu menyimpannya bersama run. Web menampilkan gambar simpanan itu. Orang yang memeriksa tidak butuh akun Figma, dan desain yang disetujui tetap sama walau file Figma berubah sesudahnya. "Open in Figma" tetap ada sebagai tautan tambahan. Tidak memakai sematan (iframe) Figma: isinya butuh login atau file yang dibuka untuk umum, dan aturan keamanan web (CSP) harus dilonggarkan.
 
 ## Urutan membangun
 
 | Langkah | Isi | Bukti selesai |
 |---|---|---|
-| 1 | Panggilan Figma di mesin, dengan agent tiruan untuk tes | Tes opsi panggilan dan penolakan file lain |
-| 2 | Uji nyata: design system kecil dan satu layar dari TRIAL1 | File Figma, biaya dan waktu nyata |
+| 1 | Panggilan Figma di mesin dan pengambilan gambar layarnya, dengan agent tiruan untuk tes | Tes opsi panggilan, penolakan file lain, dan penolakan alamat unduhan di luar Figma |
+| 2 | Uji nyata: design system kecil dan satu layar dari TRIAL1 | File Figma, gambar layarnya yang tersimpan, biaya dan waktu nyata |
 | 3 | Data: alamat file, versi design system, status job (migrasi) | Tes API dan izin |
 | 4 | App lama: job sesudah merge, "try again" | Satu run nyata |
-| 5 | Web: "Keep in Figma?", kartu di tab Parts, baris di New request dan G2 | Dibandingkan dengan mockup `figma-parts.html` |
+| 5 | Web: "Keep in Figma?", kartu di tab Parts, baris di New request dan G2, penampil desain di web (mockup dulu, disetujui Alvien) | Dibandingkan dengan mockup `figma-parts.html` |
 | 6 | App baru: desain sebelum G1 | Satu run nyata |
 
 App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 mengubah urutan itu di `run.ts` (area Haikal), jadi perlu dikabarkan ke Haikal lebih dulu.
