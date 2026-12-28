@@ -51,6 +51,10 @@ describe("the design on a run page", () => {
     await act(async () => button("Try again")!.click());
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual(["POST /api/spaces/s/aidlc/runs/r/design/retry"]);
   });
+  it("merged while Figma or its agent was off: said as that, never as no design needed", async () => {
+    const text = await card({ ...done, state: "skipped", pictures: [], reason: "off" });
+    expect([text.includes("The design was not drawn"), text.includes("was off when this request was added"), text.includes("No new design needed")]).toEqual([true, true, false]);
+  });
   it("the UI/UX Designer off: what waits or failed says nothing is drawn until it is on, and offers no Try again", async () => {
     const off = "Nothing is drawn until the UI/UX Designer is turned on.";
     const waits = await card({ ...done, state: "pending", pictures: [] }, true);

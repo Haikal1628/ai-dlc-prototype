@@ -128,29 +128,32 @@ describe("who gets a design after a merge", () => {
     expect(await designs()).toMatchObject([{ runId: run.id, state: "pending", screens: [], attempts: 1, costUsd: 0 }]);
   });
 
-  it("never one when Figma is off or was not asked, when the run was sent without it, or before the merge", async () => {
-    const run = await merged();
-    for (const figma of ["off", "unasked"]) {
-      await set({ figma });
-      expect([figma, await designAfterMerge(db, f.spaceId, run.id)]).toEqual([figma, false]);
-      await designSweep(db);
-    }
-    await set({ figma: "on" });
+  it("never one when the run was sent without Figma, or before the merge", async () => {
     const without = await merged(2, { figma: false }), before = await merged(3, { title: "Built" });
     for (const id of [without.id, before.id]) expect(await designAfterMerge(db, f.spaceId, id)).toBe(false);
     expect(await designs()).toEqual([]);
   });
 
-  for (const [name, off, on] of AGENT_OFF) {
-    it(`never one with ${name} after the request was sent; it comes once the agent is on again`, async () => {
-      const run = await merged();
+  for (const [name, off, on] of [...AGENT_OFF, ["Figma off", () => set({ figma: "off" }), () => set({ figma: "on" })] satisfies (typeof AGENT_OFF)[number]]) {
+    it(`merges with ${name} are written down as not drawn, so turning it on again draws none of them, and costs nothing`, async () => {
+      const asked = await merged(), swept = await merged(2);
       await off();
-      expect(await designAfterMerge(db, f.spaceId, run.id)).toBe(false);
+      // One merge told by the worker, one whose worker died: the sweep writes that one down while it is still off.
+      expect(await designAfterMerge(db, f.spaceId, asked.id)).toBe(false);
       await designSweep(db);
-      expect(await designs()).toEqual([]);
+      const skipped = (runId: string) => ({ runId, state: "skipped", reason: "off", costUsd: 0, calls: [], commit: null });
+      expect(await designs()).toMatchObject([skipped(asked.id), skipped(swept.id)]);
       await on();
       await designSweep(db);
-      expect(await designs()).toMatchObject([{ runId: run.id, state: "pending" }]);
+      const x = deps();
+      expect([await drawNext(db, job(), x.deps), x.seen.read.length, x.seen.drawn.length, (await designs()).length]).toEqual([null, 0, 0, 2]);
+      const { design } = (await (await call("GET", `${f.base}/runs/${asked.id}/design`, { token: f.token.owen })).json()) as AidlcRunDesignDto;
+      expect(design).toMatchObject({ state: "skipped", reason: "off", mayRetry: false });
+      // The next merge is drawn as ever.
+      const next = await merged(3);
+      await designSweep(db);
+      expect(await drawNext(db, job(), deps().deps)).toBe("done");
+      expect((await designs()).at(-1)).toMatchObject({ runId: next.id, state: "done", version: "1.0.0" });
     });
   }
 
@@ -159,7 +162,10 @@ describe("who gets a design after a merge", () => {
     await designSweep(db, () => Date.now() + 8 * 86_400_000);
     expect(await designs()).toEqual([]);
     await designSweep(db);
-    expect(await designs()).toMatchObject([{ runId: run.id, state: "pending" }]);
+    await designSweep(db);
+    const x = deps();
+    expect([await drawNext(db, job(), x.deps), await drawNext(db, job(), x.deps), x.seen.drawn.length]).toEqual(["done", null, 1]);
+    expect(await designs()).toMatchObject([{ runId: run.id, state: "done" }]);
   });
 
   it("the sweep and the clean-up see every space's designs as the worker's own database role", async () => {

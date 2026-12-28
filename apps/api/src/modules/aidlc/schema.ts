@@ -438,7 +438,7 @@ export const aidlcDesigns = pgTable(
     /** The run it was drawn for; null for an existing app's first reading. */
     runId: uuid("run_id"),
     state: text("state").notNull().default("pending"),
-    /** Why it failed, the engine's code. */
+    /** Why it failed, the engine's code; on a skipped one "off": Figma or its agent was off at the merge (null: no screen changed). */
     reason: text("reason"),
     /** The design system's version (docs/standards/figma-versioning.md), once done. */
     version: text("version"),
@@ -479,7 +479,7 @@ export const aidlcDesigns = pgTable(
     foreignKey({ name: "aidlc_designs_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
     foreignKey({ name: "aidlc_designs_run_fkey", columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     check("aidlc_designs_state", sql`${t.state} in ('pending', 'running', 'failed', 'done', 'skipped')`),
-    check("aidlc_designs_reason", sql`(${t.reason} is not null) = (${t.state} = 'failed') and ${t.reason} ~ '^[A-Za-z]{1,40}$'`),
+    check("aidlc_designs_reason", sql`case ${t.state} when 'failed' then ${t.reason} is not null when 'skipped' then ${t.reason} is null or ${t.reason} = 'off' else ${t.reason} is null end and ${t.reason} ~ '^[A-Za-z]{1,40}$'`),
     check("aidlc_designs_version_shape", sql`(${t.version} is not null) = (${t.state} = 'done') and ${t.version} ~ '^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$'`),
     check("aidlc_designs_screens", sql`case when jsonb_typeof(${t.screens}) = 'array' then jsonb_array_length(${t.screens}) between (${t.state} = 'done')::int and ${sql.raw(String(DESIGN_LIMITS.screens))} else false end`),
     check("aidlc_designs_times", sql`(${t.finishedAt} is not null) = (${t.state} in ('failed', 'done', 'skipped')) and (${t.startedAt} is not null or ${t.state} in ('pending', 'failed'))`),

@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_designs" DROP CONSTRAINT "aidlc_designs_reason";--> statement-breakpoint
+ALTER TABLE "aidlc_designs" ADD CONSTRAINT "aidlc_designs_reason" CHECK (case "aidlc_designs"."state" when 'failed' then "aidlc_designs"."reason" is not null when 'skipped' then "aidlc_designs"."reason" is null or "aidlc_designs"."reason" = 'off' else "aidlc_designs"."reason" is null end and "aidlc_designs"."reason" ~ '^[A-Za-z]{1,40}$');

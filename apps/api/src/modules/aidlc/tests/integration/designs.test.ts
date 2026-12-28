@@ -197,6 +197,9 @@ describe("what the database itself refuses", () => {
     expect(await add({ screens: [] })).toBe("accepted");
     expect(await add({ state: "done", startedAt: now, finishedAt: now, version: "9.0.0", screens: [] })).toContain("aidlc_designs_screens");
     expect(await add({ state: "skipped", startedAt: now, finishedAt: now, screens: [] })).toBe("accepted");
+    expect(await add({ state: "skipped", startedAt: now, finishedAt: now, screens: [], reason: "off" })).toBe("accepted");
+    expect(await add({ state: "skipped", startedAt: now, finishedAt: now, screens: [], reason: "pictures" })).toContain("aidlc_designs_reason");
+    expect(await add({ reason: "off" })).toContain("aidlc_designs_reason");
     expect(await add({ basis: "other" })).toContain("aidlc_designs_basis");
     for (const screens of [{}, Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" }))]) expect(await add({ screens })).toContain("aidlc_designs_screens");
     const [running] = await withSpace(at(), (tx) => tx.select().from(aidlcDesigns).where(and(eq(aidlcDesigns.spaceId, f.spaceId), eq(aidlcDesigns.state, "running"))));

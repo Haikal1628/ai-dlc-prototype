@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useRef } from "react";
-import { DESIGN_STATES, type DesignTheme } from "@starterkit/shared/aidlc/figma";
+import { DESIGN_OFF, DESIGN_STATES, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { ErrorState, Panel } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -72,8 +72,8 @@ export default function DesignCard({ space, id, project, figmaUrl, agentOff }: {
     }
     if (d!.state === "skipped") {
       return (
-        <Panel title={t("design.skipped")} size="roomy" actions={figmaUrl && <FigmaLink url={figmaUrl} />}>
-          <p className="m-0 text-body text-fg-2">{t("design.skippedText")}</p>
+        <Panel title={t(d!.reason === DESIGN_OFF ? "design.off" : "design.skipped")} size="roomy" actions={figmaUrl && <FigmaLink url={figmaUrl} />}>
+          <p className="m-0 text-body text-fg-2">{t(d!.reason === DESIGN_OFF ? "design.offText" : "design.skippedText")}</p>
         </Panel>
       );
     }

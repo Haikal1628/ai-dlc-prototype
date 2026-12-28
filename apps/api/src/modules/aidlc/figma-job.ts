@@ -2,7 +2,7 @@
  * Bringing a project's design in Figma up to date after a merge (PRD Figma section, an existing app; rancangan-figma.md,
  * step 4). Its own job after the engine's step: it never holds up or undoes a merge, and says nothing in the run's log,
  * since the run may have ended. What happens is in `aidlc_designs`: a row waits (`pending`), is drawn, and ends `done`,
- * `skipped` (the merge changed no screen) or `failed` with a reason; only a person tries a failed one again, as each try
+ * `skipped` (the merge changed no screen, or Figma or its agent was off then) or `failed` with a reason; only a person tries a failed one again, as each try
  * costs money.
  *
  * One design at a time per project, since two would write one file: the queue's key is the project, and a session lock is
@@ -12,7 +12,7 @@
  * none of the two agent slots, so it never makes a run wait. Figma's file key, its answers and the calls stay out of the
  * server's log.
  */
-import { DESIGN_LIMITS, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
+import { DESIGN_LIMITS, DESIGN_OFF, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
 import { runDir } from "@starterkit/shared/aidlc/events";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from "drizzle-orm";
@@ -70,8 +70,9 @@ async function mayDraw(tx: InTx, spaceId: string, projectId: string): Promise<bo
 }
 
 /**
- * A merged run whose design is due gets its one row and its project's job, in one transaction: sent while the project
- * worked with Figma, Figma and its agent still on now, and never given a design before. Returns whether it made one.
+ * A merged run sent while the project worked with Figma gets its one row, and its project's job, in one transaction. With
+ * Figma or its agent off by now the row only says so (`skipped`, "off"): turning it on again must not draw, and pay for,
+ * every merge made meanwhile. Returns whether a design was asked for.
  */
 export async function designAfterMerge(on: Tx, spaceId: string, runId: string): Promise<boolean> {
   return withSpace(at(spaceId), async (tx) => {
@@ -79,24 +80,31 @@ export async function designAfterMerge(on: Tx, spaceId: string, runId: string): 
     if (!run?.figma || run.source === "recorded" || !mergeOf((run.record as { run: RunState }).run)) return false;
     const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
     const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId))).limit(1);
-    if (x?.figma !== "on" || had || !(await designerOn(tx, x))) return false;
-    await tx.insert(g).values({ id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [], attempts: 1 });
+    if (!x || had) return false;
+    const row = { id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [] };
+    if (x.figma !== "on" || !(await designerOn(tx, x))) {
+      const now = new Date();
+      await tx.insert(g).values({ ...row, state: "skipped", reason: DESIGN_OFF, startedAt: now, finishedAt: now });
+      return false;
+    }
+    await tx.insert(g).values({ ...row, attempts: 1 });
     await enqueue(QUEUES.aidlcFigma, { spaceId, projectId: run.projectId }, { key: run.projectId, tx });
     return true;
   }, on);
 }
 
 /**
- * The minute's sweep: a recent merge whose worker stopped before its design was asked for, and every project with a
+ * The minute's sweep: a recent merge whose worker stopped before its design was asked for (also while Figma is off, so it
+ * is written down as not drawn), and every project with a
  * design that waits (a kill switch was on) or was left half way. One queued job per project, so asking again is free.
  */
 export async function designSweep(on: Tx, now: () => number = Date.now): Promise<void> {
   const ids = (await on.select({ id: spaceTable.id }).from(spaceTable).where(ne(spaceTable.status, "archived"))).map((x) => x.id);
   if (!ids.length) return;
   const scope = { spaceIds: ids, userId: null };
-  const due = await withSpace(scope, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId }).from(r).innerJoin(p, eq(p.id, r.projectId))
+  const due = await withSpace(scope, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId }).from(r)
     .leftJoin(g, and(eq(g.spaceId, r.spaceId), eq(g.runId, r.id)))
-    .where(and(inArray(r.spaceId, ids), eq(r.figma, true), eq(p.figma, "on"), isNull(g.id), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, new Date(now() - SWEEP_DAYS * 86_400_000)))).orderBy(r.updatedAt), on);
+    .where(and(inArray(r.spaceId, ids), eq(r.figma, true), isNull(g.id), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, new Date(now() - SWEEP_DAYS * 86_400_000)))).orderBy(r.updatedAt), on);
   const asked = new Set<string>();
   for (const x of due) if (await designAfterMerge(on, x.spaceId, x.id)) asked.add(x.projectId);
   const waiting = await withSpace(scope, (tx) => tx.selectDistinct({ spaceId: g.spaceId, projectId: g.projectId }).from(g).where(and(inArray(g.spaceId, ids), inArray(g.state, ["pending", "running"]))), on);

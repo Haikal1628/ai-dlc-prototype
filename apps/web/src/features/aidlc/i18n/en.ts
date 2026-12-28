@@ -2655,6 +2655,8 @@ export const en = {
   "design.agentOff": "Nothing is drawn until the UI/UX Designer is turned on.",
   "design.drawing": "The UI/UX Designer is drawing the design",
   "design.drawingText": "The pictures appear here once all of them are ready.",
+  "design.off": "The design was not drawn",
+  "design.offText": "Figma or the UI/UX Designer was off when this request was added to the app.",
   "design.skipped": "No new design needed",
   "design.skippedText": "This request changed no screen, so the design in Figma stays as it is.",
   "design.failed.title": "The design in Figma was not updated",

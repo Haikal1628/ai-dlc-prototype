@@ -237,7 +237,7 @@ describe("aidlc.advance", () => {
   });
 
   it("a merge asks for the design in Figma by itself, and stands when that fails: the sweep asks again", async () => {
-    await db.update(aidlcProjects).set({ live: true, figma: "on" }).where(eq(aidlcProjects.id, projectId));
+    await db.update(aidlcProjects).set({ live: true, figma: "on", agentRoles: ["Designer"] }).where(eq(aidlcProjects.id, projectId));
     const id = await submit(1, "live");
     await db.update(aidlcRuns).set({ figma: true }).where(eq(aidlcRuns.id, id));
     const live = { live: true, liveAgents: async () => stubAgents() };

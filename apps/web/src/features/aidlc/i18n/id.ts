@@ -3359,6 +3359,8 @@ export const id: Record<keyof typeof en, string> = {
   "design.agentOff": "Tidak ada yang digambar sampai Desainer UI/UX dinyalakan.",
   "design.drawing": "Desainer UI/UX sedang menggambar desainnya",
   "design.drawingText": "Gambarnya muncul di sini setelah semuanya siap.",
+  "design.off": "Desainnya tidak digambar",
+  "design.offText": "Figma atau Desainer UI/UX sedang dimatikan saat request ini masuk ke aplikasi.",
   "design.skipped": "Tidak perlu desain baru",
   "design.skippedText": "Request ini tidak mengubah layar apa pun, jadi desain di Figma tetap seperti sebelumnya.",
   "design.failed.title": "Desain di Figma tidak jadi diperbarui",

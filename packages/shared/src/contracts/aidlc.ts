@@ -227,7 +227,7 @@ export const AidlcDesignDto = z.object({
   begun: z.boolean(), keptVersion: z.string().nullable(),
   /** The commit whose app was drawn; `laterApp`: it is later than the run's own merge, so the pictures may show other requests' changes too. */
   commit: z.string().nullable(), laterApp: z.boolean(),
-  /** Why it failed, as a code; `mayRetry`: it failed and the caller holds what "Try again" needs (`aidlc.manage`). */
+  /** Why it failed, as a code, or "off" on a skipped one: Figma or the UI/UX Designer was off at the merge; `mayRetry`: it failed and the caller holds what "Try again" needs (`aidlc.manage`). */
   reason: z.string().nullable(), mayRetry: z.boolean(),
   version: z.string().nullable(),
   screens: z.array(z.object({ id: z.string(), name: z.string() })).max(DESIGN_LIMITS.screens),

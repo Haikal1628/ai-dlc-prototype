@@ -36,7 +36,8 @@ export const DESIGN_PICTURES_MAX = DESIGN_THEMES.length * (1 + DESIGN_LIMITS.scr
 /** Whether a project keeps its design in Figma (PRD 1.27, Alvien, 28 Dec 2026). Not asked yet is no "on": no call, no cost. */
 export const FIGMA_CHOICES = ["on", "off", "unasked"] as const;
 export type FigmaChoice = (typeof FIGMA_CHOICES)[number];
-/** `skipped`: the merge changed no screen, so nothing was drawn. */
+/** `skipped`: nothing was drawn, as the merge changed no screen, or Figma or its agent was off then (reason `DESIGN_OFF`). */
+export const DESIGN_OFF = "off";
 export const DESIGN_JOB_STATES = ["pending", "running", "failed", "done", "skipped"] as const;
 export type DesignJobState = (typeof DESIGN_JOB_STATES)[number];
 /**
