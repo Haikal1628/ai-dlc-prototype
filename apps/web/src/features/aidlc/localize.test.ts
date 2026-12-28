@@ -100,7 +100,7 @@ describe("the run page's words from a run detail answer", () => {
   const detail = {
     run: run as unknown as Record<string, unknown>,
     rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false },
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false, review: null },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
@@ -166,7 +166,7 @@ describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)",
     { id: "checkout", name: "Cart and checkout", paths: ["src/checkout/"] }), T), T);
   for (let i = 0; i <= POLICY.rework; i++) r = areaRefused(r, "The change touches the area Product catalog.", T, M);
   const detail = (run: RunState) => ({ run: run as unknown as Record<string, unknown>, rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false } });
+    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, review: null } });
   it("says what happened and why in plain words, in both languages, without blaming QA", () => {
     expect([r.stage, r.parkCause]).toEqual(["parked", "qaLimit"]);
     expect(runWords(en, detail(r)).failure?.card).toMatchObject({

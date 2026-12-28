@@ -757,12 +757,55 @@
         },
         "moveFull": {
           "type": "boolean"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "verdictSeq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pass": {
+                  "type": "boolean"
+                },
+                "mine": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "confirmed",
+                        "acGap",
+                        "qaMissed",
+                        "retracted"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "verdictSeq",
+                "pass",
+                "mine"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "roles",
         "blocked",
-        "moveFull"
+        "moveFull",
+        "review"
       ],
       "additionalProperties": false
     },

@@ -1,0 +1,22 @@
+import { ENDED_STAGES, waitingOn, type ReviewLabel, type RunState } from "./run";
+
+/**
+ * A person's check of QA's result (PRD §11.1, `humanReview` in run.ts), as the web asks for it: when it may be given and
+ * what the caller gave last. The review changes nothing in the run, so it is taken only while the run stands still: it
+ * waits for a person or has ended, with no step of the worker pending. While an agent works, the worker's next save
+ * would find the record moved on and do the step again.
+ */
+export const REVIEW_NOTE_MAX = 2000;
+
+/** The review is taken now: no effect pending, and the run waits for a person or has ended. */
+export const reviewOpen = (r: RunState): boolean => !r.applying && (ENDED_STAGES.includes(r.stage) || waitingOn(r) !== null);
+
+/** What the API answers when the run is not standing still. */
+export const REVIEW_WORKING = "The AI is working on this request now. Check the QA result once it waits for a person or has ended.";
+/** What the API answers when the verdict named is not QA's latest. */
+export const REVIEW_STALE = "QA judged this request again since you opened it. Reload the request and check the latest result.";
+
+/** The caller's latest review of this verdict (the one the metrics count), or null when they gave none. */
+export function reviewedAs(r: RunState, person: string, verdictSeq: number): ReviewLabel | null {
+  return r.log.findLast((e) => e.review && e.person === person && e.review.verdictSeq === verdictSeq)?.review?.label ?? null;
+}

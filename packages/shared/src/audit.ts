@@ -88,6 +88,7 @@ export const ACTION_LABEL = {
   "aidlc.attachment_remove": "AI-DLC attached file removed",
   "aidlc.decide": "AI-DLC run decided",
   "aidlc.path_full": "AI-DLC run moved to the full path",
+  "aidlc.review": "AI-DLC run's QA result checked by a person",
   "aidlc.import": "AI-DLC recorded run imported",
   "aidlc.away_set": "AI-DLC member marked away",
   "aidlc.away_end": "AI-DLC away period ended early",

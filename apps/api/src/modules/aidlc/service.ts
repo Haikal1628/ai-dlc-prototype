@@ -1,19 +1,20 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
+import { REVIEW_STALE, REVIEW_WORKING, reviewedAs, reviewOpen } from "@starterkit/shared/aidlc/human-review";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -354,7 +355,7 @@ const GATES = ["g1", "g2", "g3", "rollback", "answer", "parked"] as const;
  * would refuse with, in the route's order (recorded, applying, PRD role, the run's rules). Advisory only: the route
  * checks again under the row lock. A person in a code is named by display name.
  */
-function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, now: number, live: number | null, policy: Policy, release: BlockCode | null) {
+function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, now: number, live: number | null, policy: Policy, release: BlockCode | null, verdict: Verdict | null) {
   const run = (x.record as RunRecord).run;
   const block = (d: (typeof GATES)[number]): BlockCode | null => {
     if (x.source === "recorded") return { code: "recorded" };
@@ -369,7 +370,17 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   const seat = viewerCode(team, me, "g1", run, now);
   const moveFull = x.source !== "recorded" && !run.applying && !("code" in seat) && pathChangeProblem(seat, run, "full") === null;
   const blocked = Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>;
-  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull };
+  // PRD 11.1: QA's latest verdict, offered to check to the seat of the final approval while the run stands still (reviewRun checks again).
+  const g2 = viewerCode(team, me, "g2", run, now);
+  const review = verdict && x.source !== "recorded" && reviewOpen(run) && !("code" in g2) ? { ...verdict, mine: reviewedAs(run, me, verdict.verdictSeq) } : null;
+  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, review };
+}
+/** QA's latest verdict on a run: its event's seq in the store (the one a review names) and whether it passed. */
+type Verdict = { verdictSeq: number; pass: boolean };
+async function lastVerdict(tx: InTx, runId: string): Promise<Verdict | null> {
+  const title = sql<string>`${ev.event}->>'title'`;
+  const [v] = await tx.select({ seq: ev.seq, title }).from(ev).where(and(eq(ev.runId, runId), like(title, "QA verdict: %"))).orderBy(desc(ev.seq)).limit(1);
+  return v ? { verdictSeq: v.seq, pass: v.title === "QA verdict: PASS" } : null;
 }
 /**
  * The number of the project's run whose release is in production now (kontrak G3 section 3): the latest "G3 released"
@@ -419,8 +430,9 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
   const named = [...new Set((x.record as RunRecord).run.log.map((e) => e.person).filter((p): p is string => !!p && UUID.test(p)))].slice(0, PEOPLE_MAX);
-  const [{ project, names }, { waitingFor }, asked, live] = await Promise.all([
+  const [{ project, names }, { waitingFor }, asked, live, verdict] = await Promise.all([
     people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named]), x.stage === "live" || x.stage === "g3" ? liveRelease(tx, own.id) : null,
+    lastVerdict(tx, x.id),
   ]);
   const release = x.stage === "g3" ? await releaseBlock(tx, own, x.id) : null;
   const policy = policyOf(own, (await orgPoliciesOf(tx, [versionOfRun(x)]))(versionOfRun(x)));
@@ -428,7 +440,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const [before] = x.stage === "g3" && live != null
     ? await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, own.id), eq(r.number, live))) : [];
   return {
-    ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release), waitingFor: waitingFor.get(x.id) ?? null,
+    ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release, verdict), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
@@ -643,6 +655,40 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.path_full", target: runTarget(locked), after: { to: b.to, role: v.role, reason: b.reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * PRD 11.1: a person checks QA's result, the label Results' "Did the AI reviewer miss a problem?" counts (`humanReview`).
+ * The seat of the final approval (the requester, a Product Owner or an Admin), read again under the run row's lock; the
+ * verdict named must be QA's latest in the store. It changes nothing in the run, so no job is queued; it is no decision
+ * either, so no decision row. Refused on a recorded run and while the run works (`reviewOpen`).
+ */
+export function reviewRun(ctx: Ctx, id: string, b: AidlcReviewBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("run");
+    const x = await projectRow(tx, ctx.space!.id);
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    superadminWithoutRole(actor, project, "check QA's result");
+    const v = viewerFor(project, actor.user.id, "g2", rec.run, now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    if (!reviewOpen(rec.run)) throw new ApiError("invalid_state", REVIEW_WORKING);
+    const verdict = await lastVerdict(tx, locked.id);
+    if (!verdict) throw new ApiError("invalid_state", "QA has not judged this request yet. Check the result once QA has.");
+    if (verdict.verdictSeq !== b.verdictSeq) throw new ApiError("invalid_state", REVIEW_STALE);
+    if (b.label === "retracted" && reviewedAs(rec.run, actor.user.id, b.verdictSeq) === null) throw new ApiError("invalid_state", "You have not checked this result, so there is nothing to take back.");
+    const run = humanReview(rec.run, v, { label: b.label, blind: b.blind, note: b.note, verdictSeq: b.verdictSeq }, now);
+    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this check now. Reload the request and try again.");
+    const out = recordWith(rec, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    await recordActivity(tx, actor, { action: "aidlc.review", target: runTarget(locked), after: { label: b.label, blind: b.blind, verdictSeq: b.verdictSeq, role: v.role, note: b.note } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });
