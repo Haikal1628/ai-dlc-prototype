@@ -54,8 +54,10 @@ export interface FigmaJob {
   /** The project's one Figma file, or the plan its first one is created in. */
   file: { key: string } | { planKey: string; name: string };
   screens: DesignScreen[];
-  /** What the screens are for, in the request's words. */
+  /** What the screens are for, in the request's words; the first 6,000 characters are used. */
   brief: string;
+  /** The design's version ("1.0.1"), which names its page, and the version the file holds already, if any. */
+  version?: { now: string; before: string | null };
   /**
    * The frames of a design already drawn, as a refused result gave them: only its pictures are taken again. Needs the
    * file's key.
@@ -183,8 +185,11 @@ function drawPrompt(j: FigmaJob, key: string, rules: readonly string[]): string 
   return [
     `Project: ${j.project}`,
     `The project's Figma file has the key ${key}. Use this fileKey in every Figma call.`,
-    "", "What the screens are for:", j.brief, "", ...(rules.length ? [rulesBlock(rules), ""] : []),
+    "", "What the screens are for:", j.brief.slice(0, 6_000), "", ...(rules.length ? [rulesBlock(rules), ""] : []),
     `Where the look comes from, in this order: design.md in ${j.runDir} or the project's DESIGN.md, then the styles in its code, then the skills. The skills fill in what the first two leave open and never replace a look the project has. When Figma lacks the project's font, use the nearest one it has and say so on the design system frame.`, "",
+    ...(j.version ? [
+      `Draw on one new page of the file named "v${j.version.now}".${j.version.before ? ` The file already holds v${j.version.before}. Its colour variables, text styles and components are the design system: use them, add what these screens need and they lack, and bring one up to date only where the project's code now differs from it. Draw the design system frames again on the new page as they now are, and leave every earlier page as it is.` : ""}`, "",
+    ] : []),
     "1. Design system first. Colours as variables with a light and a dark value, text as text styles, then the components the screens need, in each of their states, every variant with its name written next to it. Start the name of a component people press with Button and of one they type or choose in with Field. Draw it as one page frame in light and one in dark.",
     `2. Then each screen, built from those components, 1440 px wide, in every state (${DESIGN_STATES.join(", ")}), light and dark: one frame of its own for each. "data" shows real-looking fictional content, "stale" shows old data still on screen with a notice that it could not be refreshed.`,
     "Every colour comes from a variable and every text from a text style. In light and in dark, text stands out from what is behind it by at least 4.5:1, and the edge or fill of every button and field by at least 3:1; work the numbers out when you choose the colours. Only something switched off may be fainter. Look at your frames with get_screenshot and fix what is cut off, overlapping or unreadable.",

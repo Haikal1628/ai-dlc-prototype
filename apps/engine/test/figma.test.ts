@@ -11,6 +11,7 @@ import { checkScript, readCheck } from "../src/figma-check";
 import type { ToolCall } from "../src/figma-log";
 import { UI_RULES_FIRST, UI_SKILLS } from "../src/prompts";
 import { drawDesign, FIGMA_DRAW_TOOLS, FIGMA_MCP, type FigmaJob } from "../src/figma";
+import { changedScreens, type ScreensJob } from "../src/figma-screens";
 import { figmaAddress, pngSize, PICTURE_MAX_BYTES, type Download } from "../src/figma-pictures";
 import { sh } from "../src/proc";
 import { SCRATCH, track } from "./helpers";
@@ -469,6 +470,12 @@ describe("the UI/UX Designer's rules and skills", () => {
       else expect(r).toMatchObject({ ok: false });
     }
   });
+  test("a later design goes on a page of its own, on the design system the file has", async () => {
+    const said = async (version?: FigmaJob["version"]) => { const x = fake(drawn()); await drawDesign(job({ runner: x.runner, ...(version ? { version } : {}) })); return opt(x.calls[1]!.args, "-p")!; };
+    expect(await said({ now: "1.0.1", before: "1.0.0" })).toMatch(/new page of the file named "v1\.0\.1"\. The file already holds v1\.0\.0\..*leave every earlier page as it is/);
+    expect(await said({ now: "1.0.0", before: null })).toMatch(/named "v1\.0\.0"\.\n/);
+    expect(await said()).not.toMatch(/new page/);
+  });
   test("the same words as for design.md, below the project's own look, and with no tool more", async () => {
     const { calls, runner } = fake(drawn());
     await drawDesign(job({ runner }));
@@ -479,6 +486,38 @@ describe("the UI/UX Designer's rules and skills", () => {
     expect(prompt).toMatch(/4\.5:1[\s\S]*3:1/);
     expect(prompt).toMatch(/every variant with its name written next to it/);
     expect(opt(draw!.args, "--tools")).toBe("Read,Glob,Grep,ToolSearch");
+  });
+});
+
+describe("the screens a merge changed", () => {
+  const ask = async (structured_output: unknown, over: Partial<ScreensJob> = {}, end: Line = {}) => {
+    const seen: { args: string[]; cwd: string }[] = [];
+    const runner: Runner = async (args, cwd) => { seen.push({ args, cwd }); return { exit: 0, out: "", stdout: log([{ name: "Read", input: { file_path: "a" } }], { structured_output, ...end }), ms: 4 }; };
+    const r = await changedScreens({ runner, dir: "/copy", files: ["src/list.tsx"], brief: "Show the total.", known: [{ id: "order-list", name: "Orders" }], ...over });
+    return { r, seen };
+  };
+  test("one reading call without Figma or a shell; a known screen keeps its name", async () => {
+    const { r, seen } = await ask({ screens: [{ id: "order-list", name: "List of orders" }, { id: "cart", name: " The\ncart " }] });
+    expect(r).toEqual({ ok: true, screens: [{ id: "order-list", name: "Orders" }, { id: "cart", name: "The cart" }], cost: 0.5, ms: 1000, costLowerBound: false });
+    const [{ args, cwd }] = seen as [(typeof seen)[number]];
+    expect(cwd).toBe("/copy");
+    for (const flag of ["--safe-mode", "--restricted", "--strict-mcp-config"]) expect(args).toContain(flag);
+    expect(opt(args, "--allowedTools")).toBe("Read,Glob,Grep");
+    expect(args.join(" ")).not.toMatch(/mcp__|--mcp-config|figma/i);
+    for (const has of ["src/list.tsx", "Show the total.", "- order-list: Orders"]) expect(opt(args, "-p")).toContain(has);
+  });
+  test("no screen is an answer; a wrong list, a failed call or an unreadable log is not", async () => {
+    expect((await ask({ screens: [] })).r).toMatchObject({ ok: true, screens: [] });
+    const one = { id: "cart", name: "Cart" };
+    for (const bad of [null, {}, { screens: [one, one] }, { screens: [{ id: "Cart", name: "x" }] }, { screens: [{ id: "design-system", name: "x" }] }, { screens: [{ id: "cart", name: " " }] }, { screens: Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" })) }]) expect((await ask(bad)).r).toMatchObject({ ok: false, reason: "screens", cost: 0.5 });
+    expect((await ask({ screens: [one] }, {}, { is_error: true })).r).toMatchObject({ ok: false, reason: "screens" });
+    expect((await ask(null, { runner: async () => ({ exit: 1, out: "", stdout: "cut", ms: 9 }) })).r).toEqual({ ok: false, reason: "screens", cost: 0, ms: 9, costLowerBound: true });
+  });
+  test("a long list fits a Windows command line; stopped, it does not start", async () => {
+    const { seen } = await ask({ screens: [] }, { files: Array.from({ length: 5_000 }, (_, i) => `src/components/file-${i}.tsx`), brief: "x".repeat(50_000), known: Array.from({ length: 400 }, (_, i) => ({ id: `${"k".repeat(36)}${i}`, name: "N".repeat(60) })) });
+    expect(seen[0]!.args.join(" ").length + 1_000).toBeLessThan(32_767);
+    expect(opt(seen[0]!.args, "-p")).toMatch(/\(and \d+ more\)/);
+    expect(await ask({ screens: [] }, { signal: AbortSignal.abort() })).toEqual({ r: { ok: false, reason: "stopped", cost: 0, ms: 0, costLowerBound: false }, seen: [] });
   });
 });
 
@@ -629,7 +668,7 @@ describe("one repair, only of what the engine found", () => {
     const code = checkScript([...at.values()]), check = log([reading(frames, code)]), seen: string[][] = [];
     const draw = log([write()], { structured_output: { designSystem: DESIGN_THEMES.map((theme) => ({ theme, nodeId: at.get(`design-system/${theme}`) })), screens: screens.flatMap((s) => DESIGN_STATES.flatMap((state) => DESIGN_THEMES.map((theme) => ({ screen: s.id, state, theme, nodeId: at.get(`${s.id}/${state}-${theme}`) })))), notInCode: [] } });
     const x = fake(draw, log([...at.values()].map((v) => shot(v))), 0, check);
-    const r = await drawDesign(job({ screens, runner: async (a, ...rest) => { seen.push(a); return x.runner(a, ...rest); } }));
+    const r = await drawDesign(job({ screens, brief: "long ".repeat(20_000), version: { now: "1.0.1", before: "1.0.0" }, runner: async (a, ...rest) => { seen.push(a); return x.runner(a, ...rest); } }));
     expect(r).toMatchObject({ ok: true });
     expect(x.kinds()).toContain("repair");
     for (const a of seen) expect(a.join(" ").length + 1_000, kind(a)).toBeLessThan(32_767);
