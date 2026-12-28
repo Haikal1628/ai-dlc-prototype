@@ -468,19 +468,24 @@ docker compose --env-file .env.compose down             # `down -v` also drops t
   Tables that already exist need `grant select, insert, update, delete on all tables in schema public to starterkit_app;`.
 - Security findings, local retests, measured performance and remaining integration requirements: [security and performance audit](docs/security-performance-audit.md). Run `bun run audit:dependencies` for the full dependency advisory gate (also enforced by CI), or `bun run audit:production` for runtime dependencies only. The two narrowly scoped tooling overrides and their compatibility checks are described in the [change review](docs/security-change-review.md).
 - Before configuring an external environment, follow the [staging readiness guide](docs/staging-readiness.md). It distinguishes the completed local production rehearsal from live LDAP, SMTP, OAuth and ingress checks that still need an authorized staging environment.
-- Images: `apps/api/Dockerfile` (`oven/bun:1.4.3`, user `bun`, `HEALTHCHECK` on `/healthz`) and `apps/web/Dockerfile`
-  (built with Bun on `node:24-slim`, Next standalone, user `node`, `HEALTHCHECK` on `/login`). Neither image carries
-  tests or env files (`.dockerignore`).
+- Images: `apps/api/Dockerfile` (the API and the worker with the AI-DLC engine; Bun on
+  `mcr.microsoft.com/playwright:v1.63.0-noble`, which brings Chromium and git; user `pwuser`, `HEALTHCHECK` on `/healthz`)
+  and `apps/web/Dockerfile` (built with Bun on `node:24-slim`, Next standalone, user `node`, `HEALTHCHECK` on `/login`).
+  Neither image carries tests or env files (`.dockerignore`). A new workspace belongs in both files:
+  `apps/api/test/architecture/images.test.ts` fails until it is there.
 - The API answers `SIGTERM` by stopping the janitor and waiting up to 10 s for requests in flight before it closes the
   pool. `/healthz` (process up) and `/readyz` (database answers within 2 s, else 503) need no token.
-- The standalone web image includes `public` and `.next/static`. After building it, run `node scripts/smoke-web-image.mjs <local-image-tag>` to check the non-root runtime, login and public artwork without external network access.
+- After building an image, check it without external network access or a database: `node scripts/smoke-web-image.mjs <local-image-tag>`
+  (non-root runtime, login, the files of `public` and `.next/static`) and `node scripts/smoke-api-image.mjs <local-image-tag>`
+  (non-root runtime, API health, the worker's AI-DLC engine with git and its browser check).
 - TLS ends in front of the web (a proxy or load balancer); then set `COOKIE_SECURE=true`, and `TRUSTED_PROXY=true` when
   that proxy sets `X-Forwarded-*`. Without `TRUSTED_PROXY` the web can't see client addresses (no socket address reaches
   a Next route handler), so every request counts as IP "unknown" and the per-IP limits are off; the fleet-wide
   breakers and the per-account limits still apply.
-- CI (`.github/workflows/ci.yml`): gitleaks on every push; `bun run check`, E2E on a production build (4 parallel
-  shards, each with its own PostgreSQL 18 service) and the bundle budget on pushes to `main`, pull requests and manual
-  runs. A branch push is checked by its pull request, not twice. A change that touches only Markdown or `docs/` skips E2E.
+- CI (`.github/workflows/ci.yml`): gitleaks on every push; `bun run check`, a build and smoke test of both images, E2E on a
+  production build (4 parallel shards, each with its own PostgreSQL 18 service) and the bundle budget on pushes to `main`,
+  pull requests and manual runs. A branch push is checked by its pull request, not twice. A change that touches only Markdown
+  or `docs/` skips the images and E2E.
 
 ## Operations
 
@@ -568,11 +573,13 @@ outbox: a failed mail is not retried.
   no real iPhone or iPad (Safari's keyboard over fixed layers, real safe-area insets).
 - Real Google, Apple and LDAP sign-in are tested against fakes only (token endpoint, JWKS, directory); a run against the
   real providers needs real credentials.
-- The compose stack has run end to end on one machine (Docker Desktop, macOS, arm64): build, migrations and seed,
-  health checks, a sign-in through the web on :3001. Not on a Linux host or behind a TLS proxy yet.
-- The API image is 696 MB, the web image 444 MB (`docker images`, arm64). The API's share is mostly
-  `@starterkit/ui`'s runtime dependencies that come with the workspace; a `bun build` bundle is the upgrade path
-  (`apps/api/Dockerfile`).
+- The compose stack has run end to end on one machine (Docker Desktop, macOS, arm64), before the AI-DLC engine and Chromium
+  joined the API image: build, migrations and seed, health checks, a sign-in through the web on :3001. Since then the API
+  and the worker have started from that image's content on a base without Chromium; CI builds and starts both images as
+  they are. Not on a Linux host or behind a TLS proxy yet.
+- The web image is 444 MB (`docker images`, arm64). The API image is much larger since it carries Chromium: its base alone is
+  a 956 MB download (amd64). Its own share is mostly `@starterkit/ui`'s runtime dependencies that come with the workspace;
+  a `bun build` bundle is the upgrade path (`apps/api/Dockerfile`).
 - `DATA_ENCRYPTION_KEY` can't be rotated yet (see Operations).
 
 ## Contributing and docs

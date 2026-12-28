@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY patches patches
 COPY apps/api/package.json apps/api/
+COPY apps/engine/package.json apps/engine/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
@@ -26,9 +27,15 @@ ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=4000
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/packages packages
 COPY --from=deps /app/apps/api/node_modules apps/api/node_modules
-# The workspace sources the API imports: @starterkit/shared and @starterkit/ui/lib/*.
+COPY --from=deps /app/apps/engine apps/engine
+# The workspace sources the API imports: @starterkit/shared, @starterkit/ui/lib/* and, in the worker, the AI-DLC engine with
+# the programs it starts (tools) and the texts its agents read (rules, vendor). test/architecture/images.test.ts checks this.
 COPY packages/shared/src packages/shared/src
 COPY packages/ui/src/lib packages/ui/src/lib
+COPY apps/engine/src apps/engine/src
+COPY apps/engine/tools apps/engine/tools
+COPY apps/engine/rules apps/engine/rules
+COPY apps/engine/vendor apps/engine/vendor
 COPY apps/api/package.json apps/api/
 COPY apps/api/drizzle apps/api/drizzle
 COPY apps/api/src apps/api/src
