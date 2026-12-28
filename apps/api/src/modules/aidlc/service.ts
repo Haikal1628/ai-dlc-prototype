@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcStopBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcStopBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
@@ -14,7 +14,6 @@ import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
-import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { deployOf } from "@starterkit/shared/aidlc/deploy";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
@@ -24,7 +23,7 @@ import { recordWith, requestRecord, withoutOpen, type RunRecord } from "@starter
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
+import { ApiError, notFound } from "../../kernel/errors";
 import { boss, enqueue, QUEUES } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { likeEscape, one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
@@ -120,24 +119,6 @@ export async function projectRow(tx: InTx, spaceId: string, lock = false): Promi
 
 export function projectOf(ctx: Ctx) {
   return inSpace(ctx, async (tx) => projectDto(tx, await projectRow(tx, ctx.space!.id)));
-}
-
-export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
-  const repo = resolveRepo(b.repoPath, reposRoot(), APP_ROOT);
-  if ("problem" in repo) throw new ApiError("bad_request", repo.problem);
-  return inSpace(ctx, async (tx) => {
-    const actor = await manager(tx, ctx);
-    // A new project's gate deadline: the one asked for, else the organisation's ground rules (Q12), else the default.
-    const slaHours = b.slaHours ?? (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
-    // Decision 34 (Alvien, 22 Dec 2026): every project made here runs live (Claude Code); only the demo seed makes simulated ones.
-    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b, slaHours, live: true }).returning().catch((e: unknown) => {
-      if (isUniqueViolation(e)) throw new ApiError("duplicate", "This space already has an AI-DLC project.");
-      throw e;
-    });
-    const x = made[0]!;
-    await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, slaHours: x.slaHours } });
-    return projectDto(tx, x);
-  });
 }
 
 export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {

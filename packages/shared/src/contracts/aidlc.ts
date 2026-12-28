@@ -14,13 +14,6 @@ import { filterSelection } from "./filter-selection";
  * the kill switch. `live` (Claude Code calls) is not set here: it needs the owner's OK per environment.
  */
 const name = z.string().trim().min(1).max(100);
-/**
- * The repository's folder as a name under the server's repositories root (AIDLC_REPOS_ROOT): segments of letters, digits,
- * ".", "_" and "-", each starting with a letter or digit, so no absolute path, drive or "..". The server resolves it.
- */
-const repoPath = z.string().trim().max(200)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, "Give a folder name inside the repositories root, such as tasks-app.")
-  .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
 const slaHours = z.int().min(SLA_RANGE.min).max(SLA_RANGE.max);
 
 /** How the version in production is doing, as the worker last saw it; `why` when it is not all right. */
@@ -104,9 +97,6 @@ export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
 export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
 export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
 
-/** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
-export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH).refine(isRepoPath, "Write each path from the top of the repository.")).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),

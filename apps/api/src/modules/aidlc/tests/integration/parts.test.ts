@@ -9,7 +9,7 @@ import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { writePartsJob } from "../../parts";
 import { aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
-import { aidlcFixture } from "./fixture";
+import { aidlcFixture, placeProject } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 const REPO = `aidlc-parts-${process.pid}`;
@@ -33,7 +33,7 @@ beforeEach(async () => {
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (r: Response): Promise<any> => r.json();
-const create = () => call("POST", `${f.base}/project`, { token: f.token.owen, body: { name: "Toko Online", repoPath: REPO, slaHours: 24 } });
+const create = () => placeProject(f.spaceId, { name: "Toko Online", repoPath: REPO, slaHours: 24 });
 const SHOP = { name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"] };
 const STAFF = { name: "Staff dashboard", sentence: "Where staff manage orders and stock.", paths: ["src/admin/"] };
 const save = (who: keyof typeof f.token, parts: unknown[]) => call("PUT", `${f.base}/parts`, { token: f.token[who], body: { parts } });

@@ -2,7 +2,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { CreateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { prepareRoot, resolveRepo } from "../../repos";
 
 const APP = path.resolve(import.meta.dir, "../../../../../../..");
@@ -19,19 +18,6 @@ beforeAll(() => {
   symlinkSync(APP, path.join(ROOT, "app"), "junction");
 });
 afterAll(() => rmSync(BASE, { recursive: true, force: true }));
-
-describe("repoPath in the body", () => {
-  const parse = (repoPath: string) => CreateAidlcProjectBody.safeParse({ name: "Tasks", repoPath }).success;
-  it("is a relative name: an absolute path, a drive, '..' and a dot segment are refused", () => {
-    expect(parse("tasks-app")).toBe(true);
-    expect(parse("team/billing")).toBe(true);
-    expect(parse("/srv/tasks")).toBe(false);
-    expect(parse("C:\\repos\\tasks")).toBe(false);
-    expect(parse("../tasks")).toBe(false);
-    expect(parse("team/../../x")).toBe(false);
-    expect(parse("./tasks")).toBe(false);
-  });
-});
 
 describe("resolveRepo", () => {
   it("a folder under the root resolves to its real path", () => {
