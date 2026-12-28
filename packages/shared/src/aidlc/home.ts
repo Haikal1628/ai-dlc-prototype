@@ -1,5 +1,5 @@
 import { blockReason, ENDED_STAGES, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
-import { decidesOwn, maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
+import { decidesOwn, maySendRequest, viewerFor, type Project, type ProjectRole } from "./members";
 import { cents, jakartaDayStart, spentSince } from "./caps";
 import { dotState, hourly, inApp, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
@@ -80,8 +80,10 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const queued = (r: RunState) => dotState(r) === "queued";
   for (const x of live) if (busy(x.run) && !queued(x.run)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
   const recent = live.filter((x) => i.now - x.updatedAt <= WEEK);
+  // Their own roles only: one lent for an away period (PRD 4.4) decides, it opens no settings, no Stop AI and no costs.
+  const held = new Map(i.projects.map((p) => [p.id, p.project.members.find((m) => m.person === i.viewer)?.roles ?? []]));
   // Today's spend (Asia/Jakarta) of the projects this person owns or runs, null for anyone else; no cap (PRD 1.27).
-  const owned = new Set(i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin")).map((p) => p.id));
+  const owned = new Set(i.projects.filter((p) => held.get(p.id)!.some((r) => r === "Owner" || r === "Admin")).map((p) => p.id));
   const spentToday = owned.size ? cents(spentSince(live.filter((x) => owned.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now))) : null;
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
@@ -90,7 +92,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), setup: p.setup ?? "ready", running, waiting, killed: p.killed, live: p.live ?? false,
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: [...held.get(p.id)!], canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), setup: p.setup ?? "ready", running, waiting, killed: p.killed, live: p.live ?? false,
       kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0,
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
       hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,

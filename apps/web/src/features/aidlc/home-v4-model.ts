@@ -73,12 +73,13 @@ export function nowOf(p: { running: number; waiting: number; killed: boolean; la
 type Gate = "g1" | "g2" | "g3" | "answer" | "parked";
 /**
  * A decision card's words: its kind, its tie to the viewer ("your request", else the role they decide it as: Admin
- * before Product Owner) and the button that opens it. A question has no tie. Plans and results always open first.
+ * before Product Owner, and with neither of their own, the Product Owner's lent to them) and the button that opens it. A
+ * question has no tie. Plans and results always open first.
  */
 export function cardKind(c: { gate: Gate; yours: boolean; role: string }, roles: readonly string[]) {
   const tie = c.gate === "answer" ? null
     : c.yours ? "home4.tie.yours"
-    : roles.includes("Admin") ? "home4.tie.Admin" : roles.includes("Owner") ? "home4.tie.Owner" : null;
+    : roles.includes("Admin") ? "home4.tie.Admin" : roles.includes("Owner") ? "home4.tie.Owner" : roles.includes("Member") ? "home4.tie.lent" : null;
   return { kind: `home4.kind.${c.gate}`, tie, open: `home4.open.${c.gate}`, dot: c.gate === "parked" ? "paused" : "accent" } as const;
 }
 

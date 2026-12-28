@@ -1447,6 +1447,7 @@ export const en = {
   "home4.tie.yours": "your request",
   "home4.tie.Admin": "as Admin",
   "home4.tie.Owner": "as Product Owner",
+  "home4.tie.lent": "as Product Owner, a role lent to you",
   "home4.open.g1": "Review the plan",
   "home4.open.g2": "Review the result",
   "home4.open.g3": "Review the release",

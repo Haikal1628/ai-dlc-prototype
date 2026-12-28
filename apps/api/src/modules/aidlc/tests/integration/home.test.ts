@@ -67,6 +67,24 @@ describe("GET /v1/aidlc/home", () => {
     expect(JSON.stringify(s)).not.toContain("Other app");
   });
 
+  it("a Product Owner role lent for an away period (PRD 4.4) brings its decisions to the delegate's Home, and nothing it can't do", async () => {
+    const H = 3_600_000, lend = (from: number, to: string) => call("POST", `${f.base}/away`, {
+      token: f.token.owen, body: { start: new Date(Date.now() + from * H).toISOString(), end: new Date(Date.now() + (from + 24) * H).toISOString(), delegations: [{ role: "Owner", to }] },
+    });
+    // Not yet: the period starts in two days.
+    expect((await lend(48, f.ids.dimas)).status).toBe(201);
+    expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
+    expect((await lend(-1, f.ids.dimas)).status).toBe(201);
+    const s = await json(await home(f.token.dimas));
+    expect(s.needsAction).toMatchObject({ total: 1, items: [{ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Owen"] }] });
+    // What stays the lender's: the project's settings and Stop AI are asked of the person's own role, and so is what was spent.
+    expect(s.projects.map((x: { roles: string[] }) => x.roles)).toEqual([["Member"]]);
+    expect(s.runs.spentUsd).toBeNull();
+    // The lender keeps the decision and sees who else may take it; nobody else gets it.
+    expect((await json(await home(f.token.owen))).needsAction.items[0].pool).toEqual(["Rina", "Dimas"]);
+    expect((await json(await home(f.token.eko))).needsAction.total).toBe(0);
+  });
+
   it("each project says whether its space is archived (a field only: Home still lists it)", async () => {
     await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.otherSpaceId));
     const got = await json(await home(f.superadmin));

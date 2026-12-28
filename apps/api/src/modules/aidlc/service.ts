@@ -37,7 +37,7 @@ import { prepareRoot, resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
 import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
-import { delegationsOf } from "./delegations";
+import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
@@ -336,7 +336,7 @@ export async function people(tx: InTx, spaceId: string) {
   // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
   const flags = await memberFlags(tx, [spaceId]);
   const base = withAppAdmins(projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys, ...flags.get(`${spaceId}:${userId}`) }))), admins);
-  const project = { ...base, delegations: await delegationsOf(tx, spaceId) };
+  const project = { ...base, delegations: (await delegationsIn(tx, [spaceId])).get(spaceId) ?? [] };
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -921,21 +921,23 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
 }
 
 type TeamRow = { spaceId: string; userId: string; role: string; name: string };
-type TeamList = TeamRow[] & { flags: Awaited<ReturnType<typeof memberFlags>>; admins: { id: string; name: string }[] };
+type TeamList = TeamRow[] & { flags: Awaited<ReturnType<typeof memberFlags>>; admins: { id: string; name: string }[]; lent: Awaited<ReturnType<typeof delegationsIn>> };
 /**
- * The active members of the projects' spaces with their space roles and names (Home, Decisions), a Member's two
- * permissions, and the app's Admins (Q17), who decide in every project without a row. The array is the members only.
+ * The active members of the projects' spaces with their space roles and names (Home, Decisions, Requests), a Member's two
+ * permissions, the app's Admins (Q17), who decide in every project without a row, and the roles lent in away periods (PRD
+ * 4.4), whose holders decide like the lender. The array is the members only.
  */
 async function teamRows(tx: InTx, projects: readonly Project[]): Promise<TeamList> {
   const spaceIds = projects.map((x) => x.spaceId);
-  const [rows, flags, adminIds] = await Promise.all([
+  const [rows, flags, adminIds, lent] = await Promise.all([
     tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
       .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, spaceIds), eq(users.isActive, true))),
     memberFlags(tx, spaceIds),
     appAdminIds(tx),
+    delegationsIn(tx, spaceIds),
   ]);
   const admins = adminIds.length ? await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, adminIds)) : [];
-  return Object.assign(rows, { flags, admins });
+  return Object.assign(rows, { flags, admins, lent });
 }
 /** Every name the team rows know, the app's Admins included. */
 const teamNames = (t: TeamList) => [...t.admins.map((a) => [a.id, a.name] as const), ...t.map((m) => [m.userId, m.name] as const)];
@@ -944,7 +946,8 @@ function listProjects(projects: readonly Project[], members: TeamList): ListProj
   return projects.map((x) => {
     const keys = new Map<string, string[]>();
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
-    const project = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
+    const team = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
+    const project = { ...team, delegations: members.lent.get(x.spaceId) ?? [] };
     return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), live: x.live, setup: x.setup as "ready" | "pending" | "failed",
       kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });

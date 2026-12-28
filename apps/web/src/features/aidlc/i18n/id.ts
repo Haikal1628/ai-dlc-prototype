@@ -2153,6 +2153,7 @@ export const id: Record<keyof typeof en, string> = {
   "home4.tie.yours": "request Anda",
   "home4.tie.Admin": "sebagai Admin",
   "home4.tie.Owner": "sebagai Product Owner",
+  "home4.tie.lent": "sebagai Product Owner, peran yang dipinjamkan ke Anda",
   "home4.open.g1": "Tinjau rencananya",
   "home4.open.g2": "Tinjau hasilnya",
   "home4.open.g3": "Tinjau rilisnya",
