@@ -139,7 +139,7 @@ describe("event titles", () => {
   it("parameters are worded too; a command or a file stays as written", () => {
     expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: perubahan kecil, risiko sedang");
     expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan: menunggu terlalu lama");
-    expect(titleWords(id, "CI failed (1/2)").text).toBe("Pemeriksaan otomatis gagal (1 dari 2)");
+    expect(titleWords(id, "CI failed (1/2)").text).toBe("Pengecekan otomatis gagal (1 dari 2)");
     expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");
   });
   it("in English a title that is plain already is shown as recorded, with no original", () => {
@@ -174,7 +174,7 @@ describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)",
       cause: "The automatic check refused the change each time: it still wrote outside Cart and checkout. QA never saw it." });
     expect(runWords(id, detail(r)).failure?.card).toMatchObject({
       what: "Perubahannya terus keluar dari bagian yang dituju request ini.",
-      cause: "Pemeriksaan otomatis menolak perubahan itu setiap kali: masih menulis di luar Cart and checkout. QA tidak pernah melihatnya." });
+      cause: "Pengecekan otomatis menolak perubahan itu setiap kali: masih menulis di luar Cart and checkout. QA tidak pernah melihatnya." });
   });
   it("a QA limit that QA reached keeps its own words, and the engine's cause as recorded", () => {
     const qa = Object.fromEntries(lineCases())["parked qaLimit"]! as RunState;

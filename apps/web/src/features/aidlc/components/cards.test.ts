@@ -55,9 +55,9 @@ describe("needs-your-action card", () => {
     expect(out.en).toMatch(/<span aria-hidden="true"[^>]*>2 h<\/span>/);
     expect(out.en).toMatch(/<span aria-hidden="true"[^>]*>Tasks app<\/span>/);
     expect(out.en).toContain("Add a due date");
-    // Plain words for what waits (Alvien, 2026-12-17), not the gate's name.
-    expect(out.en).toContain("Finished work to check");
-    expect(out.id).toContain("Hasil kerja menunggu dicek");
+    // Plain words for what waits (Alvien, 2026-12-17), the same as on Home and Decisions (PRD l.1168).
+    expect(out.en).toContain("Final approval");
+    expect(out.id).toContain("Persetujuan akhir");
     expect(out.en).toContain("waiting 2 h");
     expect(out.id).toContain("menunggu 2 jam");
   });
@@ -83,7 +83,7 @@ describe("activity row", () => {
   });
   it("a known title in plain words with Show original, in English too where the recorded one differs; others show no toggle", () => {
     const known = both(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI failed (1/2)", text: "", at: 0, now: 0 })));
-    expect(known.id).toContain("Pemeriksaan otomatis gagal (1 dari 2)");
+    expect(known.id).toContain("Pengecekan otomatis gagal (1 dari 2)");
     expect(known.id).toContain("Lihat teks asli");
     expect(known.en).toContain("Automatic checks failed (1 of 2)");
     expect(known.en).toContain("Show original");
@@ -116,6 +116,6 @@ describe("G2 evidence bundle", () => {
     expect(en.indexOf("Agent explanation")).toBeGreaterThan(en.indexOf("Cost and time"));
     expect(en).toMatch(/<details[^>]*>.*AI comment/s);
     expect((en.match(/Verified by system/g) ?? []).length).toBe(7);
-    expect(id).toContain("Pemeriksaan otomatis (CI)");
+    expect(id).toContain("Pengecekan otomatis (CI)");
   });
 });

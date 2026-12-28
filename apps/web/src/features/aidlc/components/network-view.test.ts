@@ -27,7 +27,7 @@ describe("network view", () => {
     expect(en).not.toMatch(/\bcap\b/i);
     expect(en).toContain(">See the work<");
     expect(id).toContain(">Lihat pekerjaannya<");
-    expect(id).toContain("Pemeriksaan otomatis, bekerja, putaran pengecekan 1 dari 2");
+    expect(id).toContain("Pengecekan otomatis, bekerja, putaran pengecekan 1 dari 2");
   });
 
   it("the panel: the short status line, Tries with what happens at the limit behind its i, recent activity, a close button and the See the work caption", () => {

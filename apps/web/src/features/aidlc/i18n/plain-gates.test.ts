@@ -65,6 +65,16 @@ describe("one thing, one word", () => {
     expect(id["flow.triage"]).toBe(id["step.triage"]);
     expect([id["net.panel.seeWork"], id["flow.seeWork"], id["hshow.see-work.title"]]).toEqual(Array(3).fill(id["home4.seeWork"]));
   });
+  it("a paused request is diparkir in Indonesian, never terhenti; every list and Help name it the same", () => {
+    expect(has(id, /\bterhenti\b/i)).toEqual([]);
+    for (const w of [en, id]) expect(new Set(["home4.kind.parked", "dec.kind.parked", "reqs.status.parked", "hword.paused.word"].map((k) => w[k as keyof typeof w])).size).toBe(1);
+  });
+  it("a finished change goes into the app: masuk ke aplikasi, never ditambahkan", () => expect(has(id, /ditambahkan ke aplikasi/i)).toEqual([]));
+  it("the automatic checks are pengecekan; pemeriksaan is a person's or QA's look at the work, or a server's health", () => {
+    const LOOK = /^review\.|^admin\.q\.falsePass|^hword\.(plan|final)Approval|^board\.col\.qa$|^net\.line\.findings$|^what\.stagingUnhealthy$|^action\.report/;
+    expect(has(id, /pemeriksaan/i).filter((k) => !LOOK.test(k))).toEqual([]);
+    expect(Object.entries(LOG_WORDS).filter(([, w]) => /pemeriksaan otomatis/i.test(w.id)).map(([k]) => k)).toEqual([]);
+  });
   it("English says paused, never parked", () => expect(has(en, /\bparked\b/i)).toEqual([]));
   it("the automatic checks, never CI (PRD l.1158); evidence.ci keeps the technical name in brackets", () => {
     for (const w of [en, id]) expect(has(w, /\bCI\b/).filter((k) => k !== "evidence.ci")).toEqual([]);

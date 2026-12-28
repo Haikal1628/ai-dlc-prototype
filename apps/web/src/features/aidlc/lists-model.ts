@@ -53,7 +53,7 @@ export function stateWord(t: T, run: RunState): string {
   // A person closed a stopped run: nobody rejected its work, which may be in the app already.
   if (run.stage === "rejected" && run.closed) return t("stage.closed");
   const gate = GATE_OF_STAGE[run.stage];
-  return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
+  return gate ? t(`home4.kind.${gate}`) : t(`stage.${run.stage}`);
 }
 
 export { ageWords };

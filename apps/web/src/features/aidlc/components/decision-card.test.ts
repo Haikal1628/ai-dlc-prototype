@@ -277,7 +277,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
-    expect(id).toContain("3 dari 3 pemeriksaan lulus");
+    expect(id).toContain("3 dari 3 pengecekan lulus");
     expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
     // A check that did not run still counts in the total and never as passed.
     expect(both(card(g2({ checks: [...checks, { label: "Automatic tests", ok: null }] }))).en).toContain("3 of 4 checks passed");
