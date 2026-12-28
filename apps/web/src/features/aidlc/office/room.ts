@@ -269,28 +269,6 @@ export function buildRoom(k: Kit): Room {
   }
 
   const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
-  // The kinds of work above the Software Engineer's screens while it works (pesanan C3, PRD 12.12): a small sign.
-  const signCanvas = document.createElement("canvas");
-  signCanvas.width = 1024; signCanvas.height = 96;
-  const signTex = new THREE.CanvasTexture(signCanvas), signMat = new THREE.SpriteMaterial({ map: signTex, transparent: true, depthWrite: false });
-  const sign = new THREE.Sprite(signMat), bd = DESKS.builder;
-  signTex.colorSpace = THREE.SRGBColorSpace;
-  sign.scale.set(3.2, 0.3, 1); sign.position.set(bd.x, 2.35, bd.z); sign.visible = false; s.add(sign);
-  let signText = "";
-  const drawSign = (text: string) => {
-    if (text === signText) return;
-    signText = text;
-    const x = signCanvas.getContext("2d")!;
-    x.clearRect(0, 0, 1024, 96);
-    // The pill fits the words: the font steps down for a long label (all four kinds, or Indonesian) before it would squeeze.
-    let px = 40;
-    for (; px > 26; px -= 2) { x.font = `500 ${px}px system-ui, sans-serif`; if (x.measureText(text).width <= 960) break; }
-    const w = Math.min(1016, x.measureText(text).width + 56);
-    x.fillStyle = "rgba(20,22,28,0.82)"; x.beginPath(); x.roundRect(512 - w / 2, 8, w, 80, 40); x.fill();
-    x.fillStyle = "#ffffff"; x.textAlign = "center"; x.textBaseline = "middle";
-    x.fillText(text, 512, 50, 960);
-    signTex.needsUpdate = true;
-  };
   let ci: OfficeScene["ci"] = "off";
   /** What a desk's screens show now: its work (darker while it waits), a film, or the wallpaper. */
   const resting = new Set<Agent>(Object.keys(DESKS) as Agent[]);
@@ -300,7 +278,7 @@ export function buildRoom(k: Kit): Room {
   };
   return {
     tableChair, deskChair, lift: shell.lift, deskGroup,
-    materials: [...[...desks.values()].flatMap((d) => [...d.work.map((w) => w.mat), d.idle]), filmMat, signMat],
+    materials: [...[...desks.values()].flatMap((d) => [...d.work.map((w) => w.mat), d.idle]), filmMat],
     film(who, on) {
       if (on === filming.has(who) || working.has(who)) return;
       if (on) filming.add(who); else filming.delete(who);
@@ -340,9 +318,6 @@ export function buildRoom(k: Kit): Room {
       page.visible = scene.table !== "dim";
       if (scene.stage !== "planning") writing = null; else writing ??= -1;
       if (writing === null) for (const b of bars) b.visible = page.visible;
-      const label = working.has("builder") && scene.builderLabel ? scene.builderLabel : null;
-      if (label) drawSign(label);
-      sign.visible = !!label;
       ci = scene.ci;
       ciLamp.color.set(LAMP[ci]); ciLamp.emissive.set(LAMP[ci]);
     },

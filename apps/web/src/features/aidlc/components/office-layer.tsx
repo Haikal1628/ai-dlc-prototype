@@ -78,10 +78,10 @@ export default function OfficeLayer({ screen, from: drawn, place, logState, onRe
     if ("scene" in from) return { scene: from.scene, own: null };
     const own = from.net && "run" in from.net ? from.net : null, net = networkFrom(from.net, from.steps, from.limits);
     const live = own && !own.recorded, queued = live && queuedNow(own.run);
-    const scene = officeOf(from.steps, net, { held: live && workerOff ? "workerOff" : queued ? "queued" : null, applying: from.applying, builderLabel: from.builderLabel, parkCause: own?.run.parkCause, back: !!own && takenBack(own.run.log) });
+    const scene = officeOf(from.steps, net, { held: live && workerOff ? "workerOff" : queued ? "queued" : null, applying: from.applying, parkCause: own?.run.parkCause, back: !!own && takenBack(own.run.log) });
     return { scene, own, net, told: own && tellOf(t, own.run, own.log, net, scene), status: officeStatus(t, net, scene.held), held: scene.held === "workerOff" ? t("now.offHelp") : scene.held ? storedText(t, own!.run.log.at(-1)!.text) : null, costs: own ? costBy(own.run.log) : undefined, said: recentFrom(t, from.net), fields: from.builderLabel, ciMax: from.limits.ci.max };
   }, [t, from, workerOff]);
-  const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, workerOff, fields: at.fields, ciMax: at.ciMax ?? null });
+  const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, workerOff, resting: "scene" in from && !office.pending, fields: at.fields, ciMax: at.ciMax ?? null });
   const told = useMemo(() => (at.told && now.release ? { ...at.told, release: now.release } : at.told), [at.told, now.release]);
   // Some of the log is not here: what the office tells may leave something out, and says so, as the run page does.
   const gap = logState === "failed" || (logState === "partial" && at.own && !at.own.newest) ? { text: t("run.eventsMissing"), retry: onRetryLog } : undefined;

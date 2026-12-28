@@ -31,6 +31,12 @@ describe("the 3D office's wall dashboard (PRD 12.12.7a)", () => {
     const d = (held: "queued" | "workerOff") => dashOf(t, home, { ...run, stage: "build", held });
     expect([d("queued").line, d("workerOff").line, d("queued").step]).toEqual(["Queued", "Waiting", 3]);
   });
+  it("while a person is asked something, the line says who it waits for; once in the app's code every step is done", () => {
+    const d = (x: Partial<Parameters<typeof dashOf>[2]>) => { const { line, step } = dashOf(t, home, { ...run, stage: "build", turn: "owner", ...x }); return [line, step]; };
+    expect(d({ asks: "question" })).toEqual([expect.stringMatching(/^Waiting for an answer from the /), 3]);
+    expect(d({ stage: "merge", added: true, asks: "release" })).toEqual([expect.stringMatching(/^Waiting for the release approval from the /), 6]);
+    expect(d({ stage: "merge", added: true, turn: null })).toEqual(["Approved, going out to the app", 6]);
+  });
   it("the run's cost, with no cap and no warning however high (PRD 1.27)", () => {
     expect(dashOf(t, home, { ...run, stage: "build" }).cost).toBe("Cost $0.42");
     expect(dashOf(t, home, { ...run, stage: "build", cost: { spentUsd: 12.5 } }).cost).toBe("Cost $12.50");

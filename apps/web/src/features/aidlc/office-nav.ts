@@ -11,22 +11,27 @@ import { people, type WaitingFor } from "./who-words";
 
 /** The dot beside the run's title: someone is at work, a person is needed, it is live, or nothing happens. */
 export type StageTone = "work" | "wait" | "done" | "off";
-type Now = Pick<OfficeScene, "stage" | "turn" | "held">;
+type Now = Pick<OfficeScene, "stage" | "turn" | "held" | "asks">;
+/** The person a decision waits for, by role. */
+const turnRole = (t: T, turn: NonNullable<OfficeScene["turn"]>): string => deskRole(t, { role: OFFICE_ROLE[turn] });
 export const stageTone = (s: Now): StageTone =>
   s.stage === "parked" || s.turn ? "wait" : s.stage === "done" ? "done" : s.held || s.stage === "ended" || s.stage === "rest" ? "off" : "work";
 /** Why nobody works on it, in one word: Home's word for a queued request, else that it waits. */
 export const heldWord = (t: T, held: Held): string => t(held === "queued" ? "home4.legend.queued" : "office.word.waiting");
-/** What happens now, in a sentence; while nobody works on it, only that. */
-export const stageText = (t: T, s: Pick<OfficeScene, "stage" | "held">): string => (s.held ? heldWord(t, s.held) : t(`office.stage.${s.stage}`));
+/** What happens now, in a sentence; while nobody works on it, only that; while a person is asked something, whose turn it is. */
+export const stageText = (t: T, s: Now): string =>
+  s.held ? heldWord(t, s.held) : s.asks && s.turn ? t(`office.stage.asks.${s.asks}`, { who: turnRole(t, s.turn) }) : t(`office.stage.${s.stage}`);
+/** The same on the wall screen, where the step is already marked: the line under it when a person is asked something. */
+export const asksLine = (t: T, s: Partial<Now>): string | null => (s.asks && s.turn ? t(`office.dash.line.${s.asks}`, { who: turnRole(t, s.turn) }) : null);
 /** The run's state in one word. A person's turn is "Waiting" whatever the step; a paused run says so. */
 export const stageWord = (t: T, s: Now): string => s.held ? heldWord(t, s.held) : t(`office.word.${s.turn && s.stage !== "parked" ? "waiting" : s.stage}` as "office.word.build");
 
 /** What the run needs a person for, by name where the page knows them ("Waiting for Rina's plan approval"); null: nobody. */
 export function needOf(t: T, s: Now, who: WaitingFor): string | null {
   if (!s.turn) return null;
-  const act = t(`office.act.${s.stage === "g1" ? "plan" : s.stage === "g2" ? "final" : s.stage === "parked" ? "decision" : "answer"}`);
+  const act = t(`office.act.${s.stage === "g1" ? "plan" : s.stage === "g2" ? "final" : s.stage === "parked" ? "decision" : s.asks === "release" ? "release" : "answer"}`);
   const names = who?.names.length ?? 0;
-  if (!who || (!who.you && !names)) return t("office.need.role", { act, who: deskRole(t, { role: OFFICE_ROLE[s.turn] }) });
+  if (!who || (!who.you && !names)) return t("office.need.role", { act, who: turnRole(t, s.turn) });
   if (who.you && !names) return t("office.need.you", { act });
   return t(!who.you && names === 1 ? "office.need.one" : "office.need.many", { act, who: people(t, who) });
 }

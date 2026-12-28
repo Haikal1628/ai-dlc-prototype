@@ -24,10 +24,11 @@ export const verified = () => qaResult(atQa(), "PASS", 11, M);
 export const merged = () => effectApplied(decideG2(verified(), ADMIN, "approve", "", 12)!, { kind: "merge", sha: "b".repeat(40) }, 13, { deploy: false });
 /** A project with a deploy: released and live, then asked back, then the version before it put back. */
 const health = (target: "staging" | "production") => ({ target, url: "http://127.0.0.1:4801/health", status: 200, ms: 8, ok: true, checks: 2 });
-export const live = () => {
+export const atG3 = () => {
   const main = effectApplied(decideG2(withReviewSha(verified(), "c".repeat(40)), ADMIN, "approve", "", 12)!, { kind: "merge", sha: "b".repeat(40) }, 13, { deploy: true });
-  return productionChecked(decideG3(stagingChecked(deployReadiness(main, { config: true, secrets: [] }, 14), health("staging"), 15), PO, "release", "", 16)!, health("production"), 17);
+  return stagingChecked(deployReadiness(main, { config: true, secrets: [] }, 14), health("staging"), 15);
 };
+export const live = () => productionChecked(decideG3(atG3(), PO, "release", "", 16)!, health("production"), 17);
 export const askedBack = () => decideRollback(live(), PO, "Wrong totals.", 18)!;
 export const rolledBack = () => effectApplied(askedBack(), { kind: "rollback", sha: "e".repeat(40) }, 19);
 

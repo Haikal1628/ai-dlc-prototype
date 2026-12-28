@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { arrowTo, autoDraw, drawOf, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality } from "./office-nav";
+import { deskRole } from "./network";
+import { arrowTo, asksLine, autoDraw, drawOf, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality } from "./office-nav";
 import type { OfficeScene } from "./office-model";
 
 const s = (stage: OfficeScene["stage"], turn: OfficeScene["turn"] = null) => ({ stage, turn });
@@ -32,6 +33,12 @@ describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
     expect(needOf(en, s("build", "owner"), rina)).toBe("Waiting for Rina's answer");
     expect(needOf(en, s("g1", "owner"), null)).toMatch(/^Waiting for the plan approval from the \S/);
     expect(needOf(en, s("build"), rina)).toBeNull();
+  });
+  it("a question and the release approval are a person's turn, never the AI at work or the release going out", () => {
+    const question = { ...s("build", "owner"), asks: "question" as const }, release = { ...s("merge", "owner"), asks: "release" as const }, who = deskRole(en, { role: "Owner" });
+    expect([stageText(en, question), stageText(en, release)]).toEqual([`The ${who}'s turn: answer the question`, `The ${who}'s turn: approve the release`]);
+    expect([needOf(en, question, { you: false, names: ["Rina"] }), needOf(en, release, { you: false, names: ["Rina"] })]).toEqual(["Waiting for Rina's answer", "Waiting for Rina's release approval"]);
+    expect([asksLine(en, question), asksLine(en, release), asksLine(en, s("build"))]).toEqual([`Waiting for an answer from the ${who}`, `Waiting for the release approval from the ${who}`, null]);
   });
   it("Esc takes back one thing at a time: the menu, Full view, the camera, the card, then the office", () => {
     const o = { menu: true, full: true, camera: true, card: true };

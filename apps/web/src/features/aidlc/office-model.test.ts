@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
+import { askQuestion, type Limit, type RunState, type Step, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { networkOf } from "./network";
 import { officeOf, type OfficeScene } from "./office-model";
+import { atG3, building, live, tell } from "./office-story.test-util";
 import type { RailRole } from "./role-rail";
 
 /** The 3D office's state (PRD §12.12.3 to 12.12.4): a pure function of the run's steps and its network, never made up. */
@@ -129,5 +130,15 @@ describe("office layout: one seat each, none on another", () => {
     const { OFFICE_WHO } = await import("./office-model");
     const spots = [...Object.keys(DESKS).map((k) => deskSeat(k as keyof typeof DESKS)), ...OFFICE_WHO.map(tableSeat)];
     for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("a person asked something in the middle of a stage", () => {
+  const asks = (r: RunState) => { const s = tell(r).scene; return [s.stage, s.turn, s.asks, s.added]; };
+  it("an open question, the release approval, and neither while the agents work or once live", () => {
+    expect(asks(askQuestion(building(), "Builder", { text: "Which date?", options: ["Sent", "Paid"], blocking: true }, 8))).toEqual(["build", "owner", "question", false]);
+    expect(asks(atG3())).toEqual(["merge", "owner", "release", true]);
+    expect(asks(building()).slice(1)).toEqual([null, null, false]);
+    expect(asks(live()).slice(1)).toEqual([null, null, false]);
   });
 });

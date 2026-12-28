@@ -17,7 +17,7 @@ import { inApp } from "./render.test-util";
 
 /** The scene, seen from the view: every one built, what it was handed, and whether it was given back. */
 interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void }
-const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, running: undefined as unknown, run: {} as unknown }));
+const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, runs: { runs: null as unknown, failed: false }, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
   createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void }) => {
     const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
@@ -33,9 +33,10 @@ vi.mock("@starterkit/ui/motion", async (real) => ({ ...(await real<object>()), u
 vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: at.theme }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useParams: () => ({}) }));
 vi.mock("../use-aidlc-home", () => ({ useAidlcHomeData: () => ({ data: at.home }) }));
-vi.mock("../use-aidlc", async (real) => ({ ...(await real<object>()), useAidlcLive: () => null, useAidlcWorkingNow: () => ({ data: at.running }) }));
-vi.mock("../office-run", () => ({ useOfficeRun: () => at.run }));
+vi.mock("../use-aidlc", async (real) => ({ ...(await real<object>()), useAidlcLive: () => null }));
+vi.mock("../office-run", () => ({ useOfficeRun: () => at.run, useOfficeRuns: () => at.runs }));
 
+const LOG = { items: [] as unknown[], missing: false, failed: false, retry: () => {} };
 const t = getT("en"), run = atCi(), log = logOf(run), net = networkOfRun(run), scene = officeOf(steps(run), net);
 const screens: Screens = { desks: { builder: monitorsOf(t, "builder", { run, log, blocks: [] }) ?? [] }, rack: null };
 const view = () => inApp(h(OfficeView, { scene, screens, narration: "The checks run.", said: { ci: "Running" } as never, run: "#7 Add a date filter", onClose: () => {} }));
@@ -52,7 +53,7 @@ const close = async () => { await act(async () => root?.unmount()); root = null;
 const mode = () => document.querySelector('[data-slot="office"]')?.getAttribute("data-mode");
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-  Object.assign(at, { built: [], due: false, flown: 0, ready: null, reduced: false, theme: "light", home: undefined, running: undefined, run: { data: null, words: null, log: [], project: "", pending: false, failed: false } });
+  Object.assign(at, { built: [], due: false, flown: 0, ready: null, reduced: false, theme: "light", home: undefined, runs: { runs: null, failed: false }, run: { data: null, words: null, log: LOG, project: "", pending: false, failed: false } });
   asked = []; had = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = ((kind: string) => { asked.push(kind); return {}; }) as never;
   vi.stubGlobal("fetch", () => new Promise(() => {}));
@@ -71,11 +72,11 @@ describe("the office's graphics contexts: the browser keeps only so many before 
     const screen: OfficeScreenState = { host: document.createElement("div"), mode: "layer", open: () => {}, close: () => {} }, entry = () => inApp(h(OfficeEntry, { screen, project: null }));
     document.body.append(screen.host!);
     mount(); await put(entry()); await later(2.5);
-    at.home = { needsAction: { items: [] }, tiles: { runningByStage: { building: 1 }, waitingOnPeople: 0 }, runs: { ended: 0, spentUsd: 0 } }; at.running = { items: [{ id: "r1", spaceId: "s1", projectId: "p1", updatedAt: "2026-12-28T00:00:00Z", risk: null, number: 7, title: "Add a date filter" }] };
+    at.home = { needsAction: { items: [] }, tiles: { runningByStage: { building: 1 }, waitingOnPeople: 0 }, runs: { ended: 0, spentUsd: 0 } }; at.runs = { runs: [{ runId: "r1", spaceId: "s1", name: "#7 Add a date filter", title: "Add a date filter", tier: 5 }], failed: false };
     at.run = { ...(at.run as object), pending: true };
     await put(entry());
     const d = { run, source: "live", rules: { ci: 2, rework: 2, replan: 1 }, waitingFor: null };
-    at.run = { data: d, words: { line: { text: "The checks run." } }, log, project: "Tasks app", pending: false, failed: false };
+    at.run = { data: d, words: { line: { text: "The checks run." } }, log: { ...LOG, items: log }, project: "Tasks app", pending: false, failed: false };
     await put(entry());
     expect(screen.host!.textContent).toContain("Add a date filter");
     expect(at.built).toHaveLength(1);

@@ -34,7 +34,7 @@ const DESKS: readonly OfficeAgent[] = ["planner", "architect", "designer", "buil
  * left out on the run's own page, whose address says the id. A recorded run has neither. `release`: once live, how that
  * version is doing now, read as the run page's "In production" reads it.
  */
-export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: { place?: RunPlace; workerOff: boolean; fields?: string | null; ciMax: number | null }): {
+export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: { place?: RunPlace; workerOff: boolean; /** No run is on screen: whoever works on another one still shows it. */ resting?: boolean; fields?: string | null; ciMax: number | null }): {
   scene: OfficeScene; screens: Screens | null; elsewhere: Partial<Record<OfficeAgent, string>>; release: { key: string; text: string } | null;
 } {
   const t = useT();
@@ -54,7 +54,7 @@ export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: 
     refetchInterval: (x) => { const d = x.state.data; return d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
 
   const { workerOff, fields, ciMax } = o;
-  const list = aidlcWorkingNow(), known = run !== "" || !!own;
+  const list = aidlcWorkingNow(), known = run !== "" || !!own || !!o.resting;
   const working = useQuery({ queryKey: list.key, queryFn: () => api<Page<AidlcRequestRowDto>>(list.url), enabled: known, placeholderData: (prev) => prev, refetchInterval: OTHERS_MS });
   const others = useMemo((): AllElsewhere => {
     const all = known && !workerOff ? elsewhereOf(working.data?.items ?? [], run || null) : {};
@@ -72,13 +72,13 @@ export function useOfficeScreens(scene: OfficeScene, own: RunNetwork | null, o: 
     for (const b of read.blocks) all.set(b.seq, b);
     return turn ? termBlocks([...all.values()].sort((a, b) => a.seq - b.seq), turn) : [];
   }, [seen, read.blocks, turn]);
-  const screens = useMemo((): Screens | null => (own?.log.length ? {
+  const screens = useMemo((): Screens | null => (own?.log.length || away.length ? {
     desks: Object.fromEntries(DESKS.map((w) => {
       const e = others[w], items = e ? told[DESKS.filter((x) => others[x]).indexOf(w)] ?? [] : [];
-      return [w, e ? elsewhereMonitors(t, w, e, termBlocks([...items].sort((a, b) => a.seq - b.seq), e.role)) : monitorsOf(t, w, { run: own.run, log: own.log, blocks, fields, held: !!scene.held })];
+      return [w, e ? elsewhereMonitors(t, w, e, termBlocks([...items].sort((a, b) => a.seq - b.seq), e.role)) : own?.log.length ? monitorsOf(t, w, { run: own.run, log: own.log, blocks, fields, held: !!scene.held }) : null];
     })),
-    rack: rackOf(t, own.log, scene.ci, ciMax),
-  } : null), [t, own, others, told, blocks, fields, ciMax, scene.ci, scene.held]);
+    rack: own?.log.length ? rackOf(t, own.log, scene.ci, ciMax) : null,
+  } : null), [t, own, others, away.length, told, blocks, fields, ciMax, scene.ci, scene.held]);
   const live = scene.release === "live" ? releaseNow(t, version.data, version.dataUpdatedAt) : null, { lamp, key, text } = live ?? { lamp: scene.release, key: "", text: "" };
   // One object for as long as it says the same: the scene is drawn again only for another one.
   const release = useMemo(() => (key ? { key, text } : null), [key, text]);

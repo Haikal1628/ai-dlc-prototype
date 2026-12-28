@@ -21,6 +21,10 @@ export interface OfficeScene {
   who: Record<OfficeWho, { place: OfficePlace; doing: OfficeDoing }>;
   /** Whose decision the run waits for. */
   turn: "owner" | "approver" | null;
+  /** What they are asked in the middle of a stage that is otherwise the agents' or the release's: an open question, or the release approval. */
+  asks?: "question" | "release" | null;
+  /** The change is in the app's code and only its release is left: the request's own steps are all done. */
+  added?: boolean;
   /** The empty chair lit for them (§12.12.3); dark on the waiting shelf. */
   chair: "owner" | "approver" | null;
   /** A decision's time ran out: the run lies on the waiting shelf, nobody gathers and the chair is dark (§12.12.4). */
@@ -34,8 +38,6 @@ export interface OfficeScene {
    * (`back`) or the live app is not well (`down`), dark before the release, once a person turned the app off, and while nobody knows (`releaseNow`).
    */
   release: "off" | "live" | "back" | "down";
-  /** The kinds of work on the Software Engineer's desk while it works (pesanan C3), in words; null: none shown. */
-  builderLabel?: string | null;
 }
 
 export const OFFICE_WHO: readonly OfficeWho[] = ["owner", "planner", "architect", "designer", "builder", "security", "qa", "approver"];
@@ -43,6 +45,7 @@ const STAGE: Record<StepKey, OfficeStage> = { request: "arrival", triage: "gathe
   // The office has no room for the deploy steps yet (kontrak G3): the test server, the release approval and the
   // release itself read as the release stage. Once live, every step is done and so is the office.
   staging: "merge", g3: "merge", live: "merge" };
+const DEPLOYING: readonly StepKey[] = ["staging", "g3", "live"];
 /** The stages when everyone on the run sits at the round table (§12.12.3): a run comes in, or a person is needed. A question and
  * the release approval keep their own stage; the person they wait for gathers everyone too. */
 const GATHERED: readonly OfficeStage[] = ["gather", "planning", "g1", "verified", "g2", "parked"];
@@ -51,7 +54,7 @@ const TIMED_OUT: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Time
 
 /** What the steps and the network don't say. */
 export interface OfficeFacts {
-  applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null;
+  applying?: "start" | "rebase" | "lock" | "merge" | null;
   parkCause?: ParkCause | null;
   /** Nobody works on the run although a step is due. */
   held?: Held | null;
@@ -76,6 +79,7 @@ export function officeOf(steps: readonly Step[], network: Network, o: OfficeFact
   const turn: OfficeScene["turn"] = decided || network.ended ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
     : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : waiting("owner") ? "owner" : waiting("approver") ? "approver" : null;
 
+  const asks = !turn || stage === "g1" || stage === "g2" || stage === "parked" ? null : at?.key === "g3" ? "release" : "question";
   const shelved = stage === "parked" && !!o.parkCause && TIMED_OUT.includes(o.parkCause);
   const held = turn || stage === "parked" || stage === "ended" || stage === "done" ? null : o.held ?? null;
   const chair = shelved ? null : turn, gathered = !shelved && !held && (GATHERED.includes(stage) || !!chair);
@@ -99,7 +103,7 @@ export function officeOf(steps: readonly Step[], network: Network, o: OfficeFact
 
   const gate = desk("ci");
   const ci: OfficeScene["ci"] = stage === "ci" && !held ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
-  return { held, stage, light, who, turn, chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off", builderLabel: o.builderLabel ?? null };
+  return { held, stage, light, who, turn, asks, added: stage === "merge" && !!at && DEPLOYING.includes(at.key), chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off" };
 }
 
 /** The office with no run (PRD 0.93): the agents rest at their desks, the Owner and the Approver are out. */

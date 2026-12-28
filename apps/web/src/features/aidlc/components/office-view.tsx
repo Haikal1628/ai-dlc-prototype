@@ -129,6 +129,9 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const talk = bubbleOf(scene, said), speaker = talk?.who ?? null;
   const line = handing && told?.lines[handing.seq], bubble: Spoken | null = line ? { who: handing.who, text: line, key: `say:${handing.seq}` }
     : handing ? null : talk ?? (told?.release ? { who: "release", text: told.release.text, key: `release:${told.release.key}` } : null);
+  /** While nobody speaks at the table: the last line said while the folder changed hands, for whoever reads the roster. */
+  const handed = told?.story.beats.findLast((b) => b.kind === "carry" && b.line !== null && !!told.lines[b.line]);
+  const last = talk ?? (handed?.kind === "carry" ? { who: handed.by, text: told!.lines[handed.line!]! } : null);
   const latest = useRef<(() => void) | null>(null);
   useEffect(() => {
     latest.current = pending ? null : () => office.current?.show(scene, { run, speaker, story: told?.story, tag: told?.tag });
@@ -169,7 +172,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const opener = useRef<HTMLElement | null>(null), fullBtn = useRef<HTMLButtonElement>(null);
   // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
   const home = useAidlcHomeData();
-  const dash = dashOf(t, home.data ?? null, { title, project, stage: scene.stage, held: scene.held, cost });
+  const dash = dashOf(t, home.data ?? null, { ...scene, title, project, cost });
   const dashKey = JSON.stringify(dash);
 
   const toOffice = () => { office.current?.aim({ kind: "auto" }); setCamera(null); };
@@ -291,6 +294,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       <div className="sr-only">
         <h3 id="office-stage">{stageText(t, scene)}</h3>
         <p aria-live="polite">{t("net.now")} · {narration}</p>
+        <p aria-live="polite" data-slot="office-handing">{line ? `${nameOf(t, handing.who)} · ${line}` : ""}</p>
       </div>
       <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
 
@@ -437,7 +441,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         })}
         {told?.table && <p className="m-0 text-body-sm text-fg" data-slot="office-table-words"><span className="font-medium">{told.table.title}</span> · {told.table.text}</p>}
         {told?.story.folder && <p className="m-0 text-body-sm text-fg-2" data-slot="office-folder-text">{folderPlace(t, told.story.folder.at)}{told.tag && ` · ${told.tag.text}`}</p>}
-        {talk && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, talk.who)} · {talk.text}</p>}
+        {last && <p className="m-0 text-body-sm text-fg" data-slot="office-said"><span className="text-fg-3">{t("office.said")}</span> · {nameOf(t, last.who)} · {last.text}</p>}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
         {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>

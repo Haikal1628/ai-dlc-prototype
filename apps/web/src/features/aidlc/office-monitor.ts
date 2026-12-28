@@ -277,7 +277,7 @@ export function withElsewhere(scene: OfficeScene, away: AllElsewhere): OfficeSce
   const who = { ...scene.who };
   let any = false;
   for (const w of Object.keys(away) as OfficeAgent[]) if (atOther(scene, w)) { who[w] = { place: "desk", doing: "work" }; any = true; }
-  return any ? { ...scene, who, ...(who.builder !== scene.who.builder ? { builderLabel: null } : {}) } : scene;
+  return any ? { ...scene, who } : scene;
 }
 /** Nothing on this run needs them: their other work shows. */
 export const atOther = (scene: OfficeScene, w: OfficeAgent) => scene.who[w].place === "desk" && scene.who[w].doing === "idle";

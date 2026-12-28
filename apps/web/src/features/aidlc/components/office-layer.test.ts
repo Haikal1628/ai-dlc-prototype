@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { limits, steps, type RunState } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { getT } from "../i18n";
-import { atG1, building, live, logOf } from "../office-story.test-util";
+import { restScene } from "../office-model";
+import { atG1, atG3, building, live, logOf } from "../office-story.test-util";
 import { stood } from "../run-place";
 import OfficeLayer from "./office-layer";
 import type { OfficeScreenState } from "./office-screen";
@@ -40,7 +41,7 @@ async function open(run: RunState, o: { recorded?: boolean } = {}) {
   }))));
   await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
   const slot = (s: string) => host.querySelector(`[data-slot="${s}"]`);
-  return { text: host.textContent!, note: slot("office-note")?.textContent ?? "", title: slot("office-title")!.textContent!, who: (w: string) => host.querySelector(`#office-who-${w}`)!.textContent!, release: slot("office-release-text")?.textContent ?? null, lamp: slot("office-live") };
+  return { text: host.textContent!, said: slot("office-said")?.textContent ?? "", note: slot("office-note")?.textContent ?? "", title: slot("office-title")!.textContent!, who: (w: string) => host.querySelector(`#office-who-${w}`)!.textContent!, release: slot("office-release-text")?.textContent ?? null, lamp: slot("office-live") };
 }
 const queued = (r: RunState): RunState => ({ ...r, log: [...r.log, { actor: "Orchestrator", title: "Queued", text: "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.", at: 9 }] });
 
@@ -71,6 +72,31 @@ describe("nobody works on the request", () => {
     expect([s.note.includes(t("now.offHelp")), s.who("owner").includes(t("office.turn"))]).toEqual([false, true]);
     await act(async () => root?.unmount()); document.body.innerHTML = "";
     expect((await open(building(), { recorded: true })).who("builder")).toBe("Stopped here");
+  });
+});
+
+describe("what a screen reader and the still picture say too", () => {
+  it("the release approval: whose turn it is, not that the change is going out", async () => {
+    const s = await open(atG3());
+    expect(s.text).toContain("turn: approve the release");
+    expect(s.text).not.toContain(t("office.stage.merge"));
+  });
+  it("the last line said while the folder changed hands", async () => {
+    const s = await open(building());
+    expect(s.said).toMatch(new RegExp(`^${t("office.said")} · UI/UX Designer · .+`));
+  });
+});
+
+describe("no request on screen", () => {
+  it("whoever works on another project's request is at work, not on a break", async () => {
+    api["/api/aidlc/requests"] = { items: [{ id: "r9", spaceId: "s9", projectId: "p9", projectName: "Shop", number: 9, title: "Add a cart", run: building() }], total: 1, page: 1, pageSize: 25 };
+    const host = document.createElement("div"), el = document.createElement("div");
+    document.body.append(host, el);
+    root = createRoot(el);
+    await act(async () => root!.render(inApp(h(OfficeLayer, { screen: { host, mode: "layer", open: () => {}, close: () => {} }, from: { scene: restScene() }, narration: "", onClose: () => {} }))));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(host.querySelector("#office-who-builder")!.textContent).toBe("Working on #9 Add a cart");
+    expect(host.querySelector('[data-slot="office-still"] [data-who="builder"]')!.getAttribute("data-doing")).toBe("work");
   });
 });
 
