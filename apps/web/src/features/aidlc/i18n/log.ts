@@ -23,7 +23,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   nextPlan: { en: "Next: {planner}, then plan approval.", id: "Berikutnya: {planner}, lalu persetujuan rencana." },
   nextBuild: { en: "{planner} and plan approval are skipped. Next: {builder}.", id: "{planner} dan persetujuan rencana dilewati. Berikutnya: {builder}." },
   areaMissing: { en: "The part {part} is not in this project's settings.", id: "Bagian {part} tidak ada di setelan project ini." },
-  assigned: { en: "Working on it: {roster}. Not needed: {rosterOff}.", id: "Yang bekerja: {roster}. Tidak diperlukan: {rosterOff}." },
+  assigned: { en: "Working on it: {roster}. Not working on it: {rosterOff}.", id: "Yang bekerja: {roster}. Yang tidak ikut: {rosterOff}." },
   demo: { id: "Data demo: biaya di run ini hanya contoh, bukan pengeluaran sungguhan." },
   // Planning, plan approval and the plan's notes.
   planReady: { en: "A one-page plan, what changes in the spec, the steps, the tasks and the tests of what was asked.", id: "Rencana satu halaman, perubahan spesifikasi, langkah, tugas, dan tes sesuai permintaan." },
@@ -340,6 +340,6 @@ export const ROSTER_WORDS: Readonly<Record<RosterReason | "none", Readonly<Recor
   noHighRiskPath: { en: "no sensitive part of the code is touched", id: "tidak ada bagian kode sensitif yang disentuh" },
   awaitsDiff: { en: "decided once the automatic checks pass", id: "diputuskan setelah pemeriksaan otomatis lulus" },
   highRisk: { en: "the request is rated high risk", id: "request ini dinilai berisiko tinggi" },
-  off: { en: "turned off in this project", id: "dimatikan di project ini" },
+  off: { en: "turned off", id: "dimatikan" },
   none: { en: "none", id: "tidak ada" },
 };

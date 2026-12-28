@@ -43,6 +43,14 @@ describe("networkOf: six agents, two people, one gate", () => {
     expect(["owner", "planner", "builder", "ci", "qa", "approver"].map((id) => at(n, id).state)).toEqual(["done", "done", "working", "todo", "todo", "todo"]);
   });
 
+  it("a desk whose agent is turned off says that, not that the request had no need for it", () => {
+    const n = networkOf(flow("building"), L(), { rail: [{ agent: "Architect", state: "skipped", off: true }, { agent: "Designer", state: "skipped" }] });
+    const [architect, designer] = [at(n, "architect"), at(n, "designer")];
+    expect([architect.state, designer.state]).toEqual(["unassigned", "unassigned"]);
+    expect([deskStatus(getT("id"), architect), deskStatus(getT("id"), designer)]).toEqual(["Dimatikan", "Tidak ditugaskan"]);
+    expect(deskName(getT("en"), architect)).toBe("Solution Architect, turned off, no cost");
+  });
+
   it("with the role list, each agent is its rail state: done, now as working with its task, next and later not started, off the run not assigned", () => {
     const n = networkOf(flow("building"), L(), { rail: rail({ Planner: "done", Designer: "done", Builder: "now", Security: "later", QA: "next" }, [3, 4]) });
     expect(["planner", "architect", "designer", "builder", "security", "qa"].map((id) => at(n, id).state)).toEqual(["done", "unassigned", "done", "working", "todo", "todo"]);

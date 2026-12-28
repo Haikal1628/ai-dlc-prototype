@@ -160,7 +160,7 @@ describe("changing the path: the Owner may upgrade, nobody may downgrade", () =>
   it("an Owner upgrades a light run to full: Planner, then G1", () => {
     const r = upgradeToFull(lightBuilding(), RINA, "Touches more than it looks", T)!;
     expect(r).toMatchObject({ stage: "planning", triage: { path: "full" } });
-    expect(r.log.at(-1)).toMatchObject({ actor: "Owner", person: "Rina", title: "Moved to the full path" });
+    expect(r.log.slice(-2)).toMatchObject([{ actor: "Owner", person: "Rina", title: "Moved to the full path" }, { actor: "Orchestrator", title: "Agents for this run changed" }]);
   });
   it("an Approver cannot upgrade, a full run cannot be upgraded again, and a downgrade is refused for everyone", () => {
     expect(upgradeToFull(lightBuilding(), { person: "Dimas", role: "Approver" }, "x", T)).toBeNull();

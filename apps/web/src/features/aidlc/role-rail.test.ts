@@ -17,6 +17,11 @@ describe("roleRail", () => {
     ]);
     expect(states(base({ stage: "building", roster: null })).map((s) => s.split(":")[0])).toEqual(["Planner", "Architect", "Designer", "Builder", "Security", "QA"]);
   });
+  it("a role that is turned off says so, apart from one this request does not need", () => {
+    const roster = [{ agent: "Architect", assigned: false, reason: "off" }, { agent: "Designer", assigned: false, reason: "noUiTasks" }, { agent: "Security", assigned: false, reason: "awaitsDiff" }] as RunState["roster"];
+    const rail = roleRail(base({ stage: "building", roster }), null);
+    expect(rail.filter((x) => x.state === "skipped").map((x) => [x.agent, x.off])).toEqual([["Architect", true], ["Designer", undefined], ["Security", undefined]]);
+  });
   it("the stage's core role works when no turn is named; between stages nobody works", () => {
     expect(states(base({ stage: "building" }))).toContain("Builder:now");
     expect(states(base({ stage: "ci" }))).toEqual(expect.arrayContaining(["Builder:done", "QA:next"]));

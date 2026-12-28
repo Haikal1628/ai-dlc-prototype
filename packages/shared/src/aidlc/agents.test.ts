@@ -37,12 +37,22 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(r.log.slice(-2).map((e) => e.actor)).toEqual(["Architect", "Orchestrator"]);
   });
 
-  it("a run without conditional roles reads as before: no list, the core agent of each stage", () => {
+  it("a run with no conditional agent on lists the six too, the three that are off as off (PRD 4.5.3)", () => {
     const r = start([]);
     expect(r.roles).toBeUndefined();
-    expect(r.roster).toBeUndefined();
+    expect(r.roster?.map((e) => [e.agent, e.assigned, e.reason])).toEqual([
+      ["Planner", true, "fullPath"], ["Architect", false, "off"], ["Designer", false, "off"], ["Builder", true, "everyRun"], ["Security", false, "off"], ["QA", true, "everyRun"],
+    ]);
+    expect(r.log.filter((e) => e.roster).map((e) => e.title)).toEqual(["Agents for this run"]);
     expect(turnOf(r)).toBe("Planner");
     expect(planReady(r, 3, M).stage).toBe("g1");
+  });
+
+  it("a list that says the same is not written again, though the database gives its keys back in another order", () => {
+    const r = rosterUpdate(start(["Security"]), "Security", false, 3), events = r.log.filter((e) => e.roster).length;
+    const back = { ...r, roster: r.roster!.map(({ agent, assigned, reason }) => ({ agent, reason, assigned })) };
+    expect(rosterUpdate(back, "Security", false, 4).log.filter((e) => e.roster)).toHaveLength(events);
+    expect(rosterUpdate(back, "Security", true, 4).log.filter((e) => e.roster)).toHaveLength(events + 1);
   });
 
   it("a question keeps the agent whose turn it was; a replan from a park goes to the System Analyst", () => {

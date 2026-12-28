@@ -60,7 +60,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
         const at = r.state === "now" && !still;
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")
           : r.state === "now" ? (r.task != null && r.of != null ? t("work.role.task", { n: r.task, m: r.of }) : t("work.role.now"))
-            : t(`work.role.${r.state}`);
+            : t(`work.role.${r.off ? "off" : r.state}`);
         const name = `${t.actor(r.agent)} · ${words}`;
         const filled = REACHED.has(r.state);
         const pct = r.task != null && r.of ? Math.round(((r.task - 1) / r.of) * 100) : 0;

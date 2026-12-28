@@ -339,9 +339,13 @@ const rosterText = (list: readonly RosterEntry[]) => {
   const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${ROSTER_REASON_TEXT[e.reason]})`;
   return `Assigned: ${list.filter((e) => e.assigned).map(named).join(", ")}. Not assigned: ${list.filter((e) => !e.assigned).map(named).join(", ") || "none"}.`;
 };
-/** Writes the list as an Orchestrator event when it changed; a run without conditional roles keeps the three-role log. */
+/**
+ * Writes the list as an Orchestrator event when it changed, on every run: with no conditional agent on it says which are off
+ * (PRD 4.5.3 point 2). Compared by its fields, never as text: a run read back from the database has its keys in another order.
+ */
 function rostered<R extends RunState>(r: R, list: RosterEntry[], at: number, title: string): R {
-  if (!r.roles?.length || (r.roster && JSON.stringify(r.roster) === JSON.stringify(list))) return r;
+  const same = r.roster?.length === list.length && list.every((e, i) => { const was = r.roster![i]!; return was.agent === e.agent && was.assigned === e.assigned && was.reason === e.reason; });
+  if (same) return r;
   return add({ ...r, roster: list }, ev("Orchestrator", title, rosterText(list), at, { roster: list }));
 }
 /**

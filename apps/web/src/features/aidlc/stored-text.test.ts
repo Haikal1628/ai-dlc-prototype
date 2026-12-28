@@ -41,8 +41,10 @@ describe("a run's log in plain words, both languages (B9)", () => {
   });
   it("the agents of a run: names and reasons in the page's language, none said as none", () => {
     expect(storedText(id, "Assigned: System Analyst (full path), Software Engineer (every run). Not assigned: UI/UX Designer (tasks.md has a screen task)."))
-      .toBe("Yang bekerja: Analis Sistem (jalur penuh), Software Engineer (semua run). Tidak diperlukan: Desainer UI/UX (ada layar yang dibuat di rencana).");
-    expect(storedText(en, "Assigned: QA Engineer (every run). Not assigned: none.")).toBe("Working on it: QA Engineer (every run). Not needed: none.");
+      .toBe("Yang bekerja: Analis Sistem (jalur penuh), Software Engineer (semua run). Yang tidak ikut: Desainer UI/UX (ada layar yang dibuat di rencana).");
+    expect(storedText(en, "Assigned: QA Engineer (every run). Not assigned: none.")).toBe("Working on it: QA Engineer (every run). Not working on it: none.");
+    expect(storedText(id, "Assigned: Software Engineer (every run). Not assigned: Solution Architect (role not enabled)."))
+      .toBe("Yang bekerja: Software Engineer (semua run). Yang tidak ikut: Arsitek Solusi (dimatikan).");
     expect(storedText(id, "The light-path change is set aside; the work restarts on the full path. Changed: src/a.ts (1 lines), src/b.ts (12 lines)."))
       .toBe("Perubahan dari jalur ringan disisihkan; pekerjaan dimulai lagi di jalur penuh. Yang sempat diubah: src/a.ts (1 baris), src/b.ts (12 baris).");
   });

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
 import { problemOf, readLocation, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import type { Agent } from "@starterkit/shared/aidlc/run";
+import { PROJECT_AGENTS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, RadioGroup } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -13,6 +15,7 @@ import { Input } from "@starterkit/ui/ui/input";
 import { toast } from "@starterkit/ui/ui/toast";
 import { api, errorText } from "@/lib/client/api";
 import { AIDLC_KEY } from "@/lib/shared/queries";
+import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { failedField, locationShown, whereMade } from "./new-project-model";
 import { useGiveBack } from "./use-give-back";
@@ -24,6 +27,10 @@ const signInOwner = (location: string) => {
   return "kind" in l && l.kind === "github" && l.owner.toLowerCase() === SIGN_IN_OWNER.toLowerCase();
 };
 const CODE = "font-mono text-caption";
+/** On every project from its first request; the others start off (`PROJECT_AGENTS`). */
+const ALWAYS: readonly Agent[] = ["Planner", "Builder", "QA"];
+
+const all = (t: T, agents: readonly Agent[]) => new Intl.ListFormat(t.lang, { type: "conjunction" }).format(agents.map((a) => t.actor(a)));
 
 /** The location field with what it was read as on its right. The field's id and aria props reach the input itself. */
 function LocationInput({ kind, ...input }: { kind: string | null } & ComponentProps<typeof Input>) {
@@ -135,6 +142,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
                 <h3 className="m-0 text-label text-fg">{t("newProject.next")}</h3>
                 <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextOwner")}</p>
                 <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextMembers")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextAgents", { on: all(t, ALWAYS), off: all(t, PROJECT_AGENTS) })}</p>
               </section>
             )}
             {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{said(failed.text)}</p>}
