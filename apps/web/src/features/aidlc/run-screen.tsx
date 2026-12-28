@@ -51,7 +51,6 @@ import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
-import { noteList } from "./design-model";
 import { useDesignNotes, useRunDesign } from "./use-run-design";
 import { useRunEvents } from "./use-run-events";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe, useLiveSwitch } from "./use-aidlc";
@@ -182,7 +181,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // A new app's design is approved with its plan: nothing to decide while it is drawn, then the two in one card.
   const plan = gate !== "g1" ? "none" : designQ.data?.plan ?? (designsFirst(run) ? "unknown" : "none"), drawing = plan === "waiting";
   const seenDesign = designQ.data?.design ?? null, ready = plan === "ready" && !!seenDesign;
-  const mayNote = ready && !blocked && !readOnly, noted = mayNote ? noteList(t, seenDesign, designNotes.notes) : [];
+  const mayNote = ready && !blocked && !readOnly;
   // The same person's rollback names who decides it in the same words, not "the person who sent it".
   const rollbackBlocked = d.viewer.blocked.rollback?.code === "needsRole" && run.requester === user.id ? t("decision.poDecides") : words.blocked.rollback?.text ?? null;
   // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
@@ -336,7 +335,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges} outside={gate === "g1" ? (run.alsoAreas ?? []).map((a) => a.name) : undefined} named={run.namedAreas}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
-            design={plan === "none" ? undefined : { view: !drawing && <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: noted, onRemove: designNotes.remove }}
+            design={plan === "none" ? undefined : { view: !drawing && <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: mayNote ? designNotes.notes : {}, screens: seenDesign?.screens ?? [], onRemove: designNotes.remove }}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             release={gate === "g3" ? {

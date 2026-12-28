@@ -65,8 +65,8 @@ beforeAll(async () => {
 });
 
 describe("a new app's plan, approved with its design (mockup penampil-desain)", () => {
-  const notes = [{ key: "cart.loading", name: "Cart, loading", text: "Too dark" }, { key: "pay.data", name: "Payment, with data", text: "Pay is hard to notice" }];
-  const design = (x: Partial<NonNullable<DecisionCardProps["design"]>> = {}) => ({ view: h("p", null, "THE DESIGN"), ready: true, notes: [], onRemove: none, ...x });
+  const notes = { "cart.loading": "Too dark", "pay.data": "Pay is hard to notice" }, screens = [{ id: "cart", name: "Cart" }, { id: "pay", name: "Payment" }];
+  const design = (x: Partial<NonNullable<DecisionCardProps["design"]>> = {}) => ({ view: h("p", null, "THE DESIGN"), ready: true, notes: {}, screens, onRemove: none, ...x });
   it("one question about both, with the design in the card; approving sends no note", async () => {
     const sent: unknown[] = [];
     const el = await mount(g1({ design: design(), onDecide: (d) => { sent.push([d.choice, d.reason]); } }));
@@ -99,11 +99,11 @@ describe("a new app's plan, approved with its design (mockup penampil-desain)", 
   });
   it("more than one decision can carry is said with how much to cut, and not sent", async () => {
     const sent: string[] = [];
-    const el = await mount(g1({ design: design({ notes: [{ key: "a", name: "A", text: "x".repeat(2002) }] }), onDecide: (d) => { sent.push(d.reason); } }));
+    const el = await mount(g1({ design: design({ notes: { "cart.loading": "x".repeat(2002) } }), onDecide: (d) => { sent.push(d.reason); } }));
     await act(async () => button(el, "Ask for changes").click());
     await part(el, "textarea");
     await act(async () => button(el, "Send: Ask for changes").click());
-    expect([sent, document.body.textContent!.includes("Shorten them by 5 characters.")]).toEqual([[], true]);
+    expect([sent, document.body.textContent!.includes("Shorten them by 17 characters.")]).toEqual([[], true]);
   });
 });
 

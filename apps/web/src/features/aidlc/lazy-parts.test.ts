@@ -17,16 +17,16 @@ const lazy = (s: string, spec: string) => new RegExp(`dynamic\\(\\s*\\(\\)\\s*=>
 describe("lazy parts of the AI-DLC project and run pages", () => {
   it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box, the note, the answer, the parked ways and G2's evidence", () => {
     const s = src("components/decision-card.tsx");
-    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields", "./g2-facts", "./g1-facts", "./decision-term", "./due-line"]) {
+    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields", "./decision-picked", "./decision-parked", "./g2-facts", "./g1-facts", "./decision-term", "./due-line"]) {
       expect(staticFrom(s)).not.toContain(f);
       expect(lazy(s, f)).toBe(true);
     }
     // Each call on its own line has ssr: false and a loading shape (the shared regex can run past one call into the next).
     const calls = s.split("\n").filter((l) => /= dynamic\(/.test(l));
-    expect(calls).toHaveLength(11);
+    expect(calls).toHaveLength(12);
     // The first-time tip floats over the card and takes no room, so it has no shape to hold; the others hold theirs.
     for (const l of calls) expect(l).toMatch(l.includes("./decision-tip") ? /ssr: false, loading: \(\) => null/ : /ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
-    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts", "DecisionTip", "PlanFacts", "TermLine", "DueLine"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
+    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "ParkedWays", "PickedNote", "NoteField", "G2Facts", "DecisionTip", "PlanFacts", "TermLine", "DueLine"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");
@@ -43,9 +43,10 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     expect(s).toMatch(/loading:\s*\(\)\s*=>\s*<LazyShape\b/);
     expect(s).toMatch(/<ChunkBoundary>/);
   });
-  it("the run flow imports the stepper statically and the network view only through next/dynamic; the run page reads the legend from its own file", () => {
+  it("the run flow takes the page's own stepper and loads the network view only through next/dynamic; the run page reads the legend from its own file", () => {
     const f = src("components/run-flow.tsx");
-    expect(staticFrom(f)).toContain("./run-stepper");
+    expect(staticFrom(f)).not.toContain("./run-stepper");
+    expect(staticFrom(src("run-screen.tsx"))).toContain("./components/flow-stepper");
     expect(staticFrom(f)).not.toContain("./network-view");
     expect(lazy(f, "./network-view")).toBe(true);
     expect(staticFrom(src("run-screen.tsx"))).not.toContain("./components/network-view");

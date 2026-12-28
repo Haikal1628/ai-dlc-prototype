@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useId, useState, type ReactNode } from "react";
-import { dialogWords } from "../dialog-words";
+import type { DesignScreen } from "@starterkit/shared/aidlc/figma";
 import type { PlanField, PlanPhoto } from "@starterkit/shared/aidlc/plan-summary";
 import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
@@ -12,21 +12,20 @@ import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/u
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { LazyShape } from "./lazy-shape";
-import { changeReason, REASON_MAX } from "../design-model";
+import type { DesignNotes } from "../design-notes";
 import { StoredSentence } from "./stored-sentence";
 import dynamic from "next/dynamic";
 
 // Only a release decision (G3) shows these: they load on demand, in a shape of their height, so the run page stays light.
-const DesignNotesList = dynamic(() => import("./design-notes-list"), { ssr: false, loading: () => <LazyShape h={84} /> });
 const ReadyBlock = dynamic(() => import("./g3-facts").then((m) => m.ReadyBlock), { ssr: false, loading: () => <LazyShape h={196} /> });
 // Shown on some decisions only: the AI recommendation, and a plan's shared files with a request at work (G1).
 const RecommendationBox = dynamic(() => import("./recommendation-box").then((m) => m.RecommendationBox), { ssr: false, loading: () => <LazyShape h={112} /> });
 const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.PlanClash), { ssr: false, loading: () => <LazyShape h={124} /> });
 // The answer, the note after a choice and a parked run's ways.
+const PickedNote = dynamic(() => import("./decision-picked"), { ssr: false, loading: () => <LazyShape h={132} /> });
 const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
-const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
+const ParkedWays = dynamic(() => import("./decision-parked"), { ssr: false, loading: () => <LazyShape h={212} /> });
 // G2's evidence (try it, what changed, the checks, what was not checked, notes, cost): Approve waits until it shows.
 // The first-time tip takes its own place above the evidence and pushes it down: it never covers what is decided on.
 // G1's plan, with what it changes outside its part, and the decision's dashed word (Q25): first load of the request page
@@ -50,7 +49,6 @@ const CHOICES = {
   g3: [["release", "choice.g3.release"], ["hold", "choice.g3.hold"], ["cancel", "choice.g3.cancel"]],
   parked: [["replan", "choice.parked.replan"], ["resume", "choice.parked.resume"], ["close", "choice.parked.close"]],
 } as const satisfies Record<Exclude<DecisionVariant, "question">, readonly (readonly [Choice, string])[]>;
-const WAYS = { resume: "way.resume", replan: "way.replan" } as const;
 /** A choice that asks for a note before it is sent (Alvien, 2026-12-17: a note only when the person disagrees). */
 const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
 /** A choice that is sent only with its note (the contract refuses it without one). */
@@ -106,9 +104,9 @@ export type DecisionCardProps = {
   plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[] };
   /**
    * G1 of a new app: its design is approved with the plan. `view`: the design itself; `ready`: its pictures can be seen, so
-   * it can be approved; `notes`: what this person wrote on them, sent only with "Ask for changes".
+   * it can be approved; `notes`: what this person wrote on its `screens`, sent only with "Ask for changes".
    */
-  design?: { view: ReactNode; ready: boolean; notes: readonly { key: string; name: string; text: string }[]; onRemove: (key: string) => void };
+  design?: { view: ReactNode; ready: boolean; notes: DesignNotes; screens: readonly DesignScreen[]; onRemove: (key: string) => void };
   /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G1: parts this plan also changes where a request is at work (Q53): approved, this run starts after it. */
@@ -202,9 +200,7 @@ export function DecisionCard(p: DecisionCardProps) {
   const [text, setText] = useState("");
   const recommended = recommendation?.choice ?? null;
   const offered = variant === "parked" && recommended !== null && (ways as readonly string[]).includes(recommended);
-  const [way, setWay] = useState<Choice | "">(offered ? recommended : "");
   const [picked, setPicked] = useState<Choice | null>(null);
-  const [closing, setClosing] = useState(false);
   const evidence = variant === "g2" && !!(change || checks || cost || preview);
   const [shown, setShown] = useState(false);
   const markShown = useCallback(() => setShown(true), []);
@@ -218,16 +214,12 @@ export function DecisionCard(p: DecisionCardProps) {
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
     .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
-  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : goesOn && c === "resume" ? "way.goOn" : impact !== "notMerged" && c === "resume" ? "way.deployAgain" : c === "close" ? `way.close.${impact}` : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
-  // What goes out with "Ask for changes": the notes on the design and whatever else was written.
-  const notesOut = design?.notes ?? [], changeText = changeReason(notesOut, text), over = design ? changeText.length - REASON_MAX : 0;
-  const reasonFor = (c: Choice | "answer") => blocked ?? (c === "change" && over > 0 ? t("decision.tooLong", { n: over }) : null) ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
   // Q22: what each choice leads to, in one line; send back says the send-backs left (the rework counter, PRD 12.4).
   const consequence = (c: Choice): string => {
     if (design && c !== "reject") {
-      const n = notesOut.length, counted = t(n === 1 ? "design.notesOne" : "design.notesN", { n });
+      const n = Object.keys(design.notes).length, counted = t(n === 1 ? "design.notesOne" : "design.notesN", { n });
       if (c === "approve") return !design.ready ? t("decision.needDesign") : n ? t("then.g1.unsent", { notes: counted }) : t("then.g1.approveDesign");
       return `${n ? `${counted}. ` : ""}${t("then.g1.changeDesign")}`;
     }
@@ -294,8 +286,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
       {variant === "parked" && !stuck && (
-        <ChunkBoundary><WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
-          options={choices.map(([c, l]) => ({ value: c, label: t(l), description: c === way ? wayText(c) : undefined }))} /></ChunkBoundary>
+        <ChunkBoundary><ParkedWays name={`${id}-way`} options={choices.map(([c, l]) => ({ value: c, label: t(l) }))} first={offered ? recommended : ""} impact={impact}
+          pendingMerge={pendingMerge} goesOn={goesOn} blocked={blocked} error={error} pending={pending} onSend={(c) => send(c, "")} /></ChunkBoundary>
       )}
 
       {variant === "question" && suggested && options?.includes(suggested.option) && (
@@ -320,19 +312,11 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {readOnly && <p data-slot="decision-readonly" className="m-0 text-body-sm text-fg-2">{t("decision.poDecides")}</p>}
       {!readOnly && !stuck && blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
-      {error && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
+      {error && (variant !== "parked" || stuck) && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
 
+      {(variant !== "parked" || stuck) && (
       <div className="flex flex-wrap items-center gap-2">
-        {variant === "question" && <BlockedButton variant={suggested && options?.includes(suggested.option) ? "secondary" : undefined} reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
-        {variant === "parked" && !stuck && (
-          <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => (way === "close" ? setClosing(true) : way && send(way, ""))}>{t("parked.go")}</BlockedButton>
-        )}
-        {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
-        {closing && (
-          <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
-            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t(`parked.closeImpact.${impact}`)]} actionLabel={t("choice.parked.close")}
-            onConfirm={async () => { setClosing(false); send("close", ""); }} />
-        )}
+        {variant === "question" && <BlockedButton variant={suggested && options?.includes(suggested.option) ? "secondary" : undefined} reason={blocked ?? (text.trim() ? null : t("decision.needAnswer"))} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
         {variant === "g3" && !readOnly && choices.map(([c, l]) => (
           <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended || c === "release" ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
             data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
@@ -340,6 +324,7 @@ export function DecisionCard(p: DecisionCardProps) {
             onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
         ))}
       </div>
+      )}
       {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
       {/* run-rapi: the card's foot, Room left on the left and the choices on the right, each 200 px, also when they do not fit beside it. */}
       {(variant === "g1" || variant === "g2") && !readOnly && (
@@ -363,17 +348,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "g3" && !readOnly && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
 
       {picked && !readOnly && GATES.includes(variant) && (
-        <div className="grid gap-3">
-          {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
-          {picked === "change" && design && notesOut.length > 0 && <ChunkBoundary><DesignNotesList notes={notesOut} onRemove={design.onRemove} /></ChunkBoundary>}
-          <ChunkBoundary><NoteField key={picked} id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}
-            value={text} onChange={setText} placeholder={t(picked === "change" && design ? "placeholder.g1Design" : `placeholder.${variant as "g1"}`)} focus /></ChunkBoundary>
-          <div>
-            <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked, picked === "change" ? changeText : undefined)}>
-              {t("decision.send", { choice: label(picked) ?? "" })}
-            </BlockedButton>
-          </div>
-        </div>
+        <ChunkBoundary><PickedNote id={`${id}-text`} variant={variant} picked={picked} required={NOTE_REQUIRED.includes(picked)} label={label(picked) ?? ""} text={text} onText={setText}
+          design={design} blocked={blocked} pending={busy ? pending === picked : undefined} onSend={(reason) => send(picked, reason)} /></ChunkBoundary>
       )}
 
       {bound && GATES.includes(variant) && (

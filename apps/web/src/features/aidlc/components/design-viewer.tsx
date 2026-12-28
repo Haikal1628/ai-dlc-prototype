@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@starterk
 import { Icon } from "@starterkit/ui/ui/icon";
 import { Input } from "@starterkit/ui/ui/input";
 import { ArrowLeftIcon, SearchIcon } from "@starterkit/ui/ui/icons";
-import { type DesignMode, type DesignNotes, type DesignSpotAt, isSystem, moveSpot, NOTE_MAX, noteList, notInApp, pictureNotes, pictureOf, pictureUrl, screenName, spotName, spotParam, stateName, SYSTEM_SPOT } from "../design-model";
+import { type DesignMode, moveSpot, notInApp, pictureNotes, pictureOf, pictureUrl } from "../design-model";
+import { type DesignNotes, type DesignSpotAt, isSystem, NOTE_MAX, noteList, screenName, spotName, spotParam, stateName, SYSTEM_SPOT } from "../design-notes";
 import { useT } from "../i18n/lang";
 import { DesignPicture } from "./design-picture";
 import { FigmaLink, TILE, TILE_PICTURE } from "./design-tile";

@@ -8,6 +8,7 @@ import { useT } from "./i18n/lang";
 import { networkLegend } from "./components/network-legend";
 import { NetworkView } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
+import { RunStepper } from "./components/run-stepper";
 
 /**
  * The network view's states for /aidlc/parts (PRD §12.10): today's flow building, at a CI retry, waiting on G2, on the
@@ -57,7 +58,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
   return (
     <>
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)" legend={networkLegend(t, { mine: false, parked: 0 })}>
-        <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network" heading={false} people={{ owner: "Rina Saputri" }} log={LOG}
+        <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} stepper={<RunStepper steps={flow("building")} limits={L(1, 0, 0)} />} initial="network" heading={false} people={{ owner: "Rina Saputri" }} log={LOG}
           builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
           now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} network={networkOf(flow("building"), L(1, 0, 0), { rail: RAIL, sentBackBy: "ci" })} cost={{ spentUsd: 0.31 }}
           details={{

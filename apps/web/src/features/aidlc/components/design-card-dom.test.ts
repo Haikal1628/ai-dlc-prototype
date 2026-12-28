@@ -9,7 +9,7 @@ import { aidlcRunDesign } from "@/lib/shared/queries";
 import { inApp } from "./render.test-util";
 import DesignCard from "./design-card";
 import DesignViewer from "./design-viewer";
-import type { DesignNotes, DesignSpotAt } from "../design-model";
+import type { DesignNotes, DesignSpotAt } from "../design-notes";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

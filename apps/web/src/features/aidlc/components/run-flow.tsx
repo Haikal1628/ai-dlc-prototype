@@ -10,7 +10,6 @@ import type { RunNetwork } from "../run-network";
 import { useT } from "../i18n/lang";
 import type { DeskDetail, LogState, NetworkPeople } from "./network-view";
 import { LazyShape } from "./lazy-shape";
-import { RunStepper } from "./run-stepper";
 import { useOfficeScreen } from "./office-screen";
 
 /** The 3D office (PRD §12.12): its code, its model and three.js download only once "View in 3D" is pressed (AGENTS.md §9). */
@@ -43,8 +42,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   applying?: "start" | "rebase" | "lock" | "merge" | null;
   /** The kinds of work on the Software Engineer's desk in the 3D office (pesanan C3), in words. */
   builderLabel?: string | null;
-  /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
-  stepper?: ReactNode;
+  /** The steps view, the page's own (request detail v2, PRD 0.76). */
+  stepper: ReactNode;
   /** The run page (run-rapi): its card, with the path, Stepper | Network and View in 3D in the card's head. */
   frame?: (tools: ReactNode, body: ReactNode) => ReactNode;
 }) {
@@ -72,7 +71,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
         onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
-        ? stepper ?? <RunStepper steps={steps} limits={limits} />
+        ? stepper
         : <ChunkBoundary><NetworkView network={network} steps={steps} limits={limits} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </>

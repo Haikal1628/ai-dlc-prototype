@@ -105,7 +105,7 @@ describe("network view: whose turn", () => {
 
 describe("run flow", () => {
   it("one meta line under the title, the Now sentence, and Stepper as the default view", () => {
-    const { en, id } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, onSeeWork: none }));
+    const { en, id } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, stepper: null, onSeeWork: none }));
     expect(en).toMatch(/<h2[^>]*>Add a date filter<\/h2><p[^>]*><span class="font-mono">RUN-142<\/span>/);
     expect(en).toContain("Larger change");
     expect(en).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>.*Stepper/s);
@@ -114,7 +114,7 @@ describe("run flow", () => {
     expect(id).toContain("Jaring");
   });
   it("on the run page (no heading) the header already says the state: no 'Now' line, and the path moves here (PRD 0.57)", () => {
-    const { en } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, heading: false, onSeeWork: none }));
+    const { en } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, heading: false, stepper: null, onSeeWork: none }));
     expect(en).not.toContain(">Now</span>");
     expect(en).not.toContain("The fix goes to CI.");
     expect(en).toContain("Larger change");

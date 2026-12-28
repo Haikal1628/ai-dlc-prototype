@@ -1,14 +1,11 @@
 import { DESIGN_STATES, DESIGN_SYSTEM, type DesignState, type DesignTheme, screenKey, systemKey } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
 import type { MessageKey, T } from "./i18n";
+import { type DesignSpotAt, isSystem, SYSTEM_SPOT } from "./design-notes";
 
-/** One place on the board: a screen in one of its states, or the design system page (which has no states). */
-export interface DesignSpotAt { screen: string; state: DesignState }
 export type DesignMode = DesignTheme | "both";
 type Pictures = Pick<AidlcDesignDto, "pictures" | "screens">;
 
-export const SYSTEM_SPOT: DesignSpotAt = { screen: DESIGN_SYSTEM, state: "data" };
-export const isSystem = (x: DesignSpotAt) => x.screen === DESIGN_SYSTEM;
 export const pictureOf = (d: Pictures, x: DesignSpotAt, theme: DesignTheme) => {
   const key = isSystem(x) ? systemKey(theme) : screenKey(x.screen, x.state, theme);
   return d.pictures.find((y) => y.key === key) ?? null;
@@ -16,8 +13,6 @@ export const pictureOf = (d: Pictures, x: DesignSpotAt, theme: DesignTheme) => {
 export const pictureUrl = (space: string, design: string, picture: string) =>
   `/api/spaces/${encodeURIComponent(space)}/aidlc/designs/${encodeURIComponent(design)}/pictures/${encodeURIComponent(picture)}`;
 
-/** `?design=`: the board, or one picture large ("cart.loading"), so a view is shareable and Back closes it. */
-export const spotParam = (x: DesignSpotAt | null) => (!x ? "board" : isSystem(x) ? DESIGN_SYSTEM : `${x.screen}.${x.state}`);
 /** What the address asks for; a screen this design does not have opens the board. Undefined: closed. */
 export function spotFrom(v: string | null, d: Pictures): DesignSpotAt | null | undefined {
   if (v === null) return undefined;
@@ -36,24 +31,6 @@ export function moveSpot(d: Pictures, x: DesignSpotAt, key: string): DesignSpotA
   const screen = key === "ArrowDown" ? rows[i + 1] : key === "ArrowUp" ? rows[i - 1] : undefined;
   return screen ? { screen, state: "data" } : null;
 }
-
-/** A person's notes on the design they are asked to approve, by place (`spotParam`). */
-export type DesignNotes = Readonly<Record<string, string>>;
-/** One note's length, and the longest reason the API takes with a decision. */
-export const NOTE_MAX = 500, REASON_MAX = 2000;
-/** The notes in the board's own order, each with the name of its picture; one for a place this design does not have is left out. */
-export function noteList(t: T, d: Pictures, notes: DesignNotes): { key: string; name: string; text: string }[] {
-  const spots = [SYSTEM_SPOT, ...d.screens.flatMap((s) => DESIGN_STATES.map((state): DesignSpotAt => ({ screen: s.id, state })))];
-  return spots.flatMap((x) => { const key = spotParam(x), text = notes[key]; return text ? [{ key, name: spotName(t, d, x), text }] : []; });
-}
-/** What "Ask for changes" sends: each note under its picture's name, then what else was written. */
-export const changeReason = (notes: readonly { name: string; text: string }[], text: string) =>
-  [...notes.map((n) => `${n.name}: ${n.text}`), ...(text.trim() ? [text.trim()] : [])].join("\n");
-
-export const stateName = (t: T, s: DesignState) => t(`design.state.${s}`);
-export const screenName = (t: T, d: Pictures, screen: string) => (screen === DESIGN_SYSTEM ? t("design.system") : d.screens.find((s) => s.id === screen)?.name ?? screen);
-/** "Cart, loading". */
-export const spotName = (t: T, d: Pictures, x: DesignSpotAt) => (isSystem(x) ? t("design.system") : `${screenName(t, d, x.screen)}, ${stateName(t, x.state).toLowerCase()}`);
 
 /** The state was drawn although the app's code does not have it. */
 export const notInApp = (d: Pick<AidlcDesignDto, "notInCode">, x: DesignSpotAt) => !isSystem(x) && d.notInCode.includes(`${x.screen}/${x.state}`);

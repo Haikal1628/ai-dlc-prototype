@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
-import { failedWords, moveSpot, notInApp, pictureNotes, pictureOf, spotFrom, spotName, spotParam, SYSTEM_SPOT } from "./design-model";
+import { failedWords, moveSpot, notInApp, pictureNotes, pictureOf, spotFrom } from "./design-model";
+import { spotName, spotParam, SYSTEM_SPOT } from "./design-notes";
 import { getT } from "./i18n";
 
 const t = getT("en");
