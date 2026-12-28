@@ -80,7 +80,7 @@ describe("the request page as run-rapi (U4)", () => {
   it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
     const { server } = await open("");
     const head = server.slice(server.lastIndexOf("<header", server.indexOf("border-b border-line px-card")));
-    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Full path|Light path)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
+    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Larger change|Small change)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
     expect(server).not.toContain('data-slot="route-tabs"');
   }, 60_000);
 });

@@ -87,7 +87,7 @@ export const ACTION_LABEL = {
   "aidlc.attachment_add": "AI-DLC file attached",
   "aidlc.attachment_remove": "AI-DLC attached file removed",
   "aidlc.decide": "AI-DLC run decided",
-  "aidlc.path_full": "AI-DLC run moved to the full path",
+  "aidlc.path_full": "AI-DLC request moved to plan first",
   "aidlc.import": "AI-DLC recorded run imported",
   "aidlc.away_set": "AI-DLC member marked away",
   "aidlc.away_end": "AI-DLC away period ended early",

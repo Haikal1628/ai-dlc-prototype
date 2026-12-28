@@ -3,9 +3,11 @@
 // so old runs still parse, and a screen says it in these words.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { EVENT_TEXTS, type EventTextKey } from "@starterkit/shared/aidlc/event-texts";
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { id } from "./id";
+import { LOG_WORDS, ROSTER_WORDS } from "./log";
 
 const CODE = /\bG[123]\b|Goal Baseline/;
 // evidence.baseline: plain words first, the technical name in brackets (Alvien, 2026-12-17; components/cards.test.ts).
@@ -18,6 +20,23 @@ describe("no gate codes in what people read", () => {
   });
   it("English", () => expect(coded(en)).toEqual([]));
   it("Indonesian", () => expect(coded(id)).toEqual([]));
+});
+
+// The two ways a request goes are said as what they mean (teks-ringkas.html part 5, PRD 12.4): a small change goes straight to
+// building, a larger one gets a plan first. "Light path" and "full path" stay in the log and the code only.
+describe("no path names in what people read", () => {
+  const PATH = /\b(light|full)[ -]path\b|\bjalur (ringan|penuh|lengkap)\b/i;
+  // A folder's full path on disk is that, not a way a request goes.
+  const named = (m: Record<string, string>) => Object.entries(m).filter(([k, v]) => k !== "location.problem.fullPath" && PATH.test(v)).map(([k]) => k);
+  it("fixture: both names are caught in both languages, a folder's full path is not", () => {
+    expect(named({ "a.b": "Skipped on the light path", "a.c": "Lewat jalur penuh", "location.problem.fullPath": "Enter the folder's full path.", "a.d": "Small change" })).toEqual(["a.b", "a.c"]);
+  });
+  it("English", () => expect(named(en)).toEqual([]));
+  it("Indonesian", () => expect(named(id)).toEqual([]));
+  it("the log's sentences, in both languages", () => {
+    expect(named(Object.fromEntries(Object.entries(LOG_WORDS).flatMap(([k, w]) => [[`${k}.en`, w.en ?? EVENT_TEXTS[k as EventTextKey]], [`${k}.id`, w.id]])))).toEqual([]);
+    expect(named(Object.fromEntries(Object.entries(ROSTER_WORDS).flatMap(([k, w]) => [[`${k}.en`, w.en], [`${k}.id`, w.id]])))).toEqual([]);
+  });
 });
 
 // The triage rule is recorded in English (triage() in packages/shared); the screens that show it read it in the page's

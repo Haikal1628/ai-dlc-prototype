@@ -46,13 +46,11 @@ describe("a dismissed tip stays dismissed", () => {
 });
 
 describe("empty Needs action, per role", () => {
-  it("says the next step for each role the person holds, in PRD order (Q17: Owner, Member, Admin); no role reads as following", () => {
-    expect(emptyNeedsAction(en, [], false)).toEqual([expect.stringMatching(/not in a project yet/)]);
-    expect(emptyNeedsAction(en, ["Owner"])).toEqual([expect.stringMatching(/plan to approve/)]);
-    expect(emptyNeedsAction(en, ["Member"])).toEqual([expect.stringMatching(/Send a request/)]);
-    expect(emptyNeedsAction(en, ["Admin"])).toEqual([expect.stringMatching(/nobody took in time/)]);
-    expect(emptyNeedsAction(en, ["Member", "Owner"])).toEqual([emptyNeedsAction(en, ["Owner"])[0], emptyNeedsAction(en, ["Member"])[0]]);
-    expect(emptyNeedsAction(en, [])).toEqual([expect.stringMatching(/without deciding/)]);
+  it("one sentence for whoever decides (Q48, tampilan-kosong.html), whatever roles they hold; no project and no role say why", () => {
+    expect(emptyNeedsAction(en, [], false)).toMatch(/not in a project yet/);
+    expect(emptyNeedsAction(en, ["Owner"])).toBe("A plan to approve, a question or a paused request shows here when it needs you.");
+    for (const roles of [["Member"], ["Admin"], ["Member", "Owner"]] as const) expect(emptyNeedsAction(en, roles)).toBe(emptyNeedsAction(en, ["Owner"]));
+    expect(emptyNeedsAction(en, [])).toMatch(/without deciding/);
   });
 });
 
@@ -60,7 +58,7 @@ describe("the copy", () => {
   it("follows the copy guide (no banned word, exclamation or long dash) and the id glossary forms", () => {
     const texts = (t: typeof en) => [
       ...VERDICTS.flatMap((k) => Object.values(verdictHelp(t, k))),
-      ...(["Requester", "Owner", "Approver", "Admin", "Observer"] as const).flatMap((r) => emptyNeedsAction(t, [r])),
+      ...(["Requester", "Owner", "Approver", "Admin", "Observer"] as const).map((r) => emptyNeedsAction(t, [r])),
     ];
     for (const s of texts(en)) expect(s).not.toMatch(BANNED);
     for (const s of texts(id)) {

@@ -275,7 +275,7 @@ export function DecideCard({ h }: { h: Home }) {
       actions={<Link href="/aidlc/decisions" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.decisions")}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}>
       {!items.length ? (
         <div data-slot="needs-empty" className="grid flex-1 content-center">
-          <EmptyState icon={SuccessIcon} title={t("home4.nothing")} description={emptyNeedsAction(t, [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[], h.projects.length > 0).join(" ")} />
+          <EmptyState icon={SuccessIcon} title={t("home4.nothing")} description={emptyNeedsAction(t, [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[], h.projects.length > 0)} />
         </div>
       ) : (
         <ol ref={list} className="m-0 mb-4 grid list-none gap-2 p-0">

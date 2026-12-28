@@ -30,13 +30,16 @@ describe("network view", () => {
     expect(id).toContain("Pemeriksaan otomatis, bekerja, Putaran CI 1 dari 2");
   });
 
-  it("the panel: the short status line, Tries with what happens at the limit, recent activity, a close button and the See the work caption", () => {
+  it("the panel: the short status line, Tries with what happens at the limit behind its i, recent activity, a close button and the See the work caption", () => {
     const n = networkOf(steps("building"), L, { rail: [{ agent: "Builder", state: "now", task: 3, of: 4 }, { agent: "QA", state: "next" }] });
     const recent = [{ text: "Sent the first change to the checks", at: Date.now() - 6 * 60_000 }];
     const { en, id } = both(h(NetworkView, { network: n, now: "", cost: { spentUsd: 0.31 }, details: { builder: { recent } }, onSeeWork: none }));
     for (const w of ["Working · task 3 of 4", ">Got from</dt>", ">Hands to</dt>", ">Tries</dt>", ">Cost so far</dt>",
-      "CI round 1 of 2 used. At 2, the work stops and a person decides.", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
+      ">CI round 1 of 2<", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
       "Its steps, files and terminal, as they happen"]) expect(en).toContain(w);
+    // Less text (Q48, teks-ringkas.html): what happens at the limit is behind the "i" beside Tries, not on the panel.
+    expect(en).toContain('aria-label="About Tries"');
+    expect(en).not.toContain("a person decides");
     // No kind label on anyone: an agent is never tagged AI (decision 22), and nothing is a badge.
     expect(en).not.toMatch(/>(AI|Person|System|Result)</);
     for (const w of ["Bekerja · tugas 3 dari 4", ">Percobaan</dt>", ">Aktivitas terbaru<"]) expect(id).toContain(w);
@@ -104,7 +107,7 @@ describe("run flow", () => {
   it("one meta line under the title, the Now sentence, and Stepper as the default view", () => {
     const { en, id } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, onSeeWork: none }));
     expect(en).toMatch(/<h2[^>]*>Add a date filter<\/h2><p[^>]*><span class="font-mono">RUN-142<\/span>/);
-    expect(en).toContain("Full path");
+    expect(en).toContain("Larger change");
     expect(en).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>.*Stepper/s);
     expect(en).not.toContain("data-desk=");
     expect(id).toContain("Sekarang");
@@ -114,7 +117,7 @@ describe("run flow", () => {
     const { en } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18 }, heading: false, onSeeWork: none }));
     expect(en).not.toContain(">Now</span>");
     expect(en).not.toContain("The fix goes to CI.");
-    expect(en).toContain("Full path");
+    expect(en).toContain("Larger change");
     expect(en).not.toContain("RUN-142");
   });
   it("on the run page the marks' legend is behind the Flow panel's legend button, not under the drawing (PRD 0.57)", async () => {
