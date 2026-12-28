@@ -21,7 +21,6 @@ import path from "node:path";
 import { z } from "zod";
 import { aidlcFigmaPlan, aidlcLive } from "../../kernel/config";
 import type { db, InTx, Tx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { log } from "../../kernel/log";
@@ -151,11 +150,11 @@ export function designAgain(ctx: Ctx, runId: string) {
     await tx.select({ id: r.id }).from(r).where(eq(r.id, run.id)).for("update");
     const mine = and(eq(g.spaceId, run.spaceId), eq(g.projectId, run.projectId));
     const [last] = await tx.select().from(g).where(and(mine, eq(g.runId, run.id))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
-    if (last?.state === "pending" || last?.state === "running") throw new ApiError("invalid_state", "This request's design in Figma is already waiting or being drawn. Wait for its outcome on this page.");
-    if (last?.state !== "failed") throw new ApiError("invalid_state", "This request has no failed design in Figma to try again.");
+    if (last?.state === "pending" || last?.state === "running") throw refuse("invalid_state", "refusal.designGoing");
+    if (last?.state !== "failed") throw refuse("invalid_state", "refusal.designNotFailed");
     const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
-    if (x?.figma !== "on") throw new ApiError("invalid_state", "This project doesn't work with Figma now. Turn Figma on in the project's settings, then try again.");
-    if (!(await designerOn(tx, x))) throw new ApiError("invalid_state", "The UI/UX Designer is turned off, in this project or by an Admin for every project. Turn it on, then try again.");
+    if (x?.figma !== "on") throw refuse("invalid_state", "refusal.designFigmaOff");
+    if (!(await designerOn(tx, x))) throw refuse("invalid_state", "refusal.designAgentOff");
     if ((await planWaits(tx, last)) !== "draw") throw refuse("invalid_state", "refusal.designPassed");
     // Not itself: the database's time is finer than the one read here, so its own row would count as later.
     const later = await tx.select({ state: g.state, calls: g.calls }).from(g).where(and(mine, ne(g.id, last.id), gt(g.createdAt, last.createdAt)));
