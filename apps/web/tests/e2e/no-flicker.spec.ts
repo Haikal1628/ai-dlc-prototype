@@ -202,9 +202,10 @@ for (const mode of [{ name: "light", colorScheme: "light", reducedMotion: "no-pr
         // The private inbox subscribes to SSE and the server's initial sync event refreshes its two snapshots.
         const inbox = new Set(["GET /api/notifications/stream", "GET /api/notifications/summary", "GET /api/notifications/preferences"]);
         const origin = new URL(page.url()).origin;
-        const operations = api.map(entry => entry.replace(" " + origin + "/", " /"));
-        expect(operations.filter(operation => !inbox.has(operation)), "page and shell data reads during the document load").toEqual([]);
-        expect(operations, "the live inbox connects on document load").toContain("GET /api/notifications/stream");
+        const operations = () => api.map(entry => entry.replace(" " + origin + "/", " /"));
+        // It connects once React runs, which on the slowed CPU can be after the settle wait (network idle is blind to CPU work).
+        await expect.poll(operations, { message: "the live inbox connects on document load", timeout: 15_000 }).toContain("GET /api/notifications/stream");
+        expect(operations().filter(operation => !inbox.has(operation)), "page and shell data reads during the document load").toEqual([]);
       });
     }
   });
@@ -290,9 +291,11 @@ test.describe("client navigation and table changes", () => {
       await route.continue();
     });
     await page.goto("/");
+    const menu = page.getByRole("navigation", { name: "Menu" });
+    // Next fetches a link's loading shape ahead only while the link is on screen, and the menu can be taller than the window.
+    await menu.getByRole("link", { name: "Roles" }).scrollIntoViewIfNeeded();
     await settle(page);
     await page.evaluate(() => { window.__flicker.intervals = []; window.__flicker.gaps = []; window.__flicker.doubled = 0; });
-    const menu = page.getByRole("navigation", { name: "Menu" });
     await menu.getByRole("link", { name: "Roles" }).click();
     await page.waitForTimeout(60); // the second click lands while the first page is still on its way
     const copyUp = await page.evaluate(() => !!document.querySelector("[data-frozen-holder]") || !!document.querySelector("[data-page-swap]"));
