@@ -8,8 +8,9 @@ import { SCREENS_FILE } from "./screens";
 /**
  * The deterministic gate between an agent and the run branch (PRD §8.2, local form). An agent edits files; it never
  * commits. The gate stages the change and checks it: kill switch absent, no commit by the agent, every file inside the
- * role's paths, no locked acceptance test touched, the diff within the size limit. A refused change is undone, so the
- * branch keeps only what passed. Fail closed: anything unexpected refuses.
+ * role's paths, no locked acceptance test touched, the diff within the size limit (the documents and sketches in the run's
+ * own folder do not count against it). A refused change is undone, so the branch keeps only what passed. Fail closed:
+ * anything unexpected refuses.
  */
 /**
  * `architect`, `designer`: their own file in the run folder only. `qa` stands for every read-only role (QA, Security).
@@ -26,6 +27,7 @@ export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; 
 const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
 const RESERVED = ["change.diff", "deploy-guide.md", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
+ * `lines`: every line of the change, the run's documents included.
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
  * `kept`: a refusal for size or for the area alone keeps the files this role may write, as a patch, so the next try goes on
  * from them instead of paying for the same work again (first real web run, 23 Dec 2026). The gate judges it all again.
@@ -53,8 +55,10 @@ export function ticksOnly(before: string, after: string): boolean {
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
 /** Where the Software Engineer may write in this project (a run's area narrows it further). */
 export const builderMay = (file: string, cfg: Pick<ProjectConfig, "builderPaths" | "lockedPaths">) => under(file, cfg.builderPaths) && !under(file, cfg.lockedPaths) && !file.startsWith(".aidlc/");
+/** The run's own folder: its documents and sketches, never code. */
+const runFolder = (i: GateInput) => `.aidlc/runs/${i.runId}/`;
 function allowed(role: GateRole, file: string, i: GateInput): boolean {
-  const own = [`.aidlc/runs/${i.runId}/`];
+  const own = [runFolder(i)];
   // The Planner writes its own artifacts, never another role's file or the Orchestrator's (a security review it wrote would pass for one).
   if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]) && !RESERVED.some((f) => file === `${own[0]}${f}`);
   // A replan rewrites the plan, the tasks and the screens QA gets to see (a wrong word in them would hold every try back); the
@@ -89,10 +93,13 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     await git(dir, "add", "-A");
     const rows = await lineCounts(dir, "--cached");
     let lines = 0;
+    // What the limit is for: code and tests. A long design is not a risky change (update-haikal.md 4.1, T1).
+    let counted = 0;
     const files: string[] = [];
     for (const { path: file, added, removed } of rows) {
       files.push(file);
       lines += added + removed;
+      if (!file.startsWith(runFolder(i))) counted += added + removed;
       if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
         return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       }
@@ -122,7 +129,7 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
           : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.path).filter(mayWrite));
       }
     }
-    if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
+    if (counted > i.cfg.maxDiffLines) return await refuse(`The change has ${counted} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
     return { ok: true, files, lines, shared };
   } catch (e) {
     return refuse(`The gate could not check the change: ${(e as Error).message}`);

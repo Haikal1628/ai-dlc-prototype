@@ -182,9 +182,14 @@ describe("prompts: where QA reports text that tries to steer it", () => {
 describe("prompts: the gate's size limit (first real web run, 23 Dec 2026)", () => {
   const paths = { ...PATHS, maxDiffLines: 400 };
   const at = 1;
-  test("every role that writes files is told the limit; a reader is not", () => {
-    for (const role of ["planner", "architect", "designer", "builder"] as const) expect(taskPrompt(role, input(), paths)).toContain("At most 400 lines in all");
-    for (const role of ["qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("At most 400 lines");
+  test("who writes code or tests is told the limit, and that documents do not count; who writes only documents, or only reads, is not", () => {
+    expect(taskPrompt("planner", input(), paths)).toContain("At most 400 lines in the acceptance test");
+    expect(taskPrompt("planner", input(), paths)).toContain("Your documents in the run folder do not count");
+    expect(taskPrompt("builder", input(), paths)).toContain("At most 400 lines in all");
+    // Quality first (Alvien, 28 Dec 2026): a try told to stay far under the limit leaves out what was asked.
+    for (const role of ["planner", "builder"] as const) expect(taskPrompt(role, input(), paths)).not.toMatch(/well under/i);
+    expect(taskPrompt("planner", { ...input(), run: { ...input().run, replanning: true } } as AgentInput, paths)).not.toContain("400 lines");
+    for (const role of ["architect", "designer", "qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("400 lines");
     expect(taskPrompt("designer", input(), PATHS)).not.toContain("Size of your change");
   });
   test("a refused try says why to the next one, until an agent finishes something", () => {

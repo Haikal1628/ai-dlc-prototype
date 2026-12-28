@@ -225,6 +225,20 @@ describe("deterministic gate", () => {
     expect(g.ok).toBe(false);
     if (!g.ok) expect(g.reason).toMatch(/lines/i);
   });
+  // T1 (update-haikal.md 4.1): run #3 lost a whole screen design of 515 lines to a limit meant for code.
+  test("the run's documents and sketches do not count against the size limit; what is written beside them does", async () => {
+    const { dir, cfg, base } = await setup("gate-size-docs");
+    const long = (n: number, line: string) => Array.from({ length: n }, (_, i) => `${line} ${i}`).join("\n");
+    write(dir, ".aidlc/runs/1/design.md", long(cfg.maxDiffLines, "- screen"));
+    write(dir, ".aidlc/runs/1/sketch.svg", long(cfg.maxDiffLines, "<rect/>"));
+    const drawn = await gate(dir, { role: "designer", runId: 1, cfg, base, killFile: noKill });
+    expect(drawn).toMatchObject({ ok: true, files: [".aidlc/runs/1/design.md", ".aidlc/runs/1/sketch.svg"], lines: 2 * cfg.maxDiffLines });
+    const plan = await setup("gate-size-plan");
+    write(plan.dir, ".aidlc/runs/1/spec.md", long(cfg.maxDiffLines, "- rule"));
+    write(plan.dir, "test/acceptance/run-1.accept.test.ts", long(cfg.maxDiffLines + 1, "// check"));
+    const planned = await gate(plan.dir, { role: "planner", runId: 1, cfg, base: plan.base, killFile: noKill });
+    expect(planned).toMatchObject({ ok: false, reason: `The change has ${cfg.maxDiffLines + 1} lines, over the limit of ${cfg.maxDiffLines}.` });
+  });
   test("an agent that committed by itself is refused", async () => {
     const { dir, cfg, base } = await setup("gate-commit");
     write(dir, "src/greet.ts", "export const x = 1;\n");

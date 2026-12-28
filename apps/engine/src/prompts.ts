@@ -216,8 +216,22 @@ to the Software Engineer; Low findings are notes for G2. No finding is a valid a
 } as const;
 export type PromptRole = keyof typeof SYSTEM;
 
-/** The roles whose files go through the gate's size check. */
+/** The roles whose files go through the gate. */
 const WRITERS: readonly PromptRole[] = ["planner", "architect", "designer", "builder"];
+/**
+ * The gate's size limit as each writer is told it: only code and tests count, never the documents and sketches in the run
+ * folder, so who writes only those (the Solution Architect, the UI/UX Designer, a replan) hears of no limit. Quality first
+ * (Alvien, 28 Dec 2026): a Software Engineer told to stay far under it left out what was asked.
+ */
+function sizeRule(role: PromptRole, max: number, replan: boolean): string | null {
+  if (role === "builder") {
+    return `At most ${max} lines in all, counting every line you add or remove. Over that, the whole change is refused and undone. Build everything the plan asks for and nothing beside it: do not leave a part of it out, and do not squeeze code together, to save lines.`;
+  }
+  if (role === "planner" && !replan) {
+    return `At most ${max} lines in the acceptance test. Over that, everything you wrote is refused and undone. Your documents in the run folder do not count.`;
+  }
+  return null;
+}
 const AGENT_ACTORS: ReadonlySet<string> = new Set(["Planner", "Architect", "Designer", "Builder", "QA", "Security"]);
 /** Why the gate refused the last change, while no agent has finished anything since; null otherwise. */
 function refusedBefore(r: AgentInput["run"]): string | null {
@@ -331,9 +345,10 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     block("Run folder", i.runDir),
     block("Attempt", String(i.tries ?? i.attempt)),
   ];
-  // The gate counts every line added or removed, documents and sketches too: a writer who is not told loses the whole step.
+  // The gate counts every line added or removed outside the run folder: a writer who is not told loses the whole step.
+  const size = paths.maxDiffLines ? sizeRule(role, paths.maxDiffLines, !!r.replanning) : null;
+  if (size) parts.push(block("Size of your change", size));
   if (paths.maxDiffLines && WRITERS.includes(role)) {
-    parts.push(block("Size of your change", `At most ${paths.maxDiffLines} lines in all, counting every line you add or remove in every file you write, documents and sketches included. Over that, the whole change is refused and undone. Aim for well under it: write short documents, and in an SVG put several shapes on one line.`));
     const no = refusedBefore(r);
     if (no) parts.push(i.restored
       ? block("Your last change was refused, and its files are back in place", `${no}\nThe files you may write are in the working copy as you left them. Read them and change only what the reason asks; do not write them again from the start.`)
