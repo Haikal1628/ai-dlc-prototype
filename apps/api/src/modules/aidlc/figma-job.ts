@@ -7,7 +7,8 @@
  *
  * One design at a time per project, since two would write one file: the queue's key is the project, and a session lock is
  * held for the whole drawing. Whoever holds that lock knows a row still `running` was left by a worker that died. The
- * kill switches, an archived space and Figma turned off hold a waiting design back and stop the one being drawn. It takes
+ * kill switches, an archived space, Figma turned off and the UI/UX Designer turned off (in the project or by an Admin
+ * everywhere) hold a waiting design back and stop the one being drawn. It takes
  * none of the two agent slots, so it never makes a run wait. Figma's file key, its answers and the calls stay out of the
  * server's log.
  */
@@ -29,7 +30,9 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { designBegun, designsRoot, mergedAs, mergeOf, pictureFile } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
+import { agentsFor, latestOrgPolicy } from "./org-policy";
 import { resolveRepo } from "./repos";
+import { conditionalAgents } from "./rules";
 import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, deployHome, inSpace, manager, orgKilled, reposRoot, runRow } from "./service";
 import { AFTER_MERGE, SWEEP_DAYS } from "./source-push";
@@ -57,23 +60,26 @@ const Data = z.object({ spaceId: z.uuid(), projectId: z.uuid() });
 const POLL_MS = 5_000;
 const at = (spaceId: string) => ({ spaceIds: [spaceId], userId: null });
 
-/** Whether Figma work may go on in this project now: on, and nothing stopped it. */
+/** Whether the agent that draws is on: in the project, and not turned off everywhere by an Admin. */
+const designerOn = async (tx: InTx, x: { agentRoles: string[] | null }) => agentsFor(conditionalAgents(x), await latestOrgPolicy(tx)).includes("Designer");
+
+/** Whether Figma work may go on in this project now: on, its agent on, and nothing stopped it. */
 async function mayDraw(tx: InTx, spaceId: string, projectId: string): Promise<boolean> {
-  const [x] = await tx.select({ figma: p.figma, killedAt: p.killedAt }).from(p).where(and(eq(p.spaceId, spaceId), eq(p.id, projectId)));
-  return x?.figma === "on" && !x.killedAt && !(await orgKilled(tx)) && !(await isSpaceArchived(tx, spaceId));
+  const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles, killedAt: p.killedAt }).from(p).where(and(eq(p.spaceId, spaceId), eq(p.id, projectId)));
+  return x?.figma === "on" && !x.killedAt && (await designerOn(tx, x)) && !(await orgKilled(tx)) && !(await isSpaceArchived(tx, spaceId));
 }
 
 /**
  * A merged run whose design is due gets its one row and its project's job, in one transaction: sent while the project
- * worked with Figma, still on now, and never given a design before. Returns whether it made one.
+ * worked with Figma, Figma and its agent still on now, and never given a design before. Returns whether it made one.
  */
 export async function designAfterMerge(on: Tx, spaceId: string, runId: string): Promise<boolean> {
   return withSpace(at(spaceId), async (tx) => {
     const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId))).for("update");
     if (!run?.figma || run.source === "recorded" || !mergeOf((run.record as { run: RunState }).run)) return false;
-    const [x] = await tx.select({ figma: p.figma }).from(p).where(eq(p.id, run.projectId));
+    const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
     const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId))).limit(1);
-    if (x?.figma !== "on" || had) return false;
+    if (x?.figma !== "on" || had || !(await designerOn(tx, x))) return false;
     await tx.insert(g).values({ id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [], attempts: 1 });
     await enqueue(QUEUES.aidlcFigma, { spaceId, projectId: run.projectId }, { key: run.projectId, tx });
     return true;
@@ -112,8 +118,9 @@ export function designAgain(ctx: Ctx, runId: string) {
     const [last] = await tx.select().from(g).where(and(mine, eq(g.runId, run.id))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
     if (last?.state === "pending" || last?.state === "running") throw new ApiError("invalid_state", "This request's design in Figma is already waiting or being drawn. Wait for its outcome on this page.");
     if (last?.state !== "failed") throw new ApiError("invalid_state", "This request has no failed design in Figma to try again.");
-    const [x] = await tx.select({ figma: p.figma }).from(p).where(eq(p.id, run.projectId));
+    const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
     if (x?.figma !== "on") throw new ApiError("invalid_state", "This project doesn't work with Figma now. Turn Figma on in the project's settings, then try again.");
+    if (!(await designerOn(tx, x))) throw new ApiError("invalid_state", "The UI/UX Designer is turned off, in this project or by an Admin for every project. Turn it on, then try again.");
     // Not itself: the database's time is finer than the one read here, so its own row would count as later.
     const later = await tx.select({ state: g.state, calls: g.calls }).from(g).where(and(mine, ne(g.id, last.id), gt(g.createdAt, last.createdAt)));
     const reused = later.some((y) => y.state === "pending" || y.state === "running" || designBegun(y.calls));

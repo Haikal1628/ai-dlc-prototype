@@ -2652,6 +2652,7 @@ export const en = {
   "design.openFigma": "Open in Figma",
   "design.waiting": "The design waits to be drawn",
   "design.waitingText": "The UI/UX Designer starts on its own. The pictures appear here once all of them are ready.",
+  "design.agentOff": "Nothing is drawn until the UI/UX Designer is turned on.",
   "design.drawing": "The UI/UX Designer is drawing the design",
   "design.drawingText": "The pictures appear here once all of them are ready.",
   "design.skipped": "No new design needed",

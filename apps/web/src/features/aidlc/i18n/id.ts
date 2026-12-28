@@ -3356,6 +3356,7 @@ export const id: Record<keyof typeof en, string> = {
   "design.openFigma": "Buka di Figma",
   "design.waiting": "Desainnya menunggu digambar",
   "design.waitingText": "Desainer UI/UX mulai sendiri. Gambarnya muncul di sini setelah semuanya siap.",
+  "design.agentOff": "Tidak ada yang digambar sampai Desainer UI/UX dinyalakan.",
   "design.drawing": "Desainer UI/UX sedang menggambar desainnya",
   "design.drawingText": "Gambarnya muncul di sini setelah semuanya siap.",
   "design.skipped": "Tidak perlu desain baru",

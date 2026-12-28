@@ -54,6 +54,15 @@ async function merged(n = 1, o: { figma?: boolean; title?: string } = {}) {
   const [run] = await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ figma: o.figma ?? true }).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, n))).returning());
   return { id: run!.id, sha };
 }
+/** The UI/UX Designer turned on or off, in the project or by an Admin everywhere, as their own pages do it. */
+const agentEverywhere = async (on: boolean) => {
+  const { version } = (await (await call("GET", "/v1/aidlc/admin/agents", { token: f.superadmin })).json()) as { version: number | null };
+  expect((await call("POST", "/v1/aidlc/admin/agents", { token: f.superadmin, body: { baseVersion: version, agent: "Designer", on } })).status).toBe(200);
+};
+const AGENT_OFF: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+  ["the UI/UX Designer off in the project", () => set({ agentRoles: ["Architect"] }), () => set({ agentRoles: ["Designer"] })],
+  ["the UI/UX Designer off everywhere, by an Admin", () => agentEverywhere(false), () => agentEverywhere(true)],
+];
 type Draw = Parameters<FigmaTools["draw"]>[0];
 type Drawn = Awaited<ReturnType<FigmaTools["draw"]>>;
 type Read = Awaited<ReturnType<FigmaTools["screens"]>>;
@@ -131,6 +140,19 @@ describe("who gets a design after a merge", () => {
     for (const id of [without.id, before.id]) expect(await designAfterMerge(db, f.spaceId, id)).toBe(false);
     expect(await designs()).toEqual([]);
   });
+
+  for (const [name, off, on] of AGENT_OFF) {
+    it(`never one with ${name} after the request was sent; it comes once the agent is on again`, async () => {
+      const run = await merged();
+      await off();
+      expect(await designAfterMerge(db, f.spaceId, run.id)).toBe(false);
+      await designSweep(db);
+      expect(await designs()).toEqual([]);
+      await on();
+      await designSweep(db);
+      expect(await designs()).toMatchObject([{ runId: run.id, state: "pending" }]);
+    });
+  }
 
   it("the sweep asks for the one a stopped worker never asked for; an old merge is left alone", async () => {
     const run = await merged();
@@ -303,6 +325,20 @@ describe("Try again", () => {
     expect((await retry(failed.id)).status).toBe(202);
   });
 
+  for (const [name, off, on] of AGENT_OFF) {
+    it(`refused with ${name}, naming the agent, and nothing is written`, async () => {
+      const run = await merged();
+      await designAfterMerge(db, f.spaceId, run.id);
+      await drawNext(db, job(), deps({ draw: pictures }).deps);
+      await off();
+      const x = await retry(run.id);
+      expect([x.status, await x.json()]).toMatchObject([409, { error: { code: "invalid_state", message: expect.stringContaining("UI/UX Designer") } }]);
+      expect([(await designs()).length, await activityOf(run.id)]).toEqual([1, []]);
+      await on();
+      expect((await retry(run.id)).status).toBe(202);
+    });
+  }
+
   it("pictures that were missing are taken again of the same frames, screens not read again; two presses make one", async () => {
     const run = await merged();
     await designAfterMerge(db, f.spaceId, run.id);
@@ -347,6 +383,7 @@ describe("the kill switches", () => {
     ["the project's", () => set({ killedAt: new Date(), killReason: "stop" }), () => set({ killedAt: null, killReason: null })],
     ["the organisation's", () => org(true), () => org(false)],
     ["Figma turned off", () => set({ figma: "off" }), () => set({ figma: "on" })],
+    ...AGENT_OFF,
     ["an archived space", () => db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId)), () => db.update(spaces).set({ status: "active" }).where(eq(spaces.id, f.spaceId))],
   ];
   for (const [name, stop, lift] of STOPS) {

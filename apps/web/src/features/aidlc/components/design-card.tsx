@@ -25,9 +25,10 @@ const SHOWN = 3;
 /**
  * The run's design in Figma (rancangan-figma.md, step 5; mockup penampil-desain): being drawn, not needed, failed, or its
  * pictures with the way into the viewer. Nothing when no design was asked for. What is open is in the address
- * (`?design=`), so it can be shared and Back closes it.
+ * (`?design=`), so it can be shared and Back closes it. `agentOff`: the UI/UX Designer is off, in the project or by an
+ * Admin, so what waits or failed is not drawn until it is on.
  */
-export default function DesignCard({ space, id, project, figmaUrl }: { space: string; id: string; project: string; figmaUrl: string | null }) {
+export default function DesignCard({ space, id, project, figmaUrl, agentOff }: { space: string; id: string; project: string; figmaUrl: string | null; agentOff: boolean }) {
   const t = useT();
   const q = useRunDesign(space, id);
   const retry = useRetryDesign(space, id);
@@ -64,7 +65,7 @@ export default function DesignCard({ space, id, project, figmaUrl }: { space: st
       const drawing = d!.state === "running";
       return (
         <Panel title={t(drawing ? "design.drawing" : "design.waiting")} size="roomy" actions={drawing && <RoleAvatar actor="Designer" name={t.actor("Designer")} size={32} live />}>
-          <p role="status" className="m-0 text-body text-fg-2">{t(drawing ? "design.drawingText" : "design.waitingText")}</p>
+          <p role="status" className="m-0 text-body text-fg-2">{t(drawing ? "design.drawingText" : agentOff ? "design.agentOff" : "design.waitingText")}</p>
           {drawing && <div aria-hidden="true" className="mt-4 grid grid-cols-4 gap-4">{Array.from({ length: SHOWN + 1 }, (_, i) => <Skeleton key={i} className="aspect-8/5 rounded-md" />)}</div>}
         </Panel>
       );
@@ -84,10 +85,10 @@ export default function DesignCard({ space, id, project, figmaUrl }: { space: st
             <div role="status" className="grid min-w-0 flex-1 gap-0.5 text-body text-fg-2">
               <p className="m-0 font-semibold text-fg">{words.title}</p>
               <p className="m-0">{words.text}</p>
-              {!d!.mayRetry && <p className="m-0">{t("design.whoCan")}</p>}
+              {(agentOff || !d!.mayRetry) && <p className="m-0">{t(agentOff ? "design.agentOff" : "design.whoCan")}</p>}
             </div>
             {figmaUrl && <FigmaLink url={figmaUrl} />}
-            {d!.mayRetry && <Button size="sm" variant="secondary" pending={retry.busy} onClick={() => void retry.again()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
+            {d!.mayRetry && !agentOff && <Button size="sm" variant="secondary" pending={retry.busy} onClick={() => void retry.again()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
           </div>
         </Panel>
       );

@@ -24,10 +24,10 @@ let root: Root | undefined, el: HTMLElement, renders = 0;
 beforeEach(() => { el = document.createElement("div"); document.body.append(el); root = createRoot(el); window.history.replaceState(null, "", "/aidlc/requests/r"); });
 afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-const card = async (design: AidlcDesignDto | null) => {
+const card = async (design: AidlcDesignDto | null, agentOff = false) => {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   qc.setQueryData(aidlcRunDesign("s", "r").key, { design });
-  await act(async () => root!.render(inApp(h(QueryClientProvider, { key: ++renders, client: qc }, h(DesignCard, { space: "s", id: "r", project: "Kasir", figmaUrl: "https://www.figma.com/design/x" })))));
+  await act(async () => root!.render(inApp(h(QueryClientProvider, { key: ++renders, client: qc }, h(DesignCard, { space: "s", id: "r", project: "Kasir", figmaUrl: "https://www.figma.com/design/x", agentOff })))));
   return el.textContent ?? "";
 };
 const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name || b.getAttribute("aria-label") === name);
@@ -50,6 +50,14 @@ describe("the design on a run page", () => {
     expect(await card({ ...failed, mayRetry: true })).toContain('The version "Before v1.0.1" in Figma is the file as it was before.');
     await act(async () => button("Try again")!.click());
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual(["POST /api/spaces/s/aidlc/runs/r/design/retry"]);
+  });
+  it("the UI/UX Designer off: what waits or failed says nothing is drawn until it is on, and offers no Try again", async () => {
+    const off = "Nothing is drawn until the UI/UX Designer is turned on.";
+    const waits = await card({ ...done, state: "pending", pictures: [] }, true);
+    expect([waits.includes(off), waits.includes("starts on its own")]).toEqual([true, false]);
+    const failed = await card({ ...done, state: "failed", pictures: [], reason: "stopped", mayRetry: true }, true);
+    expect([failed.includes(off), failed.includes("can try again"), button("Try again")]).toEqual([true, false, undefined]);
+    expect(await card(done, true)).not.toContain(off);
   });
   it("done: the design system and each screen, opened by address; a later app is said", async () => {
     expect(await card(done)).not.toContain("other requests");

@@ -366,7 +366,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
-      {design && <ChunkBoundary><DesignCard space={space} id={id} project={project.data?.name ?? ""} figmaUrl={project.data?.figma.url ?? null} /></ChunkBoundary>}
+      {design && <ChunkBoundary><DesignCard space={space} id={id} project={project.data?.name ?? ""} figmaUrl={project.data?.figma.url ?? null} agentOff={Boolean(project.data && (!project.data.agentRoles.includes("Designer") || project.data.orgAgentsOff.includes("Designer")))} /></ChunkBoundary>}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
       {tab === "flow" && (!placeKnown(run, recorded)
