@@ -17,7 +17,7 @@ describe("a run whose decision is being applied", () => {
 
   it("the L1 line and its code say the decision is being applied, not who is waited on", () => {
     expect(lineCode(applying)).toEqual({ stage: "applying", effect: "merge" });
-    expect(statusLine(applying)).toBe("Applying the decision: merging.");
+    expect(statusLine(applying)).toBe("Applying the decision: adding the change to the app.");
     expect(statusLine(verified)).toMatch(/^Waiting for the final approval/);
   });
 

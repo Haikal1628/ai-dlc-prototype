@@ -117,7 +117,7 @@ describe("edgesOf: lines between neighbouring columns", () => {
     expect(at(n, "ci").sentBack).toEqual({ used: 1, max: 2 });
     expect(deskStatus(getT("en"), at(n, "ci"))).toBe("Sent back to fix · 1 of 2");
     expect(deskStatus(getT("id"), at(n, "ci"))).toBe("Dikembalikan · 1 dari 2");
-    expect(deskName(getT("en"), at(n, "ci"))).toBe("Automatic checks, sent back to fix, CI round 1 of 2");
+    expect(deskName(getT("en"), at(n, "ci"))).toBe("Automatic checks, sent back to fix, check round 1 of 2");
   });
 
   it("sent back by QA or Security: the line from the gate to that check runs back too (ruling 5, 23 Dec 2026)", () => {
@@ -236,14 +236,14 @@ describe("deskCountText and deskStatus: a counter only where it means something"
     const n = networkOf(flow("ci"), L(1, 0, 0));
     expect(deskCountText(getT("en"), at(n, "planner"))).toBeNull();
     expect(deskCountText(getT("en"), at(n, "builder"))).toBeNull();
-    expect(deskCountText(getT("en"), at(n, "ci"))).toBe("CI round 1 of 2");
+    expect(deskCountText(getT("en"), at(n, "ci"))).toBe("check round 1 of 2");
     expect(deskCountText(getT("en"), at(networkOf(flow("ci"), L(1, 1, 0)), "builder"))).toBe("Rework round 1 of 2");
   });
   it("the card's short status line: the state, then the task or the counter", () => {
     const n = networkOf(flow("building"), L(), { rail: rail({ Builder: "now", QA: "next" }, [3, 4]) });
     expect(deskStatus(getT("en"), at(n, "builder"))).toBe("Working · task 3 of 4");
     expect(deskStatus(getT("id"), at(n, "builder"))).toBe("Bekerja · tugas 3 dari 4");
-    expect(deskStatus(getT("en"), at(networkOf(flow("ci"), L(1)), "ci"))).toBe("Working · CI round 1 of 2");
+    expect(deskStatus(getT("en"), at(networkOf(flow("ci"), L(1)), "ci"))).toBe("Working · check round 1 of 2");
     expect(deskStatus(getT("en"), at(n, "architect"))).toBe("Not assigned");
     // What the two planning roles hand on is always the same kind of thing, so their done line names it (mockup).
     expect(deskStatus(getT("en"), at(networkOf(flow("ci"), L(), { rail: ALL }), "designer"))).toBe("Done · screen design");
@@ -268,7 +268,7 @@ describe("whose turn: \"your turn\" only for a viewer who may decide (same rule 
 describe("deskName: the accessible name says who, the state and the counter in words", () => {
   it("English and Indonesian", () => {
     expect(deskName(getT("en"), at(networkOf(flow("building"), L(1)), "builder"))).toBe("Software Engineer, working, Rework round 0 of 2");
-    expect(deskName(getT("en"), at(networkOf(flow("ci"), L(1)), "ci"))).toBe("Automatic checks, working, CI round 1 of 2");
+    expect(deskName(getT("en"), at(networkOf(flow("ci"), L(1)), "ci"))).toBe("Automatic checks, working, check round 1 of 2");
     const light = at(networkOf(flow("building", { light: true }), L()), "planner");
     expect(deskName(getT("en"), light)).toBe("System Analyst, skipped (small change)");
     expect(deskName(getT("id"), light)).toBe("Analis Sistem, dilewati (perubahan kecil)");

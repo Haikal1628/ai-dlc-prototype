@@ -1,7 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
-import { steps, turnOf, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { steps, turnOf, type Actor, type Risk, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 import { placeKnown, stood } from "./run-place";
 
@@ -19,7 +19,7 @@ export type Tone = "neutral" | "ok" | "warn" | "bad";
 export type DecisionResult = "approved" | "changes" | "rejected";
 export type Outcome =
   | { code: "sent"; tone: Tone }
-  | { code: "triage"; path: "light" | "full"; risk: string; tone: Tone }
+  | { code: "triage"; path: "light" | "full"; risk: Risk; tone: Tone }
   | { code: "cost"; usd: number; tone: Tone }
   | { code: "decision"; result: DecisionResult; tone: Tone }
   | { code: "files"; n: number; tone: Tone }
@@ -132,9 +132,9 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: r
   switch (key) {
     case "request": return { code: "sent", tone: "neutral" };
     case "triage": {
-      const m = last((e) => /^Triage: (light|full) path, risk (\w+)/.exec(e.title));
+      const m = last((e) => /^Triage: (light|full) path, risk (High|Medium|Low)\b/.exec(e.title));
       const path = run.triage?.path ?? (m?.[1] as "light" | "full" | undefined);
-      const risk = run.triage?.risk ?? m?.[2];
+      const risk = run.triage?.risk ?? (m?.[2] as Risk | undefined);
       return path && risk ? { code: "triage", path, risk, tone: "neutral" } : null;
     }
     case "plan": {

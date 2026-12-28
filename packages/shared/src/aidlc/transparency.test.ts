@@ -29,7 +29,7 @@ describe("failure card: six lines on every park", () => {
       what: expect.stringMatching(/CI/),
       cause: expect.stringMatching(/failed 2 times/),
       causedBy: "agent",
-      impact: expect.stringMatching(/Nothing is merged/),
+      impact: expect.stringMatching(/Nothing was added to the app/),
       attempts: expect.stringMatching(/2 of 2.*none left/),
       next: expect.stringMatching(/Approver decides/),
     });
@@ -52,9 +52,9 @@ describe("L1 status line: stage, who acts, who is waited on", () => {
   it("one sentence per state", () => {
     expect(statusLine(start(LIGHT))).toMatch(/^The Software Engineer is/);
     expect(statusLine(atG1())).toMatch(/Waiting on a Product Owner to approve the plan/);
-    expect(statusLine(atCi())).toMatch(/^CI is running/);
+    expect(statusLine(atCi())).toMatch(/^The automatic checks are running/);
     const parked = gateTimeout(gateTimeout(atG1(), T), T);
-    expect(statusLine(parked)).toMatch(/^Parked: .*Waiting on a Product Owner/);
+    expect(statusLine(parked)).toMatch(/^Paused: .*Waiting on a Product Owner/);
     expect(statusLine(kill(atCi(), { person: "Sari", role: "Admin" }, "stop", T)!)).toMatch(/^Stopped by the kill switch/);
   });
   it("never silent: says when the last event happened", () => {

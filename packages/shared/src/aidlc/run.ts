@@ -620,7 +620,7 @@ const TURN_LABEL: Partial<Record<Agent, string>> = {
   Security: "Security Engineer is reviewing the change",
 };
 /** What applying a decision's effect does, in words (the status label and the L1 line, `status.ts`). */
-export const APPLYING: Record<Exclude<Effect["kind"], DeployEffect["kind"]>, string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
+export const APPLYING: Record<Exclude<Effect["kind"], DeployEffect["kind"]>, string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "adding the change to the app" };
 /** A deploy step is the Orchestrator's own work, not a decision being applied: it says what it does. */
 function deployLabel(e: DeployEffect): string {
   switch (e.kind) {
@@ -832,7 +832,7 @@ export function impactCode(cause: ParkCause): ImpactCode {
   return cause === "rollbackFailed" ? "rollbackUnfinished" : DEPLOY_STOPS.includes(cause) ? "notReleased" : "notMerged";
 }
 const IMPACT_TEXT: Record<ImpactCode, string> = {
-  notMerged: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+  notMerged: "Nothing was added to the app. The run branch keeps the work so far, and no agent works until a person decides.",
   notReleased: "The change is in main. Production is not touched, and nothing is released until a person decides.",
   rollbackUnfinished: "Production may still run the new version. Check it now; nothing else happens until a person decides.",
 };

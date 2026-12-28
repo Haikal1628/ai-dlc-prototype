@@ -65,7 +65,7 @@ describe("reads", () => {
   it("the run comes with its words in the viewer's language, the English kept as the original", async () => {
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R) }));
     const run = out.run as ReturnType<typeof hooks.useAidlcRun>;
-    expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
+    expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal. Menunggu Admin.");
     expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu persetujuan rencana.", original: "This run is not waiting for plan approval." });
     expect(run.words?.blocked.parked).toBeNull();
   });
