@@ -1,5 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { AGENTS, assigned, type Actor, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
+import { AGENTS, assigned, designsFirst, type Actor, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
 
 /**
  * Where a run's work stands when its own fields no longer say. The run page's stepper, its numbers, the role rail, the
@@ -47,9 +47,10 @@ function entered(r: RunState, end = r.log.length): { stage: Stage; i: number } |
 }
 /** The agents of a working stage in order, by what started it: a retry goes straight to its last one, a replan to the first (a
  * person's new plan for one G1 never approved is reviewed too). */
-function agentsFrom(stage: Stage, title: string): readonly Agent[] {
-  if (stage === "planning") return /^Replan/.test(title) ? ["Planner"] : /^(G1:|Manual replan)/.test(title) ? ["Planner", "Architect"] : ["BusinessAnalyst", "Planner", "Architect"];
-  if (stage === "building") return title === "G1 approved" ? ["Designer", "TestAutomation", "Builder"] : ["Builder"];
+function agentsFrom(stage: Stage, title: string, first: boolean): readonly Agent[] {
+  const design: readonly Agent[] = ["Designer"], [before, after] = first ? [design, []] : [[], design];
+  if (stage === "planning") return /^Replan/.test(title) ? ["Planner"] : /^(G1:|Manual replan)/.test(title) ? ["Planner", "Architect", ...before] : ["BusinessAnalyst", "Planner", "Architect", ...before];
+  if (stage === "building") return title === "G1 approved" ? [...after, "TestAutomation", "Builder"] : ["Builder"];
   return stage === "qa" ? ["Security", "QA"] : [];
 }
 const RESULT = /(ready|no blocking finding)$/;
@@ -64,7 +65,7 @@ export function placed(run: RunState): RunState {
   const from = r.from === "needsInput" ? r.resume ?? r.from : r.from === "parked" ? last?.stage ?? r.from : r.from;
   if (r.turn || !last || last.stage !== from) return { ...r, from };
   const done = new Set(r.log.slice(last.i + 1).filter((e) => RESULT.test(e.title)).map((e) => e.actor));
-  const turn = agentsFrom(last.stage, r.log[last.i]!.title).find((a) => assigned(r, a) && !done.has(a));
+  const turn = agentsFrom(last.stage, r.log[last.i]!.title, designsFirst(r)).find((a) => assigned(r, a) && !done.has(a));
   return { ...r, from, ...(turn ? { turn } : {}) };
 }
 /** The stages each agent and the checks work in: a later word of one from elsewhere says the log moved on unnamed. */

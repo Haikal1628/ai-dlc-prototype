@@ -10,4 +10,5 @@ const READERS: Record<DecisionNote["gate"], readonly PromptRole[]> = {
   path: ["planner", "planCheck", "architect"], g1: ["planner", "planCheck", "architect"], g2: ["planner", "planCheck", "designer", "builder", "security", "qa"], answer: ["planner", "designer", "builder", "qa"],
   parked: ["planner", "planCheck", "architect", "designer", "builder", "security", "qa"], g3: [], rollback: [],
 };
-export const notesFor = (role: PromptRole, notes: readonly DecisionNote[]): DecisionNote[] => notes.filter((n) => READERS[n.gate].includes(role));
+/** `early`: the UI/UX Designer who designs before G1, so what was asked there is asked of the design too. */
+export const notesFor = (role: PromptRole, notes: readonly DecisionNote[], early = false): DecisionNote[] => notes.filter((n) => READERS[n.gate].includes(role) || (early && n.gate === "g1"));

@@ -40,7 +40,8 @@ import { deployKeyValues } from "./deploy-keys";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
-import { designAfterMerge, designSweep, figmaHandlers, type FigmaTools } from "./figma-job";
+import { approvedPictures } from "./designs";
+import { designAfterMerge, designBeforePlan, designSweep, figmaHandlers, type FigmaTools } from "./figma-job";
 import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
@@ -487,7 +488,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
-    onPrepared: copyAttached, signal: cut.signal, secrets: secretsOf(deployHome(project.id), keys),
+    onPrepared: copyAttached, approvedDesign: () => approvedPictures(on, spaceId, runId), signal: cut.signal, secrets: secretsOf(deployHome(project.id), keys),
   });
   const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
   // A release or a rollback has production to itself: the watch may be starting the version that goes (`live-watch.ts`).
@@ -509,7 +510,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   // And its screens to the project's design in Figma. The merge stands whatever comes of it, so a failure here only waits
   // for the minute's sweep.
-  if (run.figma) await designAfterMerge(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a design could not be asked for"));
+  // A new app's design is drawn while its plan waits for the approval of both.
+  if (run.figma) await (out.run.stage === "g1" ? designBeforePlan : designAfterMerge)(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a design could not be asked for"));
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final
   // approval is asked again once it passes, never kept silently.
   await guardSyncedSettings(store, run.number, repo.path);

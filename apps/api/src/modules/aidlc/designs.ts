@@ -2,7 +2,7 @@
 // file, a run's newest design and its stored pictures. Nothing here calls Figma; `figma-job.ts` draws.
 import { DESIGN_LIMITS, type DesignBasis, type DesignCall, type DesignCheck, type DesignJobState, type DesignScreen, type DesignSpot, type FigmaChoice, figmaUrl } from "@starterkit/shared/aidlc/figma";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
-import type { RunState } from "@starterkit/shared/aidlc/run";
+import { designsFirst, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDesignCheckDto, AidlcProjectDto, AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
@@ -15,7 +15,9 @@ import { log } from "../../kernel/log";
 import type { Ctx } from "../auth";
 import { spaces as spaceTable, withSpace } from "../spaces";
 import { dbFolder } from "./attachments";
-import { aidlcDesignPictures as pic, type aidlcProjects, aidlcDesigns as g, aidlcRuns as r } from "./schema";
+import { aidlcDecisions as dec, aidlcDesignPictures as pic, aidlcProjects as p, type aidlcProjects, aidlcDesigns as g, aidlcRuns as r } from "./schema";
+import { agentsFor, latestOrgPolicy } from "./org-policy";
+import { conditionalAgents } from "./rules";
 import { inSpace, iso, reposRoot, runRow } from "./service";
 
 /** Where stored pictures live: beside the projects, one folder per database, space and design, never in a repository. */
@@ -49,6 +51,42 @@ export const mergeOf = (run: RunState) => run.log.findLast((e) => e.title === EV
 /** The run's own merge commit, shortened, by what the engine wrote when it made it. */
 export const mergedAs = (run: RunState) => /^Merged into main as ([0-9a-f]{7,40})\.$/.exec(mergeOf(run)?.text ?? "")?.[1];
 
+/** Whether the agent that draws is on: in the project, and not turned off everywhere by an Admin. */
+export const designerOn = async (tx: InTx, x: { agentRoles: string[] | null }) => agentsFor(conditionalAgents(x), await latestOrgPolicy(tx)).includes("Designer");
+
+/** The design round a plan is asked with (a new app designed before its code), while it waits for its approval; else null. */
+export const planRound = (run: RunState): number | null => (run.stage === "g1" && designsFirst(run) ? run.designRound ?? null : null);
+type RunRow = Pick<typeof r.$inferSelect, "id" | "spaceId" | "projectId" | "figma" | "record">;
+/**
+ * What this plan's approval waits for: null when nothing (another run, another stage, or Figma or its agent is off now, so
+ * the design stays in the project's files), else the newest drawing of its round, if there is one yet.
+ */
+export async function planDesign(tx: InTx, run: RunRow): Promise<{ design: typeof g.$inferSelect | null } | null> {
+  const round = run.figma ? planRound((run.record as { run: RunState }).run) : null;
+  if (round === null) return null;
+  const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(and(eq(p.spaceId, run.spaceId), eq(p.id, run.projectId)));
+  if (x?.figma !== "on" || !(await designerOn(tx, x))) return null;
+  const [d] = await tx.select().from(g).where(and(eq(g.spaceId, run.spaceId), eq(g.runId, run.id), eq(g.basis, "design"), eq(g.round, round))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
+  return { design: d ?? null };
+}
+
+/**
+ * The pictures of the design approved with a run's plan, as the Software Engineer and QA get them; none when the plan was
+ * approved without one. Only the bytes the engine stored: one that is gone or was changed is left out and logged.
+ */
+export async function approvedPictures(on: Tx, spaceId: string, runId: string): Promise<{ name: string; file: string }[]> {
+  const rows = await withSpace({ spaceIds: [spaceId], userId: null }, async (tx) => {
+    const [last] = await tx.select({ designId: dec.designId }).from(dec).where(and(eq(dec.spaceId, spaceId), eq(dec.runId, runId), eq(dec.gate, "g1"), eq(dec.choice, "approve"))).orderBy(desc(dec.seq)).limit(1);
+    return last?.designId ? tx.select().from(pic).where(and(eq(pic.spaceId, spaceId), eq(pic.designId, last.designId))).orderBy(asc(pic.position)) : [];
+  }, on);
+  const out: { name: string; file: string }[] = [];
+  for (const x of rows) {
+    if (await storedBytes(x)) out.push({ name: `${x.key.replace("/", "-")}.png`, file: pictureFile(x) });
+    else log.error({ picture: x.id, design: x.designId }, "aidlc: a stored design picture is missing or was changed");
+  }
+  return out;
+}
+
 /** Whether the drawing touched the Figma file: from the first call that writes in it. */
 export const designBegun = (calls: unknown) => (calls as DesignCall[]).some((c) => c.step === "file" || c.step === "version");
 
@@ -67,14 +105,17 @@ export function runDesign(ctx: Ctx, runId: string): Promise<AidlcRunDesignDto> {
   return inSpace(ctx, async (tx) => {
     const run = await runRow(tx, ctx.space!.id, runId);
     const [x] = await tx.select().from(g).where(and(eq(g.spaceId, run.spaceId), eq(g.runId, run.id))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
-    if (!x) return { design: null };
+    const plan = await planDesign(tx, run), state = plan?.design?.state;
+    const wait = !plan ? "none" as const : state === "done" ? "ready" as const : state === "failed" ? "failed" as const : "waiting" as const;
+    if (!x) return { design: null, plan: wait };
     const pictures = x.state === "done"
       ? await tx.select({ id: pic.id, key: pic.key, width: pic.width, height: pic.height }).from(pic).where(and(eq(pic.spaceId, x.spaceId), eq(pic.designId, x.id))).orderBy(asc(pic.position))
       : [];
     const merge = mergedAs((run.record as { run: RunState }).run);
     return {
+      plan: wait,
       design: {
-        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, commit: x.commit, laterApp: !!x.commit && !!merge && !x.commit.startsWith(merge), reason: x.reason, mayRetry: x.state === "failed" && ctx.space!.can.has("aidlc.manage"), version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
+        id: x.id, state: x.state as DesignJobState, basis: x.basis as DesignBasis, begun: designBegun(x.calls), keptVersion: x.keptVersion, commit: x.commit, laterApp: x.basis === "app" && !!x.commit && !!merge && !x.commit.startsWith(merge), reason: x.reason, mayRetry: x.state === "failed" && (x.basis === "app" || plan?.design?.id === x.id) && ctx.space!.can.has("aidlc.manage"), version: x.version, screens: x.screens as DesignScreen[], notInCode: x.notInCode ?? [],
         check: notes(x.checked as DesignCheck | null), pictures, createdAt: iso(x.createdAt), finishedAt: x.finishedAt && iso(x.finishedAt),
       },
     };
@@ -93,13 +134,19 @@ export async function designPicture(ctx: Ctx, designId: string, id: string): Pro
     return row;
   });
   if (!x) throw notFound("picture");
-  const file = Bun.file(pictureFile(x));
-  const bytes = file.size === x.size && x.size <= DESIGN_LIMITS.bytes ? await readFile(pictureFile(x)).catch(() => null) : null;
-  if (!bytes || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== x.sha256) {
+  const bytes = await storedBytes(x);
+  if (!bytes) {
     log.error({ picture: x.id, design: x.designId }, "aidlc: a stored design picture is missing or was changed");
     throw notFound("picture");
   }
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
+}
+
+/** A stored picture's bytes, only while they are the ones the engine stored. */
+async function storedBytes(x: { spaceId: string; designId: string; id: string; size: number; sha256: string }) {
+  const at = pictureFile(x);
+  const bytes = Bun.file(at).size === x.size && x.size <= DESIGN_LIMITS.bytes ? await readFile(at).catch(() => null) : null;
+  return bytes && new Bun.CryptoHasher("sha256").update(bytes).digest("hex") === x.sha256 ? bytes : null;
 }
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

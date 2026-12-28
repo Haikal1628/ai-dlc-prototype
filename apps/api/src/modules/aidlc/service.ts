@@ -42,11 +42,12 @@ import { recordDecision } from "./decisions";
 import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
-import { drawnSince, projectFigma } from "./designs";
+import { drawnSince, planDesign, projectFigma } from "./designs";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain, readSettings } from "./parts-git";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
+import { isNewApp, type Source } from "./new-project-check";
 import { keptReason, refuse } from "./refuse";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
@@ -538,6 +539,8 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
   return { actor, project, words };
 }
 
+/** A run at one of these put its change in the app, so the project is no new app any more. */
+const BUILT = ["merged", "staging", "g3", "releasing", "live", "rolledBack"] as const;
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -567,7 +570,10 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     // A new request works under the newest ground rules (Q12) to its end.
     const org = await latestOrgPolicy(tx);
     const roles = agentsFor(conditionalAgents(x), org);
-    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}) });
+    const figma = usesFigma(x, roles);
+    // Nothing is built yet in a new app: its design comes before the code and is approved with the plan (step 6).
+    const designFirst = figma && x.setupSource !== null && isNewApp(x.setupSource as Source) && !(await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), inArray(r.stage, [...BUILT]))).limit(1)).length;
+    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}) });
     // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
     const out = aiStopped ? (() => {
       const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
@@ -575,7 +581,6 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     })() : asked;
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
-    const figma = usesFigma(x, roles);
     if (area || figma) await tx.update(r).set({ area, figma }).where(eq(r.id, made!.id));
     // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
     await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
@@ -587,8 +592,8 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
 
 const ACT: Record<AidlcDecisionBody["gate"], Act> = { g1: "g1", g2: "g2", g3: "g3", rollback: "rollback", answer: "answer", parked: "parked" };
 /** The shared rule a decision runs, or null when the run's rules refuse it. */
-function apply(run: RunState, v: Viewer, b: AidlcDecisionBody, at: number, policy: Policy): RunState | null {
-  if (b.gate === "g1") return decideG1(run, v, b.choice, b.reason, at, b.version);
+function apply(run: RunState, v: Viewer, b: AidlcDecisionBody, at: number, policy: Policy, design?: string): RunState | null {
+  if (b.gate === "g1") return decideG1(run, v, b.choice, b.reason, at, b.version, design);
   if (b.gate === "g2") return decideG2(run, v, b.choice, b.reason, at, policy, b.sha);
   if (b.gate === "g3") return decideG3(run, v, b.choice, b.reason, at, policy);
   if (b.gate === "rollback") return decideRollback(run, v, b.reason, at, policy);
@@ -651,7 +656,11 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     // An answer followed the AI when it is the option the question suggested (pesanan C2); none suggested: not known.
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
-    const run = apply(rec.run, v, b, now, ruled);
+    // A new app's plan is approved with its design, the one the person saw; asking for changes or rejecting never waits for it.
+    const plan = b.gate === "g1" && b.choice === "approve" ? await planDesign(tx, locked) : null, design = plan?.design;
+    if (plan && design?.state !== "done") throw refuse("invalid_state", "refusal.designNotReady");
+    if (plan && b.gate === "g1" && b.design !== design!.id) throw refuse("invalid_state", "refusal.designChanged");
+    const run = apply(rec.run, v, b, now, ruled, design?.version ?? undefined);
     if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
@@ -660,10 +669,10 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
       await tx.update(p).set({ liveOff: null }).where(eq(p.id, x.id));
     await recordDecision(tx, {
       spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
-      role: v.role, boundTo: bound ?? acted ?? null, reason, recommended, ...(followed !== undefined ? { followed } : {}),
+      role: v.role, boundTo: bound ?? acted ?? null, designId: design?.id ?? null, reason, recommended, ...(followed !== undefined ? { followed } : {}),
     });
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
-    await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? acted ?? null, reason } });
+    await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? acted ?? null, ...(design ? { design: design.version } : {}), reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });

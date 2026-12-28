@@ -327,10 +327,20 @@
           "type": "null"
         }
       ]
+    },
+    "plan": {
+      "type": "string",
+      "enum": [
+        "none",
+        "waiting",
+        "failed",
+        "ready"
+      ]
     }
   },
   "required": [
-    "design"
+    "design",
+    "plan"
   ],
   "additionalProperties": false
 }

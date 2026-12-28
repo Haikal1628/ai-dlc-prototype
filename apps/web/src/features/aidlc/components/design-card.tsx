@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useRef } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import { DESIGN_OFF, DESIGN_STATES, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { ErrorState, Panel } from "@starterkit/ui/ds";
@@ -28,15 +28,22 @@ const SHOWN = 3;
  * (`?design=`), so it can be shared and Back closes it. `agentOff`: the UI/UX Designer is off, in the project or by an
  * Admin, so what waits or failed is not drawn until it is on.
  */
-export default function DesignCard({ space, id, project, figmaUrl, agentOff }: { space: string; id: string; project: string; figmaUrl: string | null; agentOff: boolean }) {
+export default function DesignCard({ space, id, project, figmaUrl, agentOff, plan, notes }: {
+  space: string; id: string; project: string; figmaUrl: string | null; agentOff: boolean;
+  /** A new app's plan waits for its approval with this design: `waiting` for the drawing, or `part` of the Decision card. */
+  plan?: "waiting" | "part"; notes?: ComponentProps<typeof DesignViewer>["notes"];
+}) {
   const t = useT();
   const q = useRunDesign(space, id);
   const retry = useRetryDesign(space, id);
   const search = useSearchParams();
   const theme: DesignTheme = useTheme().resolvedTheme === "dark" ? "dark" : "light";
   const from = useRef<HTMLElement | null>(null);
-  if (q.error && !q.data) return <Panel title={t("design.title")} size="roomy"><ErrorState title={t("design.loadFailed")} cause={t("design.loadFailedWhy")} onRetry={() => void q.refetch()} /></Panel>;
+  const Frame = plan === "part" ? Part : Panel;
+  if (q.error && !q.data) return <Frame title={t("design.title")} size="roomy"><ErrorState title={t("design.loadFailed")} cause={t("design.loadFailedWhy")} onRetry={() => void q.refetch()} /></Frame>;
   const d = q.data?.design;
+  // The plan waits and its drawing is not asked for yet: what is there, if anything, is the design of the plan before it.
+  if (plan === "waiting" && d?.state !== "pending" && d?.state !== "running") return <div data-slot="run-design" data-state="pending">{waits(false)}</div>;
   if (!d) return null;
 
   const go = (v: string | null, how: "pushState" | "replaceState") => {
@@ -55,21 +62,21 @@ export default function DesignCard({ space, id, project, figmaUrl, agentOff }: {
     <>
       {q.error && <StaleNotice q={q} />}
       <div data-slot="run-design" data-state={d.state}>{body()}</div>
-      {at !== undefined && <DesignViewer space={space} design={d} project={project} figmaUrl={figmaUrl} theme={theme} at={at}
+      {at !== undefined && <DesignViewer space={space} design={d} project={project} figmaUrl={figmaUrl} theme={theme} at={at} notes={notes}
         onAt={(x) => go(spotParam(x), x && at === null ? "pushState" : "replaceState")} onClose={() => go(null, "replaceState")} returnFocus={() => (from.current?.isConnected ? from.current : null)} />}
     </>
   );
 
+  function waits(drawing: boolean) {
+    return (
+      <Panel title={t(drawing ? "design.drawing" : "design.waiting")} size="roomy" actions={drawing && <RoleAvatar actor="Designer" name={t.actor("Designer")} size={32} live />}>
+        <p role="status" className="m-0 text-body text-fg-2">{t(drawing ? "design.drawingText" : agentOff ? "design.agentOff" : "design.waitingText")}{plan === "waiting" && ` ${t("design.thenDecide")}`}</p>
+        {drawing && <div aria-hidden="true" className="mt-4 grid grid-cols-4 gap-4">{Array.from({ length: SHOWN + 1 }, (_, i) => <Skeleton key={i} className="aspect-8/5 rounded-md" />)}</div>}
+      </Panel>
+    );
+  }
   function body() {
-    if (d!.state === "pending" || d!.state === "running") {
-      const drawing = d!.state === "running";
-      return (
-        <Panel title={t(drawing ? "design.drawing" : "design.waiting")} size="roomy" actions={drawing && <RoleAvatar actor="Designer" name={t.actor("Designer")} size={32} live />}>
-          <p role="status" className="m-0 text-body text-fg-2">{t(drawing ? "design.drawingText" : agentOff ? "design.agentOff" : "design.waitingText")}</p>
-          {drawing && <div aria-hidden="true" className="mt-4 grid grid-cols-4 gap-4">{Array.from({ length: SHOWN + 1 }, (_, i) => <Skeleton key={i} className="aspect-8/5 rounded-md" />)}</div>}
-        </Panel>
-      );
-    }
+    if (d!.state === "pending" || d!.state === "running") return waits(d!.state === "running");
     if (d!.state === "skipped") {
       return (
         <Panel title={t(d!.reason === DESIGN_OFF ? "design.off" : "design.skipped")} size="roomy" actions={figmaUrl && <FigmaLink url={figmaUrl} />}>
@@ -80,7 +87,7 @@ export default function DesignCard({ space, id, project, figmaUrl, agentOff }: {
     if (d!.state === "failed") {
       const words = failedWords(t, d!);
       return (
-        <Panel title={t("design.title")} size="roomy">
+        <Frame title={t("design.title")} size="roomy">
           <div className="flex items-center gap-4 rounded-md bg-tray px-4 py-3.5">
             <div role="status" className="grid min-w-0 flex-1 gap-0.5 text-body text-fg-2">
               <p className="m-0 font-semibold text-fg">{words.title}</p>
@@ -90,18 +97,31 @@ export default function DesignCard({ space, id, project, figmaUrl, agentOff }: {
             {figmaUrl && <FigmaLink url={figmaUrl} />}
             {d!.mayRetry && !agentOff && <Button size="sm" variant="secondary" pending={retry.busy} onClick={() => void retry.again()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
           </div>
-        </Panel>
+        </Frame>
       );
     }
-    return <Strip d={d!} space={space} theme={theme} onOpen={open} />;
+    return <Strip Frame={Frame} d={d!} space={space} theme={theme} onOpen={open} noted={new Set(Object.keys(notes?.all ?? {}).map((k) => k.split(".")[0]!))} />;
   }
 }
 
-function Strip({ d, space, theme, onOpen }: { d: AidlcDesignDto; space: string; theme: DesignTheme; onOpen: (x: DesignSpotAt | null) => void }) {
+/** The design as a part of the Decision card: its own heading and way in, without a card of its own. */
+function Part({ title, description, actions, children }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; size?: "roomy"; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 border-t border-line pt-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="grid min-w-0 gap-0.5"><h4 className="m-0 text-label font-semibold text-fg">{title}</h4>{description && <p className="m-0 text-body-sm text-fg-2">{description}</p>}</div>
+        {actions}
+      </div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function Strip({ Frame, d, space, theme, onOpen, noted }: { Frame: typeof Part | typeof Panel; d: AidlcDesignDto; space: string; theme: DesignTheme; onOpen: (x: DesignSpotAt | null) => void; noted: ReadonlySet<string> }) {
   const t = useT();
   const more = d.screens.length - SHOWN;
   return (
-    <Panel title={t("design.title")} description={t("design.what")} size="roomy"
+    <Frame title={t("design.title")} description={t("design.what")} size="roomy"
       actions={<Button variant="secondary" onClick={() => onOpen(null)}><Icon icon={ShowIcon} />{t("design.see")}</Button>}>
       <div className="grid grid-cols-4 gap-4">
         {[SYSTEM_SPOT, ...d.screens.slice(0, SHOWN).map((s): DesignSpotAt => ({ screen: s.id, state: "data" }))].map((x) => {
@@ -110,7 +130,10 @@ function Strip({ d, space, theme, onOpen }: { d: AidlcDesignDto; space: string; 
             <button key={x.screen} type="button" onClick={() => onOpen(x)} aria-label={t("design.openLarge", { s: spotName(t, d, x) })} className={TILE}>
               <span className={TILE_PICTURE}>{p && <DesignPicture key={p.id} look="tile" src={pictureUrl(space, d.id, p.id)} alt="" width={p.width} height={p.height} />}</span>
               <span className="flex items-center justify-between gap-2 text-body-sm">
-                <span className="truncate font-medium text-fg">{screenName(t, d, x.screen)}</span>
+                <span className="flex min-w-0 items-center gap-2 font-medium text-fg">
+                  {noted.has(x.screen) && <span className="size-1.5 shrink-0 rounded-full bg-degraded-mark"><span className="sr-only">{t("design.notes.mine")}</span></span>}
+                  <span className="truncate">{screenName(t, d, x.screen)}</span>
+                </span>
                 {!isSystem(x) && <span className="shrink-0 text-fg-3">{t("design.states", { n: String(DESIGN_STATES.length) })}</span>}
               </span>
             </button>
@@ -123,6 +146,6 @@ function Strip({ d, space, theme, onOpen }: { d: AidlcDesignDto; space: string; 
           {d.laterApp && <p className="m-0">{t("design.laterApp")}</p>}
         </div>
       )}
-    </Panel>
+    </Frame>
   );
 }

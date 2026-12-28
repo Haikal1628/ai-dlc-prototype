@@ -13,9 +13,9 @@
  * server's log.
  */
 import { DESIGN_LIMITS, DESIGN_OFF, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
-import { runDir } from "@starterkit/shared/aidlc/events";
+import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -28,11 +28,10 @@ import { log } from "../../kernel/log";
 import { isSpaceArchived, spaces as spaceTable, withSpace } from "../spaces";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
-import { designBegun, designsRoot, mergedAs, mergeOf, pictureFile } from "./designs";
+import { designBegun, designerOn, designsRoot, mergedAs, mergeOf, pictureFile, planDesign, planRound } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
-import { agentsFor, latestOrgPolicy } from "./org-policy";
+import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
-import { conditionalAgents } from "./rules";
 import { aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, deployHome, inSpace, manager, orgKilled, reposRoot, runRow } from "./service";
 import { AFTER_MERGE, SWEEP_DAYS } from "./source-push";
@@ -43,7 +42,7 @@ export interface FigmaTools {
   /** A clean copy of the project at `sha`, apart from its working folder, and its removal. */
   checkout: (repo: string, dir: string, sha: string) => Promise<void>;
   release: (repo: string, dir: string) => Promise<void>;
-  screens: (j: { dir: string; files: string[]; brief: string; known: DesignScreen[]; signal: AbortSignal }) => Promise<Spent & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: string })>;
+  screens: (j: { dir: string; files: string[]; planned?: string; brief: string; known: DesignScreen[]; signal: AbortSignal }) => Promise<Spent & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: string })>;
   /** What it costs is told call by call (`onCall`). */
   draw: (j: {
     dir: string; runDir: string; outDir: string; project: string; file: { key: string } | { planKey: string; name: string }; screens: DesignScreen[]; brief: string;
@@ -60,8 +59,17 @@ const Data = z.object({ spaceId: z.uuid(), projectId: z.uuid() });
 const POLL_MS = 5_000;
 const at = (spaceId: string) => ({ spaceIds: [spaceId], userId: null });
 
-/** Whether the agent that draws is on: in the project, and not turned off everywhere by an Admin. */
-const designerOn = async (tx: InTx, x: { agentRoles: string[] | null }) => agentsFor(conditionalAgents(x), await latestOrgPolicy(tx)).includes("Designer");
+/**
+ * Where a design made before its plan's approval stands: `draw` while the plan waits for it, `hold` while its run is
+ * parked there, `gone` once the plan was changed, decided or ended. One drawn after a merge has no such wait.
+ */
+async function planWaits(tx: InTx, d: Pick<Design, "basis" | "round" | "runId">): Promise<"draw" | "hold" | "gone"> {
+  if (d.basis !== "design") return "draw";
+  const [run] = d.runId ? await tx.select({ record: r.record }).from(r).where(eq(r.id, d.runId)) : [];
+  const x = run && (run.record as { run: RunState }).run;
+  if (!x || x.designRound !== d.round) return "gone";
+  return planRound(x) === d.round ? "draw" : x.stage === "parked" && x.from === "g1" ? "hold" : "gone";
+}
 
 /** Whether Figma work may go on in this project now: on, its agent on, and nothing stopped it. */
 async function mayDraw(tx: InTx, spaceId: string, projectId: string): Promise<boolean> {
@@ -79,7 +87,8 @@ export async function designAfterMerge(on: Tx, spaceId: string, runId: string): 
     const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId))).for("update");
     if (!run?.figma || run.source === "recorded" || !mergeOf((run.record as { run: RunState }).run)) return false;
     const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
-    const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId))).limit(1);
+    // A design approved with the plan stands for the app built from it; one that was never finished does not.
+    const [had] = await tx.select({ id: g.id }).from(g).where(and(eq(g.spaceId, spaceId), eq(g.runId, runId), or(eq(g.basis, "app"), eq(g.state, "done")))).limit(1);
     if (!x || had) return false;
     const row = { id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [] };
     if (x.figma !== "on" || !(await designerOn(tx, x))) {
@@ -94,7 +103,22 @@ export async function designAfterMerge(on: Tx, spaceId: string, runId: string): 
 }
 
 /**
- * The minute's sweep: a recent merge whose worker stopped before its design was asked for (also while Figma is off, so it
+ * A new app's plan that waits for its approval gets the drawing of its design (step 6), once per round: the approval needs
+ * its pictures. With Figma or its agent off nothing is asked for, and the plan does not wait. Returns whether one was asked.
+ */
+export async function designBeforePlan(on: Tx, spaceId: string, runId: string): Promise<boolean> {
+  return withSpace(at(spaceId), async (tx) => {
+    const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId))).for("update");
+    const waits = run && run.source !== "recorded" ? await planDesign(tx, run) : null;
+    if (!run || !waits || waits.design) return false;
+    await tx.insert(g).values({ id: Bun.randomUUIDv7(), spaceId, projectId: run.projectId, runId, screens: [], basis: "design", round: planRound((run.record as { run: RunState }).run)!, attempts: 1 });
+    await enqueue(QUEUES.aidlcFigma, { spaceId, projectId: run.projectId }, { key: run.projectId, tx });
+    return true;
+  }, on);
+}
+
+/**
+ * The minute's sweep: a plan that waits for its design (its worker stopped before asking, or Figma was turned on since), a recent merge whose worker stopped before its design was asked for (also while Figma is off, so it
  * is written down as not drawn), and every project with a
  * design that waits (a kill switch was on) or was left half way. One queued job per project, so asking again is free.
  */
@@ -107,6 +131,8 @@ export async function designSweep(on: Tx, now: () => number = Date.now): Promise
     .where(and(inArray(r.spaceId, ids), eq(r.figma, true), isNull(g.id), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, new Date(now() - SWEEP_DAYS * 86_400_000)))).orderBy(r.updatedAt), on);
   const asked = new Set<string>();
   for (const x of due) if (await designAfterMerge(on, x.spaceId, x.id)) asked.add(x.projectId);
+  const plans = await withSpace(scope, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId }).from(r).where(and(inArray(r.spaceId, ids), eq(r.figma, true), eq(r.stage, "g1"))).orderBy(r.updatedAt), on);
+  for (const x of plans) if (await designBeforePlan(on, x.spaceId, x.id)) asked.add(x.projectId);
   const waiting = await withSpace(scope, (tx) => tx.selectDistinct({ spaceId: g.spaceId, projectId: g.projectId }).from(g).where(and(inArray(g.spaceId, ids), inArray(g.state, ["pending", "running"]))), on);
   for (const x of waiting) if (!asked.has(x.projectId)) await enqueue(QUEUES.aidlcFigma, x, { key: x.projectId });
 }
@@ -129,11 +155,12 @@ export function designAgain(ctx: Ctx, runId: string) {
     const [x] = await tx.select({ figma: p.figma, agentRoles: p.agentRoles }).from(p).where(eq(p.id, run.projectId));
     if (x?.figma !== "on") throw new ApiError("invalid_state", "This project doesn't work with Figma now. Turn Figma on in the project's settings, then try again.");
     if (!(await designerOn(tx, x))) throw new ApiError("invalid_state", "The UI/UX Designer is turned off, in this project or by an Admin for every project. Turn it on, then try again.");
+    if ((await planWaits(tx, last)) !== "draw") throw refuse("invalid_state", "refusal.designPassed");
     // Not itself: the database's time is finer than the one read here, so its own row would count as later.
     const later = await tx.select({ state: g.state, calls: g.calls }).from(g).where(and(mine, ne(g.id, last.id), gt(g.createdAt, last.createdAt)));
     const reused = later.some((y) => y.state === "pending" || y.state === "running" || designBegun(y.calls));
     await tx.insert(g).values({
-      id: Bun.randomUUIDv7(), spaceId: run.spaceId, projectId: run.projectId, runId: run.id, basis: last.basis, screens: last.screens, attempts: last.attempts + 1, requestedBy: ctx.user.id,
+      id: Bun.randomUUIDv7(), spaceId: run.spaceId, projectId: run.projectId, runId: run.id, basis: last.basis, round: last.round, screens: last.screens, attempts: last.attempts + 1, requestedBy: ctx.user.id,
       ...(reused ? {} : { frames: last.frames, notInCode: last.notInCode, commit: last.frames ? last.commit : null }),
     });
     await recordActivity(tx, actor, { action: "aidlc.run_design", target: { type: "aidlc_run", id: run.id, label: `#${run.number} ${run.title}` }, after: { attempt: last.attempts + 1 } });
@@ -172,7 +199,12 @@ export async function drawNext(on: typeof db, data: unknown, deps: FigmaDeps): P
     if (!(deps.live ?? aidlcLive())) return null;
     const next = await withSpace(at(spaceId), async (tx) => {
       if (!(await mayDraw(tx, spaceId, projectId))) return null;
-      const [d] = await tx.select().from(g).where(and(mine, eq(g.state, "pending"))).orderBy(asc(g.createdAt), asc(g.id)).limit(1).for("update");
+      let d: Design | undefined;
+      for (const x of await tx.select().from(g).where(and(mine, eq(g.state, "pending"))).orderBy(asc(g.createdAt), asc(g.id)).for("update")) {
+        const waits = await planWaits(tx, x), now = new Date();
+        if (waits === "draw") { d = x; break; }
+        if (waits === "gone") await tx.update(g).set({ state: "skipped", startedAt: now, finishedAt: now }).where(eq(g.id, x.id));
+      }
       if (!d) return null;
       const [row] = await tx.update(g).set({ state: "running", startedAt: new Date() }).where(eq(g.id, d.id)).returning();
       return row!;
@@ -201,7 +233,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
   };
   const stop = new AbortController(), signal = deps.signal ? AbortSignal.any([deps.signal, stop.signal]) : stop.signal;
   const watch = setInterval(() => {
-    void withSpace(scope, (tx) => mayDraw(tx, d.spaceId, d.projectId), on).then((ok) => { if (!ok) stop.abort(); }, () => { /* read again next time */ });
+    void withSpace(scope, async (tx) => (await mayDraw(tx, d.spaceId, d.projectId)) && (await planWaits(tx, d)) === "draw", on).then((ok) => { if (!ok) stop.abort(); }, () => { /* read again next time */ });
   }, deps.pollMs ?? POLL_MS);
   let called = false, copy: { repo: string; dir: string } | null = null;
   try {
@@ -213,8 +245,11 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     }, on);
     const repo = x && resolveRepo(x.project.repoPath, reposRoot(), APP_ROOT);
     const state = x && (x.run.record as { run: RunState }).run;
-    const merge = repo && !("problem" in repo) && state ? await mergedFiles(repo.path, state) : null;
-    if (!x || !state || !repo || "problem" in repo || !merge) return await end("failed", { reason: "noMerge" });
+    const planned = d.basis === "design";
+    const merge = repo && !("problem" in repo) && state && !planned ? await mergedFiles(repo.path, state) : null;
+    // Before its code a design lies on the run's own branch, as the UI/UX Designer left it with the plan.
+    const made = repo && !("problem" in repo) && x && planned ? (await git(repo.path, "rev-parse", "--verify", "--quiet", `refs/heads/aidlc/run-${x.run.number}^{commit}`))?.trim() : null;
+    if (!x || !state || !repo || "problem" in repo || !(merge || made)) return await end("failed", { reason: planned ? "noDesign" : "noMerge" });
     // Before anything that costs money: a new file needs the plan to make it in.
     const plan = deps.plan ?? aidlcFigmaPlan(), key = x.project.figmaFileKey;
     if (!key && !plan) return await end("failed", { reason: "noPlan" });
@@ -223,7 +258,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     const frames = key ? (d.frames as Record<string, string> | null) : null;
     // Frames taken again show the commit they were drawn from. Drawn anew on a second try: later merges may have been drawn
     // meanwhile, so the app as it is now, never the file back to an older look.
-    const sha = frames && d.commit ? d.commit : d.attempts > 1 ? (await git(repo.path, "rev-parse", "--verify", "--quiet", "refs/heads/main"))?.trim() || merge.sha : merge.sha;
+    const sha = frames && d.commit ? d.commit : made ?? (d.attempts > 1 ? (await git(repo.path, "rev-parse", "--verify", "--quiet", "refs/heads/main"))?.trim() || merge!.sha : merge!.sha);
     await deps.tools.checkout(copy.repo, copy.dir, sha);
     await withSpace(scope, (tx) => save(tx, { commit: sha }), on);
     const brief = `${state.title}\n\n${state.text}`;
@@ -233,11 +268,11 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
       const known = new Map<string, DesignScreen>();
       for (const one of x.done.flatMap((y) => y.screens as DesignScreen[])) if (!known.has(one.id)) known.set(one.id, one);
       called = true;
-      const read = await deps.tools.screens({ dir: copy.dir, files: merge.files, brief, known: [...known.values()], signal });
+      const read = await deps.tools.screens({ dir: copy.dir, files: merge?.files ?? [], ...(planned ? { planned: `${runDir(x.run.number)}${ARTIFACTS.design}` } : {}), brief, known: [...known.values()], signal });
       calls.push({ step: "screens", cost: read.cost, ms: read.ms, costLowerBound: read.costLowerBound });
       called = false;
       if (!read.ok) return await end("failed", { reason: read.reason });
-      if (!read.screens.length) return await end("skipped");
+      if (!read.screens.length) return await (planned ? end("failed", { reason: "noDesign" }) : end("skipped"));
       screens = read.screens;
       await withSpace(scope, (tx) => save(tx, { screens }), on);
     }

@@ -57,15 +57,27 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 - **Langkah 4 sudah ditulis, baru dites dengan agent tiruan; satu run nyata menunggu izin Alvien.** Satu kunci per project dipegang selama menggambar, jadi baris yang masih `running` saat kunci itu didapat pasti ditinggal worker yang mati, dan ditutup sebagai `interrupted`. Berkas gambar tanpa baris dihapus sesudah 24 jam.
 - **Biaya** dijumlahkan dari `aidlc_designs`, tidak pernah dari log run, karena kejadian di sana menggeser waktu run. Di Spending ia punya baris sendiri ("Figma") dan ikut di semua jumlah kecuali biaya per perubahan selesai (`cvd`) dan daftar "Cost per request". "Spent today" di Home ikut menghitungnya. Dihitung pada hari gambarnya berakhir, juga yang gagal. Biaya tiap panggilan disimpan di `calls`. Keterangan di bawah angka per perubahan mengatakan bahwa desain di Figma tidak termasuk.
 - **"Try again"** (`aidlc.manage`, karena memakai biaya) hanya untuk desain terbaru yang gagal, dan membuat baris baru. Daftar layarnya tidak dibaca lagi. Bila yang kurang hanya gambarnya, frame yang sama difoto lagi tanpa menggambar. Bila desain lain sudah datang sesudahnya, frame itu mungkin sudah ditimpa, jadi digambar baru. Percobaan ulang mengikuti `main` yang sekarang, bukan kode saat merge dulu, supaya file Figma tidak kembali ke tampilan lama. Commit yang digambar disimpan (`commit`), dan `laterApp` berkata bila itu lebih baru dari merge milik request ini, supaya web bisa bilang gambarnya menunjukkan aplikasi yang sekarang.
-- **Yang harus dikerjakan langkah 6:** persetujuan rencana mencatat id desain yang disetujui.
+- **Persetujuan rencana mencatat id desain yang disetujui** (`aidlc_decisions.design_id`, langkah 6).
 
 ## Penampil di web (langkah 5)
 
 - **Kartu "The design" di halaman request**, untuk app yang sudah ada: menunggu, sedang digambar, tidak perlu desain baru, gagal, atau gambarnya. "Tidak perlu", "tidak digambar karena saat itu dimatikan" dan "gagal" punya kalimat sendiri. Kalau gambarnya gagal di tengah jalan, kartunya bilang mungkin ada halaman setengah jadi di file Figma dan menyebut versi yang disimpan sebelumnya. "Try again" muncul untuk pemegang `aidlc.manage` (API yang bilang, `mayRetry`).
 - **Penampilnya** memakai tampilan B yang dipilih Alvien (`mockups/penampil-desain`): papan semua layar dengan lima keadaan, terang atau gelap, dan gambar besar dengan tombol panah. Yang sedang dibuka ada di alamat (`?design=`).
-- **Beda dari mockup:** isinya hanya untuk dilihat, karena desainnya digambar sesudah merge. Kolom catatan ("Note on ...") dan "Back to the decision" menyusul di langkah 6 untuk app baru, bersama "Ask for changes". "You get a notification" tidak ditulis, karena notifikasinya belum ada.
+- **Beda dari mockup:** isinya hanya untuk dilihat, karena desainnya digambar sesudah merge. Di app baru, yang desainnya diputuskan bersama rencana, kolom catatan ("Note on ...") dan "Back to the decision" ada (langkah 6). "You get a notification" tidak ditulis, karena notifikasinya belum ada.
 - **Tambahan di luar mockup:** tanda "Not in the app" (keadaan yang belum ada di kode) dan "Has a note" (kontras rendah atau lepas dari design system), penjelasannya di bawah gambar besar, dan kalimat bila gambarnya menunjukkan app yang lebih baru dari request itu.
 - Gambarnya boleh diunduh sampai 10 menit, seperti lampiran (`backend.ts`), hanya di alamat persisnya.
+
+## App baru: desain sebelum G1 (langkah 6)
+
+Sudah ditulis dan dites dengan agent tiruan. Satu run nyata menunggu izin Alvien.
+
+- **Kapan:** project app baru, Figma dan UI/UX Designer menyala, dan belum ada request yang masuk ke aplikasinya. Request sesudah itu mengikuti cara app lama. Pilihannya dibaca saat request dikirim (`RunState.designFirst`).
+- **Urutan:** UI/UX Designer menjadi giliran terakhir perencanaan dan menulis `design.md`. Run lalu menunggu di G1, dan job Figma menggambar dari branch run itu (`basis: "design"`). Setiap putaran rencana punya satu gambar (`round`). "Ask for changes" membuat putaran baru dan gambar baru.
+- **G1:** rencana dan desain disetujui dalam satu tombol, dan hanya desain yang dilihat orang itu yang bisa disetujui. Selama digambar, halaman request hanya menampilkan bahwa desainnya sedang dibuat. API menolak persetujuan sebelum gambarnya ada; minta perubahan dan menolak tidak menunggu gambar.
+- **Figma atau UI/UX Designer dimatikan di tengah jalan:** G1 tidak ditahan, dan rencananya diputuskan tanpa gambar.
+- **Catatan per gambar** disimpan di browser orang yang menulisnya dan hanya terkirim lewat "Ask for changes", paling panjang 2.000 karakter bersama catatan lainnya.
+- **Sesudah disetujui:** Software Engineer dan QA menerima gambarnya di `approved-design/` selama panggilannya saja. Desain itu tidak digambar lagi sesudah merge.
+- **Yang diketahui:** pemberitahuan dan batas waktu keputusan mulai saat run sampai di G1, jadi beberapa menit pertama masih dipakai menggambar.
 
 ## Risiko
 

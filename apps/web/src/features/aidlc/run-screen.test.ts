@@ -49,12 +49,15 @@ let deployReady: boolean | undefined;
 let liveCheck: AidlcRunDetailDto["liveCheck"];
 const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
+/** What the API says of the run's design: whether the plan waits for one, and the newest. */
+const NO_DESIGN = { design: null, plan: "none" };
+let planDesign: { design: object | null; plan: string } = NO_DESIGN;
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
-  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", slaHours: 8, setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
+  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", slaHours: 8, figma: { url: null }, agentRoles: ["Designer"], orgAgentsOff: [], setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
   qc.setQueryData(aidlcRun(S, R).key, detail(shown));
-  qc.setQueryData(aidlcRunDesign(S, R).key, { design: null });
+  qc.setQueryData(aidlcRunDesign(S, R).key, planDesign);
   const items = toEvents(shown).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   if (logHere) qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
@@ -89,6 +92,30 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
     const other = (await open("")).server;
     expect(headOf(other)).not.toContain("Waiting for you");
     waiting = { you: true, names: ["Rina"] };
+  }, 60_000);
+});
+
+describe("a new app: the plan is approved with its design (Figma step 6)", () => {
+  const design = { id: "d1", state: "done", basis: "design", screens: [{ id: "cart", name: "Cart" }], pictures: [], notInCode: [], check: null, version: "1.0.0", laterApp: false, reason: null, mayRetry: false, begun: true, keptVersion: null };
+  it("while it is drawn there is nothing to decide; once its pictures are there, one card asks about both and nothing shows it twice", async () => {
+    planDesign = { design: { ...design, state: "running" }, plan: "waiting" };
+    const { server } = await open("");
+    expect(server).toContain("Drawing the design");
+    expect(server).not.toContain('data-slot="waiting-you"');
+    await settle(() => expect(document.querySelector("#decision")?.textContent).toContain("The UI/UX Designer is drawing the design"));
+    expect(document.querySelector("[data-slot='decision-card']")).toBeNull();
+    planDesign = { design, plan: "ready" };
+    await open("");
+    await settle(() => expect(document.querySelector("[data-slot='decision-card'] [data-slot='run-design']")).not.toBeNull());
+    expect(document.querySelector("#decision")?.textContent).toContain("Are the plan and the design right?");
+    expect(document.querySelectorAll("[data-slot='run-design']")).toHaveLength(1);
+    // Notes written before are still there after a reload, and those of another design are not.
+    localStorage.setItem("aidlc-design-notes:d2", JSON.stringify({ "cart.loading": "Too dark" }));
+    expect(document.querySelector("#decision")?.textContent).not.toContain("not sent");
+    planDesign = { design: { ...design, id: "d2" }, plan: "ready" };
+    await open("");
+    await settle(() => expect(document.querySelector("#decision")?.textContent).toContain("1 note not sent."));
+    planDesign = NO_DESIGN;
   }, 60_000);
 });
 

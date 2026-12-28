@@ -33,6 +33,8 @@ export interface AgentInput {
    * the page as it is before the change (absolute paths, outside the project). When the project has a page to open.
    */
   screens?: string[];
+  /** For the Software Engineer and QA: the pictures of the design approved with the plan, by the name each is given (a new app in Figma). */
+  design?: DesignFile[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
   /** Where this computer keeps each project's two ports, for the deploy guide (`deploy-guide.ts`); without it no guide. */
@@ -45,6 +47,8 @@ export interface AgentInput {
   /** Aborted when a person stops the work: the call ends at once and throws, whatever it had so far. */
   signal?: AbortSignal;
 }
+/** One picture of an approved design: `name` as the agent sees it ("cart-loading-dark.png"), `file` its absolute path. */
+export interface DesignFile { name: string; file: string }
 export type Finding = QaCriterion;
 /** What one call cost. `lost`: it ended without saying (cut off at its time limit, or it crashed); `cost` is 0 then. */
 export interface CallMeter extends Meter { lost?: true }

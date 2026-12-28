@@ -115,7 +115,7 @@ describe("a run's design", () => {
 
   it("none, then the newest one, whatever its state; pictures in order once done; never a node id, a frame or a cost", async () => {
     const { id: runId } = await send();
-    expect(await (await read(runId)).json()).toEqual({ design: null });
+    expect(await (await read(runId)).json()).toEqual({ design: null, plan: "none" });
     await set({ figmaFileKey: KEY });
     // Both times from this machine: the database's own clock may differ by more than the step between them.
     const d = await drawn({ runId, createdAt: new Date(Date.now() - 1_000) });

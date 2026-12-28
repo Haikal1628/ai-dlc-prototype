@@ -9,7 +9,7 @@ import { aidlcRunDesign } from "@/lib/shared/queries";
 import { inApp } from "./render.test-util";
 import DesignCard from "./design-card";
 import DesignViewer from "./design-viewer";
-import type { DesignSpotAt } from "../design-model";
+import type { DesignNotes, DesignSpotAt } from "../design-model";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,6 +72,25 @@ describe("the design on a run page", () => {
   });
 });
 
+describe("a new app: the design is approved with its plan", () => {
+  const show = async (design: AidlcDesignDto | null, plan: "waiting" | "part", all: DesignNotes = {}) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    qc.setQueryData(aidlcRunDesign("s", "r").key, { design, plan: plan === "waiting" ? "waiting" : "ready" });
+    await act(async () => root!.render(inApp(h(QueryClientProvider, { key: ++renders, client: qc }, h(DesignCard, { space: "s", id: "r", project: "Kasir", figmaUrl: null, agentOff: false, plan, notes: { all, set: () => {}, remove: () => {} } })))));
+    return el.textContent ?? "";
+  };
+  it("waiting: not asked for yet, and the design of the plan before it, both read as waiting; then as being drawn", async () => {
+    for (const d of [null, done]) expect(await show(d, "waiting")).toContain("The design waits to be drawn");
+    const text = await show({ ...done, state: "running", pictures: [] }, "waiting");
+    expect([text.includes("is drawing the design"), text.includes("The plan is decided together with it.")]).toEqual([true, true]);
+  });
+  it("a part of the Decision card: no card of its own, a mark on the screen with a note", async () => {
+    expect(await show(done, "part", { "cart.loading": "Too dark" })).toContain("The design");
+    expect(el.querySelector("h4")?.textContent).toBe("The design");
+    expect([button("Open large: Cart, with data")!.textContent!.includes("Your note"), button("Open large: Payment, with data")!.textContent!.includes("Your note")]).toEqual([true, false]);
+  });
+});
+
 describe("the viewer", () => {
   let at: DesignSpotAt | null, moves: (DesignSpotAt | null)[];
   const show = async (x: DesignSpotAt | null, design = done) => {
@@ -107,6 +126,27 @@ describe("the viewer", () => {
     expect(button("Fit")!.getAttribute("aria-pressed")).toBe("true");
     await press("ArrowRight", document.querySelector("[aria-label='Cart, with data']")!);
     expect(moves).toEqual([]);
+  });
+  it("a note on each picture, only for who decides: kept by place, its field empty and focused for the next one", async () => {
+    await show({ screen: "cart", state: "data" });
+    expect(document.querySelector("[data-slot=design-notes]")).toBeNull();
+    const set: [string, string][] = [], removed: string[] = [];
+    const withNotes = (x: DesignSpotAt | null, all: DesignNotes) => act(async () => root!.render(inApp(h(DesignViewer, { space: "s", design: done, project: "Kasir", figmaUrl: null, theme: "light", at: x,
+      notes: { all, set: (k, v) => { set.push([k, v]); }, remove: (k) => { removed.push(k); } }, onAt: (y) => { moves.push(y); }, onClose: () => {}, returnFocus: () => null }))));
+    await withNotes({ screen: "cart", state: "loading" }, {});
+    const box = document.querySelector<HTMLInputElement>("#design-note")!;
+    expect([document.querySelector("label[for=design-note]")!.textContent, text().includes("No notes yet")]).toEqual(["Note on Cart, loading", true]);
+    await act(async () => { box.value = "  "; button("Save note")!.click(); });
+    await act(async () => { box.value = " Too dark "; button("Save note")!.click(); });
+    expect([set, box.value, document.activeElement === box]).toEqual([[["cart.loading", "Too dark"]], "", true]);
+    await press("ArrowRight", box);
+    expect(moves).toEqual([]);
+    await withNotes({ screen: "cart", state: "loading" }, { "cart.loading": "Too dark", "gone.data": "An older screen" });
+    expect([text().includes("Too dark"), text().includes("1 note"), text().includes("An older screen")]).toEqual([true, true, false]);
+    await act(async () => button("Remove")!.click());
+    expect(removed).toEqual(["cart.loading"]);
+    await withNotes(null, { "cart.loading": "Too dark" });
+    expect(button("Open large: Cart, loading. Your note")).toBeDefined();
   });
   it("a picture that can't be loaded says so and can be asked for again", async () => {
     await show({ screen: "cart", state: "data" });

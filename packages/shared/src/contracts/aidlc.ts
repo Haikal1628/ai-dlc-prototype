@@ -284,8 +284,11 @@ export const AidlcDesignDto = z.object({
   createdAt: z.string(), finishedAt: z.string().nullable(),
 });
 export type AidlcDesignDto = z.infer<typeof AidlcDesignDto>;
-/** A run's newest design; null when none was asked for. */
-export const AidlcRunDesignDto = z.object({ design: AidlcDesignDto.nullable() });
+/**
+ * A run's newest design; null when none was asked for. `plan`: what the plan's approval has to wait for in a new app, whose
+ * design is approved with it. `none`: nothing. `ready`: `design` is that design, and the approval names its id.
+ */
+export const AidlcRunDesignDto = z.object({ design: AidlcDesignDto.nullable(), plan: z.enum(["none", "waiting", "failed", "ready"]) });
 export type AidlcRunDesignDto = z.infer<typeof AidlcRunDesignDto>;
 
 const reason = z.string().trim().max(2000).default("");
@@ -296,7 +299,7 @@ const REASON = { message: "A reason is required to reject.", path: ["reason"] };
  * decision on another version is refused (409), so what is stored is what was approved.
  */
 export const AidlcDecisionBody = z.discriminatedUnion("gate", [
-  z.strictObject({ gate: z.literal("g1"), choice: z.enum(["approve", "change", "reject"]), reason, version: z.string().regex(/^[0-9a-f]{64}$/) }).refine(needsReason, REASON),
+  z.strictObject({ gate: z.literal("g1"), choice: z.enum(["approve", "change", "reject"]), reason, version: z.string().regex(/^[0-9a-f]{64}$/), design: z.uuid().optional() }).refine(needsReason, REASON),
   z.strictObject({ gate: z.literal("g2"), choice: z.enum(["approve", "rework", "reject"]), reason, sha: z.string().regex(/^[0-9a-f]{7,64}$/) }).refine(needsReason, REASON),
   z.strictObject({ gate: z.literal("answer"), answer: z.string().trim().min(1).max(2000) }),
   z.strictObject({ gate: z.literal("parked"), choice: z.enum(["resume", "replan", "close"]), reason }),

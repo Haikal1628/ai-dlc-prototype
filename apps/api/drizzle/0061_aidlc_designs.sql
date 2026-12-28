@@ -32,6 +32,7 @@ CREATE TABLE "aidlc_designs" (
 	"cost_usd" numeric(12, 6) DEFAULT 0 NOT NULL,
 	"calls" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"basis" text DEFAULT 'app' NOT NULL,
+	"round" integer DEFAULT 0 NOT NULL,
 	"kept_version" text,
 	"commit" text,
 	"cost_lower_bound" boolean DEFAULT false NOT NULL,
@@ -49,9 +50,10 @@ CREATE TABLE "aidlc_designs" (
 	CONSTRAINT "aidlc_designs_screens" CHECK (case when jsonb_typeof("aidlc_designs"."screens") = 'array' then jsonb_array_length("aidlc_designs"."screens") between ("aidlc_designs"."state" = 'done')::int and 20 else false end),
 	CONSTRAINT "aidlc_designs_times" CHECK (("aidlc_designs"."finished_at" is not null) = ("aidlc_designs"."state" in ('failed', 'done', 'skipped')) and ("aidlc_designs"."started_at" is not null or "aidlc_designs"."state" in ('pending', 'failed'))),
 	CONSTRAINT "aidlc_designs_basis" CHECK ("aidlc_designs"."basis" in ('app', 'design')),
-	CONSTRAINT "aidlc_designs_spent" CHECK ("aidlc_designs"."cost_usd" >= 0 and "aidlc_designs"."ms" >= 0 and "aidlc_designs"."attempts" >= 0)
+	CONSTRAINT "aidlc_designs_spent" CHECK ("aidlc_designs"."cost_usd" >= 0 and "aidlc_designs"."ms" >= 0 and "aidlc_designs"."attempts" >= 0 and ("aidlc_designs"."round" > 0) = ("aidlc_designs"."basis" = 'design'))
 );
 --> statement-breakpoint
+ALTER TABLE "aidlc_decisions" ADD COLUMN "design_id" uuid;--> statement-breakpoint
 ALTER TABLE "aidlc_projects" ADD COLUMN "figma" text DEFAULT 'unasked' NOT NULL;--> statement-breakpoint
 ALTER TABLE "aidlc_projects" ADD COLUMN "figma_file_key" text;--> statement-breakpoint
 ALTER TABLE "aidlc_runs" ADD COLUMN "figma" boolean DEFAULT false NOT NULL;--> statement-breakpoint

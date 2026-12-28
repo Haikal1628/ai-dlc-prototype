@@ -3,6 +3,7 @@
 // key and the plan are made up.
 import { designKeys, type DesignCheck, type DesignScreen } from "@starterkit/shared/aidlc/figma";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import type { RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import type { AidlcRunDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
@@ -15,9 +16,9 @@ import { db } from "../../../../kernel/db";
 import { trySessionLock } from "../../../../kernel/locks";
 import { activity } from "../../../audit";
 import { spaces, withSpace } from "../../../spaces";
-import { designsRoot, purgeDesigns } from "../../designs";
-import { designAfterMerge, designSweep, drawNext, type FigmaDeps, type FigmaTools, nextVersion } from "../../figma-job";
-import { aidlcDesignPictures, aidlcDesigns, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
+import { approvedPictures, designsRoot, purgeDesigns } from "../../designs";
+import { designAfterMerge, designBeforePlan, designSweep, drawNext, type FigmaDeps, type FigmaTools, nextVersion } from "../../figma-job";
+import { aidlcDecisions, aidlcDesignPictures, aidlcDesigns, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
 import { deployHome, reposRoot } from "../../service";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
@@ -441,4 +442,148 @@ it("clears picture folders no design holds after a day, and nothing else", async
   expect(await purgeDesigns(db)).toBe(1);
   expect(folders().sort()).toEqual([d!.id, fresh, other].sort());
   expect(readFileSync(path.join(root, other, "x.png"), "utf8")).toBe("x");
+});
+
+describe("a new app: its design is drawn before the plan is approved (step 6)", () => {
+  const BASE = "b".repeat(64);
+  /** Run `n` where the engine leaves it: its plan and design on its own branch, waiting for the plan's approval. */
+  async function waiting(n = 1, more: Partial<RunState> = {}) {
+    git("checkout", "-q", "-b", `aidlc/run-${n}`, "main");
+    mkdirSync(path.join(dir, `.aidlc/runs/${n}`), { recursive: true });
+    writeFileSync(path.join(dir, `.aidlc/runs/${n}/design.md`), `# Design ${n}`);
+    git("add", "-A");
+    git("commit", "-q", "-m", "design");
+    const sha = git("rev-parse", "HEAD"), a = requestRecord({ id: n, title: `New app ${n}`, text: "Build a cart.", requester: f.ids.rina, at: 1, roles: ["Designer"], designFirst: true });
+    git("checkout", "-q", "main");
+    await store.create(a.record, a.events);
+    await put(n, { stage: "g1", applying: null, designRound: 1, baselineVersion: BASE, roster: [{ agent: "Designer", assigned: true, reason: "uiTasks" }], ...more });
+    const [run] = await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ figma: true }).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, n))).returning());
+    return { id: run!.id, sha };
+  }
+  const put = async (n: number, x: Partial<RunState>) => {
+    const rec = (await store.load(n))!, out = recordWith(rec, { ...rec.run, ...x, log: [...rec.run.log, { actor: "Orchestrator", title: "Step", text: "", at: 2 }] });
+    await store.save(out.record, out.events, rec.seq);
+  };
+  const seen = async (id: string) => (await (await call("GET", `${f.base}/runs/${id}/design`, { token: f.token.obi })).json()) as AidlcRunDesignDto;
+  const decide = (id: string, body: object) => call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g1", reason: "", version: BASE, ...body } });
+
+  it("asked once per round, drawn from the run's own branch, its screens read from design.md", async () => {
+    const run = await waiting(), { deps: d, seen: s } = deps({ screens: async () => ({ ok: true, screens: [CART], ...paid(0.1) }) });
+    expect(await Promise.all([designBeforePlan(db, f.spaceId, run.id), designBeforePlan(db, f.spaceId, run.id)]).then((x) => x.sort())).toEqual([false, true]);
+    await designSweep(db);
+    expect(await designs()).toMatchObject([{ state: "pending", basis: "design", round: 1 }]);
+    expect((await seen(run.id)).plan).toBe("waiting");
+    expect(await drawNext(db, job(), d)).toBe("done");
+    expect(s.read[0]).toMatchObject({ files: [], planned: ".aidlc/runs/1/design.md" });
+    expect(s.drawn[0]).toMatchObject({ basis: "design", runDir: ".aidlc/runs/1/", version: { now: "1.0.0", before: null } });
+    expect(await designs()).toMatchObject([{ state: "done", commit: run.sha }]);
+    expect(await seen(run.id)).toMatchObject({ plan: "ready", design: { laterApp: false, state: "done" } });
+  });
+
+  it("a worker that died before asking, or Figma turned on again, is made up for by the sweep", async () => {
+    const run = await waiting();
+    await set({ figma: "off" });
+    await designSweep(db);
+    expect([await designs(), (await seen(run.id)).plan]).toEqual([[], "none"]);
+    await set({ figma: "on" });
+    await designSweep(db);
+    expect(await designs()).toHaveLength(1);
+  });
+
+  it("the plan is approved with the design that was seen, and never before its pictures are there", async () => {
+    const run = await waiting(), { deps: d } = deps();
+    expect((await decide(run.id, { choice: "approve" })).status).toBe(409);
+    await designBeforePlan(db, f.spaceId, run.id);
+    const early = await decide(run.id, { choice: "approve" });
+    expect([early.status, ((await early.json()) as { error: { reason: { key: string } } }).error.reason.key]).toEqual([409, "refusal.designNotReady"]);
+    await drawNext(db, job(), d);
+    const [row] = await designs();
+    for (const design of [undefined, Bun.randomUUIDv7()]) {
+      const other = await decide(run.id, { choice: "approve", ...(design ? { design } : {}) });
+      expect([other.status, ((await other.json()) as { error: { reason: { key: string } } }).error.reason.key]).toEqual([409, "refusal.designChanged"]);
+    }
+    expect((await decide(run.id, { choice: "approve", design: row!.id })).status).toBe(200);
+    const [kept] = await withSpace(at(), (tx) => tx.select().from(aidlcDecisions).where(eq(aidlcDecisions.runId, run.id)));
+    expect(kept).toMatchObject({ gate: "g1", choice: "approve", designId: row!.id });
+    expect((await store.load(1))!.run.log.at(-1)!.text).toContain("design v1.0.0");
+    expect((await seen(run.id)).plan).toBe("none");
+    // What was approved reaches who builds and who checks; a picture changed on disk does not.
+    const given = await approvedPictures(db, f.spaceId, run.id);
+    expect([given.length, given[0]!.name, given.map((x) => x.name).includes("cart-loading-dark.png")]).toEqual([designKeys([CART]).length, "design-system-light.png", true]);
+    writeFileSync(given[0]!.file, "changed");
+    expect(await approvedPictures(db, f.spaceId, run.id)).toHaveLength(given.length - 1);
+  });
+
+  it("a change asked at G1 does not wait for the design; the next round is drawn anew as the next version", async () => {
+    const run = await waiting(), { deps: d } = deps();
+    await designBeforePlan(db, f.spaceId, run.id);
+    await drawNext(db, job(), d);
+    expect((await decide(run.id, { choice: "change", reason: "Bigger buttons" })).status).toBe(200);
+    await put(1, { stage: "g1", designRound: 2 });
+    expect((await seen(run.id)).plan).toBe("waiting");
+    expect(await designBeforePlan(db, f.spaceId, run.id)).toBe(true);
+    await drawNext(db, job(), d);
+    expect((await designs()).map((x) => [x.round, x.version, x.state])).toEqual([[1, "1.0.0", "done"], [2, "1.0.1", "done"]]);
+  });
+
+  it("one that waits for a plan that moved on is not drawn; one whose run is parked there is held", async () => {
+    const run = await waiting(), { deps: d, seen: s } = deps();
+    await designBeforePlan(db, f.spaceId, run.id);
+    await put(1, { stage: "parked", from: "g1", parkCause: "stopped" });
+    expect(await drawNext(db, job(), d)).toBeNull();
+    expect(await designs()).toMatchObject([{ state: "pending" }]);
+    await put(1, { stage: "planning", from: null, parkCause: null });
+    expect(await drawNext(db, job(), d)).toBeNull();
+    expect(await designs()).toMatchObject([{ state: "skipped", reason: null }]);
+    expect(s.drawn).toHaveLength(0);
+  });
+
+  it("a plan changed while it is drawn stops the drawing, and a failed one is tried again only while its plan waits", async () => {
+    const run = await waiting(), again = () => call("POST", `${f.base}/runs/${run.id}/design/retry`, { token: f.token.owen });
+    await designBeforePlan(db, f.spaceId, run.id);
+    const { deps: d } = deps({ draw: async (j) => { await decide(run.id, { choice: "change", reason: "Another look" }); return cutShort(j); } });
+    expect(await drawNext(db, job(), d)).toBe("failed");
+    expect((await designs())[0]).toMatchObject({ state: "failed", reason: "stopped" });
+    expect([(await again()).status, (await seen(run.id)).design?.mayRetry]).toEqual([409, false]);
+    await put(1, { stage: "g1", designRound: 1 });
+    expect((await seen(run.id)).plan).toBe("failed");
+    expect((await again()).status).toBeLessThan(300);
+    expect((await designs()).map((x) => [x.state, x.round, x.attempts])).toEqual([["failed", 1, 1], ["pending", 1, 2]]);
+  });
+
+  it("without a design on its branch, or a design without screens, it fails with that reason", async () => {
+    const run = await waiting(), none = deps({ screens: async () => ({ ok: true, screens: [], ...paid(0.1) }) });
+    await designBeforePlan(db, f.spaceId, run.id);
+    expect(await drawNext(db, job(), none.deps)).toBe("failed");
+    git("branch", "-D", "aidlc/run-1");
+    await waitingAgain(run.id);
+    expect(await drawNext(db, job(), deps().deps)).toBe("failed");
+    expect((await designs()).map((x) => x.reason)).toEqual(["noDesign", "noDesign"]);
+  });
+  const waitingAgain = async (id: string) => expect((await call("POST", `${f.base}/runs/${id}/design/retry`, { token: f.token.owen })).status).toBeLessThan(300);
+
+  it("the app built from an approved design is not drawn again after its merge", async () => {
+    const run = await waiting(), { deps: d } = deps();
+    await designBeforePlan(db, f.spaceId, run.id);
+    await drawNext(db, job(), d);
+    await put(1, { stage: "merged", log: [...(await store.load(1))!.run.log, { actor: "Orchestrator", title: EVENT_TITLES.merged, text: "Merged into main as abcdef1.", at: 3 }] });
+    expect(await designAfterMerge(db, f.spaceId, run.id)).toBe(false);
+  });
+
+  it("only a request to a new app nothing was built in yet is designed first", async () => {
+    const first = async () => {
+      const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Add a guest book", text: "A page where visitors leave a note." } });
+      const { id, number } = (await r.json()) as { id: string; number: number };
+      return { id, number, first: (await store.load(number))!.run.designFirst ?? false };
+    };
+    expect((await first()).first).toBe(false);
+    await set({ setupSource: { kind: "empty" } });
+    const x = await first();
+    expect(x.first).toBe(true);
+    await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ stage: "live" }).where(eq(aidlcRuns.id, x.id)));
+    expect((await first()).first).toBe(false);
+    await withSpace(at(), (tx) => tx.update(aidlcRuns).set({ stage: "building" }).where(eq(aidlcRuns.id, x.id)));
+    await set({ figma: "off" });
+    expect((await first()).first).toBe(false);
+  });
 });

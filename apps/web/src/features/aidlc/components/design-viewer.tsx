@@ -1,5 +1,5 @@
 "use client";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { DESIGN_STATES, DESIGN_THEMES, type DesignState, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import type { AidlcDesignDto } from "@starterkit/shared/contracts/aidlc";
 import { Segmented } from "@starterkit/ui/ds";
@@ -7,19 +7,21 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { Icon } from "@starterkit/ui/ui/icon";
+import { Input } from "@starterkit/ui/ui/input";
 import { ArrowLeftIcon, SearchIcon } from "@starterkit/ui/ui/icons";
-import { type DesignMode, type DesignSpotAt, isSystem, moveSpot, notInApp, pictureNotes, pictureOf, pictureUrl, screenName, spotName, spotParam, stateName, SYSTEM_SPOT } from "../design-model";
+import { type DesignMode, type DesignNotes, type DesignSpotAt, isSystem, moveSpot, NOTE_MAX, noteList, notInApp, pictureNotes, pictureOf, pictureUrl, screenName, spotName, spotParam, stateName, SYSTEM_SPOT } from "../design-model";
 import { useT } from "../i18n/lang";
 import { DesignPicture } from "./design-picture";
 import { FigmaLink, TILE, TILE_PICTURE } from "./design-tile";
 
 /**
  * The design viewer (mockup penampil-desain, B "Papan semua layar"): every screen in its five states on one board, light or
- * dark, and any picture large, where the arrow keys move between states and screens. Read only: the request is already
- * part of the app when its design is drawn. `at`: the picture shown large, null for the board (both are in the address).
+ * dark, and any picture large, where the arrow keys move between states and screens. `notes`: for who decides on the design
+ * (a new app, before its code), a note on each picture; absent, it is read only. `at`: the picture shown large, null for the board (both are in the address).
  */
-export default function DesignViewer({ space, design, project, figmaUrl, theme, at, onAt, onClose, returnFocus }: {
+export default function DesignViewer({ space, design, project, figmaUrl, theme, at, notes: mine, onAt, onClose, returnFocus }: {
   space: string; design: AidlcDesignDto; project: string; figmaUrl: string | null; theme: DesignTheme;
+  notes?: { all: DesignNotes; set: (key: string, text: string) => void; remove: (key: string) => void };
   at: DesignSpotAt | null; onAt: (x: DesignSpotAt | null) => void; onClose: () => void; returnFocus: () => HTMLElement | null;
 }) {
   const t = useT();
@@ -37,7 +39,7 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
   const boardTheme: DesignTheme = mode === "both" ? theme : mode;
   const show = (x: DesignSpotAt | null) => { setZoom(false); onAt(x); };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!at || zoom || e.defaultPrevented) return;
+    if (!at || zoom || e.defaultPrevented || e.target instanceof HTMLInputElement) return;
     const to = moveSpot(design, at, e.key);
     if (!to) return;
     e.preventDefault();
@@ -47,7 +49,7 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
   const tile = (x: DesignSpotAt) => {
     const p = pictureOf(design, x, boardTheme), name = spotName(t, design, x);
     if (!p) return <span className="text-body-sm text-fg-3">{t("design.noPicture")}</span>;
-    const marks = [...(notInApp(design, x) ? [t("design.tile.notInApp")] : []), ...(pictureNotes(t, design, p.key).length ? [t("design.tile.noted")] : [])];
+    const marks = [...(notInApp(design, x) ? [t("design.tile.notInApp")] : []), ...(pictureNotes(t, design, p.key).length ? [t("design.tile.noted")] : []), ...(mine?.all[spotParam(x)] ? [t("design.notes.mine")] : [])];
     return (
       <button type="button" data-spot={spotParam(x)} onClick={() => show(x)} aria-label={[t("design.openLarge", { s: name }), ...marks].join(". ")} className={TILE}>
         <span className={TILE_PICTURE}><DesignPicture key={p.id} look="tile" src={pictureUrl(space, design.id, p.id)} alt="" width={p.width} height={p.height} /></span>
@@ -59,12 +61,20 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
   const notes = large ? [...(notInApp(design, at) ? [t("design.notInApp")] : []), ...large.flatMap(({ mode: m, p }) => (p ? pictureNotes(t, design, p.key) : []).map((n) => (large.length > 1 ? `${t(`design.theme.${m}`)}: ${n}` : n)))] : [];
   const about = [...(design.laterApp ? [t("design.laterApp")] : []), ...(design.check?.done ? [] : [t("design.notChecked")])];
   const foot = [...notes, ...about];
+  const count = mine ? noteList(t, design, mine.all).length : 0;
+  const counted = t(count === 0 ? "design.notesNone" : count === 1 ? "design.notesOne" : "design.notesN", { n: count });
+  const saveNote = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const box = e.currentTarget.elements.namedItem("note") as HTMLInputElement, text = box.value.trim();
+    if (text && at) { mine!.set(spotParam(at), text); box.value = ""; }
+    box.focus();
+  };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent closeLabel={t("dialog.close")} onKeyDown={onKeyDown}
         onOpenAutoFocus={(e) => { if (canvas.current) { e.preventDefault(); canvas.current.focus(); } }}
         onCloseAutoFocus={(e) => { const back = returnFocus(); if (back) { e.preventDefault(); back.focus(); } }}
-        className="inset-6 mx-auto h-auto w-auto max-w-340 translate-x-0 translate-y-0 bg-sheet md:max-h-none md:grid-rows-[auto_minmax(0,1fr)_auto]">
+        className="inset-6 mx-auto h-auto w-auto max-w-340 translate-x-0 translate-y-0 bg-sheet md:max-h-none md:grid-rows-[auto_minmax(0,1fr)_auto_auto]">
         <header className="flex items-center gap-4 border-b border-line py-4 pr-16 pl-6">
           <div className="grid min-w-0 flex-1 gap-0.5">
             <DialogTitle className="truncate">{t("design.of", { project })}</DialogTitle>
@@ -127,6 +137,28 @@ export default function DesignViewer({ space, design, project, figmaUrl, theme, 
             {notes.map((n) => <p key={n} className="m-0 flex items-center gap-2 text-fg"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-degraded-mark" />{n}</p>)}
             {about.map((n) => <p key={n} className="m-0">{n}</p>)}
           </footer>
+        )}
+        {mine && (
+          <div data-slot="design-notes" className="grid gap-3 border-t border-line px-5 py-4">
+            {at && mine.all[spotParam(at)] && (
+              <p className="m-0 flex animate-fade items-baseline gap-2.5 text-body-sm text-fg-2">
+                <span className="shrink-0 font-semibold text-fg">{t("design.notes.mine")}:</span>
+                <span className="min-w-0 wrap-anywhere">{mine.all[spotParam(at)]}</span>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { mine.remove(spotParam(at)); canvas.current?.focus(); }}>{t("design.notes.remove")}</Button>
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {at && (
+                <form key={spotParam(at)} onSubmit={saveNote} className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <label htmlFor="design-note" className="shrink-0 text-body-sm font-medium text-fg">{t("design.notes.on", { s: spotName(t, design, at) })}</label>
+                  <Input id="design-note" name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder={t("design.notes.example")} className="min-w-0 flex-1" />
+                  <Button type="submit" variant="secondary">{t("design.notes.save")}</Button>
+                </form>
+              )}
+              <span role="status" className={cn("text-body-sm text-fg-3", !at && "flex-1")}>{counted}</span>
+              <Button type="button" onClick={onClose}>{t("design.notes.back")}</Button>
+            </div>
+          </div>
         )}
       </DialogContent>
     </Dialog>

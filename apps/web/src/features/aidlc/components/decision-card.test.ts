@@ -64,6 +64,49 @@ beforeAll(async () => {
   }
 });
 
+describe("a new app's plan, approved with its design (mockup penampil-desain)", () => {
+  const notes = [{ key: "cart.loading", name: "Cart, loading", text: "Too dark" }, { key: "pay.data", name: "Payment, with data", text: "Pay is hard to notice" }];
+  const design = (x: Partial<NonNullable<DecisionCardProps["design"]>> = {}) => ({ view: h("p", null, "THE DESIGN"), ready: true, notes: [], onRemove: none, ...x });
+  it("one question about both, with the design in the card; approving sends no note", async () => {
+    const sent: unknown[] = [];
+    const el = await mount(g1({ design: design(), onDecide: (d) => { sent.push([d.choice, d.reason]); } }));
+    for (const words of ["Are the plan and the design right?", "THE DESIGN", "The AI writes the code to both."]) expect(el.textContent).toContain(words);
+    await act(async () => button(el, "Approve plan and design").click());
+    expect(sent).toEqual([["approve", ""]]);
+  });
+  it("until its pictures can be seen Approve is blocked with why, and asking for changes is not", async () => {
+    const sent: string[] = [];
+    const el = await mount(g1({ design: design({ ready: false }), onDecide: (d) => { sent.push(d.choice); } }));
+    expect(el.textContent).toContain("You can approve once the design can be seen.");
+    await act(async () => button(el, "Approve plan and design").click());
+    expect(sent).toEqual([]);
+    await act(async () => button(el, "Ask for changes").click());
+    await part(el, "textarea");
+    await act(async () => button(el, "Send: Ask for changes").click());
+    expect(sent).toEqual(["change"]);
+  });
+  it("notes: said as not sent under Approve, listed and sent with Ask for changes, each under its picture's name", async () => {
+    const sent: string[] = [], removed: string[] = [];
+    const el = await mount(g1({ design: design({ notes, onRemove: (k) => { removed.push(k); } }), onDecide: (d) => { sent.push(d.reason); } }));
+    expect(el.textContent).toContain("2 notes not sent. Notes only go out with Ask for changes.");
+    await act(async () => button(el, "Ask for changes").click());
+    await part(el, '[data-slot="design-notes-list"]');
+    await part(el, "textarea");
+    await act(async () => (el.querySelector('button[aria-label="Remove the note on Cart, loading"]') as HTMLButtonElement).click());
+    await type(el, "Add a search field.");
+    await act(async () => button(el, "Send: Ask for changes").click());
+    expect([removed, sent]).toEqual([["cart.loading"], ["Cart, loading: Too dark\nPayment, with data: Pay is hard to notice\nAdd a search field."]]);
+  });
+  it("more than one decision can carry is said with how much to cut, and not sent", async () => {
+    const sent: string[] = [];
+    const el = await mount(g1({ design: design({ notes: [{ key: "a", name: "A", text: "x".repeat(2002) }] }), onDecide: (d) => { sent.push(d.reason); } }));
+    await act(async () => button(el, "Ask for changes").click());
+    await part(el, "textarea");
+    await act(async () => button(el, "Send: Ask for changes").click());
+    expect([sent, document.body.textContent!.includes("Shorten them by 5 characters.")]).toEqual([[], true]);
+  });
+});
+
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
   it("a healthy test server: the first thing on the card after its title, a box of its own with its address and Open in a new tab (run #3)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));

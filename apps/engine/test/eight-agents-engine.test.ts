@@ -38,6 +38,29 @@ const events = async (e: Engine, id: number): Promise<RunEvent[]> => (await e.si
 /** The agents in the order their steps started. */
 const started = (evs: RunEvent[]) => evs.filter((x) => x.title === "Step started").map((x) => x.text.split(",")[0]);
 
+describe("engine: a new app designed before its plan is approved (rancangan-figma.md step 6)", () => {
+  test("the design lies on the run branch at G1, is not made again after it, and its pictures reach who builds and who checks", async () => {
+    const dir = await freshProject("design-first"), stub = stubAgents({ ui: true }), given: Record<string, unknown> = {};
+    let clock = 1_800_000_000_000, first: boolean | undefined;
+    const agents = {
+      ...stub,
+      designer: (i: AgentInput) => { first = i.run.designFirst; return stub.designer!(i); },
+      builder: (i: AgentInput) => { given.builder = i.design; return stub.builder(i); },
+      qa: (i: AgentInput) => { given.qa = i.design; return stub.qa(i); },
+    };
+    const design = [{ name: "home-data-light.png", file: "C:/pictures/1.png" }];
+    const e = new Engine({ dir, home: `${dir}-home`, agents, now: () => (clock += 1000), roles: ["Designer"], approvedDesign: async () => design });
+    const id = (await e.submit(RINA_OWNER, FULL.title, FULL.text, { designFirst: true })).id;
+    const at = await e.advance(id);
+    expect([at.stage, at.designRound, first]).toEqual(["g1", 1, true]);
+    expect(at.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
+    expect((await git(dir, "show", `aidlc/run-${id}:.aidlc/runs/${id}/design.md`)).out).toContain("# Design");
+    expect((await drive(e, id)).stage).toBe("merged");
+    expect(started(await events(e, id))).toEqual(["Planner", "Designer", "Builder", "QA"]);
+    expect(given).toEqual({ builder: design, qa: design });
+  });
+});
+
 describe("engine: the six agents (PRD 4.5, 1.06)", () => {
   test("where the Software Engineer leaves the plan or the design, QA reads it and G2's evidence shows it, with the Designer's own suggestions", async () => {
     const dir = await freshProject("eight-departures");

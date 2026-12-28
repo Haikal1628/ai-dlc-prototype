@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { decisionDue } from "@starterkit/shared/aidlc/due";
 import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { designsFirst, isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -51,7 +51,8 @@ import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
-import { useRunDesign } from "./use-run-design";
+import { noteList } from "./design-model";
+import { useDesignNotes, useRunDesign } from "./use-run-design";
 import { useRunEvents } from "./use-run-events";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe, useLiveSwitch } from "./use-aidlc";
 
@@ -143,6 +144,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
   const designQ = useRunDesign(space, id), design = !!designQ.data?.design || (!!designQ.error && !designQ.data);
+  const designNotes = useDesignNotes(designQ.data?.plan === "ready" ? designQ.data.design?.id ?? null : null);
   const [sending, setSending] = useState<string | null>(null);
   const tab = runTab(search);
   // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
@@ -176,6 +178,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const blocked = gate ? words.blocked[gate] : null;
   // PRD 4.3 (1.18): the requester without "Can approve own requests" reads their own G1, G2 or G3 card; a PO decides.
   const readOnly = ownDecisionOff(gate, gate ? d.viewer.blocked[gate] : null, run.requester, user.id);
+  // A new app's design is approved with its plan: nothing to decide while it is drawn, then the two in one card.
+  const plan = gate !== "g1" ? "none" : designQ.data?.plan ?? (designsFirst(run) ? "unknown" : "none"), drawing = plan === "waiting";
+  const seenDesign = designQ.data?.design ?? null, ready = plan === "ready" && !!seenDesign;
+  const mayNote = ready && !blocked && !readOnly, noted = mayNote ? noteList(t, seenDesign, designNotes.notes) : [];
   // The same person's rollback names who decides it in the same words, not "the person who sent it".
   const rollbackBlocked = d.viewer.blocked.rollback?.code === "needsRole" && run.requester === user.id ? t("decision.poDecides") : words.blocked.rollback?.text ?? null;
   // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
@@ -187,17 +193,23 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
 
+  const designCard = {
+    space, id, project: project.data?.name ?? "", figmaUrl: project.data?.figma.url ?? null,
+    agentOff: Boolean(project.data && (!project.data.agentRoles.includes("Designer") || project.data.orgAgentsOff.includes("Designer"))),
+  };
+
   const undone = rolledBack(run);
   const noDeploy = run.log.find((e) => e.title === "No deploy set up");
   const approval = gate === "g3" ? finalApproval(run) : null;
 
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
-    const body = decisionBody(run, gate, choice, reason);
+    const body = decisionBody(run, gate, choice, reason, ready ? seenDesign.id : undefined);
     if (!body) return;
     setSending(pendingKey(run, gate, choice, reason));
     const ok = await actions.decide(id, body);
     setSending(null);
+    if (ok) designNotes.clear();
     if (ok) toast(t("run.decided"), next ? { action: { label: t("decision.next"), onClick: () => router.push(next.href) } } : undefined);
   };
   const seeWork = (desk: string) => { const actor = deskActor(desk); if (actor) openWork(actor); };
@@ -285,12 +297,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={queued ?? words.line.text}>
-              {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
+              label={drawing ? t("state.drawing") : queued ?? words.line.text}>
+              {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : drawing ? t("state.drawing") : ready ? t("state.g1Design") : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who
                 can decide reads that first; the others who also can are only its tooltip (Alvien, 23 Dec 2026). */}
-            {d.waitingFor?.you ? (
+            {drawing ? null : d.waitingFor?.you ? (
               <span data-slot="waiting-you" title={also ?? undefined} className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg">
                 <Icon icon={PersonIcon} size={16} aria-hidden="true" className="text-fg-3" />{t("ui.run.waitingYou")}{also && <span className="sr-only">{`. ${also}`}</span>}
               </span>
@@ -306,7 +318,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {working && onward && <PersonNextLine next={onward} source={source} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
       {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
-      {gate && (
+      {drawing && <div id="decision" className="scroll-mt-24"><ChunkBoundary><DesignCard {...designCard} plan="waiting" /></ChunkBoundary></div>}
+      {gate && !drawing && (
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
           <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
@@ -316,6 +329,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges} outside={gate === "g1" ? (run.alsoAreas ?? []).map((a) => a.name) : undefined} named={run.namedAreas}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
+            design={plan === "none" ? undefined : { view: <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: noted, onRemove: designNotes.remove }}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             release={gate === "g3" ? {
@@ -383,7 +397,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {run.stage === "merged" && noDeploy && (d.deployReady
         ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t(noDeploy.text.startsWith("This request ") ? "run.deployOwn" : "run.deployReady")}</p>
         : <ChunkBoundary><NoDeploy project={project.data?.id ?? null} /></ChunkBoundary>)}
-      {design && <ChunkBoundary><DesignCard space={space} id={id} project={project.data?.name ?? ""} figmaUrl={project.data?.figma.url ?? null} agentOff={Boolean(project.data && (!project.data.agentRoles.includes("Designer") || project.data.orgAgentsOff.includes("Designer")))} /></ChunkBoundary>}
+      {design && plan === "none" && <ChunkBoundary><DesignCard {...designCard} /></ChunkBoundary>}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
       {tab === "flow" && (!placeKnown(run, recorded)

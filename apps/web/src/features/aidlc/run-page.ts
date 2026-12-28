@@ -42,8 +42,9 @@ export function personNext(r: RunState, source: string | null | undefined, now: 
 }
 
 /** What the Decision card's press sends: G1 bound to the plan version, G2 to the reviewed commit; null when that is missing. G3 is bound by the API to the merged commit it reads. */
-export function decisionBody(r: RunState, gate: Gate, choice: string, reason: string): AidlcDecisionBody | null {
-  if (gate === "g1") return r.baselineVersion ? { gate, choice: choice as "approve", reason, version: r.baselineVersion } : null;
+export function decisionBody(r: RunState, gate: Gate, choice: string, reason: string, design?: string): AidlcDecisionBody | null {
+  // `design`: the one approved together with a new app's plan.
+  if (gate === "g1") return r.baselineVersion ? { gate, choice: choice as "approve", reason, version: r.baselineVersion, ...(design && choice === "approve" ? { design } : {}) } : null;
   if (gate === "g2") return r.reviewSha ? { gate, choice: choice as "approve", reason, sha: r.reviewSha } : null;
   if (gate === "g3") return { gate, choice: choice as "release", reason };
   if (gate === "answer") return { gate, answer: reason };

@@ -194,6 +194,13 @@ export interface RunState {
   roster?: RosterEntry[] | null;
   /** The agent whose turn it is inside a working stage; absent or not of this stage: the stage's core agent (`turnOf`). */
   turn?: Agent | null;
+  /**
+   * A new app that works with Figma (PRD Figma section, rancangan-figma.md step 6): the UI/UX Designer works before G1, and
+   * the plan and its design are approved together. Fixed when the request is sent. Absent: it works after G1.
+   */
+  designFirst?: true;
+  /** How many designs were made ready before G1: the drawing G1 waits for is this one's, never an earlier round's. */
+  designRound?: number;
   /** The area the request names (contract 0.79 section 3.2), by its id. Absent: the whole app. */
   areaId?: string;
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
@@ -235,9 +242,10 @@ export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not rec
 /** The area id of a request for the whole app (contract 0.79 section 3.2; the web's `WHOLE_APP`). */
 export const WHOLE_APP_AREA = "app";
 /** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string }): RunState {
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean }): RunState {
   return {
     ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
+    ...(i.designFirst ? { designFirst: true as const } : {}),
     ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
@@ -371,10 +379,11 @@ export function hasScreenTask(tasks: string): boolean {
 }
 /**
  * Who works inside each working stage, in order (PRD §4.5.2): Business Analyst, System Analyst, Solution Architect before G1;
- * UI/UX Designer and QA Automation Engineer after G1, then the Software Engineer; the Security Engineer before QA.
+ * UI/UX Designer and QA Automation Engineer after G1, then the Software Engineer; the Security Engineer before QA. In a new
+ * app that works with Figma the UI/UX Designer is the last before G1 instead (`designsFirst`).
  */
 const TURNS: Partial<Record<Stage, readonly Agent[]>> = {
-  planning: ["BusinessAnalyst", "Planner", "Architect"], building: ["Designer", "TestAutomation", "Builder"], qa: ["Security", "QA"],
+  planning: ["BusinessAnalyst", "Planner", "Architect", "Designer"], building: ["Designer", "TestAutomation", "Builder"], qa: ["Security", "QA"],
 };
 const CORE_TURN: Partial<Record<Stage, CoreAgent>> = { planning: "Planner", building: "Builder", qa: "QA" };
 /** The agent whose turn it is in a working stage, or null outside one. */
@@ -385,6 +394,8 @@ export function turnOf(r: RunState): Agent | null {
 }
 /** The first agent on the run from `list`, or null. */
 const firstOn = (r: RunState, list: readonly Agent[]): Agent | null => list.find((a) => assigned(r, a)) ?? null;
+/** Whether this run's screens are designed before G1: a new app's, with a UI/UX Designer on it. */
+export const designsFirst = (r: RunState): boolean => r.designFirst === true && assigned(r, "Designer");
 const withTurn = <R extends RunState>(r: R, turn: Agent | null): R => (turn ? { ...r, turn } : r);
 
 // ---------------------------------------------------------------- who decides
@@ -891,8 +902,10 @@ export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaul
   ];
   // The Solution Architect reviews the plan before G1 (PRD §4.5.2); a G1 "change" goes through it again.
   if (assigned(r, "Architect")) return add({ ...r, turn: "Architect" }, ...done);
-  return enter(r, "g1", at, ...done, WAITING_G1(at));
+  return planned(r, at, ...done);
 }
+/** The plan is written and reviewed: G1 is asked, or the UI/UX Designer designs it first. */
+const planned = <R extends RunState>(r: R, at: number, ...done: LogEv[]): R => (designsFirst(r) ? add({ ...r, turn: "Designer" }, ...done) : enter(r, "g1", at, ...done, WAITING_G1(at)));
 const WAITING_G1 = (at: number) => ev("Orchestrator", "Waiting for G1", "An Owner reads the Goal Baseline and decides.", at);
 /** The Business Analyst wrote requirements.md (PRD §4.5.1): the System Analyst plans from it next. */
 export function requirementsReady<R extends RunState>(r: R, at: number, m: Meter): R {
@@ -903,12 +916,20 @@ export function requirementsReady<R extends RunState>(r: R, at: number, m: Meter
 /** The Solution Architect's review is ready: a recommendation for the Owner at G1, an opinion and never evidence. */
 export function reviewReady<R extends RunState>(r: R, at: number, m: Meter): R {
   if (!only(r, "planning") || turnOf(r) !== "Architect") return r;
-  return enter(r, "g1", at, ev("Architect", "Architecture review ready",
-    `architecture-review.md: a recommendation for the Product Owner, shown at G1 as an opinion, not as evidence. Cost ${usd(m.cost)}.`, at, { ...m }), WAITING_G1(at));
+  return planned(r, at, ev("Architect", "Architecture review ready",
+    `architecture-review.md: a recommendation for the Product Owner, shown at G1 as an opinion, not as evidence. Cost ${usd(m.cost)}.`, at, { ...m }));
 }
-/** The UI/UX Designer's design.md is ready: the QA Automation Engineer (when on the run) or the Software Engineer is next. */
+/**
+ * The UI/UX Designer's design.md is ready: the QA Automation Engineer (when on the run) or the Software Engineer is next.
+ * Before G1 the plan is asked now, with its design; its drawing in Figma is made from this commit while it waits.
+ */
 export function designReady<R extends RunState>(r: R, at: number, m: Meter): R {
-  if (!only(r, "building") || turnOf(r) !== "Designer") return r;
+  if (turnOf(r) !== "Designer") return r;
+  if (r.stage === "planning") {
+    return enter({ ...r, designRound: (r.designRound ?? 0) + 1 }, "g1", at, ev("Designer", "Screen design ready",
+      `design.md: the app's look, its screens and their states, decided with the plan. Cost ${usd(m.cost)}.`, at, { ...m }), WAITING_G1(at));
+  }
+  if (!only(r, "building")) return r;
   return add({ ...r, turn: assigned(r, "TestAutomation") ? "TestAutomation" : "Builder" }, ev("Designer", "Screen design ready",
     `design.md: screens and states from the project's existing components. Cost ${usd(m.cost)}.`, at, { ...m }));
 }
@@ -1334,17 +1355,20 @@ export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: strin
   const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer.replace(/\.$/, "")}.`, at);
   return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }
-/** `version`: the Goal Baseline version the person read; refused when it is no longer the current one. */
-export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number, version?: string): R | null {
+/**
+ * `version`: the Goal Baseline version the person read; refused when it is no longer the current one. `design`: the version
+ * of the design drawn in Figma that is approved with the plan, for the log.
+ */
+export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number, version?: string, design?: string): R | null {
   if (decisionProblem(v, r, "g1", d, reason, version)) return null;
   const at1 = r.baselineVersion ? { version: r.baselineVersion } : {};
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
-    return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
-      firstOn(r, ["Designer", "TestAutomation"]));
+    return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline${design ? ` and design v${design}` : ""} agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
+      firstOn(r, designsFirst(r) && r.designRound ? ["TestAutomation"] : ["Designer", "TestAutomation"]));
   }
-  if (d === "change") return enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline${designsFirst(r) ? ", then the UI/UX Designer the design" : ""}; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
 /**

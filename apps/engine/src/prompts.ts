@@ -1,5 +1,6 @@
 import { notesFor } from "./notes";
-import { directions, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { designsFirst, directions, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { DESIGN_LIMITS } from "@starterkit/shared/aidlc/figma";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
@@ -335,6 +336,8 @@ const NO_TEST_DIR = "This project has no locked test folder: write no test file.
 export const DIFF_FILE = "change.diff";
 /** Where the Claude adapter puts the browser's screenshots (QA, a rework, the UI/UX Designer), in the run folder, for the length of one call. */
 export const SCREENS_DIR = "screens";
+/** Where it puts the pictures of the design approved with the plan (a new app in Figma), for the length of one call. */
+export const DESIGN_DIR = "approved-design";
 
 /** The rule files placed for one call, by their paths in the working copy. */
 export const rulesBlock = (rules: readonly string[]): string => block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n"));
@@ -343,10 +346,11 @@ export const rulesBlock = (rules: readonly string[]): string => block("Rules aga
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
  * `guide`: the deploy guide this role gets, as a file in its working copy (`deploy-guide.ts`).
+ * `design`: the pictures of the design approved with the plan, for the Software Engineer and QA (paths in its working copy).
  * `shots`: the browser's screenshots as QA, the Software Engineer on a rework or the UI/UX Designer can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null): string {
-  const r = i.run;
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null, design: string[] = []): string {
+  const r = i.run, first = designsFirst(r);
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
     block("Run folder", i.runDir),
@@ -373,11 +377,12 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
-  const ds = directions(r, DIRECTION_OF[role]);
+  // Designed before G1: what was asked of the plan there was asked of the design too.
+  const early = role === "designer" && first, ds = directions(r, early ? "plan" : DIRECTION_OF[role]);
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
   }
-  const notes = notesFor(role, r.notes ?? []);
+  const notes = notesFor(role, r.notes ?? [], early);
   if (notes.length) {
     parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}:\n${visibleText(n.text)}`).join("\n")));
   }
@@ -441,6 +446,24 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       "Open these with Read and look at them as the person who asked for this would. First the page in use (screen-<n>-<state>-...),",
       "then desktop light and phone dark of every page; the others when something looks off. Names: <page or state>-<desktop|phone>-<light|dark>.png.",
       ...shots.map((f) => `- ${f}`),
+    ].join("\n")));
+  }
+  if (early) {
+    parts.push(block("Your design is approved together with the plan", [
+      "This app is not built yet, and the plan was not approved yet: the person who decides reads both at once, and your design is what the",
+      "Software Engineer builds afterwards. Design inside the plan as it is written now.",
+      "After you, every screen is drawn in Figma from design.md alone, so give design.md also a section \"## Screens\" (these words, in English):",
+      `each page or dialog people see as a whole, by the name people will call it, at most ${DESIGN_LIMITS.screens}, and for each what it shows with data, while`,
+      "loading, when empty, on an error, and with old data that could not be refreshed. Leave out a state only when the screen can never be in it, and say so.",
+    ].join("\n")));
+  }
+  if (design.length && (role === "builder" || role === "qa")) {
+    parts.push(block("The design a person approved with the plan (pictures from Figma, removed after your answer)", [
+      "Names: design-system-<light|dark>.png, then <screen>-<data|loading|empty|error|stale>-<light|dark>.png (stale: old data that could not be refreshed).",
+      role === "builder"
+        ? "Open the design system and each screen you build with Read before you write it, and build what they show: layout, order, spacing, colours and texts, in every state. design.md holds the exact values. Here design.md was approved with the plan, not after it. Name every place you leave the design in \"departures\"."
+        : "Open the design system and each screen this change builds with Read, and compare them with the page in a browser. Report a difference people would notice (a missing part or state, another layout, colour or text) that is not in the Software Engineer's departures with a good reason.",
+      ...design.map((f) => `- ${f}`),
     ].join("\n")));
   }
   if (role === "designer" && shots.length) {

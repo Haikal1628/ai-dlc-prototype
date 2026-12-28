@@ -73,6 +73,8 @@ describe("run page: the decision sent to the API", () => {
   it("G1 is bound to the plan version and G2 to the reviewed commit; without them nothing is sent", () => {
     expect(decisionBody(at({ stage: "g1", baselineVersion: "v1" }), "g1", "approve", "")).toEqual({ gate: "g1", choice: "approve", reason: "", version: "v1" });
     expect(decisionBody(at({ stage: "verified", reviewSha: "abc" }), "g2", "rework", "Dates still wrong")).toEqual({ gate: "g2", choice: "rework", reason: "Dates still wrong", sha: "abc" });
+    // A new app's design goes with the approval only: asking for changes or rejecting names none.
+    expect(["approve", "change"].map((c) => (decisionBody(at({ stage: "g1", baselineVersion: "v1" }), "g1", c, "", "d1") as { design?: string }).design)).toEqual(["d1", undefined]);
     expect(decisionBody(at({ stage: "g1", baselineVersion: null }), "g1", "approve", "")).toBeNull();
     expect(decisionBody(at({ stage: "verified", reviewSha: null }), "g2", "approve", "")).toBeNull();
   });

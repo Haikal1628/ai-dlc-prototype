@@ -1,5 +1,5 @@
 {
-  "id": "33470a5d-c299-41d1-ac2e-565b84c122e3",
+  "id": "008eafca-90fd-4b68-854c-3ce026077ef7",
   "prevId": "8850b5d2-8c41-46c0-b875-90d3a3748fc3",
   "version": "7",
   "dialect": "postgresql",
@@ -593,6 +593,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "design_id": {
+          "name": "design_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -1108,6 +1114,13 @@
           "notNull": true,
           "default": "'app'"
         },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "kept_version": {
           "name": "kept_version",
           "type": "text",
@@ -1325,7 +1338,7 @@
         },
         "aidlc_designs_spent": {
           "name": "aidlc_designs_spent",
-          "value": "\"aidlc_designs\".\"cost_usd\" >= 0 and \"aidlc_designs\".\"ms\" >= 0 and \"aidlc_designs\".\"attempts\" >= 0"
+          "value": "\"aidlc_designs\".\"cost_usd\" >= 0 and \"aidlc_designs\".\"ms\" >= 0 and \"aidlc_designs\".\"attempts\" >= 0 and (\"aidlc_designs\".\"round\" > 0) = (\"aidlc_designs\".\"basis\" = 'design')"
         }
       },
       "isRLSEnabled": false

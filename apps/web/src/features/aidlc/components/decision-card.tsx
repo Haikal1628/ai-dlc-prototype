@@ -14,10 +14,12 @@ import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icon
 import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { LazyShape } from "./lazy-shape";
+import { changeReason, REASON_MAX } from "../design-model";
 import { StoredSentence } from "./stored-sentence";
 import dynamic from "next/dynamic";
 
 // Only a release decision (G3) shows these: they load on demand, in a shape of their height, so the run page stays light.
+const DesignNotesList = dynamic(() => import("./design-notes-list"), { ssr: false, loading: () => <LazyShape h={84} /> });
 const ReadyBlock = dynamic(() => import("./g3-facts").then((m) => m.ReadyBlock), { ssr: false, loading: () => <LazyShape h={196} /> });
 // Shown on some decisions only: the AI recommendation, and a plan's shared files with a request at work (G1).
 const RecommendationBox = dynamic(() => import("./recommendation-box").then((m) => m.RecommendationBox), { ssr: false, loading: () => <LazyShape h={112} /> });
@@ -102,6 +104,11 @@ export type DecisionCardProps = {
   /** G1: the plan itself, from the structured Goal Baseline. */
   /** The plan in short form (pesanan C1); absent at G1: the card says the plan is not available in short form. */
   plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[] };
+  /**
+   * G1 of a new app: its design is approved with the plan. `view`: the design itself; `ready`: its pictures can be seen, so
+   * it can be approved; `notes`: what this person wrote on them, sent only with "Ask for changes".
+   */
+  design?: { view: ReactNode; ready: boolean; notes: readonly { key: string; name: string; text: string }[]; onRemove: (key: string) => void };
   /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G1: parts this plan also changes where a request is at work (Q53): approved, this run starts after it. */
@@ -186,7 +193,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, design, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -210,13 +217,20 @@ export function DecisionCard(p: DecisionCardProps) {
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
-    .map(([c, l]) => (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
+    .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
   const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : goesOn && c === "resume" ? "way.goOn" : impact !== "notMerged" && c === "resume" ? "way.deployAgain" : c === "close" ? `way.close.${impact}` : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
-  const reasonFor = (c: Choice | "answer") => blocked ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
+  // What goes out with "Ask for changes": the notes on the design and whatever else was written.
+  const notesOut = design?.notes ?? [], changeText = changeReason(notesOut, text), over = design ? changeText.length - REASON_MAX : 0;
+  const reasonFor = (c: Choice | "answer") => blocked ?? (c === "change" && over > 0 ? t("decision.tooLong", { n: over }) : null) ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
   // Q22: what each choice leads to, in one line; send back says the send-backs left (the rework counter, PRD 12.4).
   const consequence = (c: Choice): string => {
+    if (design && c !== "reject") {
+      const n = notesOut.length, counted = t(n === 1 ? "design.notesOne" : "design.notesN", { n });
+      if (c === "approve") return !design.ready ? t("decision.needDesign") : n ? t("then.g1.unsent", { notes: counted }) : t("then.g1.approveDesign");
+      return `${n ? `${counted}. ` : ""}${t("then.g1.changeDesign")}`;
+    }
     if (c !== "rework") return t(`then.${variant}.${c}` as "then.g1.approve");
     if (!sendBacks) return t("then.g2.rework");
     const left = Math.max(0, sendBacks.max - sendBacks.used);
@@ -244,7 +258,7 @@ export function DecisionCard(p: DecisionCardProps) {
             </Link>
           )}
         </div>
-        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
+        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(design ? "decision.ask.g1Design" : variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         {variant === "g3" ? <p className="m-0 text-body-sm text-fg-3">{t("g3.nothingYet")}</p> : <Clamped>{request}</Clamped>}
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
         {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
@@ -258,6 +272,8 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} named={named} alsoChanges={alsoChanges} /></ChunkBoundary>}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
+
+      {design?.view}
 
       {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}
       {evidence && <ChunkBoundary><G2Facts preview={preview} whatToTry={whatToTry} change={change} checks={checks} passed={passed} said={said} details={details}
@@ -335,7 +351,7 @@ export function DecisionCard(p: DecisionCardProps) {
               <BlockedButton variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
                 data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
                 aria-describedby={`${id}-then-${c}`} className="w-full" wrapClassName="w-full"
-                reason={blocked ?? choiceBlocked[c] ?? (c === "approve" ? unseen : null)} pending={busy ? pending === c : undefined}
+                reason={blocked ?? choiceBlocked[c] ?? (c !== "approve" ? null : design && !design.ready ? t("decision.needDesign") : unseen)} pending={busy ? pending === c : undefined}
                 onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
               <p id={`${id}-then-${c}`} data-consequence="" className="m-0 text-center text-caption text-fg-3">{consequence(c)}</p>
             </div>
@@ -349,10 +365,11 @@ export function DecisionCard(p: DecisionCardProps) {
       {picked && !readOnly && GATES.includes(variant) && (
         <div className="grid gap-3">
           {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
+          {picked === "change" && design && notesOut.length > 0 && <ChunkBoundary><DesignNotesList notes={notesOut} onRemove={design.onRemove} /></ChunkBoundary>}
           <ChunkBoundary><NoteField key={picked} id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}
-            value={text} onChange={setText} placeholder={t(`placeholder.${variant as "g1"}`)} focus /></ChunkBoundary>
+            value={text} onChange={setText} placeholder={t(picked === "change" && design ? "placeholder.g1Design" : `placeholder.${variant as "g1"}`)} focus /></ChunkBoundary>
           <div>
-            <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
+            <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked, picked === "change" ? changeText : undefined)}>
               {t("decision.send", { choice: label(picked) ?? "" })}
             </BlockedButton>
           </div>

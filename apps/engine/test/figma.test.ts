@@ -513,6 +513,12 @@ describe("the screens a merge changed", () => {
     expect(args.join(" ")).not.toMatch(/mcp__|--mcp-config|figma/i);
     for (const has of ["src/list.tsx", "Show the total.", "- order-list: Orders"]) expect(opt(args, "-p")).toContain(has);
   });
+  test("before there is code, the screens come from the design, not from a merge", async () => {
+    const { r, seen } = await ask({ screens: [{ id: "cart", name: "Cart" }] }, { planned: ".aidlc/runs/1/design.md", files: [] });
+    expect(r).toMatchObject({ ok: true, screens: [{ id: "cart", name: "Cart" }] });
+    expect(opt(seen[0]!.args, "-p")).toContain("Read .aidlc/runs/1/design.md");
+    expect(opt(seen[0]!.args, "-p")).not.toMatch(/merged|The files the change touched/);
+  });
   test("no screen is an answer; a wrong list, a failed call or an unreadable log is not", async () => {
     expect((await ask({ screens: [] })).r).toMatchObject({ ok: true, screens: [] });
     const one = { id: "cart", name: "Cart" };

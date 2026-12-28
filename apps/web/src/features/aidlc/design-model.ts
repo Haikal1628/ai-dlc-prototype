@@ -37,6 +37,19 @@ export function moveSpot(d: Pictures, x: DesignSpotAt, key: string): DesignSpotA
   return screen ? { screen, state: "data" } : null;
 }
 
+/** A person's notes on the design they are asked to approve, by place (`spotParam`). */
+export type DesignNotes = Readonly<Record<string, string>>;
+/** One note's length, and the longest reason the API takes with a decision. */
+export const NOTE_MAX = 500, REASON_MAX = 2000;
+/** The notes in the board's own order, each with the name of its picture; one for a place this design does not have is left out. */
+export function noteList(t: T, d: Pictures, notes: DesignNotes): { key: string; name: string; text: string }[] {
+  const spots = [SYSTEM_SPOT, ...d.screens.flatMap((s) => DESIGN_STATES.map((state): DesignSpotAt => ({ screen: s.id, state })))];
+  return spots.flatMap((x) => { const key = spotParam(x), text = notes[key]; return text ? [{ key, name: spotName(t, d, x), text }] : []; });
+}
+/** What "Ask for changes" sends: each note under its picture's name, then what else was written. */
+export const changeReason = (notes: readonly { name: string; text: string }[], text: string) =>
+  [...notes.map((n) => `${n.name}: ${n.text}`), ...(text.trim() ? [text.trim()] : [])].join("\n");
+
 export const stateName = (t: T, s: DesignState) => t(`design.state.${s}`);
 export const screenName = (t: T, d: Pictures, screen: string) => (screen === DESIGN_SYSTEM ? t("design.system") : d.screens.find((s) => s.id === screen)?.name ?? screen);
 /** "Cart, loading". */
@@ -61,7 +74,7 @@ export function pictureNotes(t: T, d: Pick<AidlcDesignDto, "check" | "basis">, k
 
 const WHY = {
   notConnected: "design.why.notConnected", noPlan: "design.why.noPlan", stopped: "design.why.stopped", interrupted: "design.why.interrupted", noMerge: "design.why.noMerge",
-  budget: "design.why.budget", version: "design.why.version",
+  noDesign: "design.why.noDesign", budget: "design.why.budget", version: "design.why.version",
 } as const satisfies Record<string, MessageKey>;
 /**
  * A failed design in words. Only its pictures missing: the drawing is safe in Figma. Otherwise why, and, once drawing had

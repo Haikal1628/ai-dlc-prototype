@@ -220,6 +220,8 @@ export const aidlcDecisions = pgTable(
     roleAt: text("role_at"),
     /** The Goal Baseline version (G1) or the commit SHA (G2) the decision is bound to. */
     boundTo: text("bound_to"),
+    /** The design in Figma approved with the plan (G1 of a new app). No foreign key: a decision is a record of its own. */
+    designId: uuid("design_id"),
     reason: text("reason").notNull().default(""),
     viaEscalation: boolean("via_escalation").notNull().default(false),
     /**
@@ -483,6 +485,8 @@ export const aidlcDesigns = pgTable(
     calls: jsonb("calls").notNull().default([]),
     /** What it follows (`DESIGN_BASES`): the app as built, or a design drawn before its code. */
     basis: text("basis").notNull().default("app"),
+    /** Which design of its run it draws, for one made before the plan's approval (`RunState.designRound`); 0 after a merge. */
+    round: integer("round").notNull().default(0),
     /** The version of the Figma file kept before drawing began, by name: a drawing that stops half way leaves its page there. */
     keptVersion: text("kept_version"),
     /** The commit of the project's main whose app was drawn: the run's own merge, or a later one when it was tried again. */
@@ -513,7 +517,7 @@ export const aidlcDesigns = pgTable(
     check("aidlc_designs_screens", sql`case when jsonb_typeof(${t.screens}) = 'array' then jsonb_array_length(${t.screens}) between (${t.state} = 'done')::int and ${sql.raw(String(DESIGN_LIMITS.screens))} else false end`),
     check("aidlc_designs_times", sql`(${t.finishedAt} is not null) = (${t.state} in ('failed', 'done', 'skipped')) and (${t.startedAt} is not null or ${t.state} in ('pending', 'failed'))`),
     check("aidlc_designs_basis", sql`${t.basis} in ('app', 'design')`),
-    check("aidlc_designs_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0 and ${t.attempts} >= 0`),
+    check("aidlc_designs_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0 and ${t.attempts} >= 0 and (${t.round} > 0) = (${t.basis} = 'design')`),
   ],
 );
 

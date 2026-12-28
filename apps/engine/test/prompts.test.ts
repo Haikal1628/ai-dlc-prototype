@@ -31,6 +31,22 @@ describe("prompts: who decides and what a request may hide", () => {
   });
 });
 
+describe("prompts: a new app designed before its plan is approved", () => {
+  const noted = run({ designFirst: true, roster: [{ agent: "Designer", assigned: true, reason: "uiTasks" }], notes: [{ gate: "g1", text: "Bigger buttons on the cart", at: 1 }] as RunState["notes"] });
+  test("the UI/UX Designer names its screens and reads what was asked at G1; one that works after G1 does neither", () => {
+    const p = taskPrompt("designer", input({ run: noted }), PATHS);
+    for (const has of ['"## Screens"', "Bigger buttons on the cart", "old data that could not be refreshed"]) expect(p).toContain(has);
+    const later = taskPrompt("designer", input({ run: { ...noted, designFirst: undefined } }), PATHS);
+    expect(later).not.toMatch(/## Screens|Bigger buttons/);
+  });
+  test("the approved pictures reach the Software Engineer and QA only", () => {
+    const pic = ".aidlc/runs/7/approved-design/cart-loading-dark.png";
+    for (const role of ["builder", "qa"] as const) expect(taskPrompt(role, input({ run: noted }), PATHS, false, [], [], null, [pic]), role).toContain(`- ${pic}`);
+    for (const role of ["planner", "architect", "security", "designer"] as const) expect(taskPrompt(role, input({ run: noted }), PATHS, false, [], [], null, [pic]), role).not.toContain(pic);
+    expect(taskPrompt("builder", input({ run: noted }), PATHS)).not.toContain("approved with the plan (pictures");
+  });
+});
+
 describe("prompts: the interface the locked tests and the code share", () => {
   test("six agents (PRD 1.06, pesanan A6): no Business Analyst and no QA Automation Engineer prompt", () => {
     expect(Object.keys(SYSTEM).sort()).toEqual(["architect", "builder", "designer", "planCheck", "planner", "qa", "security"]); // and the plan check, which is none of the six
