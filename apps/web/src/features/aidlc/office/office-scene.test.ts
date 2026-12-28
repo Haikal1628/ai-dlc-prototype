@@ -22,7 +22,7 @@ vi.mock("three", async (real) => {
     dispose() { card.calls.push("disposed"); }
     forceContextLoss() { card.calls.push("given back"); }
   }
-  class PMREMGenerator { fromScene() { return { texture: new three.Texture() }; } dispose() {} }
+  class PMREMGenerator { fromScene() { return { texture: new three.Texture(), dispose() {} }; } dispose() {} }
   return { ...three, WebGLRenderer, PMREMGenerator };
 });
 

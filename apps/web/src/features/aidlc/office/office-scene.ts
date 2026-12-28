@@ -143,7 +143,6 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const s = new THREE.Scene();
   s.background = new THREE.Color(dark ? 0x15161b : 0xc4def0);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   s.environmentIntensity = dark ? 0.15 : 0.35;
   // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas"); aim() moves it (office-camera.ts).
   const cam = new THREE.PerspectiveCamera(OVERVIEW.fov, 36 / 21.5, 0.1, 2500);
@@ -208,6 +207,11 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     return true;
   };
 
+  // The room's reflections. An empty room first: preparing its shaders is the longest single wait of the first opening (about
+  // 350 ms, 29 Dec 2026), so it is taken in two turns and the loader draws in between.
+  pmrem.fromScene(new THREE.Scene(), 0).dispose();
+  if (await left()) return null;
+  s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   if (await left()) return null;
   const outside = buildOutside(kit, o.intro);
   if (await left()) return null;
