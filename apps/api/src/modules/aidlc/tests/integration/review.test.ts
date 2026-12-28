@@ -72,6 +72,16 @@ describe("check QA's result (PRD 11.1)", () => {
     expect(await results()).toEqual({ missed: 1, labelled: 1 });
   });
 
+  it("a check does not move the run: when it last moved stays, so an old run does not come back as the latest one", async () => {
+    const id = await place(1, verified);
+    const moved = new Date(T - 40 * 86_400_000);
+    await db.update(aidlcRuns).set({ updatedAt: moved }).where(eq(aidlcRuns.id, id));
+    expect((await check("owen", id, { label: "confirmed", blind: true, verdictSeq: await verdictSeq(id) })).status).toBe(200);
+    const [row] = await db.select({ at: aidlcRuns.updatedAt, seq: aidlcRuns.seq }).from(aidlcRuns).where(eq(aidlcRuns.id, id));
+    expect(row!.at).toEqual(moved);
+    expect(row!.seq).toBe((await db.select().from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).length);
+  });
+
   it("a check made after reading QA's result is kept but not counted; taking it back removes the counted one", async () => {
     const id = await place(1, verified);
     const seq = await verdictSeq(id);
