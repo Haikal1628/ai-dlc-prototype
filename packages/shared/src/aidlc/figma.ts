@@ -36,8 +36,23 @@ export const DESIGN_PICTURES_MAX = DESIGN_THEMES.length * (1 + DESIGN_LIMITS.scr
 /** Whether a project keeps its design in Figma (PRD 1.27, Alvien, 28 Dec 2026). Not asked yet is no "on": no call, no cost. */
 export const FIGMA_CHOICES = ["on", "off", "unasked"] as const;
 export type FigmaChoice = (typeof FIGMA_CHOICES)[number];
-export const DESIGN_JOB_STATES = ["pending", "running", "failed", "done"] as const;
+/** `skipped`: the merge changed no screen, so nothing was drawn. */
+export const DESIGN_JOB_STATES = ["pending", "running", "failed", "done", "skipped"] as const;
 export type DesignJobState = (typeof DESIGN_JOB_STATES)[number];
+/**
+ * What a design follows. `app`: an app that is built already, recorded as people use it, so a colour that is too faint
+ * stays as it is and the note on it is about the app. `design`: drawn before the code, which will follow it, so the design
+ * itself has to reach the contrast.
+ */
+export const DESIGN_BASES = ["app", "design"] as const;
+export type DesignBasis = (typeof DESIGN_BASES)[number];
+/** The agent calls of one design, in order. `screens`: which screens a merge changed; `version`: the file kept as it was. */
+export const DESIGN_STEPS = ["screens", "file", "version", "draw", "check", "repair", "recheck", "pictures"] as const;
+export type DesignStep = (typeof DESIGN_STEPS)[number];
+/** What one call cost; `costLowerBound`: it was cut before it said so. */
+export interface DesignCall { step: DesignStep; cost: number; ms: number; costLowerBound: boolean }
+/** The name of the file's version kept before version `v` is drawn, for whoever has to put the file back. */
+export const keptVersionName = (v: string): string => `Before v${v}`;
 export const figmaUrl = (fileKey: string): string => `https://www.figma.com/design/${fileKey}`;
 
 /** "cart/stale": a screen's state, light and dark together. */

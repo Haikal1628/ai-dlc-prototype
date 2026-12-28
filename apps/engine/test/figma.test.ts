@@ -87,7 +87,7 @@ function job(over: Partial<FigmaJob> = {}): FigmaJob {
   rmSync(base, { recursive: true, force: true });
   mkdirSync(path.join(base, "work"), { recursive: true });
   const download: Download = async () => new Response(new Uint8Array(png()));
-  return { runner: fake("").runner, download, dir: path.join(base, "work"), runDir: RUN_DIR, outDir: path.join(base, "pictures"), project: "Tasks app", file: { key: KEY }, screens: SCREENS, brief: "Show the tasks.", ...over };
+  return { runner: fake("").runner, download, dir: path.join(base, "work"), runDir: RUN_DIR, outDir: path.join(base, "pictures"), project: "Tasks app", file: { key: KEY }, screens: SCREENS, brief: "Show the tasks.", basis: "design", ...over };
 }
 const drawn = (uses: Use[] = [write()], end: Line = {}) => log(uses, { structured_output: answer(), ...end });
 
@@ -130,6 +130,13 @@ describe("the Figma call's options", () => {
     expect(opt(none.calls[0]!.args, "--allowedTools")).toBe(`ToolSearch,${f("create_new_file")}`);
     expect(opt(none.calls[1]!.args, "-p")).toContain(KEY);
     expect(none.calls.slice(1).map((c) => c.args.join(" ")).join(" ")).not.toMatch(/create_new_file|team::/);
+  });
+  test("says what each call cost as it ends, and names the version it keeps after the design that follows", async () => {
+    const told: string[] = [], x = fake(drawn(), undefined, 0, [log([reading(lowReadings())]), "cut"]);
+    const r = await drawDesign(job({ runner: x.runner, version: { now: "1.0.1", before: "1.0.0" }, onCall: async (c) => { told.push(`${c.step} ${c.cost}`); } }));
+    expect(told).toEqual(["version 0", "draw 0.5", "check 0.5", "repair 0", "recheck 0"]);
+    expect(r).toMatchObject({ ok: false, reason: "log", cost: 1, steps: [{}, { step: "draw", cost: 0.5, ms: 1000, costLowerBound: false }, {}, {}, { step: "recheck", costLowerBound: true, ms: 5 }] });
+    expect(opt(x.calls[0]!.args, "-p")).toContain('title "Before v1.0.1"');
   });
   test("nothing is drawn in a file whose version could not be kept", async () => {
     for (const uses of [[], [version({ error: true })]]) {
@@ -472,8 +479,8 @@ describe("the UI/UX Designer's rules and skills", () => {
   });
   test("a later design goes on a page of its own, on the design system the file has", async () => {
     const said = async (version?: FigmaJob["version"]) => { const x = fake(drawn()); await drawDesign(job({ runner: x.runner, ...(version ? { version } : {}) })); return opt(x.calls[1]!.args, "-p")!; };
-    expect(await said({ now: "1.0.1", before: "1.0.0" })).toMatch(/new page of the file named "v1\.0\.1"\. The file already holds v1\.0\.0\..*leave every earlier page as it is/);
-    expect(await said({ now: "1.0.0", before: null })).toMatch(/named "v1\.0\.0"\.\n/);
+    expect(await said({ now: "1.0.1", before: "1.0.0" })).toMatch(/new page of the file named "v1\.0\.1"; .* The file already holds v1\.0\.0\..*leave every earlier page as it is/);
+    expect(await said({ now: "1.0.0", before: null })).toMatch(/named "v1\.0\.0"; [^.]+\.\n/);
     expect(await said()).not.toMatch(/new page/);
   });
   test("the same words as for design.md, below the project's own look, and with no tool more", async () => {
@@ -637,6 +644,23 @@ describe("one repair, only of what the engine found", () => {
     const { kinds, r } = await go([low(), low()]);
     expect(kinds().filter((k) => k === "repair")).toHaveLength(1);
     expect(r).toMatchObject({ ok: true, check: { done: true, contrast: [{ ratio: 1.49 }], loose: [{ count: 1 }] } });
+  });
+  test("an app as built: a colour too faint is a note on the app, never repaired; only what is loose is bound, to the same value", async () => {
+    const faint = log([reading(lowReadings().map((x) => ({ ...x, loose: [0] })))], { total_cost_usd: 0 });
+    const noted = await go([faint], undefined, { basis: "app" });
+    expect(noted.kinds()).toEqual(["version", "draw", "check", "pictures"]);
+    expect(noted.r).toMatchObject({ ok: true, check: { contrast: [{ ratio: 1.49 }] } });
+    expect((await go([faint, good])).kinds()).toContain("repair"); // drawn before the code: the design has to reach it
+    const { calls, kinds } = await go([low(), good], undefined, { basis: "app" }), at = kinds().indexOf("repair"), prompt = opt(calls[at]!.args, "-p")!, system = opt(calls[at]!.args, "--append-system-prompt")!;
+    expect(prompt).toContain("Not from a colour variable or a text style: design-system/dark (1: 2:40)");
+    expect(`${prompt} ${system}`).not.toMatch(/contrast|change the variable's value|values and bindings/i);
+    expect(system).toMatch(/nothing may look different.*Never change the value/);
+    const drawing = opt(calls[1]!.args, "-p")!;
+    expect(drawing).toMatch(/records it as it is.*Improve nothing/);
+    expect(drawing).not.toMatch(/4\.5:1|3:1/);
+    const before = opt((await go([good])).calls[1]!.args, "-p")!;
+    expect(before).toMatch(/4\.5:1.*3:1/);
+    expect(before).not.toMatch(/Improve nothing/);
   });
   test("a repair that failed does not cost the design; one that touched another file or used another tool does", async () => {
     const failed = await go([low(), low()], log([write()], { is_error: true, subtype: "error_during_execution" }));

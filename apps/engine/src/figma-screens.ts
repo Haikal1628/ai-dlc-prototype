@@ -39,7 +39,7 @@ const prompt = (j: ScreensJob) => [
   "A change was merged into this project. Which of its screens look different now, or are new?", "",
   "The request:", j.brief.slice(0, 6_000), "", "The files the change touched:", listed(j.files), "",
   ...(j.known.length ? ["Screens drawn before. When one of them changed, use its id and name as they are:", listed(j.known.map((s) => `- ${s.id}: ${s.name}`)), ""] : []),
-  `A screen is a page or a dialog people see as a whole. Follow a changed component or style to the screens that show it. A screen that only changed behind its look is not one. List at most ${DESIGN_LIMITS.screens}, the most changed first; none when no screen looks different.`,
+  `A screen is a page or a dialog people see as a whole. Follow a changed component or style to the screens that show it. A screen that only changed behind its look is not one. When you are not sure of a screen, list it. List at most ${DESIGN_LIMITS.screens}, the most changed first; none when no screen looks different.`,
   `id: 1 to 40 lower-case letters, digits and dashes, starting with a letter or digit ("order-list"). name: what people call the screen, at most ${NAME_MAX} characters.`,
 ].join("\n");
 
