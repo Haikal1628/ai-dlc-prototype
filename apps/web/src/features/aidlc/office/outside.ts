@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { buildCity } from "./city";
+import type { Shapes } from "./shapes";
 import { buildTower, type Skins } from "./tower";
 
 /**
  * Around the office: the floors above ours are off so the room shows (the intro alone shows them, tower-top.ts); the tower goes on below (tower.ts) and stands in
  * its real neighbourhood (city.ts). Life outside is never about the run: traffic, buses, a few pigeons.
  */
-export interface Kit {
+export interface Kit extends Shapes {
   s: THREE.Scene;
   M: (c: number, o?: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial;
   E: (c: number, i?: number) => THREE.MeshStandardMaterial;
@@ -17,7 +18,7 @@ export interface Kit {
 }
 
 /** `far`: with the houses only the drone sees. */
-export function buildOutside({ s, M, G, dark }: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
+export function buildOutside({ s, M, G, sphere, dark }: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
   const skins = buildTower({ s, dark });
   const city = buildCity({ s, dark }, far);
   // A few pigeons: body, head, beak, a fanned tail and two-part wings that flap and glide.
@@ -37,12 +38,12 @@ export function buildOutside({ s, M, G, dark }: Kit, far = false): { tick: (t: n
   for (let i = 0; i < 4; i++) {
     const g = G(0, 8, 0);
     g.scale.setScalar(1.5);
-    add(g, new THREE.SphereGeometry(0.07, 18, 12), COL.body).scale.set(2.1, 0.82, 0.9);
-    add(g, new THREE.SphereGeometry(0.066, 18, 12), COL.belly, 0.01, -0.018, 0).scale.set(1.6, 0.7, 0.85);
-    add(g, new THREE.SphereGeometry(0.045, 14, 10), COL.neck, 0.1, 0.022, 0);
-    add(g, new THREE.SphereGeometry(0.04, 14, 10), COL.head, 0.14, 0.04, 0);
+    add(g, sphere(0.07, 18, 12), COL.body).scale.set(2.1, 0.82, 0.9);
+    add(g, sphere(0.066, 18, 12), COL.belly, 0.01, -0.018, 0).scale.set(1.6, 0.7, 0.85);
+    add(g, sphere(0.045, 14, 10), COL.neck, 0.1, 0.022, 0);
+    add(g, sphere(0.04, 14, 10), COL.head, 0.14, 0.04, 0);
     add(g, new THREE.ConeGeometry(0.011, 0.04, 8), 0x3a3630, 0.185, 0.035, 0).rotation.z = -Math.PI / 2;
-    for (const sd of [-1, 1]) add(g, new THREE.SphereGeometry(0.0075, 8, 6), 0x14120f, 0.16, 0.05, sd * 0.028);
+    for (const sd of [-1, 1]) add(g, sphere(0.0075, 8, 6), 0x14120f, 0.16, 0.05, sd * 0.028);
     add(g, shapeGeo([[-0.1, 0.025], [-0.22, 0.06], [-0.24, 0], [-0.22, -0.06], [-0.1, -0.025]]), COL.wing, 0, 0.005, 0);
     add(g, shapeGeo([[-0.205, 0.055], [-0.24, 0.0], [-0.205, -0.055], [-0.225, 0]]), COL.tip, 0, 0.007, 0);
     const wings = [-1, 1].map((sd) => {

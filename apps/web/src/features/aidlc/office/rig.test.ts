@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAST, makeRig, pose, type CastKey, type PoseState } from "./rig";
+import { makeShapes } from "./shapes";
 
 const STATES: PoseState[] = ["walk", "stand", "give", "console", "coffeeStand", "foos", "pong", "brew", "reach", "yawn", "shrug", "type", "mouse", "talk", "coffee", "eat", "game", "film", "book", "stretch", "listen", "read", "sit"];
 
@@ -38,7 +39,7 @@ describe("office rig (PRD §12.12.6)", () => {
 
   it("every member of the cast builds and takes every pose", () => {
     for (const k of Object.keys(CAST) as CastKey[]) {
-      const r = makeRig(CAST[k]);
+      const r = makeRig(CAST[k], makeShapes());
       for (const st of STATES) expect(() => r.apply(pose(st, 0.5, 1))).not.toThrow();
       expect(r.g.children.length).toBeGreaterThan(10);
     }

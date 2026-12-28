@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { DUR, EASE } from "@starterkit/ui/motion";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PLACES, type PlaceState } from "../office-idle";
 import { DESKS, GUARD, LIFTS, LOBBY, deskSeat, type Corner } from "../office-layout";
@@ -21,6 +20,7 @@ import { buildOutside, type Kit } from "./outside";
 import { makeGuard, pose } from "./rig";
 import { buildRings, type Drop } from "./rings";
 import { TABLET, buildRoom } from "./room";
+import { makeShapes } from "./shapes";
 import { buildTowerTop, type TowerTop } from "./tower-top";
 
 /**
@@ -150,11 +150,12 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   Object.assign(key.shadow.camera, { left: -19, right: 19, top: 16, bottom: -16, near: 1, far: 60 });
   s.add(key, key.target);
 
+  const shapes = makeShapes();
   const kit: Kit = {
-    s, dark,
+    ...shapes, s, dark,
     M: (c, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0, ...x }),
     E: (c, i = 2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i }),
-    rb: (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001)),
+    rb: (w, h, d, r = 0.05) => shapes.box(w, h, d, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001)),
     put: (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true;
@@ -203,7 +204,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const wall = buildDash(kit);
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
-  kit.put(s, new THREE.SphereGeometry(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
+  kit.put(s, kit.sphere(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
 
   // The guard by the lifts: not an agent, no card (§12.12.7a).
   const guard = makeGuard(kit);

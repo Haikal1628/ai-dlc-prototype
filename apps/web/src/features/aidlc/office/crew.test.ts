@@ -9,11 +9,12 @@ import { PACE } from "../office-walk";
 import { buildCarried, layOf } from "./carried";
 import { createCrew, type Say } from "./crew";
 import type { Kit } from "./outside";
+import { makeShapes } from "./shapes";
 
 /** The people of the 3D office run without a screen: real rigs, real chairs, real walks, one frame at a time. */
 const s = new THREE.Scene();
 const kit: Kit = {
-  s, dark: false,
+  ...makeShapes(), s, dark: false,
   M: (c) => new THREE.MeshStandardMaterial({ color: c }), E: (c) => new THREE.MeshStandardMaterial({ color: c }),
   rb: (w, h, d) => new THREE.BoxGeometry(w, h, d),
   put: (p, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.set(rx, ry, rz); p.add(k); return k; },

@@ -75,6 +75,20 @@ describe("the office is made a part at a time, so the loader over it keeps movin
   });
 });
 
+describe("a shape is made once and worn by everything of its size", () => {
+  it("no rounded box or sphere of the office was made twice", async () => {
+    await open({ intro: true }); await settled();
+    const made = new Map<string, Set<unknown>>();
+    (card.scene as Scene).traverse((x) => {
+      if (!(x instanceof Mesh) || !/^(RoundedBox|Sphere)Geometry$/.test(x.geometry.type)) return;
+      const size = `${x.geometry.type} ${JSON.stringify(x.geometry.parameters)}`;
+      made.set(size, (made.get(size) ?? new Set()).add(x.geometry));
+    });
+    expect(made.size).toBeGreaterThan(200);
+    expect([...made].filter(([, g]) => g.size > 1).map(([size]) => size)).toEqual([]);
+  });
+});
+
 describe("words to read are drawn sharp (§12.12.7a)", () => {
   it("at a desk and at the wall screen, never fewer pixels than the page has, whatever the quality; back in the room, as chosen", async () => {
     const { office: o } = await open({ quality: "low" });

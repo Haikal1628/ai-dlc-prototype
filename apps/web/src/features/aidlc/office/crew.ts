@@ -87,7 +87,7 @@ function standAt(w: Worker, at: FolderAt): Spot {
 export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEvents = {}) {
   const people = new Map<OfficeWho, Body>();
   OFFICE_WHO.forEach((w, i) => {
-    const rig = makeRig(CAST[CAST_OF[w]]);
+    const rig = makeRig(CAST[CAST_OF[w]], k);
     rig.g.visible = false;
     k.s.add(rig.g);
     // At a desk the chair rolls back and aside, out of the way; the table's chairs stand too close together for that.

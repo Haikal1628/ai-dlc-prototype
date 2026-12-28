@@ -44,7 +44,7 @@ export interface Room {
 }
 
 export function buildRoom(k: Kit): Room {
-  const { s, M, E, rb, put, G, dark } = k;
+  const { s, M, E, rb, sphere, put, G, dark } = k;
   const P = { desk: 0xf4efe8, metal: 0x4a4d57, wood: 0xc8763a, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
   const zb = FLOOR.back - 0.15;
   const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, dark ? i * 2.2 : i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
@@ -116,7 +116,7 @@ export function buildRoom(k: Kit): Room {
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 2 / 5;
       put(g, rb(0.34, 0.04, 0.06, 0.02), metal, Math.cos(a) * 0.17, 0.08, Math.sin(a) * 0.17, 0, -a);
-      put(g, new THREE.SphereGeometry(0.04, 8, 6), M(0x222222), Math.cos(a) * 0.33, 0.04, Math.sin(a) * 0.33);
+      put(g, sphere(0.04, 8, 6), M(0x222222), Math.cos(a) * 0.33, 0.04, Math.sin(a) * 0.33);
     }
     g.userData.seat = m;
     return g;
@@ -192,7 +192,7 @@ export function buildRoom(k: Kit): Room {
   lamp(C[0], 2.4, C[1], 0xffd090, 3, 5);
   put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.1, 6), M(0x222222), C[0], 3.9, C[1]);
   put(s, new THREE.ConeGeometry(0.45, 0.3, 32, 1, true), M(0x2a2a30, { side: THREE.DoubleSide }), C[0], 3.25, C[1]);
-  put(s, new THREE.SphereGeometry(0.1, 12, 8), E(0xffe0a0, 3), C[0], 3.15, C[1]);
+  put(s, sphere(0.1, 12, 8), E(0xffe0a0, 3), C[0], 3.15, C[1]);
   const tableChair = new Map<OfficeWho, THREE.Group>();
   for (const w of OFFICE_WHO) {
     const a = TABLE_ANGLE[w], x = C[0] + Math.cos(a) * TABLE.seat, z = C[1] + Math.sin(a) * TABLE.seat;
@@ -208,7 +208,7 @@ export function buildRoom(k: Kit): Room {
     put(g, rb(0.8, 2.0, 0.8, 0.04), M(0x2a2c34, { roughness: 0.4, metalness: 0.3 }), 0, 1.0, 0);
     for (let i = 0; i < 6; i++) {
       put(g, rb(0.7, 0.22, 0.02, 0.01), M(0x3a3d48), 0, 0.35 + i * 0.28, 0.41);
-      for (let j = 0; j < 3; j++) put(g, new THREE.SphereGeometry(0.025, 8, 6), E([0x5fe08a, 0x5fe08a, 0xffd36b][(i + j) % 3]!, 3), -0.25 + j * 0.06, 0.35 + i * 0.28, 0.43);
+      for (let j = 0; j < 3; j++) put(g, sphere(0.025, 8, 6), E([0x5fe08a, 0x5fe08a, 0xffd36b][(i + j) % 3]!, 3), -0.25 + j * 0.06, 0.35 + i * 0.28, 0.43);
     }
     const mt = M(0x3a3d48, { roughness: 0.4, metalness: 0.4 });
     put(g, rb(0.66, 0.035, 0.36, 0.01), mt, 0, 1.05, 0.58);
@@ -221,7 +221,7 @@ export function buildRoom(k: Kit): Room {
     sc.position.set(0, 0.2, 0.014); lid.add(sc);
   }
   const ciLamp = E(0x3a3d46, 0);
-  put(s, new THREE.SphereGeometry(0.09, 16, 12), ciLamp, RACK.x, 2.16, RACK.z + 0.25);
+  put(s, sphere(0.09, 16, 12), ciLamp, RACK.x, 2.16, RACK.z + 0.25);
 
   // The QA glass room, right back, closed on the east: its one way in is the gap at the front left.
   {

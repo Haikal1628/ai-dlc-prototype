@@ -17,7 +17,8 @@ export interface Cooler {
   show(f: SpillFrame | null, since: number, t: number): void;
 }
 
-export function buildCooler({ s, dark, M, E, rb, put, G }: Kit): Cooler {
+export function buildCooler(k: Kit): Cooler {
+  const { s, dark, M, E, rb, sphere, put, G } = k;
   const { x, z, ry } = CORNERS.water, cyl = (a: number, b: number, h: number, n: number) => new THREE.CylinderGeometry(a, b, h, n);
   // It tips over its west edge: the group turns there, the dispenser stands 0.22 m beside it.
   const root = G(x - 0.22, 0, z, ry), g = G(-0.22, 0, 0, 0, root);
@@ -28,7 +29,7 @@ export function buildCooler({ s, dark, M, E, rb, put, G }: Kit): Cooler {
   for (const [tx, c, l] of [[-0.075, 0x3d8de0, 0x4cc9ff], [0.075, 0xe0453a, 0xff6a3a]] as const) {
     put(g, rb(0.06, 0.05, 0.06, 0.02), M(c, { roughness: 0.35 }), tx, 0.88, -0.235);
     put(g, cyl(0.012, 0.01, 0.05, 12), steel, tx, 0.84, -0.245);
-    put(g, new THREE.SphereGeometry(0.008, 10, 8), E(l, 3), tx * 1.6, 0.93, -0.24);
+    put(g, sphere(0.008, 10, 8), E(l, 3), tx * 1.6, 0.93, -0.24);
   }
   put(g, rb(0.26, 0.02, 0.08, 0.008), steel, 0, 0.7, -0.22);
   put(g, cyl(0.15, 0.16, 0.05, 32), shell, 0, 1.0, 0);
@@ -47,7 +48,7 @@ export function buildCooler({ s, dark, M, E, rb, put, G }: Kit): Cooler {
       o.scale.set(a, b, 1); o.castShadow = false;
     });
   const rnd = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
-  const drops = Array.from({ length: 10 }, (_, i) => ({ m: put(s, new THREE.SphereGeometry(0.03, 8, 6), pool, 0, 0, 0), life: 0.6 + rnd(i + 1) * 1.2, side: (rnd(i + 11) - 0.5) * 0.9, rise: 1.6 + rnd(i + 21) * 1.4 }));
+  const drops = Array.from({ length: 10 }, (_, i) => ({ m: put(s, sphere(0.03, 8, 6), pool, 0, 0, 0), life: 0.6 + rnd(i + 1) * 1.2, side: (rnd(i + 11) - 0.5) * 0.9, rise: 1.6 + rnd(i + 21) * 1.4 }));
 
   const sign = G(WET_SIGN.x, 0, WET_SIGN.z, WET_SIGN.ry), yellow = M(0xf6c31c, { roughness: 0.5 });
   for (const sd of [-1, 1]) put(sign, rb(0.36, 0.62, 0.02, 0.03), yellow, 0, 0.3, sd * 0.1, sd * 0.32);
@@ -65,7 +66,7 @@ export function buildCooler({ s, dark, M, E, rb, put, G }: Kit): Cooler {
     put(sign, new THREE.PlaneGeometry(0.3, 0.5), new THREE.MeshBasicMaterial({ map }), 0, 0.32, 0.124, -0.32).castShadow = false;
   }
 
-  const rig = makeRig(CAST.ob), mop = G(), bucket = G();
+  const rig = makeRig(CAST.ob, k), mop = G(), bucket = G();
   s.add(rig.g);
   put(mop, cyl(0.018, 0.018, 1.35, 10), M(0x8a6a44, { roughness: 0.6 }), 0, -0.35, 0);
   put(mop, rb(0.36, 0.05, 0.12, 0.02), M(0x3d7fd0, { roughness: 0.9 }), 0, -1.02, 0);

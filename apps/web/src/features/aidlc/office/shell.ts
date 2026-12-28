@@ -43,7 +43,7 @@ const arc = (from: number, to: number, n: number): P2[] => Array.from({ length: 
   return [FLOOR.cx + Math.cos(a) * GLASS_R, FLOOR.cz + Math.sin(a) * GLASS_R] as const;
 });
 
-export function buildShell({ s, M, E, rb, put, dark }: Kit): Shell {
+export function buildShell({ s, M, E, rb, sphere, put, dark }: Kit): Shell {
   const both = { side: THREE.DoubleSide } as const;
   const wall = M(0xeee6da, { roughness: 0.95 }), frame = M(0x3a3c44, { roughness: 0.5 });
   const zb = FLOOR.back - 0.15, west = FLOOR.cx, east = FLOOR.x1 - 0.12, H = WALL_H, mid = H / 2 - 0.05;
@@ -92,7 +92,7 @@ export function buildShell({ s, M, E, rb, put, dark }: Kit): Shell {
     const leaf = M(dark ? 0x7a808a : 0xc5cad1, { roughness: 0.3, metalness: 0.6 });
     const leaves = [-1, 1].map((sd) => put(s, rb(0.5, DOOR_H - 0.02, 0.04, 0.01), leaf, x + sd * 0.25, DOOR_H / 2, dz - 0.06));
     const lamp = E(0x4a4c54, 0);
-    put(s, new THREE.SphereGeometry(0.045, 12, 8), lamp, x, DOOR_H + 0.3, dz + 0.04);
+    put(s, sphere(0.045, 12, 8), lamp, x, DOOR_H + 0.3, dz + 0.04);
     return { x, leaves, lamp };
   });
   const between = (LIFTS[0] + LIFTS[1]) / 2;

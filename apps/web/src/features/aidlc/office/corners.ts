@@ -22,7 +22,7 @@ export interface Small {
 }
 
 export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
-  const { s, M, E, rb, put, G, dark } = k;
+  const { s, M, E, rb, sphere, put, G, dark } = k;
   const cyl = (a: number, b: number, h: number, n = 16) => new THREE.CylinderGeometry(a, b, h, n);
   const wood = M(0xc8763a, { roughness: 0.5 }), ink = M(0x2a2b30, { roughness: 0.4 }), steel = M(0xc9ccd4, { metalness: 0.6, roughness: 0.3 });
 
@@ -51,7 +51,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
   };
 
   let stick: THREE.Group, foosBall: THREE.Mesh, cup: THREE.Mesh;
-  const bars: THREE.Group[] = [], rest = G(), ball = put(s, new THREE.SphereGeometry(0.024, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0, 1, 0);
+  const bars: THREE.Group[] = [], rest = G(), ball = put(s, sphere(0.024, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0, 1, 0);
   ball.visible = false;
 
   // Upright arcade cabinet: stepped side panels with a trim along their edges, marquee, speaker grille, leaning screen,
@@ -91,7 +91,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(cp, cyl(0.035, 0.035, 0.01), blk, -0.22, 0.03, 0.01);
     stick = G(-0.22, 0.03, 0.01, 0, cp);
     put(stick, cyl(0.008, 0.008, 0.08, 8), steel, 0, 0.04, 0);
-    put(stick, new THREE.SphereGeometry(0.03, 16, 12), M(0xe23b3b, { roughness: 0.25 }), 0, 0.085, 0);
+    put(stick, sphere(0.03, 16, 12), M(0xe23b3b, { roughness: 0.25 }), 0, 0.085, 0);
     ([[0, -0.04, 0xffd24a], [0.075, -0.05, 0x5fe08a], [0.15, -0.04, 0x5fb8ff], [0, 0.035, 0xff5d8f], [0.075, 0.025, 0xffffff], [0.15, 0.035, 0xff9a30]] as const).forEach(([bx, bz, c]) => {
       put(cp, cyl(0.026, 0.026, 0.012), blk, bx + 0.02, 0.028, bz);
       put(cp, cyl(0.02, 0.022, 0.018), M(c, { roughness: 0.3 }), bx + 0.02, 0.038, bz);
@@ -132,7 +132,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
       put(g, rb(0.05, 0.2, W + 0.08, 0.012), oak, sx * (L / 2 + 0.02), FY + 0.05, 0);
       put(g, rb(0.012, 0.08, 0.2, 0.004), M(0x0b0c10), sx * (L / 2 - 0.004), FY + 0.03, 0);
       put(g, cyl(0.004, 0.004, 0.3, 6), rod, sx * (L / 2 + 0.02), FY + 0.17, 0, Math.PI / 2);
-      for (let i = 0; i < 10; i++) put(g, new THREE.SphereGeometry(0.011, 10, 8), i < 3 ? (sx < 0 ? team.r : team.b) : bead, sx * (L / 2 + 0.02), FY + 0.17, -0.12 + i * 0.024 + (i >= 3 ? 0.03 : 0));
+      for (let i = 0; i < 10; i++) put(g, sphere(0.011, 10, 8), i < 3 ? (sx < 0 ? team.r : team.b) : bead, sx * (L / 2 + 0.02), FY + 0.17, -0.12 + i * 0.024 + (i >= 3 ? 0.03 : 0));
       for (const sz of [-1, 1]) put(g, rb(0.06, 0.03, 0.06, 0.008), oak, sx * (L / 2 - 0.03), FY + 0.005, sz * (W / 2 - 0.03), 0, Math.PI / 4);
     }
     ([["b", 1], ["b", 2], ["r", 3], ["b", 5], ["r", 5], ["b", 3], ["r", 2], ["r", 1]] as const).forEach(([t, n], i) => {
@@ -145,11 +145,11 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
       for (let m = 0; m < n; m++) {
         const man = G(0, 0, n === 1 ? 0 : -(W - 0.16) / 2 + (m * (W - 0.16)) / (n - 1), 0, bar);
         put(man, rb(0.03, 0.07, 0.045, 0.01), team[t], 0, -0.01, 0);
-        put(man, new THREE.SphereGeometry(0.019, 12, 10), skin, 0, 0.045, 0);
+        put(man, sphere(0.019, 12, 10), skin, 0, 0.045, 0);
         put(man, rb(0.024, 0.06, 0.03, 0.008), boot, 0, -0.065, 0);
       }
     });
-    foosBall = put(g, new THREE.SphereGeometry(0.017, 14, 10), M(0xffffff, { roughness: 0.3 }), 0.04, FY + 0.012, 0.05);
+    foosBall = put(g, sphere(0.017, 14, 10), M(0xffffff, { roughness: 0.3 }), 0.04, FY + 0.012, 0.05);
     for (const lx of [-0.56, 0.56]) for (const lz of [-0.28, 0.28]) {
       put(g, rb(0.08, FY - 0.07, 0.08, 0.012), oak, lx, (FY - 0.07) / 2 + 0.03, lz);
       put(g, cyl(0.035, 0.04, 0.03, 14), rubber, lx, 0.015, lz);
@@ -173,7 +173,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(s, rb(0.42, 0.52, 0.38, 0.04), ink, 14.3, 1.23, -4.7);
     put(s, rb(0.3, 0.12, 0.05, 0.02), grey, 14.3, 1.3, -4.49);
     put(s, rb(0.26, 0.02, 0.14, 0.008), grey, 14.3, 0.98, -4.54);
-    put(s, new THREE.SphereGeometry(0.025, 10, 8), E(0xff6a3a, 3), 14.46, 1.4, -4.51);
+    put(s, sphere(0.025, 10, 8), E(0xff6a3a, 3), 14.46, 1.4, -4.51);
     cup = put(s, cyl(0.045, 0.04, 0.1, 18), M(0xf4f1ec, { roughness: 0.5 }), 14.3, 1.04, -4.54);
     put(s, rb(1.3, 0.04, 0.26, 0.01), wood, 13.45, 1.72, -4.86);
     [0xf4f1ec, 0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a, 0xf4f1ec].forEach((c, i) => mug(s, 12.95 + i * 0.2, 1.74, -4.86, c));
@@ -208,7 +208,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
       const bat = makeBat(k, BATS[i]!, rest);
       bat.position.set(bx, 0.775, bz); bat.rotation.set(-Math.PI / 2, 0, ry);
     });
-    put(rest, new THREE.SphereGeometry(0.022, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0.1, 0.79, 0.35);
+    put(rest, sphere(0.022, 12, 8), M(0xff8a3a, { roughness: 0.4 }), 0.1, 0.79, 0.35);
   }
 
   // The reading nook: a low bookshelf along the curved front, an armchair turned to the room, a floor lamp.
@@ -240,7 +240,7 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(l, cyl(0.16, 0.18, 0.03, 24), ink, 0, 0.015, 0);
     put(l, cyl(0.014, 0.014, 1.5, 8), ink, 0, 0.77, 0);
     put(l, new THREE.CylinderGeometry(0.13, 0.2, 0.24, 24, 1, true), dark ? E(0xffe2b0, 1.2) : M(0xf4efe2, { side: THREE.DoubleSide }), 0, 1.55, 0);
-    put(l, new THREE.SphereGeometry(0.05, 10, 8), E(0xffe0a0, 2), 0, 1.5, 0);
+    put(l, sphere(0.05, 10, 8), E(0xffe0a0, 2), 0, 1.5, 0);
   }
 
   /** The ball across the net and back, once a RALLY: down to the far half, up again to the other bat (the mockup's arc). */

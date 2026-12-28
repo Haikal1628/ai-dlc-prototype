@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Kit } from "./outside";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import type { Shapes } from "./shapes";
 
 /**
  * The office's people (PRD §12.12.6, the approved v2 mockup's rig.js): smooth low-poly figures without seams, each limb one
@@ -35,7 +35,6 @@ export const CAST: Record<CastKey, Look> = {
 };
 
 const F = (c: number, ex: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...ex });
-const rbx = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
 const cylG = (a: number, b: number, h: number) => new THREE.CylinderGeometry(a, b, h, 32);
 const shade = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
 class Seg extends THREE.Curve<THREE.Vector3> {
@@ -57,7 +56,7 @@ function tubeGeo(pts: V3[], r0: number, r1: number, a: number, b: number) {
 
 export interface Rig { g: THREE.Group; head: THREE.Group; neck: THREE.Object3D; apply(J: Joints): void; hand: THREE.Group; handL: THREE.Group }
 
-export function makeRig(o: Look): Rig {
+export function makeRig(o: Look, { box, sphere }: Shapes): Rig {
   const g = new THREE.Group(), body = new THREE.Group();
   g.add(body);
   const mesh = (p: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
@@ -74,61 +73,61 @@ export function makeRig(o: Look): Rig {
   const dark = F(shade(o.shirt, 0.82));
   if (o.collar === "shirt" || o.collar === "polo") {
     mesh(body, cylG(0.098, 0.11, 0.06), shirt, 0, 0.8, 0);
-    for (const s of SIDES) { const c = mesh(body, rbx(0.12, 0.07, 0.018, 0.008), shirt, s * 0.055, 0.765, -0.095); c.rotation.set(-0.55, s * 0.35, s * 0.65); }
+    for (const s of SIDES) { const c = mesh(body, box(0.12, 0.07, 0.018, 0.008), shirt, s * 0.055, 0.765, -0.095); c.rotation.set(-0.55, s * 0.35, s * 0.65); }
     const pl = o.collar === "polo" ? 0.16 : 0.62;
-    mesh(body, rbx(0.035, pl, 0.012, 0.005), dark, 0, 0.75 - pl / 2, -0.188);
-    for (let i = 0; i < (o.collar === "polo" ? 2 : 5); i++) mesh(body, new THREE.SphereGeometry(0.011, 10, 8), F(0xf8f6f0), 0, 0.71 - i * 0.12, -0.196);
+    mesh(body, box(0.035, pl, 0.012, 0.005), dark, 0, 0.75 - pl / 2, -0.188);
+    for (let i = 0; i < (o.collar === "polo" ? 2 : 5); i++) mesh(body, sphere(0.011, 10, 8), F(0xf8f6f0), 0, 0.71 - i * 0.12, -0.196);
   }
   if (o.collar === "crew") mesh(body, new THREE.TorusGeometry(0.095, 0.022, 10, 32), o.knit ? dark : shirt, 0, 0.79, -0.005, 1, 1, 0.9).rotation.x = Math.PI / 2;
   if (o.knit) for (const y of [0.09, 0.13]) mesh(body, cylG(0.262, 0.262, 0.025), dark, 0, y, 0, 1, 1, 0.71);
-  if (o.belt) { mesh(body, cylG(0.249, 0.249, 0.045), F(o.belt), 0, 0.09, 0, 1, 1, 0.75); mesh(body, rbx(0.06, 0.04, 0.014, 0.004), F(0xc9c2b0, { metalness: 0.6, roughness: 0.3 }), 0, 0.09, -0.19); }
+  if (o.belt) { mesh(body, cylG(0.249, 0.249, 0.045), F(o.belt), 0, 0.09, 0, 1, 1, 0.75); mesh(body, box(0.06, 0.04, 0.014, 0.004), F(0xc9c2b0, { metalness: 0.6, roughness: 0.3 }), 0, 0.09, -0.19); }
   if (o.badge) {
-    mesh(body, rbx(0.085, 0.115, 0.012, 0.005), F(0xffffff), -0.13, 0.5, -0.2);
-    mesh(body, rbx(0.06, 0.02, 0.013, 0.004), F(0x5b4cf0), -0.13, 0.53, -0.207);
+    mesh(body, box(0.085, 0.115, 0.012, 0.005), F(0xffffff), -0.13, 0.5, -0.2);
+    mesh(body, box(0.06, 0.02, 0.013, 0.004), F(0x5b4cf0), -0.13, 0.53, -0.207);
     mesh(body, new THREE.TorusGeometry(0.11, 0.004, 6, 24, Math.PI * 0.9), F(0x2a2c34), -0.06, 0.66, -0.15).rotation.set(0.2, 0, Math.PI * 1.25);
   }
   if (o.jacket) {
     const jm = F(o.jacket);
     jm.side = THREE.FrontSide;
     lathe([[0, 0], [0.272, 0], [0.282, 0.12], [0.272, 0.3], [0.287, 0.48], [0.305, 0.6], [0.255, 0.7], [0.12, 0.76], [0, 0.77]], jm, 0.05, 0.73);
-    mesh(body, rbx(0.1, 0.62, 0.02, 0.01), shirt, 0, 0.44, -0.2);
-    if (!o.knitJ) for (const s of SIDES) { const l = mesh(body, rbx(0.07, 0.26, 0.02, 0.008), jm, s * 0.1, 0.62, -0.215); l.rotation.set(0.05, 0, s * 0.35); }
-    else for (let i = 0; i < 4; i++) mesh(body, new THREE.SphereGeometry(0.012, 10, 8), F(0xf8f6f0), -0.085, 0.58 - i * 0.12, -0.215);
+    mesh(body, box(0.1, 0.62, 0.02, 0.01), shirt, 0, 0.44, -0.2);
+    if (!o.knitJ) for (const s of SIDES) { const l = mesh(body, box(0.07, 0.26, 0.02, 0.008), jm, s * 0.1, 0.62, -0.215); l.rotation.set(0.05, 0, s * 0.35); }
+    else for (let i = 0; i < 4; i++) mesh(body, sphere(0.012, 10, 8), F(0xf8f6f0), -0.085, 0.58 - i * 0.12, -0.215);
   }
   const head = new THREE.Group();
   head.position.set(0, 1.09, 0); head.scale.setScalar(1.26); body.add(head);
-  mesh(head, new THREE.SphereGeometry(0.21, 36, 26), skin, 0, 0, 0, 0.95, 1.12, 1);
-  mesh(head, new THREE.SphereGeometry(0.035, 16, 12), skin, 0, -0.02, -0.21, 1, 1.3, 1);
-  for (const s of SIDES) mesh(head, new THREE.SphereGeometry(0.05, 16, 12), skin, s * 0.205, -0.01, 0, 0.5, 1, 0.8);
+  mesh(head, sphere(0.21, 36, 26), skin, 0, 0, 0, 0.95, 1.12, 1);
+  mesh(head, sphere(0.035, 16, 12), skin, 0, -0.02, -0.21, 1, 1.3, 1);
+  for (const s of SIDES) mesh(head, sphere(0.05, 16, 12), skin, s * 0.205, -0.01, 0, 0.5, 1, 0.8);
   const lids: THREE.Mesh[] = [], eyes: THREE.Mesh[] = [], glints: THREE.Mesh[] = [], brows: [THREE.Mesh, Side][] = [];
   for (const s of SIDES) {
-    mesh(head, new THREE.SphereGeometry(0.03, 16, 12), F(0xf6f3ee, { roughness: 0.35 }), s * 0.075, 0.03, -0.186, 1, 1, 0.55);
-    eyes.push(mesh(head, new THREE.SphereGeometry(0.022, 16, 12), F(0x1d1a1a, { roughness: 0.25 }), s * 0.075, 0.03, -0.198));
-    glints.push(mesh(head, new THREE.SphereGeometry(0.0055, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), s * 0.075 + 0.007, 0.038, -0.218));
-    lids.push(mesh(head, new THREE.SphereGeometry(0.03, 16, 12), skin, s * 0.075, 0.035, -0.19, 1, 0.01, 1));
-    const b = mesh(head, rbx(0.08, 0.018, 0.02, 0.008), hair, s * 0.075, 0.09, -0.2);
+    mesh(head, sphere(0.03, 16, 12), F(0xf6f3ee, { roughness: 0.35 }), s * 0.075, 0.03, -0.186, 1, 1, 0.55);
+    eyes.push(mesh(head, sphere(0.022, 16, 12), F(0x1d1a1a, { roughness: 0.25 }), s * 0.075, 0.03, -0.198));
+    glints.push(mesh(head, sphere(0.0055, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), s * 0.075 + 0.007, 0.038, -0.218));
+    lids.push(mesh(head, sphere(0.03, 16, 12), skin, s * 0.075, 0.035, -0.19, 1, 0.01, 1));
+    const b = mesh(head, box(0.08, 0.018, 0.02, 0.008), hair, s * 0.075, 0.09, -0.2);
     b.rotation.z = s * -0.12;
     brows.push([b, s]);
   }
   const lip = mesh(head, new THREE.TorusGeometry(0.032, 0.0052, 10, 28, Math.PI * 0.62), F(0xa8574a, { roughness: 0.5 }), 0, -0.088, -0.208);
   lip.rotation.set(0.18, 0, Math.PI + Math.PI * 0.19);
-  const mouth = mesh(head, new THREE.SphereGeometry(0.03, 24, 16), F(0x5a2420, { roughness: 0.6 }), 0, -0.112, -0.2, 1.0, 0.18, 0.5);
-  if (o.style === "quiff") { mesh(head, new THREE.SphereGeometry(0.22, 32, 24), hair, 0, 0.09, 0.03, 1, 0.75, 1.05); mesh(head, new THREE.SphereGeometry(0.12, 24, 18), hair, 0, 0.23, -0.1, 1.3, 0.8, 1); }
-  else if (o.style === "bun") { mesh(head, new THREE.SphereGeometry(0.225, 32, 24), hair, 0, 0.07, 0.04, 1.02, 0.8, 1.05); mesh(head, new THREE.SphereGeometry(0.1, 24, 18), hair, 0, 0.22, 0.16); }
-  else if (o.style === "long") { mesh(head, new THREE.SphereGeometry(0.228, 32, 24), hair, 0, 0.05, 0.04, 1.04, 0.85, 1.06); mesh(head, rbx(0.44, 0.42, 0.16, 0.07), hair, 0, -0.17, 0.13); }
-  else if (o.style === "short") mesh(head, new THREE.SphereGeometry(0.222, 32, 24), hair, 0, 0.08, 0.03, 1, 0.72, 1.03);
+  const mouth = mesh(head, sphere(0.03, 24, 16), F(0x5a2420, { roughness: 0.6 }), 0, -0.112, -0.2, 1.0, 0.18, 0.5);
+  if (o.style === "quiff") { mesh(head, sphere(0.22, 32, 24), hair, 0, 0.09, 0.03, 1, 0.75, 1.05); mesh(head, sphere(0.12, 24, 18), hair, 0, 0.23, -0.1, 1.3, 0.8, 1); }
+  else if (o.style === "bun") { mesh(head, sphere(0.225, 32, 24), hair, 0, 0.07, 0.04, 1.02, 0.8, 1.05); mesh(head, sphere(0.1, 24, 18), hair, 0, 0.22, 0.16); }
+  else if (o.style === "long") { mesh(head, sphere(0.228, 32, 24), hair, 0, 0.05, 0.04, 1.04, 0.85, 1.06); mesh(head, box(0.44, 0.42, 0.16, 0.07), hair, 0, -0.17, 0.13); }
+  else if (o.style === "short") mesh(head, sphere(0.222, 32, 24), hair, 0, 0.08, 0.03, 1, 0.72, 1.03);
   else {
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(head, new THREE.SphereGeometry(0.09, 20, 16), hair, Math.cos(a) * 0.15, 0.16 + (i % 2) * 0.04, Math.sin(a) * 0.12 + 0.03); }
-    mesh(head, new THREE.SphereGeometry(0.13, 24, 18), hair, 0, 0.22, 0.03);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(head, sphere(0.09, 20, 16), hair, Math.cos(a) * 0.15, 0.16 + (i % 2) * 0.04, Math.sin(a) * 0.12 + 0.03); }
+    mesh(head, sphere(0.13, 24, 18), hair, 0, 0.22, 0.03);
     // The back of the head, which the table's camera looks at.
-    mesh(head, new THREE.SphereGeometry(0.218, 32, 24), hair, 0, 0.06, 0.045, 1, 0.85, 1.02);
-    for (let i = 0; i < 5; i++) { const a = (0.14 + i * 0.18) * Math.PI; mesh(head, new THREE.SphereGeometry(0.075, 20, 16), hair, Math.cos(a) * 0.17, 0.02 - (i % 2) * 0.03, Math.sin(a) * 0.17 + 0.03); }
+    mesh(head, sphere(0.218, 32, 24), hair, 0, 0.06, 0.045, 1, 0.85, 1.02);
+    for (let i = 0; i < 5; i++) { const a = (0.14 + i * 0.18) * Math.PI; mesh(head, sphere(0.075, 20, 16), hair, Math.cos(a) * 0.17, 0.02 - (i % 2) * 0.03, Math.sin(a) * 0.17 + 0.03); }
   }
   if (o.glasses) {
     const gm = F(o.glasses);
     for (const s of SIDES) mesh(head, new THREE.TorusGeometry(0.058, 0.012, 12, 32), gm, s * 0.08, 0.03, -0.215);
-    mesh(head, rbx(0.05, 0.014, 0.014, 0.005), gm, 0, 0.04, -0.215);
-    for (const s of SIDES) mesh(head, rbx(0.014, 0.014, 0.2, 0.005), gm, s * 0.14, 0.04, -0.12);
+    mesh(head, box(0.05, 0.014, 0.014, 0.005), gm, 0, 0.04, -0.215);
+    for (const s of SIDES) mesh(head, box(0.014, 0.014, 0.2, 0.005), gm, s * 0.14, 0.04, -0.12);
   }
   if (o.phones) {
     mesh(head, new THREE.TorusGeometry(0.235, 0.025, 12, 40, Math.PI), F(o.phones), 0, 0.04, 0.02);
@@ -138,7 +137,7 @@ export function makeRig(o: Look): Rig {
   interface Limb { side: Side; kind: "leg" | "arm"; r0: number; r1: number; a: number; b: number; m: THREE.Mesh; c0: THREE.Mesh | null; c1: THREE.Mesh | null; key?: string }
   const limbs: Limb[] = [];
   const limb = (side: Side, kind: Limb["kind"], mat: THREE.Material, r0: number, r1: number, a = 0, b = 1, caps = true) => {
-    limbs.push({ side, kind, r0, r1, a, b, m: mesh(g, new THREE.BufferGeometry(), mat), c0: caps ? mesh(g, new THREE.SphereGeometry(r0, 24, 16), mat) : null, c1: caps ? mesh(g, new THREE.SphereGeometry(r1, 24, 16), mat) : null });
+    limbs.push({ side, kind, r0, r1, a, b, m: mesh(g, new THREE.BufferGeometry(), mat), c0: caps ? mesh(g, sphere(r0, 24, 16), mat) : null, c1: caps ? mesh(g, sphere(r1, 24, 16), mat) : null });
   };
   const sh: Partial<Record<Side, THREE.Mesh>> = {}, cuff: Partial<Record<Side, THREE.Mesh>> = {}, strap: Partial<Record<Side, THREE.Mesh>> = {};
   const hands = {} as Record<Side, THREE.Group>, shoes = {} as Record<Side, THREE.Mesh>, soles = {} as Record<Side, THREE.Mesh>;
@@ -151,16 +150,16 @@ export function makeRig(o: Look): Rig {
     } else {
       limb(s, "arm", skin, 0.078, 0.062, 0.25, 1);
       limb(s, "arm", shirt, 0.112, 0.098, 0, 0.5, false);
-      sh[s] = mesh(g, new THREE.SphereGeometry(0.112, 24, 16), shirt);
+      sh[s] = mesh(g, sphere(0.112, 24, 16), shirt);
     }
     const hand = new THREE.Group();
     g.add(hand);
-    mesh(hand, new THREE.SphereGeometry(0.062, 24, 16), skin, 0, 0.02, 0, 0.95, 1.25, 0.6);
+    mesh(hand, sphere(0.062, 24, 16), skin, 0, 0.02, 0, 0.95, 1.25, 0.6);
     mesh(hand, new THREE.CapsuleGeometry(0.02, 0.05, 4, 10), skin, -s * 0.055, -0.005, -0.01).rotation.z = s * 0.6;
     hands[s] = hand;
-    shoes[s] = mesh(g, rbx(0.17, 0.1, 0.31, 0.05), shoe);
-    soles[s] = mesh(g, rbx(0.175, 0.035, 0.32, 0.015), F(o.kind === "sneaker" ? 0xffffff : 0x2a1d14));
-    if (o.kind === "loafer") strap[s] = mesh(g, rbx(0.12, 0.02, 0.05, 0.008), F(shade(o.shoes, 0.7)));
+    shoes[s] = mesh(g, box(0.17, 0.1, 0.31, 0.05), shoe);
+    soles[s] = mesh(g, box(0.175, 0.035, 0.32, 0.015), F(o.kind === "sneaker" ? 0xffffff : 0x2a1d14));
+    if (o.kind === "loafer") strap[s] = mesh(g, box(0.12, 0.02, 0.05, 0.008), F(shade(o.shoes, 0.7)));
   }
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
   function apply(J: Joints) {
@@ -371,8 +370,9 @@ export function blendPose(a: Joints, b: Joints, u: number): Joints {
 }
 
 /** The guard: navy uniform, cap with a badge, a radio on the belt (the mockup's `is`). In the scene, not among the cast. */
-export function makeGuard({ s, M, put, rb }: Kit): Rig {
-  const rig = makeRig({ skin: 0x9a6a48, shirt: 0x1f2a44, collar: "shirt", placket: true, long: true, pants: 0x1a2133, shoes: 0x16161a, kind: "loafer", belt: 0x101114, hair: 0x111111, style: "short" });
+export function makeGuard(k: Kit): Rig {
+  const { s, M, put, rb } = k;
+  const rig = makeRig({ skin: 0x9a6a48, shirt: 0x1f2a44, collar: "shirt", placket: true, long: true, pants: 0x1a2133, shoes: 0x16161a, kind: "loafer", belt: 0x101114, hair: 0x111111, style: "short" }, k);
   const navy = M(0x1a2338, { roughness: 0.6 }), brass = M(0xd9b45a, { metalness: 0.6, roughness: 0.35 }), blk = M(0x101114, { roughness: 0.4 });
   put(rig.head, new THREE.CylinderGeometry(0.225, 0.205, 0.11, 28), navy, 0, 0.19, 0.02);
   put(rig.head, new THREE.CylinderGeometry(0.23, 0.23, 0.02, 28), blk, 0, 0.14, 0.02);

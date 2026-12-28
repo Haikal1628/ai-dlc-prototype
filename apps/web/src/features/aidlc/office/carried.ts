@@ -48,7 +48,7 @@ export function layOf(at: Exclude<FolderAt, "archive">): { x: number; y: number;
 interface Thing { g: THREE.Group; key: string; from: THREE.Vector3; ry: number; u: number }
 
 export function buildCarried(k: Kit): Carried {
-  const { s, M, E, rb, put, G } = k;
+  const { s, M, E, rb, sphere, put, G } = k;
   const thing = (): Thing => { const g = G(); g.visible = false; return { g, key: "", from: new THREE.Vector3(), ry: 0, u: 1 }; };
 
   const folder = thing(), cover = M(COVER.planner, { roughness: 0.5 }), stampMat = M(STAMP.ok, { roughness: 0.6 });
@@ -71,7 +71,7 @@ export function buildCarried(k: Kit): Carried {
   for (const x of [-0.24, 0.24]) put(drawer, rb(0.015, 0.2, 0.5, 0.004), steel, x, -0.05, -0.26);
   put(drawer, rb(0.48, 0.015, 0.5, 0.004), steel, 0, -0.15, -0.26);
   const lampOff = new THREE.Color(0x3a3d46), lampOn = new THREE.Color(0x5fe08a), archived = E(0x3a3d46, 0);
-  put(s, new THREE.SphereGeometry(0.05, 16, 12), archived, DRAWER_AT.x, 1.44, CABINETS.z + 0.22);
+  put(s, sphere(0.05, 16, 12), archived, DRAWER_AT.x, 1.44, CABINETS.z + 0.22);
   let out = 0, putting = false;
 
   // A line of light from the table to each desk the work goes to, drawn from the table outward, then gone.
