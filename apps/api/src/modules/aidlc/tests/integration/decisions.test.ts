@@ -171,9 +171,9 @@ describe("decide on a run", () => {
   it("a Superadmin without an AI-DLC role decides nothing and sends no request (fail-closed until the owner rules)", async () => {
     const id = await place(1, atG1);
     const r = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.superadmin, body: { gate: "g1", choice: "approve", reason: "", version: BASELINE } });
-    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to decide."]);
+    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
     const s = await call("POST", `${f.base}/runs`, { token: f.superadmin, body: NEED });
-    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to send a request."]);
+    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 

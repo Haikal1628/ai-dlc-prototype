@@ -14,12 +14,12 @@ import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { DeployKeyBody, DeployKeysDto } from "@starterkit/shared/contracts/aidlc";
 import { decryptSecret, encryptSecret } from "../../kernel/crypto";
 import type { InTx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { isSpaceArchived } from "../spaces";
 import { readSettings } from "./parts-git";
+import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcDeployKeys as k, aidlcRuns as r, deployKeyAad } from "./schema";
 import { APP_ROOT, deployHome, inSpace, liveSlot, manager, namesOf, projectRow, reposRoot } from "./service";
@@ -92,16 +92,16 @@ export async function deployKeys(ctx: Ctx): Promise<DeployKeysDto> {
 export async function setDeployKey(ctx: Ctx, b: DeployKeyBody): Promise<DeployKeysDto> {
   await inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
-    if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can fill in deploy keys.");
+    if (!isAppAdmin(actor.user.roles)) throw refuse("forbidden", "refusal.keyAdmin");
     // The project's row lock: two people never both pass the limit, or write two entries for one change.
     const x = await projectRow(tx, ctx.space!.id, true), at = and(eq(k.projectId, x.id), eq(k.name, b.name));
     const had = (await tx.select({ name: k.name }).from(k).where(at)).length > 0;
     if (b.value === null) {
-      if (!had && inFile(x.id).has(b.name)) throw new ApiError("invalid_state", "This key is in a file on the server, so it can't be removed here. Fill in a value here to use that one instead.");
+      if (!had && inFile(x.id).has(b.name)) throw refuse("invalid_state", "refusal.keyInFile");
       if (!had) return;
       await tx.delete(k).where(at);
     } else {
-      if (!had && (await tx.$count(k, eq(k.projectId, x.id))) >= MAX_KEPT) throw new ApiError("invalid_state", "This project keeps too many deploy keys. Remove the ones that are not used any more first.");
+      if (!had && (await tx.$count(k, eq(k.projectId, x.id))) >= MAX_KEPT) throw refuse("invalid_state", "refusal.keyTooMany");
       const row = { valueEnc: encryptSecret(b.value, deployKeyAad(x.id, b.name)), setBy: actor.user.id, setAt: new Date() };
       await tx.insert(k).values({ spaceId: x.spaceId, projectId: x.id, name: b.name, ...row }).onConflictDoUpdate({ target: [k.projectId, k.name], set: row });
     }

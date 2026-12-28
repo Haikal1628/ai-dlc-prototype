@@ -1,6 +1,6 @@
 import { DrizzleQueryError } from "drizzle-orm";
 import { $ZodError } from "zod/v4/core";
-import { type ErrorCode, ERROR_STATUS } from "@starterkit/shared/contracts/common";
+import { type ErrorCode, type ErrorReason, ERROR_STATUS } from "@starterkit/shared/contracts/common";
 import { maskText } from "@starterkit/shared/log-redact";
 import { log } from "./log";
 
@@ -28,16 +28,17 @@ const COPY: Partial<Record<ErrorCode, string>> = {
 
 /**
  * An error answer: status from ERROR_STATUS (unless given: `invalid_credentials` is 400 for a signed-in user's wrong
- * current password), message from the fixed copy unless given.
+ * current password), message from the fixed copy unless given. `reason`: the refusal's key and values, for a screen in
+ * another language than the message's.
  */
 export class ApiError extends Error {
-  constructor(readonly code: ErrorCode, message?: string, readonly headers?: Record<string, string>, readonly status: number = ERROR_STATUS[code]) {
+  constructor(readonly code: ErrorCode, message?: string, readonly headers?: Record<string, string>, readonly status: number = ERROR_STATUS[code], readonly reason?: ErrorReason) {
     super(message ?? COPY[code] ?? "This change isn't allowed.");
     this.name = "ApiError";
   }
 }
 
-export const errorBody = (code: ErrorCode, message: string) => ({ error: { code, message } });
+export const errorBody = (code: ErrorCode, message: string, reason?: ErrorReason) => ({ error: { code, message, ...(reason ? { reason } : {}) } });
 
 /** 404 for a record that doesn't exist; `noun` names it in the message ("user", "role"). */
 export const notFound = (noun: string) => new ApiError("not_found", `This ${noun} doesn't exist or was deleted.`);
@@ -76,5 +77,5 @@ export function unexpected(err: unknown, requestId?: string): Response {
 export function errorResponse(err: unknown, requestId?: string): Response {
   if (!(err instanceof ApiError) && !(err instanceof $ZodError)) return unexpected(err, requestId);
   const e = err instanceof ApiError ? err : new ApiError("bad_request");
-  return Response.json(errorBody(e.code, e.message), { status: e.status, headers: { ...e.headers, "Cache-Control": "no-store" } });
+  return Response.json(errorBody(e.code, e.message, e.reason), { status: e.status, headers: { ...e.headers, "Cache-Control": "no-store" } });
 }

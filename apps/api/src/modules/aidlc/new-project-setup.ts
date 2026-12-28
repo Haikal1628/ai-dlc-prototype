@@ -10,6 +10,7 @@ import { BRAND } from "@starterkit/shared/brand";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { starterConfig } from "@starterkit/shared/aidlc/new-project";
+import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
 
 export const STARTER_MESSAGE = `chore: ${BRAND.name} starter settings`;
@@ -44,8 +45,8 @@ async function copy(source: Source, dir: string): Promise<string | null> {
   const parent = path.dirname(dir);
   if (source.kind === "empty" || (source.kind === "github" && source.empty)) {
     mkdirSync(dir);
-    if (!(await git(dir, ["init", "-q", "-b", "main"])).ok) return "Couldn't make a new git repository in the projects folder.";
-    if (source.kind === "github" && !(await git(dir, ["remote", "add", "origin", source.url])).ok) return "Couldn't link the new repository to GitHub.";
+    if (!(await git(dir, ["init", "-q", "-b", "main"])).ok) return keptText("kept.newRepo");
+    if (source.kind === "github" && !(await git(dir, ["remote", "add", "origin", source.url])).ok) return keptText("kept.noLink");
     return null;
   }
   const from = source.kind === "folder" ? source.path : source.url;
@@ -53,7 +54,7 @@ async function copy(source: Source, dir: string): Promise<string | null> {
   const helper = source.kind === "github" && source.owner === SIGN_IN_OWNER ? [] : ["-c", "credential.helper="];
   // One transport per source: a folder copies over the local transport only, GitHub over https only.
   const c = await git(parent, ["clone", "-q", "--branch", "main", "--no-recurse-submodules", "--", from, dir], helper, { GIT_ALLOW_PROTOCOL: source.kind === "folder" ? "file" : "https" });
-  if (!c.ok) return `Couldn't copy the repository${c.err ? `: ${c.err.replace(/^fatal:\s*/, "")}` : "."}`;
+  if (!c.ok) return c.err ? keptText("kept.copyFailed", { detail: c.err.replace(/^fatal:\s*/, "") }) : keptText("kept.copyFailedPlain");
   return null;
 }
 
@@ -73,13 +74,13 @@ async function starter(dir: string): Promise<string | null> {
   // A .aidlc that is a file or a link: never write through it (review I5).
   const at = path.join(dir, ".aidlc");
   if (existsSync(at) || isLink(at)) {
-    if (isLink(at) || !lstatSync(at).isDirectory()) return "The repository has a .aidlc that is not a folder. Rename or remove it in the source, then try again.";
+    if (isLink(at) || !lstatSync(at).isDirectory()) return keptText("kept.settingsNotFolder");
   }
   mkdirSync(at, { recursive: true });
-  if (isLink(path.join(at, "project.json"))) return "The repository's .aidlc/project.json is a link. Replace it with a file in the source, then try again.";
+  if (isLink(path.join(at, "project.json"))) return keptText("kept.settingsLink");
   writeFileSync(path.join(dir, SETTINGS), JSON.stringify(starterConfig({ testScript, entries }), null, 2) + "\n");
-  if (!(await git(dir, ["add", "--", SETTINGS])).ok) return "Couldn't add the starter settings.";
-  if (!(await git(dir, ["commit", "-q", "--no-verify", "-m", STARTER_MESSAGE])).ok) return "Couldn't commit the starter settings.";
+  if (!(await git(dir, ["add", "--", SETTINGS])).ok) return keptText("kept.settingsAdd");
+  if (!(await git(dir, ["commit", "-q", "--no-verify", "-m", STARTER_MESSAGE])).ok) return keptText("kept.settingsCommit");
   return null;
 }
 
@@ -94,7 +95,7 @@ export async function setupRepo(source: Source, w: Where & { signal?: AbortSigna
 
 async function setupRepoIn(source: Source, w: Where & { signal?: AbortSignal }): Promise<SetupOut> {
   const final = path.join(w.root, w.slug), temp = path.join(w.root, `.${w.slug}.setup-${w.projectId}`);
-  if (existsSync(final) && !marked(final, w.projectId)) return { ok: false, error: `A folder named ${w.slug} is already in the projects folder, and ${BRAND.name} didn't make it. Remove this project and choose another name.` };
+  if (existsSync(final) && !marked(final, w.projectId)) return { ok: false, error: keptText("kept.folderTaken", { name: w.slug, app: BRAND.name }) };
   if (!existsSync(final)) {
     rmSync(temp, { recursive: true, force: true });
     const problem = await copy(source, temp);
@@ -105,14 +106,14 @@ async function setupRepoIn(source: Source, w: Where & { signal?: AbortSignal }):
     writeFileSync(path.join(temp, MARK), w.projectId);
     if (w.signal?.aborted) {
       rmSync(temp, { recursive: true, force: true });
-      return { ok: false, error: "The setup stopped before it finished. Try again, or remove the project." };
+      return { ok: false, error: keptText("kept.stopped") };
     }
     renameSync(temp, final);
   }
   const problem = await starter(final);
   if (problem) return { ok: false, error: problem };
   const head = await git(final, ["rev-parse", "refs/heads/main"]);
-  return head.ok ? { ok: true, commit: head.out } : { ok: false, error: "The new repository has no main branch." };
+  return head.ok ? { ok: true, commit: head.out } : { ok: false, error: keptText("kept.newNoMain") };
 }
 
 /** The job's last step for a folder on this computer: the source takes a push to its checked-out main (PRD 0.74). */

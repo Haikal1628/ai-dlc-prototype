@@ -19,7 +19,7 @@ vi.mock("@/components/lazy-confirm", async () => ({ LazyConfirmActionDialog: (aw
 
 const project = (sentTo: string | null = null): AidlcProjectDto => ({
   id: "p", name: "Landing travel", repoPath: "landing-travel", slaHours: 24, live: true, killed: null, notLive: null, agentRoles: [], orgAgentsOff: [],
-  setup: { state: "ready", error: null, source: sentTo ? "github" : "empty", sentTo }, archived: false,
+  setup: { state: "ready", error: null, reason: null, source: sentTo ? "github" : "empty", sentTo }, archived: false,
   settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null }, defaults: { policyVersion: "1.0", highRiskPaths: [], lightMaxFiles: 3, lightMaxLines: 80 }, liveApp: null, createdAt: "2026-12-01T00:00:00Z",
 });
 let root: Root, box: HTMLElement;

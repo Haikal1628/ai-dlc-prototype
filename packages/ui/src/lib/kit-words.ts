@@ -23,6 +23,7 @@ export const KIT_WORDS = {
   "kit.selectAll": "Select all {n} on this page",
   "kit.selectRow": "Select {name}",
   "kit.actions": "Actions",
+  "kit.moreActions": "More actions",
   "kit.loading": "Loading {label}",
   "kit.waitForResults": "Wait for the current results before acting on a row.",
   "kit.filters": "Filters",

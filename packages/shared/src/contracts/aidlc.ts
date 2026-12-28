@@ -5,7 +5,7 @@ import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
 import { LIVE_WHY } from "../aidlc/live-check";
 import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
-import { ListQuery, sortParam } from "./common";
+import { ErrorReason, ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
 
 /**
@@ -37,7 +37,7 @@ export const AidlcProjectDto = z.object({
   /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
   orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
-  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
+  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), /** `error` by its key, for a page in another language; null when it has none. */ reason: ErrorReason.nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
   /**
@@ -494,7 +494,7 @@ export const AidlcPartsDto = z.object({
   parts: z.array(AidlcPartShape.extend({ runsThisWeek: z.int(), usual: z.array(z.string()) })),
   sharedPaths: z.array(z.string()),
   suggestsLeft: z.int(),
-  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
+  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), /** As in the project's `setup`. */ reason: ErrorReason.nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
 });
 export type AidlcPartsDto = z.infer<typeof AidlcPartsDto>;
 /** Step 1 of the split, or "Not quite" with what the project should have (`again`, at most 5 per split). */

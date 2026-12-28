@@ -4,6 +4,7 @@ import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, 
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
+import { ApiError } from "@/lib/client/api";
 import type { T } from "./i18n";
 
 /**
@@ -129,14 +130,15 @@ export function failureWords(t: T, c: FailureCode, recorded: FailureCard, outsid
 
 const ERROR_KEYS = ["invalid_state", "self_approval", "forbidden", "not_found", "space_archived", "bad_request", "rate_limited"] as const;
 /**
- * An API refusal in the viewer's language: the error code picks the catalog's words, the server's English message is kept
- * as the original. In English the server's message is the more exact text, so it is shown. After a refusal the page
+ * An API refusal in the viewer's language: the reason the server named (said by the API client already), else the error
+ * code picks the catalog's words; the server's English message is kept as the original. In English the server's message is the more exact text, so it is shown. After a refusal the page
  * reads the run again, whose `viewer.blocked` then says exactly why, in the viewer's language.
  */
 export function errorWords(t: T, e: unknown): Words {
   const code = typeof e === "object" && e && "code" in e && typeof e.code === "string" ? e.code : null;
-  const message = e instanceof Error ? e.message : "";
+  const message = e instanceof ApiError ? e.original : e instanceof Error ? e.message : "";
   if (t.lang === "en" && code) return { text: message };
+  if (e instanceof ApiError && e.exact) return { text: e.message, original: message };
   const known = ERROR_KEYS.find((k) => k === code);
   return known ? { text: t(`error.${known}`), original: message } : { text: t("error.unknown"), ...(code ? { original: message } : {}) };
 }

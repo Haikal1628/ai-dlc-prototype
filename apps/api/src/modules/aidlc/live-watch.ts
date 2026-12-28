@@ -6,7 +6,7 @@ import { z } from "zod";
 import { LIVE_LOOK_MS, type LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import type { LiveAppBody } from "@starterkit/shared/contracts/aidlc";
 import type { db, InTx } from "../../kernel/db";
-import { ApiError, errorDetail } from "../../kernel/errors";
+import { errorDetail } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { log } from "../../kernel/log";
@@ -15,6 +15,7 @@ import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { allProjectSpaces } from "./app-admin";
 import { deployKeyValues } from "./deploy-keys";
+import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, deployHome, inSpace, liveSlot, manager, projectDto, projectRow, reposRoot } from "./service";
@@ -82,11 +83,11 @@ export function switchLive(ctx: Ctx, b: LiveAppBody) {
     const actor = await manager(tx, ctx, "aidlc.manage", { archivedToo: !b.on });
     const x = await projectRow(tx, ctx.space!.id, true);
     if (b.on === (x.liveOff === null)) return projectDto(tx, x);
-    if (await changesProduction(tx, x.id)) throw new ApiError("invalid_state", "A release or a rollback of this project is under way. Try again once it is done.");
+    if (await changesProduction(tx, x.id)) throw refuse("invalid_state", "refusal.liveBusy");
     if (!b.on) {
       const slot = liveSlot(x.id);
-      if (!slot) throw new ApiError("invalid_state", "No version of this project is live, so there is nothing to turn off.");
-      if (slot.pid === null) throw new ApiError("invalid_state", "This project's own deploy script put the app live, so it can't be turned off here. Stop it where that script put it.");
+      if (!slot) throw refuse("invalid_state", "refusal.liveNone");
+      if (slot.pid === null) throw refuse("invalid_state", "refusal.liveOwnScript");
     }
     const [y] = await tx.update(p).set({ liveOff: b.on ? null : { by: actor.user.id, at: Date.now(), reason: b.reason } }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.project_live", target: { type: "aidlc_project", id: x.id, label: x.name }, before: { on: !b.on }, after: { on: b.on, ...(b.on ? {} : { reason: b.reason }) } });

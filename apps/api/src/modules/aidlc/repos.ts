@@ -1,5 +1,6 @@
 import { mkdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { repoPathProblem } from "./rules";
 
 const isFolder = (at: string) => statSync(at, { throwIfNoEntry: false })?.isDirectory() ?? false;
@@ -21,20 +22,20 @@ export function prepareRoot(root: string | null, production: boolean): "unset" |
  * every step: the folder may have changed since the project was saved.
  */
 export function resolveRepo(name: string, root: string | null, appRoot: string): { path: string } | { problem: string } {
-  if (!root) return { problem: "AI-DLC projects are not set up on this server: set AIDLC_REPOS_ROOT." };
-  const outside = { problem: "The repository must be a folder inside the repositories root." };
+  if (!root) return { problem: keptText("kept.noRoot") };
+  const outside = { problem: keptText("kept.outsideRoot") };
   let realRoot: string, real: string;
   try {
     realRoot = realpathSync(root);
   } catch {
-    return { problem: "The repositories root (AIDLC_REPOS_ROOT) does not exist on this server." };
+    return { problem: keptText("kept.rootMissing") };
   }
   const app = path.relative(realRoot, realpathSync(appRoot));
-  if (!app || !(app.startsWith("..") || path.isAbsolute(app))) return { problem: "The repositories root must be outside this application's repository." };
+  if (!app || !(app.startsWith("..") || path.isAbsolute(app))) return { problem: keptText("kept.rootInApp") };
   try {
     real = realpathSync(path.join(realRoot, name));
   } catch {
-    return { problem: `No folder named ${name} in the repositories root.` };
+    return { problem: keptText("kept.folderMissing", { name }) };
   }
   const rel = path.relative(realRoot, real);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return outside;

@@ -1,9 +1,14 @@
 import { signInHref } from "@starterkit/ui/lib/safe-path";
 import type { ApiErrorBody } from "@starterkit/shared/contracts/common";
+import { fillWords } from "@/lib/shared/words/fill";
 import { unattended } from "./attended";
 
+/**
+ * `message` is what a screen shows; `original` is what the server wrote, in English, where that differs (`setFailWords`).
+ * `exact`: the server named its own reason, so `message` says that and not only what the code means.
+ */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly original: string = message, readonly exact = false) {
     super(message);
     this.name = "ApiError";
   }
@@ -16,9 +21,33 @@ export const isAccessDenied = (e: unknown): boolean => e instanceof ApiError && 
 /** React Query `retry` for a detail query: once for anything but a 404. */
 export const retryUnlessNotFound = (failures: number, e: Error): boolean => !isNotFound(e) && failures < 1;
 
-/** The server's message for an API error (it is written as UI copy, 429 included); a fixed line when unreachable. */
+type FailWords = { lang: string; words: Readonly<Partial<Record<string, string>>> };
+let failWords: FailWords | null = null;
+/**
+ * The page's words for a failed call, handed over by the signed-in layout (`FailWords`, features/aidlc/i18n): `fail.<code>`
+ * for each error code and the refusals' own (`refusal.<name>`, `location.problem.<name>`). Null (the starter kit's pages):
+ * as the server wrote it. Set here once, so every screen, dialog and toast that shows a failure says it in the page's
+ * language.
+ */
+export function setFailWords(w: FailWords | null): void {
+  failWords = w;
+}
+
+/** An error answer in the page's language: the refusal's own sentence, else its code's. In English the server's is the exact one. */
+function said(status: number, { code, message, reason }: Partial<ApiErrorBody["error"]>): string {
+  const w = failWords?.words, own = reason && w?.[reason.key];
+  if (!w) return message ?? `HTTP ${status}`;
+  if (failWords!.lang === "en" && message) return message;
+  return own ? fillWords(own, reason.values) : w[`fail.${code}`] ?? w["fail.internal"]!;
+}
+
+/** What a screen shows for a failed call: an answered one's message (`said`), else that the server can't be reached. */
 export function errorText(e: unknown): string {
-  return e instanceof ApiError ? e.message : "The server can't be reached. Check your connection, then try again.";
+  return e instanceof ApiError ? e.message : failWords?.words["fail.unreachable"] ?? "The server can't be reached. Check your connection, then try again.";
+}
+/** No answer: said in words, since a dialog shows an error's own message. A call the page stopped itself stays an abort. */
+function unreachable(e: unknown): never {
+  throw (e as Error).name === "AbortError" ? e : new Error(errorText(null), { cause: e });
 }
 
 let csrfToken: string | null = null;
@@ -46,18 +75,19 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!headers.has("content-type")) headers.set("content-type", "application/json");
   if (csrfToken && !SAFE_METHODS.has(method) && !headers.has("x-csrf-token")) headers.set("x-csrf-token", csrfToken);
   if (SAFE_METHODS.has(method) && unattended()) headers.set("x-unattended", "1");
-  const res = await fetch(path, { ...init, credentials: "same-origin", headers });
+  const res = await fetch(path, { ...init, credentials: "same-origin", headers }).catch(unreachable);
   if (!res.ok) throw await apiFailure(res, path);
   return (await res.json().catch(() => ({}))) as T;
 }
 
 /** The ApiError for a failed answer; a 401 outside /api/auth first sends the browser to sign-in (returning here). */
 export async function apiFailure(res: Response, path: string): Promise<ApiError> {
-  const body = (await res.json().catch(() => ({}))) as Partial<ApiErrorBody>;
+  const body = (await res.json().catch(() => ({}))) as { error?: Partial<ApiErrorBody["error"]> };
   if (res.status === 401 && !OWN_401.test(path) && typeof window !== "undefined") {
     window.location.assign(signInHref(window.location.pathname + window.location.search));
   }
-  return new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? `HTTP ${res.status}`);
+  const e = body.error ?? {};
+  return new ApiError(res.status, e.code ?? "error", said(res.status, e), e.message, !!e.reason);
 }
 
 /**

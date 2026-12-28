@@ -50,7 +50,7 @@ describe("parts", () => {
     expect((await save("owen", [SHOP])).status).toBe(404);
     await create();
     expect(await json(await call("GET", `${f.base}/parts`, { token: f.token.rina }))).toEqual({
-      parts: [], sharedPaths: ["src/lib/"], suggestsLeft: 5, write: { state: "idle", error: null, at: null, commit: null },
+      parts: [], sharedPaths: ["src/lib/"], suggestsLeft: 5, write: { state: "idle", error: null, reason: null, at: null, commit: null },
     });
   });
 
@@ -121,7 +121,7 @@ describe("parts", () => {
     expect((await call("POST", `${f.base}/parts/write`, { token: f.token.ana })).status).toBe(409);
     await save("ana", [SHOP]);
     await writePartsJob(db, { spaceId: f.spaceId, projectId: (await projectRow()).id }, async () => ({ ok: false, error: "main changed while the parts were being written. Try again." }));
-    expect((await json(await call("GET", `${f.base}/parts`, { token: f.token.ana }))).write).toMatchObject({ state: "failed", error: "main changed while the parts were being written. Try again." });
+    expect((await json(await call("GET", `${f.base}/parts`, { token: f.token.ana }))).write).toMatchObject({ state: "failed", error: "main changed while the parts were being written. Try again.", reason: { key: "kept.mainMoved", values: {} } });
     expect((await json(await call("POST", `${f.base}/parts/write`, { token: f.token.owen }))).write.state).toBe("pending");
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.parts_write"))).length).toBe(1);
   });

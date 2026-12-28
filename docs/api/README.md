@@ -39,9 +39,11 @@ Dashboard and both audit GET endpoints accept either an inclusive calendar pair 
 - The browser calls only same-origin `/api/*` on the Next server. The backend is reached from Next server code
   through `API_BASE_URL` (server env); its address never reaches the browser.
 - Answers are JSON with `Cache-Control: no-store`, except the CSV export and the OAuth redirects and landing page.
-- Errors: `{ "error": { "code": string, "message": string } }` ([ApiErrorBody](schemas/ApiErrorBody.json)). The
-  message is UI copy (English, says what happened and what to do); unknown failures are 500 `internal` with a fixed
-  message, never the thrown text.
+- Errors: `{ "error": { "code": string, "message": string, "reason"?: { "key": string, "values": object } } }`
+  ([ApiErrorBody](schemas/ApiErrorBody.json)). The message is UI copy (English, says what happened and what to do);
+  unknown failures are 500 `internal` with a fixed message, never the thrown text. `reason` comes with the refusals of
+  the AI-DLC routes (`packages/shared/src/aidlc/refusals.ts`, `location.problem.*` for a folder or an address): the
+  sentence's key and values, by which a page in Indonesian says it; without one the page says what the code means.
 - Error codes and statuses are fixed: `unauthenticated` 401, `forbidden` 403, `csrf` 403, `not_found` 404,
   `bad_request` 400, `duplicate` 409, `rate_limited` 429, `invalid_credentials` 401, `account_inactive` 403,
   `invalid_code` 400, `superadmin_locked` 409, `last_superadmin` 409, `self_action` 409, `role_in_use` 409,

@@ -5,18 +5,19 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
+import { ApiError } from "@/lib/client/api";
 import { aidlcEvents, aidlcHome, aidlcProject, aidlcRun } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
 import { LangProvider } from "./i18n/lang";
 
 /** W1 data hooks: contract-shaped answers in, the page's data and words out; decisions post, then refresh every AI-DLC read. */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-class FakeApiError extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
 const calls: { url: string; init?: RequestInit }[] = [];
 let answer: (url: string, init?: RequestInit) => unknown;
-vi.mock("@/lib/client/api", () => ({
+vi.mock("@/lib/client/api", async (own) => ({
+  ...(await own<object>()),
   api: async (url: string, init?: RequestInit) => { calls.push({ url, init }); const a = answer(url, init); if (a instanceof Error) throw a; return a; },
-  retryUnlessNotFound: () => false, isNotFound: (e: unknown) => e instanceof FakeApiError && e.status === 404,
+  retryUnlessNotFound: () => false,
 }));
 const hooks = await import("./use-aidlc");
 
@@ -41,7 +42,7 @@ const EVENTS = { items: [{ seq: 1, at: "2026-12-17T01:00:00.000Z", event: { titl
 const ROUTES: Record<string, unknown> = { [aidlcHome().url]: HOME, [aidlcProject(S).url]: PROJECT, [aidlcRun(S, R).url]: DETAIL, [aidlcEvents(S, R).url]: EVENTS };
 
 let root: Root, qc: QueryClient, out: Record<string, unknown>;
-beforeEach(() => { calls.length = 0; answer = (url) => ROUTES[url] ?? new FakeApiError(404, "not_found", "Not found."); });
+beforeEach(() => { calls.length = 0; answer = (url) => ROUTES[url] ?? new ApiError(404, "not_found", "Not found."); });
 afterEach(() => act(() => root?.unmount()));
 async function mount(lang: "en" | "id", use: () => Record<string, unknown>) {
   document.body.innerHTML = '<div id="root"></div>';
@@ -106,7 +107,7 @@ describe("actions", () => {
     expect((out.act as ReturnType<typeof hooks.useAidlcActions>).problem).toBeNull();
   });
   it("a refusal is worded in the viewer's language with the server's English kept, and the run is read again", async () => {
-    answer = (url, init) => (init?.method === "POST" ? new FakeApiError(409, "invalid_state", "The commit changed (now abcdef1). Read the new evidence, then decide.") : ROUTES[url]);
+    answer = (url, init) => (init?.method === "POST" ? new ApiError(409, "invalid_state", "The commit changed (now abcdef1). Read the new evidence, then decide.") : ROUTES[url]);
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R), act: hooks.useAidlcActions(S) }));
     calls.length = 0;
     let ok: unknown = "unset";

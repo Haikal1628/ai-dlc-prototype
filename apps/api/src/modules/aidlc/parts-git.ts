@@ -8,6 +8,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { lastRunOf } from "@starterkit/shared/aidlc/events";
+import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { SAFE_GIT } from "./new-project-check";
 
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
@@ -59,14 +60,14 @@ export type Written = { ok: true; commit: string; changed: boolean } | { ok: fal
  */
 export async function writeAreas(dir: string, areas: readonly { id: string; name: string; paths: readonly string[] }[], message: string): Promise<Written> {
   const old = await git(dir, ["rev-parse", "--verify", "refs/heads/main"]);
-  if (old.exit !== 0) return { ok: false, error: "The project's repository has no main branch." };
+  if (old.exit !== 0) return { ok: false, error: keptText("kept.noMain") };
   const cur = await readSettings(dir);
-  if (!cur) return { ok: false, error: "The project's repository has no readable .aidlc/project.json on main." };
+  if (!cur) return { ok: false, error: keptText("kept.noSettings") };
   const { areas: _old, ...rest } = cur.raw;
   const next = areas.length ? { ...rest, areas: areas.map((a) => ({ id: a.id, name: a.name, paths: [...a.paths] })) } : rest;
   if (JSON.stringify(next) === JSON.stringify(cur.raw)) return { ok: true, commit: old.out, changed: false };
   const blob = await git(dir, ["hash-object", "-w", "--stdin"], { stdin: `${JSON.stringify(next, null, 2)}\n` });
-  if (blob.exit !== 0) return { ok: false, error: "Git could not store the new settings." };
+  if (blob.exit !== 0) return { ok: false, error: keptText("kept.gitStore") };
   const index = path.join(tmpdir(), `aidlc-parts-${Bun.randomUUIDv7()}.index`);
   try {
     const env = { GIT_INDEX_FILE: index };
@@ -74,12 +75,12 @@ export async function writeAreas(dir: string, areas: readonly { id: string; name
       await git(dir, ["read-tree", "refs/heads/main"], { env }),
       await git(dir, ["update-index", "--add", "--cacheinfo", `100644,${blob.out},${FILE}`], { env }),
     ];
-    if (steps.some((s) => s.exit !== 0)) return { ok: false, error: "Git could not prepare the commit." };
+    if (steps.some((s) => s.exit !== 0)) return { ok: false, error: keptText("kept.gitPrepare") };
     const tree = await git(dir, ["write-tree"], { env });
     const commit = tree.exit === 0 ? await git(dir, ["commit-tree", tree.out, "-p", old.out, "-m", message]) : tree;
-    if (commit.exit !== 0) return { ok: false, error: "Git could not make the commit." };
+    if (commit.exit !== 0) return { ok: false, error: keptText("kept.gitCommit") };
     const moved = await git(dir, ["update-ref", "refs/heads/main", commit.out, old.out]);
-    if (moved.exit !== 0) return { ok: false, error: "main changed while the parts were being written. Try again." };
+    if (moved.exit !== 0) return { ok: false, error: keptText("kept.mainMoved") };
     // A working copy on main takes the new file, so it does not show as changed.
     const on = await git(dir, ["symbolic-ref", "-q", "HEAD"]);
     if (on.out === "refs/heads/main") await git(dir, ["checkout", "-q", "refs/heads/main", "--", FILE]);

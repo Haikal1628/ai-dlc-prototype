@@ -2,18 +2,20 @@
 import { ATTACHMENT_LIMITS, type AttachmentKind, cleanName, kindOfName } from "@starterkit/shared/aidlc/attachments";
 import type { AidlcAttachmentDto } from "@starterkit/shared/contracts/aidlc";
 import { runDir } from "@starterkit/shared/aidlc/events";
+import type { RefusalKey, RefusalValues } from "@starterkit/shared/aidlc/refusals";
 import { and, count, eq, inArray, isNull, lt } from "drizzle-orm";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { db, type InTx, type Tx } from "../../kernel/db";
-import { ApiError, notFound } from "../../kernel/errors";
+import { notFound } from "../../kernel/errors";
 import { attachmentLock } from "../../kernel/locks";
 import { readUpload } from "../../kernel/parse";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { spaces as spaceTable, withSpace } from "../spaces";
 import { docxText, sniff } from "./attachment-files";
+import { refuse } from "./refuse";
 import { aidlcAttachments as a, aidlcRuns } from "./schema";
 import { inSpace, mayRequest, member, reposRoot } from "./service";
 
@@ -115,9 +117,9 @@ const remove = (spaceId: string, id: string) => {
   rmSync(fileOf(spaceId, id), { force: true });
   rmSync(`${fileOf(spaceId, id)}.md`, { force: true });
 };
-const bad = (message: string) => new ApiError("bad_request", message);
+const bad = <K extends RefusalKey>(key: K, ...values: RefusalValues<K>) => refuse("bad_request", key, ...values);
 const STAGED_MS = 24 * 3_600_000;
-const STAGED_FULL = `You have ${ATTACHMENT_LIMITS.staged} files waiting to be sent. Send a request with them, or remove some, then attach this one.`;
+const stagedFull = () => refuse("invalid_state", "refusal.filesWaiting", { n: ATTACHMENT_LIMITS.staged });
 const dto = (x: typeof a.$inferSelect): AidlcAttachmentDto => ({ id: x.id, name: x.name, kind: x.kind as AttachmentKind, size: x.size });
 const stagedCount = async (tx: InTx, userId: string) =>
   (await tx.select({ n: count() }).from(a).where(and(eq(a.uploadedBy, userId), isNull(a.runId))))[0]?.n ?? 0;
@@ -131,7 +133,7 @@ export async function uploadAttachment(ctx: Ctx, request: Request): Promise<Aidl
   const spaceId = ctx.space!.id;
   await inSpace(ctx, async (tx) => {
     await mayRequest(tx, ctx);
-    if ((await stagedCount(tx, ctx.user.id)) >= ATTACHMENT_LIMITS.staged) throw new ApiError("invalid_state", STAGED_FULL);
+    if ((await stagedCount(tx, ctx.user.id)) >= ATTACHMENT_LIMITS.staged) throw stagedFull();
   });
   const raw = request.headers.get("x-attachment-name") ?? "";
   let given = "";
@@ -140,24 +142,24 @@ export async function uploadAttachment(ctx: Ctx, request: Request): Promise<Aidl
   } catch {
     given = "";
   }
-  if (!given) throw bad("Send the file's name with it (X-Attachment-Name).");
+  if (!given) throw bad("refusal.fileName");
   const kind = kindOfName(given), name = cleanName(given);
-  if (!kind) throw bad("Attach a PDF, a Word file (.docx), Markdown, or an image (PNG, JPEG, GIF, WebP).");
-  if (!name) throw bad("Rename the file: its name has no letters or digits before its ending.");
+  if (!kind) throw bad("refusal.fileKind");
+  if (!name) throw bad("refusal.fileRename");
   const id = Bun.randomUUIDv7(), file = fileOf(spaceId, id);
   mkdirSync(path.dirname(file), { recursive: true });
   const read = await readUpload(request, file);
   try {
-    if (read.size === 0) throw bad("The file is empty. Attach one with content.");
+    if (read.size === 0) throw bad("refusal.fileEmpty");
     const bytes = readFileSync(file);
-    if (!sniff(kind, bytes)) throw bad(kind === "docx" ? "This Word file can't be read. Save it again as .docx, or attach a PDF." : `This file isn't a ${kind.toUpperCase()} file inside. Attach the file itself, not a renamed one.`);
+    if (!sniff(kind, bytes)) throw kind === "docx" ? bad("refusal.fileWord") : bad("refusal.fileInside", { kind: kind.toUpperCase() });
     if (kind === "docx") writeFileSync(`${file}.md`, docxText(bytes)!);
     return await inSpace(ctx, async (tx) => {
       const actor = await member(tx, ctx);
       // Two uploads at once could both pass the count before their bodies: counted again with the row, under the
       // person's lock (READ COMMITTED alone lets two transactions see the same count).
       await attachmentLock(tx, ctx.user.id);
-      if ((await stagedCount(tx, ctx.user.id)) >= ATTACHMENT_LIMITS.staged) throw new ApiError("invalid_state", STAGED_FULL);
+      if ((await stagedCount(tx, ctx.user.id)) >= ATTACHMENT_LIMITS.staged) throw stagedFull();
       const [row] = await tx.insert(a).values({ id, spaceId, uploadedBy: ctx.user.id, name, kind, size: read.size, sha256: read.sha256 }).returning();
       await recordActivity(tx, actor, { action: "aidlc.attachment_add", target: { type: "aidlc_attachment", id, label: name }, after: { name, kind, size: read.size } });
       return dto(row!);
@@ -192,7 +194,7 @@ export async function attachToRun(tx: InTx, spaceId: string, userId: string, run
   const rows = await tx.select({ id: a.id, createdAt: a.createdAt }).from(a)
     .where(and(inArray(a.id, want), eq(a.spaceId, spaceId), eq(a.uploadedBy, userId), isNull(a.runId))).for("update");
   if (rows.length !== want.length || rows.some((x) => x.createdAt.getTime() < now - STAGED_MS)) {
-    throw bad("An attached file is no longer waiting: it was removed or expired. Attach it again, then send.");
+    throw bad("refusal.fileGone");
   }
   await tx.update(a).set({ runId, attachedAt: new Date(now) }).where(inArray(a.id, want));
   return want.length;

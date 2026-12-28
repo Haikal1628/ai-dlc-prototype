@@ -62,7 +62,7 @@ function WriteState({ space, d, edit }: { space: string; d: AidlcPartsDto; edit:
   return (
     <Notice tone="warn" live>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>{t("parts.writeFailed")}{d.write.error ? ` ${d.write.error}` : ""}</span>
+        <span>{t("parts.writeFailed")}{d.write.error ? ` ${t.reason(d.write.reason) ?? d.write.error}` : ""}</span>
         {edit && (
           <Button variant="outline" size="sm" pending={busy} onClick={async () => {
             setBusy(true);

@@ -123,6 +123,10 @@ describe("API errors", () => {
     expect(errorWords(id, e)).toEqual({ text: "Request berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: e.message });
     expect(errorWords(en, e)).toEqual({ text: e.message });
   });
+  it("a refusal that gave its own reason says that, in the words the API client put it in", () => {
+    const e = new ApiError(403, "forbidden", "Superadmin perlu peran di project ini.", "A Superadmin needs a role.", true);
+    expect(errorWords(id, e)).toEqual({ text: "Superadmin perlu peran di project ini.", original: "A Superadmin needs a role." });
+  });
   it("an unknown code or a thrown non-API error gets the general words, never raw text in Indonesian", () => {
     expect(errorWords(id, new ApiError(500, "internal", "Internal error")).text).toBe("Terjadi masalah di server. Coba lagi.");
     expect(errorWords(id, new Error("fetch failed")).text).toBe("Terjadi masalah di server. Coba lagi.");

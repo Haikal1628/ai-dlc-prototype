@@ -1,0 +1,85 @@
+/**
+ * Every refusal the AI-DLC routes write themselves, one English sentence each with its values in braces. The API answers the
+ * filled sentence and its key (`reason` of the error body); a screen says `key` in the page's language, so a refusal reads
+ * the same in both. The keys are message keys of the web's catalog (`refusal.*`). Pure, no zod (client code may import it).
+ */
+export const REFUSALS = {
+  "refusal.adminPages": "Only an Admin can open the admin pages.",
+  "refusal.creatorRank": "You can't change this for a user whose permissions you don't all hold.",
+  "refusal.creatorAdmin": "Admins can always create projects.",
+  "refusal.creatorOff": "This user is turned off. Turn them on before letting them create projects.",
+  "refusal.rulesStale": "Another Admin saved the ground rules meanwhile. Reload the page to see their change, then save yours again.",
+  "refusal.fileName": "Send the file's name with it (X-Attachment-Name).",
+  "refusal.fileKind": "Attach a PDF, a Word file (.docx), Markdown, or an image (PNG, JPEG, GIF, WebP).",
+  "refusal.fileRename": "Rename the file: its name has no letters or digits before its ending.",
+  "refusal.fileEmpty": "The file is empty. Attach one with content.",
+  "refusal.fileWord": "This Word file can't be read. Save it again as .docx, or attach a PDF.",
+  "refusal.fileInside": "This file isn't a {kind} file inside. Attach the file itself, not a renamed one.",
+  "refusal.fileGone": "An attached file is no longer waiting: it was removed or expired. Attach it again, then send.",
+  "refusal.filesWaiting": "You have {n} files waiting to be sent. Send a request with them, or remove some, then attach this one.",
+  "refusal.awayMember": "Only a member of the AI-DLC project can mark themselves away.",
+  "refusal.awayPeriod": "The end must come after the start and after now.",
+  "refusal.awayOverlap": "You are already marked away for part of this period. End that period first or pick other dates.",
+  "refusal.awaySelf": "You cannot lend a role to yourself.",
+  "refusal.awayDelegate": "The person you lend a role to must be a member of this project.",
+  "refusal.awayNotOwn": "You can only lend a role you hold yourself; a borrowed role cannot be lent on.",
+  "refusal.awayHolds": "The person you lend a role to already holds that role.",
+  "refusal.awayTwice": "Lend each role to one person only.",
+  "refusal.awayNotYours": "Only the member who is away can end their away period.",
+  "refusal.awayOver": "This away period is already over.",
+  "refusal.keyAdmin": "Only an Admin can fill in deploy keys.",
+  "refusal.keyInFile": "This key is in a file on the server, so it can't be removed here. Fill in a value here to use that one instead.",
+  "refusal.keyTooMany": "This project keeps too many deploy keys. Remove the ones that are not used any more first.",
+  "refusal.liveBusy": "A release or a rollback of this project is under way. Try again once it is done.",
+  "refusal.liveNone": "No version of this project is live, so there is nothing to turn off.",
+  "refusal.liveOwnScript": "This project's own deploy script put the app live, so it can't be turned off here. Stop it where that script put it.",
+  "refusal.lastOwner": "This is the project's last Product Owner. Make another member Product Owner first.",
+  "refusal.createNotAllowed": "Ask an Admin for access to create projects.",
+  "refusal.createNoRoot": "AI-DLC projects are not set up on this server: set AIDLC_REPOS_ROOT.",
+  "refusal.setupNotFailed": "This project's setup has not failed, so there is nothing to try again.",
+  "refusal.setupNotRemovable": "Only a project whose setup failed can be removed here.",
+  "refusal.setupPending": "This project is still being set up. This can be done once its folder is ready.",
+  "refusal.setupPendingSend": "This project is still being set up. New requests can start once its folder is ready.",
+  "refusal.setupFailed": "This project's setup failed. Try the setup again, or remove the project and create it once more.",
+  "refusal.folderInUse": "Couldn't remove the project's folder: a program may be using it. Close it, then try again.",
+  "refusal.partGone": "This part of the app is no longer in the project. Choose another part.",
+  "refusal.partSuggestMax": "You asked for {n} new suggestions already. Pick the closest one and change it on the Parts tab.",
+  "refusal.partsNotWaiting": "The parts are not waiting for a new try.",
+  "refusal.partId": "A part id may hold lower-case letters, digits and dashes only: {id}",
+  "refusal.partTwice": "Two parts have the same id: {id}",
+  "refusal.partNoFolder": "The part {name} has no folder.",
+  "refusal.partOutside": "The part {name} has a folder outside the app's code: {path}",
+  "refusal.partOverlap": "Two parts share a folder: {path}",
+  "refusal.partShared": "A shared folder sits inside the part {name}: {path}",
+  "refusal.sourceSetup": "This project's folder isn't ready yet. Connect it once the setup is done.",
+  "refusal.sourceAlready": "This project already sends its code somewhere, so it can't be connected again.",
+  "refusal.requestGoing": "Request #{n} is still going. Wait until it ends, or stop it first.",
+  "refusal.appRuns": "The project's app is still running on this computer. Try again once it has stopped.",
+  "refusal.liveOn": "The live app of this project is still turned on. Turn it off first, then delete the project.",
+  "refusal.liveTurningOff": "The live app of this project is being turned off. Try again in a moment.",
+  "refusal.archiveSetup": "This project's folder is still being made. Archive it once the setup is done.",
+  "refusal.deleteSetup": "This project's folder is still being made. Delete it once the setup is done.",
+  "refusal.deleteAdmin": "Only an Admin can delete a project.",
+  "refusal.deleteName": "The name doesn't match. Type the project's name as it is shown.",
+  "refusal.workerLooks": "The worker is looking at the live app of this project. Try again in a minute.",
+  "refusal.aiStarts": "The AI is starting work in this project. Try again in a minute.",
+  "refusal.aiAllAdmin": "Only an Admin can stop or turn on AI in every project.",
+  "refusal.superadminRole": "A Superadmin needs an AI-DLC role on this project to do this.",
+  "refusal.noOwner": "This project has no Product Owner yet. Add one on its Members tab first.",
+  "refusal.queueFull": "This project already has 5 requests waiting for their turn. Send this one once one of them starts.",
+  "refusal.queueFullPart": "This part of the app already has 5 requests waiting for their turn. Send this one once one of them starts.",
+  "refusal.decideNotNow": "This request can't take that decision now. Reload the page and decide again.",
+  "refusal.pathNotNow": "This request can't change its path now. Reload the page and try again.",
+  "refusal.stopNotNow": "This request can't be stopped now. Reload it and try again.",
+  "refusal.pushNothing": "This request has nothing to send again: its change reached its source, or it was never sent.",
+  "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
+} as const;
+export type RefusalKey = keyof typeof REFUSALS;
+type Holes<S extends string> = S extends `${string}{${infer V}}${infer R}` ? V | Holes<R> : never;
+/** The values a refusal's sentence has holes for, so a call must give each one. */
+export type RefusalValues<K extends RefusalKey> = [Holes<(typeof REFUSALS)[K]>] extends [never] ? [] : [values: Record<Holes<(typeof REFUSALS)[K]>, string | number>];
+
+/** A refusal as it travels: its key and its values. */
+export interface Refusal { key: string; values: Record<string, string | number> }
+export const refusal = <K extends RefusalKey>(key: K, ...values: RefusalValues<K>): Refusal & { key: RefusalKey } => ({ key, values: (values[0] ?? {}) as Record<string, string | number> });
+export const refusalText = (r: Refusal & { key: RefusalKey }): string => REFUSALS[r.key].replace(/\{(\w+)\}/g, (hole, v: string) => String(r.values[v] ?? hole));

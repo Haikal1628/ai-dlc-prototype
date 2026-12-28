@@ -7,6 +7,7 @@ import { KIT_WORDS, type KitKey } from "@starterkit/ui/lib/kit-words";
 import { getT, kitWordsOf, LANGS, langOf, placeholders, screenWordsOf, translate } from "./index";
 import { SCREEN_WORDS, type ScreenKey } from "@/lib/shared/screen-words";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
+import { ERROR_CODES } from "@starterkit/shared/contracts/common";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
@@ -25,6 +26,11 @@ describe("AI-DLC message catalogs", () => {
       expect(en[k].trim(), k).not.toBe("");
       expect(id[k].trim(), k).not.toBe("");
     }
+  });
+
+  it("every error code of the API has words of its own for a failed call, and so has a server that doesn't answer", () => {
+    const keys = Object.keys(en).filter((k) => k.startsWith("fail.")).map((k) => k.slice(5)).sort();
+    expect(keys).toEqual([...ERROR_CODES, "unreachable"].sort());
   });
 
   it("translate fills placeholders in the chosen language", () => {

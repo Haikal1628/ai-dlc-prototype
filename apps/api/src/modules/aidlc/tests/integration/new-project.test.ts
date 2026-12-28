@@ -181,6 +181,9 @@ describe("a failed setup: Retry and Remove", () => {
   it("says why in words; Retry is for a failed setup only; New request stays refused", async () => {
     const x = await failed();
     expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("no folder at that path") });
+    // The page gets the sentence's key beside it, so it can say it in its own language.
+    const shown = (await (await call("GET", `/v1/spaces/${x.spaceId}/aidlc/project`, { token: f.token.ana })).json()) as { setup: { reason: unknown } };
+    expect(shown.setup.reason).toEqual({ key: "location.problem.noFolder", values: {} });
     const run = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
     expect(run.status).toBe(409);
     expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.rina })).status).toBe(403);

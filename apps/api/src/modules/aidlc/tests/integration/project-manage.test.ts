@@ -120,7 +120,10 @@ describe("Archive and restore", () => {
     await run(x, "building");
     expect((await post(x, "archive", f.token.rina, { archived: true })).status).toBe(403);
     const r = await post(x, "archive", f.token.owen, { archived: true });
-    expect([r.status, await message(r)]).toEqual([409, "Request #1 is still going. Wait until it ends, or stop it first."]);
+    // The key and its values travel with the English sentence, so the page can say it in its own language.
+    expect([r.status, await r.json()]).toEqual([409, { error: {
+      code: "invalid_state", message: "Request #1 is still going. Wait until it ends, or stop it first.", reason: { key: "refusal.requestGoing", values: { n: 1 } },
+    } }]);
     expect((await db.select().from(spaces).where(eq(spaces.id, x.spaceId)))[0]!.status).toBe("active");
   });
 });

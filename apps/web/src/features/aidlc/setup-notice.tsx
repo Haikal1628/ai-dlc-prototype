@@ -71,7 +71,7 @@ export function SetupNotice({ space, name, setup, manage, onChanged }: {
     <>
       <Notice tone="error" live>
         <span className="grid gap-2">
-          <span><b className="font-medium">{t("setup.failed")}</b> {setup.error}</span>
+          <span><b className="font-medium">{t("setup.failed")}</b> {t.reason(setup.reason) ?? setup.error}</span>
           {manage ? (
             <span className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" pending={busy} onClick={() => void retry()}><Icon icon={RefreshIcon} />{t("setup.retry")}</Button>

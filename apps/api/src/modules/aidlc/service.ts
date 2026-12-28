@@ -44,6 +44,7 @@ import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain, readSettings } from "./parts-git";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
+import { keptReason, refuse } from "./refuse";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -82,7 +83,7 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
-    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
+    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, reason: keptReason(x.setupError), source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
     archived: await isSpaceArchived(tx, x.spaceId),
     liveApp: await liveAppOf(tx, x),
     createdAt: iso(x.createdAt),
@@ -211,7 +212,7 @@ export function orgKillOf(ctx: Ctx) {
 export async function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
   const out = await db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
-    if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can stop or turn on AI in every project.");
+    if (!isAppAdmin(actor.user.roles)) throw refuse("forbidden", "refusal.aiAllAdmin");
     await tx.insert(org).values({ id: true }).onConflictDoNothing();
     const [o] = await tx.select().from(org).for("update");
     if (Boolean(o!.killedAt) !== b.on) {
@@ -328,9 +329,9 @@ export async function people(tx: InTx, spaceId: string) {
  * A Superadmin opens every space (DEC-051) and reads its AI-DLC data, but decides and requests only through an AI-DLC role
  * of their own: whether DEC-052's override reaches G1 and G2 is the owner's call (separation of duties), fail-closed until then.
  */
-function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }, act: string): never | void {
+function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }): never | void {
   if (actor.user.roles.includes(SUPERADMIN_ROLE) && !project.members.some((m) => m.person === actor.user.id)) {
-    throw new ApiError("forbidden", `A Superadmin needs an AI-DLC role on this project to ${act}.`);
+    throw refuse("forbidden", "refusal.superadminRole");
   }
 }
 
@@ -498,8 +499,6 @@ export async function setSlot(tx: InTx, projectId: string, lane: string, runId: 
   if (lane === WHOLE_APP) return (await tx.update(p).set({ slotRunId: runId }).where(eq(p.id, projectId)).returning({ id: p.id })).length > 0;
   return (await tx.update(aidlcParts).set({ slotRunId: runId }).where(and(eq(aidlcParts.projectId, projectId), eq(aidlcParts.key, lane))).returning({ id: aidlcParts.id })).length > 0;
 }
-export const QUEUE_FULL = "This project already has 5 requests waiting for their turn. Send this one once one of them starts.";
-export const QUEUE_FULL_PART = "This part of the app already has 5 requests waiting for their turn. Send this one once one of them starts.";
 const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: aidlcParts.key }).from(aidlcParts).where(eq(aidlcParts.projectId, projectId))).map((x) => x.key);
 
 /**
@@ -509,8 +508,8 @@ const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: 
  */
 /** New project (F-A5): nothing but the setup job touches a project's folder while it is pending or failed. */
 export function setupBlocks(x: { setup: string }): void {
-  if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. This can be done once its folder is ready.");
-  if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
+  if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPending");
+  if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
 }
 
 /** The caller may send a request in this space (and so attach files to one): a member whose role and flags allow it. */
@@ -518,7 +517,7 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
   const actor = await member(tx, ctx);
   const { project, words } = await people(tx, ctx.space!.id);
   const now = Date.now();
-  superadminWithoutRole(actor, project, "send a request");
+  superadminWithoutRole(actor, project);
   const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
   if (typeof v === "string") throw new ApiError("forbidden", words(v));
   return { actor, project, words };
@@ -529,24 +528,23 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
     // New project (F-A5): no request starts before its folder is made.
-    if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. New requests can start once its folder is ready.");
-    if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
+    if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPendingSend");
+    if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
     // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
     const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "send a request");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
-    const problem = projectProblem(project);
-    if (problem) throw new ApiError("invalid_state", problem);
+    if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
     // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
     // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
     const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
     // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
     const waiting = await slotRuns(tx, x.id);
     const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
-    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
+    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw refuse("invalid_state", lane === WHOLE_APP ? "refusal.queueFull" : "refusal.queueFullPart");
     // After every run the project has here and every one its repository brought along (`lastRunOnMain`).
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
@@ -605,7 +603,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const ruled = policyOf(x, (await orgPoliciesOf(tx, [rec.run.policyVersion]))(rec.run.policyVersion));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "decide");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const choice = b.gate === "answer" ? "answer" : b.gate === "rollback" ? "rollback" : b.choice, reason = b.gate === "answer" ? "" : b.reason;
@@ -637,7 +635,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
     const run = apply(rec.run, v, b, now, ruled);
-    if (!run) throw new ApiError("invalid_state", "This request can't take that decision now. Reload the page and decide again.");
+    if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     // What is released or put back is to run, also when a person had turned the live app off before (`switchLive`).
@@ -670,13 +668,13 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "decide");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "g1", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = pathChangeProblem(v, rec.run, b.to);
     if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
     const run = upgradeToFull(rec.run, v, b.reason, now);
-    if (!run) throw new ApiError("invalid_state", "This request can't change its path now. Reload the page and try again.");
+    if (!run) throw refuse("invalid_state", "refusal.pathNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
@@ -702,13 +700,13 @@ export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project, "stop a request");
+    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "stop", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = stopProblem(rec.run);
     if (problem) throw new ApiError("invalid_state", problem);
     const run = stopRun(rec.run, v, b.reason, now, rec.open);
-    if (!run) throw new ApiError("invalid_state", "This request can't be stopped now. Reload it and try again.");
+    if (!run) throw refuse("invalid_state", "refusal.stopNotNow");
     const out = recordWith({ ...rec, ...withoutOpen(rec) }, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     // The same row as the kill switch of one run, which it is to whoever reads the decisions: a person stopped the AI on it.

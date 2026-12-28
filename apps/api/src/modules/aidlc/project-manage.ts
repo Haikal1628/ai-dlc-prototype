@@ -21,7 +21,6 @@ import { problemText, readLocation, SIGN_IN_OWNER } from "@starterkit/shared/aid
 import { ENDED_STAGES } from "@starterkit/shared/aidlc/run";
 import type { ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { recordActivity } from "../audit";
@@ -30,6 +29,7 @@ import { isSpaceArchived, removeSpaceFor, setSpaceArchivedFor } from "../spaces"
 import { attachmentsRoot } from "./attachments";
 import { checkGithub, type LsRemote, type Source } from "./new-project-check";
 import { removeSetupFolder, setAsideSetupFolder } from "./new-project-setup";
+import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { deployHome, inSpace, liveSlot, manager, projectDto, projectRow, reposRoot } from "./service";
 
@@ -39,20 +39,20 @@ const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id
 
 export async function connectProject(ctx: Ctx, b: ConnectAidlcProjectBody, deps: { lsRemote?: LsRemote } = {}) {
   const free = (x: typeof p.$inferSelect) => {
-    if (x.setup !== "ready") throw new ApiError("invalid_state", "This project's folder isn't ready yet. Connect it once the setup is done.");
+    if (x.setup !== "ready") throw refuse("invalid_state", "refusal.sourceSetup");
     const kind = (x.setupSource as Source | null)?.kind;
-    if (kind === "folder" || kind === "github") throw new ApiError("invalid_state", "This project already sends its code somewhere, so it can't be connected again.");
+    if (kind === "folder" || kind === "github") throw refuse("invalid_state", "refusal.sourceAlready");
   };
   // Who may and whether there is anything to connect, before GitHub is asked; both again under the lock below.
   await inSpace(ctx, async (tx) => { await manager(tx, ctx); free(await projectRow(tx, ctx.space!.id)); });
   const loc = readLocation(b.location);
-  if ("problem" in loc) throw new ApiError("bad_request", loc.problem);
-  if (loc.kind !== "github") throw new ApiError("bad_request", problemText("notGithub", { owner: SIGN_IN_OWNER }));
-  if (loc.owner !== SIGN_IN_OWNER) throw new ApiError("bad_request", problemText("otherOwner", { owner: SIGN_IN_OWNER }));
+  if ("problem" in loc) throw refuseLocation("bad_request", loc.problem);
+  if (loc.kind !== "github") throw refuseLocation("bad_request", problemText("notGithub", { owner: SIGN_IN_OWNER }));
+  if (loc.owner !== SIGN_IN_OWNER) throw refuseLocation("bad_request", problemText("otherOwner", { owner: SIGN_IN_OWNER }));
   const read = await checkGithub(loc, deps.lsRemote);
-  if (!read.ok) throw new ApiError(read.code, read.problem);
+  if (!read.ok) throw refuseLocation(read.code, read.problem);
   const source = read.source;
-  if (source.kind !== "github" || !source.empty) throw new ApiError("bad_request", problemText("notEmpty"));
+  if (source.kind !== "github" || !source.empty) throw refuseLocation("bad_request", problemText("notEmpty"));
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
@@ -107,8 +107,8 @@ export function serverRuns(home: string, live = true): boolean {
 
 async function assertQuiet(tx: InTx, projectId: string, live: boolean): Promise<void> {
   const n = await going(tx, projectId);
-  if (n !== null) throw new ApiError("invalid_state", `Request #${n} is still going. Wait until it ends, or stop it first.`);
-  if (serverRuns(deployHome(projectId), live)) throw new ApiError("invalid_state", "The project's app is still running on this computer. Try again once it has stopped.");
+  if (n !== null) throw refuse("invalid_state", "refusal.requestGoing", { n });
+  if (serverRuns(deployHome(projectId), live)) throw refuse("invalid_state", "refusal.appRuns");
 }
 
 /**
@@ -118,8 +118,8 @@ async function assertQuiet(tx: InTx, projectId: string, live: boolean): Promise<
 function liveStands(x: typeof p.$inferSelect): boolean {
   const pid = liveSlot(x.id)?.pid ?? null;
   if (pid === null) return false;
-  if (!x.liveOff) throw new ApiError("invalid_state", "The live app of this project is still turned on. Turn it off first, then delete the project.");
-  if (x.liveCheck?.why !== "off" && alive(pid)) throw new ApiError("invalid_state", "The live app of this project is being turned off. Try again in a moment.");
+  if (!x.liveOff) throw refuse("invalid_state", "refusal.liveOn");
+  if (x.liveCheck?.why !== "off" && alive(pid)) throw refuse("invalid_state", "refusal.liveTurningOff");
   return true;
 }
 
@@ -130,7 +130,7 @@ export function archiveProject(ctx: Ctx, b: ArchiveAidlcProjectBody) {
     const was = await isSpaceArchived(tx, x.spaceId);
     if (was === b.archived) return projectDto(tx, x);
     if (b.archived) {
-      if (x.setup === "pending") throw new ApiError("invalid_state", "This project's folder is still being made. Archive it once the setup is done.");
+      if (x.setup === "pending") throw refuse("invalid_state", "refusal.archiveSetup");
       await assertQuiet(tx, x.id, false);
     }
     await setSpaceArchivedFor(tx, x.spaceId, b.archived);
@@ -145,10 +145,10 @@ export async function deleteProject(ctx: Ctx, b: DeleteAidlcProjectBody): Promis
   const held = await trySessionLock(db.$client, "aidlcProject", id, () => trySessionLock(db.$client, "aidlcProduction", id, async () => {
     const x = await inSpace(ctx, async (tx) => {
       const actor = await manager(tx, ctx, "aidlc.manage", { archivedToo: true });
-      if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can delete a project.");
+      if (!isAppAdmin(actor.user.roles)) throw refuse("forbidden", "refusal.deleteAdmin");
       const x = await projectRow(tx, ctx.space!.id, true);
-      if (oneSpace(b.name) !== oneSpace(x.name)) throw new ApiError("bad_request", "The name doesn't match. Type the project's name as it is shown.");
-      if (x.setup === "pending") throw new ApiError("invalid_state", "This project's folder is still being made. Delete it once the setup is done.");
+      if (oneSpace(b.name) !== oneSpace(x.name)) throw refuse("bad_request", "refusal.deleteName");
+      if (x.setup === "pending") throw refuse("invalid_state", "refusal.deleteSetup");
       await assertQuiet(tx, x.id, !liveStands(x));
       const requests = await tx.$count(r, eq(r.projectId, x.id));
       const s = x.setupSource as Source | null;
@@ -162,7 +162,7 @@ export async function deleteProject(ctx: Ctx, b: DeleteAidlcProjectBody): Promis
       try {
         return { ...x, root, aside: root ? setAsideSetupFolder({ root, slug: x.repoPath, projectId: x.id }) : null };
       } catch {
-        throw new ApiError("invalid_state", "Couldn't remove the project's folder: a program may be using it. Close it, then try again.");
+        throw refuse("invalid_state", "refusal.folderInUse");
       }
     });
     if (x.root) await removeSetupFolder({ root: x.root, slug: x.repoPath, projectId: x.id });
@@ -174,6 +174,6 @@ export async function deleteProject(ctx: Ctx, b: DeleteAidlcProjectBody): Promis
       } catch { /* left behind */ }
     }
   }));
-  if (held.held && !held.value.held) throw new ApiError("invalid_state", "The worker is looking at the live app of this project. Try again in a minute.");
-  if (!held.held) throw new ApiError("invalid_state", "The AI is starting work in this project. Try again in a minute.");
+  if (held.held && !held.value.held) throw refuse("invalid_state", "refusal.workerLooks");
+  if (!held.held) throw refuse("invalid_state", "refusal.aiStarts");
 }

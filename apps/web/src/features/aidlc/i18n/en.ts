@@ -1,4 +1,6 @@
 import { KIT_WORDS } from "@starterkit/ui/lib/kit-words";
+import { KEPT_PROBLEMS } from "@starterkit/shared/aidlc/kept-problems";
+import { REFUSALS } from "@starterkit/shared/aidlc/refusals";
 import { SCREEN_WORDS } from "@/lib/shared/screen-words";
 
 /**
@@ -11,6 +13,8 @@ import { SCREEN_WORDS } from "@/lib/shared/screen-words";
 export const en = {
   ...KIT_WORDS,
   ...SCREEN_WORDS,
+  ...REFUSALS,
+  ...KEPT_PROBLEMS,
   "source.live": "Live",
   "source.recorded": "Recorded request",
   "source.sample": "Sample",
@@ -390,10 +394,36 @@ export const en = {
   "error.self_approval": "Separation of duties: someone else must decide this.",
   "error.forbidden": "You cannot do this on this project.",
   "error.not_found": "This request no longer exists, or you cannot open it.",
-  "error.space_archived": "This space is archived, so nothing in it can change.",
+  "error.space_archived": "This project is archived, so nothing in it can change.",
   "error.bad_request": "The request was not accepted. Check what you entered and try again.",
   "error.rate_limited": "Too many requests. Wait a moment, then try again.",
   "error.unknown": "Something went wrong on the server. Try again.",
+  // A failed call, by its error code (lib/client/api.ts `setFailWords`); one with a reason of its own says `refusal.*`.
+  "fail.unauthenticated": "Sign in to continue.",
+  "fail.forbidden": "Your role doesn't allow this. Ask an Admin for access.",
+  "fail.csrf": "This page has been open too long. Reload it, then try again.",
+  "fail.not_found": "This doesn't exist or was deleted.",
+  "fail.bad_request": "This was not accepted. Check what you entered, then try again.",
+  "fail.duplicate": "This is taken already. Use a different one.",
+  "fail.rate_limited": "Too many tries. Wait a moment, then try again.",
+  "fail.invalid_credentials": "The password is wrong.",
+  "fail.account_inactive": "This account is turned off. Ask an Admin to turn it on.",
+  "fail.invalid_code": "This code is wrong or no longer valid.",
+  "fail.superadmin_locked": "The Superadmin role holds every permission and can't be changed or deleted.",
+  "fail.last_superadmin": "This is the last active Superadmin. Make another user Superadmin first.",
+  "fail.self_action": "You can't do this to your own account. Ask another Admin.",
+  "fail.role_in_use": "Users still have this role. Remove it from them first, then delete the role.",
+  "fail.ldap_password": "This account signs in with a directory password. Change it in your directory.",
+  "fail.already_enabled": "This is on already.",
+  "fail.only_sign_in_method": "This is your only way to sign in. Set a password or connect another account first.",
+  "fail.last_space_admin": "Give another active member permission to manage members first.",
+  "fail.space_archived": "This project is archived, so nothing in it can change.",
+  "fail.password_change_required": "Set your own password first. An Admin set the current one.",
+  "fail.invalid_state": "This can't be done now: something changed meanwhile. Reload the page, then try again.",
+  "fail.self_approval": "Someone else must approve this.",
+  "fail.unavailable": "This is not available right now. Try again later.",
+  "fail.internal": "Something went wrong on the server. Try again; if it continues, tell an Admin.",
+  "fail.unreachable": "The server can't be reached. Check your connection, then try again.",
   "original.show": "Show original",
   "original.hide": "Hide original",
   "title.requestSent": "Request sent",

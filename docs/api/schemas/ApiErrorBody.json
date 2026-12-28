@@ -37,6 +37,30 @@
         },
         "message": {
           "type": "string"
+        },
+        "reason": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            }
+          },
+          "required": [
+            "key",
+            "values"
+          ]
         }
       },
       "required": [
