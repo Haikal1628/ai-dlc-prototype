@@ -4,7 +4,7 @@ import { loadWorkerConfig, mailConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, DIGEST_CRON, digestHandlers, startLiveWatch, startNoticeSweep, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, ensureReposRoot, startLiveWatch, startNoticeSweep, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -18,6 +18,7 @@ const { API_HOST, WORKER_HEALTH_PORT } = loadWorkerConfig(process.env);
  * and it is spread in here; schedules (`scheduleEvery`) go right after startWorker.
  */
 registerModuleDefinitions();
+ensureReposRoot();
 // Notification emails need the mail settings and the app's address. Without them the rest of the worker still runs. The
 // message names the settings at fault, never a value.
 let mail = true;

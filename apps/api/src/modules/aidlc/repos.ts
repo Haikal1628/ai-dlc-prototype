@@ -1,6 +1,19 @@
-import { realpathSync, statSync } from "node:fs";
+import { mkdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { repoPathProblem } from "./rules";
+
+const isFolder = (at: string) => statSync(at, { throwIfNoEntry: false })?.isDirectory() ?? false;
+/**
+ * The repositories root as the API and the worker start: a new checkout has none, and "New project" was refused until
+ * somebody made it by hand. In production a folder that is not there is only said, since it may be a disk not mounted.
+ */
+export function prepareRoot(root: string | null, production: boolean): "unset" | "there" | "made" | "missing" {
+  if (!root) return "unset";
+  if (isFolder(root)) return "there";
+  if (production) return "missing";
+  try { mkdirSync(root, { recursive: true }); } catch { return "missing"; }
+  return "made";
+}
 
 /**
  * A project's repository: a name under the one allowed root (AIDLC_REPOS_ROOT; in dev `.superpowers/scratch`), resolved

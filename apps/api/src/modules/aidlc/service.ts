@@ -33,7 +33,7 @@ import { currentMutationActor, type Ctx } from "../auth";
 import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
-import { resolveRepo } from "./repos";
+import { prepareRoot, resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
 import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
@@ -51,6 +51,12 @@ export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
 export function reposRoot(): string | null {
   const c = aidlcConfig();
   return c.AIDLC_REPOS_ROOT ?? (c.NODE_ENV === "production" ? null : path.join(APP_ROOT, ".superpowers", "scratch"));
+}
+/** Called once as the API and the worker start. */
+export function ensureReposRoot(): void {
+  const root = reposRoot(), is = prepareRoot(root, aidlcConfig().NODE_ENV === "production");
+  if (is === "made") log.info({ root }, "aidlc: made the folder that AI-DLC projects live in");
+  if (is === "missing") log.warn({ root }, "aidlc: the folder that AI-DLC projects live in (AIDLC_REPOS_ROOT) is not there; no project can be made or worked on until it is");
 }
 /**
  * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and

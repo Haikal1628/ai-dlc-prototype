@@ -10,6 +10,7 @@ export { aidlcHandlers, startLiveWatch, stuckSweep } from "./worker";
 export { aidlcNotifications } from "./notifications";
 export { DIGEST_CRON, digestHandlers } from "./digest";
 export { startNoticeSweep } from "./notice-sweep";
+export { ensureReposRoot } from "./service";
 export { appAdminGrant, holdsAidlcMembers } from "./app-admin";
 export { membershipChanged } from "./member-flags";
 export { mayCreateProject } from "./new-project";
