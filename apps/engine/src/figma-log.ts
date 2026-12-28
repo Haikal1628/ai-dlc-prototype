@@ -56,10 +56,14 @@ export function readToolLog(stdout: string | undefined): ToolLog | null {
 }
 
 const FILE_LINK = /figma\.com\/(?:design|file|board|slides|deck|make|proto|spec|site|buzz)\/([0-9A-Za-z]+)(?:\/branch\/([0-9A-Za-z]+))?/gi;
+/** Whether an address opens a Figma file's page (any key, an example's too), so is no picture to download. */
+export const isFileLink = (url: string): boolean => url.search(FILE_LINK) !== -1;
+/** A file's key as Figma's own tools take it; anything shorter is an example ("figma.com/design/pqrs/ExampleFile"). */
+export const FILE_KEY = /^[0-9A-Za-z]{22,128}$/;
 /** The keys of every Figma file a text links to; a branch is a file of its own. */
 export function linkedFiles(text: string): string[] {
   const plain = text.replace(/\\+\//g, "/").replace(/%2F/gi, "/");
-  return [...plain.matchAll(FILE_LINK)].flatMap((m) => [m[1]!, ...(m[2] ? [m[2]] : [])]);
+  return [...plain.matchAll(FILE_LINK)].flatMap((m) => [m[1]!, ...(m[2] ? [m[2]] : [])]).filter((k) => FILE_KEY.test(k));
 }
 
 export type LogProblem = "otherFile" | "tool";
@@ -68,14 +72,18 @@ export function logProblem(calls: readonly ToolCall[], allowed: readonly string[
   for (const c of calls) {
     if (!c.name.startsWith(FIGMA_PREFIX)) continue;
     const creates = c.name === `${FIGMA_PREFIX}create_new_file`, named = c.input.fileKey;
-    // Also when the call was denied or failed: naming another file is reason enough not to trust the rest.
-    if (named === undefined ? !creates && allowed.includes(c.name) : named !== key) return "otherFile";
+    // Also when the call was denied or failed: naming another file is reason enough not to trust the rest. A call without
+    // a key that Figma refused reached no file; one that it answered did, and nobody knows which.
+    if (named === undefined ? !creates && !c.error && allowed.includes(c.name) : named !== key) return "otherFile";
     if ([...linkedFiles(JSON.stringify(c.input)), ...linkedFiles(c.text)].some((k) => k !== key)) return "otherFile";
   }
   return calls.some((c) => !allowed.includes(c.name) && !c.error) ? "tool" : null;
 }
 
-/** A tool's error as it may be kept: short, without addresses, tokens, plan keys, emails or other long opaque words. */
-export const clean = (s: string): string => s
-  .replace(/\bBearer\s+\S+/gi, "(hidden)").replace(/https?:\/\/\S+/gi, "(address)").replace(/\bfig[a-z]*_[\w-]+/gi, "(hidden)").replace(/\b(team|organization)::\d+/g, "(hidden)").replace(/\S+@\S+/g, "(hidden)").replace(/[\w.+/=-]{24,}/g, "(hidden)")
+const noTokens = (s: string) => s.replace(/\bBearer\s+\S+/gi, "(hidden)").replace(/\bfig[a-z]*_[\w-]+/gi, "(hidden)");
+/** The words in a text that have a file key's exact shape (22 letters and digits), tokens left out. */
+export const possibleKeys = (s: string): string[] => [...new Set(noTokens(s).match(/(?<![0-9A-Za-z])[0-9A-Za-z]{22}(?![0-9A-Za-z])/g) ?? [])];
+/** A tool's words as they may be kept: short, without addresses, tokens, plan keys, emails or other long opaque words. */
+export const clean = (s: string): string => noTokens(s)
+  .replace(/https?:\/\/\S+/gi, "(address)").replace(/\b(team|organization)::\d+/g, "(hidden)").replace(/\S+@\S+/g, "(hidden)").replace(/[\w.+/=-]{24,}/g, "(hidden)")
   .replace(/\s+/g, " ").trim().slice(0, 160);

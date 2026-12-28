@@ -4,8 +4,8 @@ import path from "node:path";
 import { DESIGN_STATES, DESIGN_THEMES, designKeys, screenIdOk, screenKey, systemKey, type DesignScreen, type DesignState, type DesignTheme } from "@starterkit/shared/aidlc/figma";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import type { Runner } from "./claude";
-import { clean, FIGMA_PREFIX, linkedFiles, logProblem, readToolLog, type ToolCall, type ToolLog } from "./figma-log";
-import { fetchPicture, type Download } from "./figma-pictures";
+import { clean, FIGMA_PREFIX, FILE_KEY, isFileLink, linkedFiles, logProblem, possibleKeys, readToolLog, type ToolCall, type ToolLog } from "./figma-log";
+import { fetchPicture, figmaAddress, type Download } from "./figma-pictures";
 import { replaceFile } from "./proc";
 
 /**
@@ -45,6 +45,11 @@ export interface FigmaJob {
   screens: DesignScreen[];
   /** What the screens are for, in the request's words. */
   brief: string;
+  /**
+   * The frames of a design already drawn, as a refused result gave them: only its pictures are taken again. Needs the
+   * file's key.
+   */
+  frames?: Record<string, string>;
   /** Both calls together. Unset: no limit (PRD 1.27); only the first real trial sets one. */
   maxUsd?: number;
 }
@@ -61,7 +66,13 @@ interface Spent {
 export type FigmaResult = Spent & (
   | { ok: true; fileKey: string; created: boolean; pictures: DesignPicture[] }
   /** `fileKey`: the file the call worked in, also when its result is refused, so a person can find it. */
-  | { ok: false; reason: FigmaRefusal; message: string; fileKey?: string; missing?: string[]; why?: Record<string, string> }
+  | {
+    ok: false; reason: FigmaRefusal; message: string; fileKey?: string; missing?: string[]; why?: Record<string, string>;
+    /** The design was drawn and only its pictures are lacking: each picture's frame, for `FigmaJob.frames`. */
+    frames?: Record<string, string>;
+    /** A file was made but not as asked, or its key could not be read: what Figma said and the keys in it. */
+    newFile?: { answer: string; keys: string[] };
+  }
 );
 const SAYS: Record<FigmaRefusal, string> = {
   notConnected: "Figma is not connected.",
@@ -76,7 +87,7 @@ const SAYS: Record<FigmaRefusal, string> = {
   pictures: "Some pictures of the design could not be saved.",
 };
 class Refused extends Error {
-  constructor(readonly reason: FigmaRefusal, readonly more: { missing?: string[]; why?: Record<string, string> } = {}) { super(SAYS[reason]); }
+  constructor(readonly reason: FigmaRefusal, readonly more: { missing?: string[]; why?: Record<string, string>; newFile?: { answer: string; keys: string[] } } = {}) { super(SAYS[reason]); }
 }
 
 const NODE = "^\\d+[:-]\\d+$";
@@ -166,21 +177,32 @@ function newFile(calls: readonly ToolCall[], planKey: string): string | null {
   if (!made.length) return null;
   const { input, text } = made[0]!, key = createdKey(text);
   const asked = input.planKey === planKey && input.editorType === "design" && Object.keys(input).every((k) => ["planKey", "editorType", "fileName"].includes(k));
-  if (made.length > 1 || !asked || !key) throw new Refused("newFile");
+  if (made.length > 1 || !asked || !key) {
+    const said = made.map((c) => c.text).join("\n");
+    throw new Refused("newFile", { newFile: { answer: clean(said), keys: possibleKeys(said) } });
+  }
   return key;
 }
 
-/** The download address in Figma's own answer: the only one there, or none. File links are not addresses of a picture. */
-function addressIn(text: string): string | null {
+/** The one Figma address in Figma's own answer that is no link to a file; the answer may link to other sites (its curl help). */
+function addressIn(text: string): { address: string } | { why: string } {
   const plain = text.replace(/\\u0026/gi, "&").replace(/\\+\//g, "/");
-  const found = new Set((plain.match(/https?:\/\/[^\s"'<>()[\]{}\\`]+/gi) ?? []).map((u) => u.replace(/[.,;:]+$/, "")).filter((u) => !linkedFiles(u).length));
-  return found.size === 1 ? [...found][0]! : null;
+  const found = new Set((plain.match(/https?:\/\/[^\s"'<>()[\]{}\\`]+/gi) ?? []).map((u) => u.replace(/[.,;:]+$/, "")).filter((u) => !isFileLink(u)));
+  const ours = [...found].filter(figmaAddress);
+  if (ours.length === 1) return { address: ours[0]! };
+  const hosts = [...new Set([...found].flatMap((u) => (URL.canParse(u) ? [new URL(u).hostname] : [])))].slice(0, 5).join(", ");
+  return { why: `Figma's answer held ${ours.length ? "more than one" : "no"} download address on Figma (${hosts ? `hosts: ${hosts}` : "no address at all"}).` };
 }
 
 function check(j: FigmaJob): void {
   const ids = j.screens.map((s) => s.id);
   if (!ids.length || new Set(ids).size !== ids.length || !ids.every(screenIdOk)) throw new Error("A Figma job needs screens with different, plain ids.");
-  if ("key" in j.file ? !/^[0-9A-Za-z]{22,128}$/.test(j.file.key) : !/^(team|organization)::\d+$/.test(j.file.planKey)) throw new Error("A Figma job needs the project's file key, or the plan to create it in.");
+  if ("key" in j.file ? !FILE_KEY.test(j.file.key) : !/^(team|organization)::\d+$/.test(j.file.planKey)) throw new Error("A Figma job needs the project's file key, or the plan to create it in.");
+  if (j.frames) {
+    const nodes = Object.values(j.frames), keys = Object.keys(j.frames), all = designKeys(j.screens);
+    const whole = keys.length === all.length && all.every((k) => keys.includes(k)) && nodes.every((x) => /^\d+:\d+$/.test(x)) && new Set(nodes).size === nodes.length;
+    if (!("key" in j.file) || !whole) throw new Error("Taking the pictures again needs the file's key and one frame for every picture.");
+  }
   if (j.maxUsd !== undefined && !(Number.isFinite(j.maxUsd) && j.maxUsd > 0)) throw new Error("The Figma cost limit must be above 0.");
   if (existsSync(j.outDir)) throw new Error("The folder for the design's pictures already exists.");
 }
@@ -189,7 +211,7 @@ function check(j: FigmaJob): void {
 export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
   check(j);
   const spent: Spent = { cost: 0, ms: 0, costLowerBound: false, calls: [], failedCreates: 0 };
-  let fileKey = "key" in j.file ? j.file.key : null;
+  let fileKey = "key" in j.file ? j.file.key : null, frames = j.frames ? new Map(Object.entries(j.frames)) : null;
 
   /** One call, checked: other files and tools first, whatever else went wrong; then how it ended; then a whole log. */
   async function call(cwd: string, allowed: string[], argv: string[]): Promise<ToolLog> {
@@ -219,21 +241,24 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
 
   const empty = mkdtempSync(path.join(tmpdir(), "aidlc-figma-")), partial = `${j.outDir}.partial`;
   try {
-    const drawTools = [...FILE_TOOLS, ...FIGMA_DRAW_TOOLS, ...("planKey" in j.file ? [CREATE] : [])];
-    const drawing = await call(j.dir, drawTools, args({ prompt: drawPrompt(j), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, effort: "high", schema: ANSWER_SCHEMA, ...left() }));
-    const frames = framesOf(drawing.structured, j.screens), key = fileKey!;
+    if (!frames) {
+      const drawTools = [...FILE_TOOLS, ...FIGMA_DRAW_TOOLS, ...("planKey" in j.file ? [CREATE] : [])];
+      const drawing = await call(j.dir, drawTools, args({ prompt: drawPrompt(j), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, effort: "high", schema: ANSWER_SCHEMA, ...left() }));
+      frames = framesOf(drawing.structured, j.screens);
+    }
+    const key = fileKey!, nodes = frames;
 
     const pictureTools = [SEARCH, PICTURE];
     // Copying ids into calls is all this one does, and the log is checked for each: low effort.
-    const shots = await call(empty, pictureTools, args({ prompt: picturePrompt(key, [...frames.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, effort: "low", ...left() }));
+    const shots = await call(empty, pictureTools, args({ prompt: picturePrompt(key, [...nodes.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, effort: "low", ...left() }));
     const answers = new Map<string, string>();
     for (const c of shots.calls) if (c.name === PICTURE && !c.error && c.input.maxDimension === PICTURE_SIDE) answers.set(String(c.input.nodeId).replace("-", ":"), c.text);
 
     rmSync(partial, { recursive: true, force: true });
     const pictures: DesignPicture[] = [], why: Record<string, string> = {};
     const save = async (k: string) => {
-      const nodeId = frames.get(k)!, text = answers.get(nodeId), address = text === undefined ? null : addressIn(text);
-      const got = address ? await fetchPicture(address, j.download) : { ok: false as const, why: text === undefined ? "Figma gave no picture of this frame." : "Figma's answer held no single download address." };
+      const nodeId = nodes.get(k)!, text = answers.get(nodeId), found = text === undefined ? { why: "Figma gave no picture of this frame." } : addressIn(text);
+      const got = "address" in found ? await fetchPicture(found.address, j.download) : { ok: false as const, why: found.why };
       if (!got.ok) { why[k] = got.why; return; }
       const file = `${k}.png`, at = path.join(partial, file);
       mkdirSync(path.dirname(at), { recursive: true });
@@ -248,7 +273,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     return { ok: true, fileKey: key, created: "planKey" in j.file, pictures: pictures.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)), ...spent };
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
-    return { ok: false, reason: e.reason, message: e.message, ...(fileKey ? { fileKey } : {}), ...e.more, ...spent };
+    return { ok: false, reason: e.reason, message: e.message, ...(fileKey ? { fileKey } : {}), ...(frames ? { frames: Object.fromEntries(frames) } : {}), ...e.more, ...spent };
   } finally {
     rmSync(empty, { recursive: true, force: true });
     rmSync(partial, { recursive: true, force: true });

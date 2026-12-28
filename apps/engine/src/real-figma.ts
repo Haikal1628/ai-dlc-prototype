@@ -4,11 +4,12 @@
  *
  *   bun apps/engine/src/real-figma.ts --dir <a copy of the project> --out <new folder> --project <name> --brief <text>
  *     --screens "tasks=Task list;done=Finished tasks" (--file <key> | --plan <planKey> --name <file name>) [--max-usd <n>]
+ *     [--again <out>.json]   takes only the pictures again, of a design that a refused result says was drawn (with --file)
  *
  * The pictures go to <out>; what happened, also when the result is refused, to <out>.json: cost, time, each tool call by
  * name, the file's key and each picture's size. No token, no download address and no plan key goes in it.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { claudeCli } from "./claude";
@@ -16,7 +17,7 @@ import { drawDesign } from "./figma";
 import { download } from "./figma-pictures";
 
 const text = { type: "string" } as const;
-const { values: v } = parseArgs({ options: { dir: text, out: text, project: text, brief: text, screens: text, file: text, plan: text, name: text, "max-usd": text } });
+const { values: v } = parseArgs({ options: { dir: text, out: text, project: text, brief: text, screens: text, file: text, plan: text, name: text, "max-usd": text, again: text } });
 const need = (k: "dir" | "out" | "project" | "brief" | "screens"): string => { const x = v[k]; if (!x) throw new Error(`--${k} is needed.`); return x; };
 if (v.file ? v.plan || v.name : !v.plan || !v.name) throw new Error("Give --file, or --plan and --name for a project without a file.");
 
@@ -25,6 +26,7 @@ const r = await drawDesign({
   runner: claudeCli, download, dir: path.resolve(need("dir")), outDir: out, project: need("project"), brief: need("brief"),
   file: v.file ? { key: v.file } : { planKey: v.plan!, name: v.name! },
   screens: need("screens").split(";").map((s) => { const [id = "", name = ""] = s.split("=", 2); return { id: id.trim(), name: name.trim() || id.trim() }; }),
+  ...(v.again ? { frames: (JSON.parse(readFileSync(v.again, "utf8")) as { frames: Record<string, string> }).frames ?? {} } : {}),
   ...(v["max-usd"] !== undefined ? { maxUsd: Number(v["max-usd"]) } : {}),
 });
 writeFileSync(`${out}.json`, JSON.stringify(r, null, 2));
