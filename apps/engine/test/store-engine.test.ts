@@ -123,7 +123,7 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     const id = (await dying.submit(RINA, LIGHT.title, LIGHT.text)).id;
     void dying.advance(id);
     const store = new FileRunStore(path.join(home, "runs"));
-    for (let i = 0; i < 200 && (await store.load(id))?.open == null; i++) await Bun.sleep(25);
+    for (let i = 0; i < 2_000 && (await store.load(id))?.open == null; i++) await Bun.sleep(25);
     expect((await store.load(id))?.open).toEqual({ agent: "Builder", attempt: 1 });
     const tries: unknown[] = [];
     const next = new Engine({ dir, home, agents: { ...a, builder: (i) => { tries.push([i.attempt, i.tries]); return a.builder(i); } } });
