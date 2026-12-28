@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import { Mesh, PlaneGeometry, Raycaster, Vector3, type Object3D, type Scene } from "three";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { deskShot } from "../office-camera";
+import { DESKS, DESK_SCREENS } from "../office-layout";
 import type { Quality } from "../office-nav";
 import { createOffice, type Office, type OfficeEvents } from "./office-scene";
 
 /** What the scene asks of the graphics card, in order: the card itself is a stand-in, everything else is the real scene. */
-const card = vi.hoisted(() => ({ calls: [] as string[], ratio: 0, compiled: [] as (() => void)[] }));
+const card = vi.hoisted(() => ({ calls: [] as string[], ratio: 0, compiled: [] as (() => void)[], scene: null as unknown }));
 vi.mock("three", async (real) => {
   const three = await real<typeof import("three")>();
   class WebGLRenderer {
@@ -12,7 +15,7 @@ vi.mock("three", async (real) => {
     constructor() { card.calls.push("made"); }
     setPixelRatio(n: number) { card.ratio = n; }
     setSize() {}
-    render() {}
+    render(s: unknown) { card.scene = s; }
     compileAsync() { return new Promise<void>((done) => card.compiled.push(done)); }
     dispose() { card.calls.push("disposed"); }
     forceContextLoss() { card.calls.push("given back"); }
@@ -62,6 +65,24 @@ describe("words to read are drawn sharp (§12.12.7a)", () => {
     for (const f of [{ kind: "desk", who: "builder" }, { kind: "dash" }] as const) {
       o.aim(f); expect(card.ratio, f.kind).toBeGreaterThanOrEqual(1);
       o.aim({ kind: "auto" }); expect(card.ratio).toBe(room);
+    }
+  });
+});
+
+describe("what a desk's screens say can be read from its chair", () => {
+  it("nothing on the desk stands in front of them", async () => {
+    open(); await settled();
+    const scene = card.scene as Scene, screens: Mesh[] = [];
+    scene.updateMatrixWorld(true);
+    scene.traverse((x) => { if (x instanceof Mesh && x.geometry instanceof PlaneGeometry && x.geometry.parameters.width === 0.72) screens.push(x); });
+    expect(screens).toHaveLength(Object.values(DESK_SCREENS).reduce((n, x) => n + x, 0));
+    const deskOf = (m: Object3D) => (Object.keys(DESKS) as (keyof typeof DESKS)[]).find((w) => Math.hypot(m.parent!.position.x - DESKS[w].x, m.parent!.position.z - DESKS[w].z) < 0.01)!;
+    for (const screen of screens) {
+      const who = deskOf(screen), eye = new Vector3(...deskShot(who).pos);
+      for (const u of [-0.35, -0.175, 0, 0.175, 0.35]) for (const v of [-0.17, 0, 0.17]) {
+        const to = screen.localToWorld(new Vector3(u, v, 0)), [first] = new Raycaster(eye, to.sub(eye).normalize()).intersectObject(screen.parent!, true);
+        expect(first?.object === screen, `${who}, at ${u} across and ${v} up`).toBe(true);
+      }
     }
   });
 });

@@ -81,6 +81,17 @@ describe("the document roles' screens (M8)", () => {
     expect(bad.picture).toBeUndefined();
     expect(lines(bad)).toEqual([t("work.doc.unwritten")]);
   });
+  it("a sketch being drawn is never read out as code: the terminal names it, and it is the picture once it is whole", () => {
+    const draw = (body: string) => `Writing .aidlc/7/sketch.svg\n${body.split("\n").map((l) => `+ ${l}`).join("\n")}`, whole = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50">\n<rect width="10" height="10"/>\n</svg>';
+    const seen = (svg: string) => monitorsOf(t, "designer", work(designing(), [started("Designer")], ["Writing .aidlc/7/design.md\n+ # Screens\n+ One list.", draw(svg)]))!;
+    const [page, beside] = seen(whole.slice(0, -7));
+    expect(page!.picture).toBeUndefined();
+    expect(lines(page)).toContain("One list.");
+    expect(lines(beside)).toEqual(["❯ Writing .aidlc/7/design.md", "❯ Writing .aidlc/7/sketch.svg"]);
+    const [drawn, now] = seen(whole);
+    expect(drawn!.picture).toContain("<rect");
+    expect(JSON.stringify(now)).not.toContain("<rect");
+  });
 });
 
 describe("the QA Engineer's screen (M7)", () => {

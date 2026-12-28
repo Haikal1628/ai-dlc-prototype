@@ -166,7 +166,7 @@ export function buildRoom(k: Kit): Room {
     put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
     put(g, rb(0.08, 0.02, 0.12, 0.02), M(0x2a2b30), 0.42, 0.97, 0.14);
     mug(g, 0.75, TOP, 0.2, 0xe8573f);
-    if (who === "designer") plant(g, -0.75, TOP, -0.1, 0.45); else stack(g, -0.74, TOP, 0.1, 2);
+    if (who === "designer") plant(g, -0.78, TOP, 0.2, 0.45); else stack(g, -0.74, TOP, 0.1, 2);
     const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
     glow.position.set(0, 1.4, 0.3); g.add(glow);
     deskChair.set(who, chair(g, 0, 0.7, 0));

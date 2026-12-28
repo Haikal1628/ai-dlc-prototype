@@ -147,8 +147,9 @@ const result = (t: T, c: { exit: number | undefined; ms: number | undefined }) =
 /** The agent's documents, the one being written now with its words so far. */
 function docsOf(log: readonly RunEvent[], role: Role, typing: readonly LiveFile[]): (WorkDoc & { typed?: boolean })[] {
   const now = typing.flatMap((f): (WorkDoc & { typed: boolean })[] => {
-    const words = f.file.endsWith(".md") ? liveText(f) : null;
-    return words === null ? [] : [{ file: f.file, name: (f.file.split("/").pop() ?? f.file).replace(/\.md$/i, ""), text: words, prev: undefined, at: Number.MAX_SAFE_INTEGER, typed: !f.done }];
+    // A sketch half drawn is no picture yet: the page before it stays until it is whole.
+    const words = f.file.endsWith(".md") ? liveText(f) : f.file.endsWith(".svg") ? safeSketch(liveText(f) ?? "") : null;
+    return words === null ? [] : [{ file: f.file, name: (f.file.split("/").pop() ?? f.file).replace(/\.(md|svg)$/i, ""), text: words, prev: undefined, at: Number.MAX_SAFE_INTEGER, typed: !f.done }];
   });
   return [...workDocs(log, role).filter((d) => !now.some((x) => x.file === d.file)), ...now];
 }
@@ -174,7 +175,7 @@ function pageOf(t: T, docs: readonly (WorkDoc & { typed?: boolean })[], role: Ro
 }
 /** Beside the page: what the agent does now, else the plan's goals (System Analyst), else its other document, else its steps. */
 function besidePage(t: T, w: MonitorWork, role: Role, live: boolean, docs: readonly WorkDoc[], shown: Monitor): Monitor {
-  if (live && w.blocks.length) return { look: "term", id: "activity", title: t("work.terminal"), at: "end", typing: true, live, rows: activityRows(t, w.blocks, (f) => f.endsWith(".md")) };
+  if (live && w.blocks.length) return { look: "term", id: "activity", title: t("work.terminal"), at: "end", typing: true, live, rows: activityRows(t, w.blocks, (f) => /\.(md|svg)$/i.test(f)) };
   const goals = role === "Planner" ? shortPlan(w.run.planSummary, w.run.baselineVersion)?.criteria : null;
   if (goals) return { look: "check", id: "goals", title: t("work.qa.goals"), rows: goals.map((g) => ({ dot: "open", parts: [text(g)] })) };
   const other = role === "Designer" && shown.picture ? docs.findLast((d) => !d.file.endsWith(".svg")) : undefined;
