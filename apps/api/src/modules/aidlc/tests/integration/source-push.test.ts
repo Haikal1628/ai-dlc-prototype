@@ -265,6 +265,41 @@ describe("a project copied from GitHub, with the server's switch on", () => {
     expect((await call("POST", hold.replace(/hold$/, "push"), { token: f.token.ana })).status).toBe(409);
   });
 
+  it("from the press until its outcome every page reads that it is under way: what, who and since when (Alvien, 29 Dec 2026)", async () => {
+    const { there, x } = await shop(), m = await merged(x), run = `/v1/spaces/${x.spaceId}/aidlc/runs/${m.runId}`;
+    const pushing = async (token = f.token.ana) => ((await (await call("GET", run, { token })).json()) as { pushing?: { what: string; who: string; at: number } }).pushing;
+    const press = async (what: string) => (await call("POST", `${run}/${what}`, { token: f.token.ana })).status;
+    await ask(x, m.runId);
+    expect(await pushing()).toBeUndefined();
+    const from = Date.now(), before = (await m.store.load(1))!.seq;
+    expect(await press("push")).toBe(202);
+    const seen = (await pushing())!;
+    expect(seen.what).toBe("push");
+    expect(seen.who).toStartWith("Ana");
+    expect(seen.at).toBeGreaterThanOrEqual(from);
+    // Another person of the project reads the same, and a second press is refused in words.
+    expect((await call("PUT", `/v1/spaces/${x.spaceId}/members/${f.ids.rina}`, { token: f.token.ana, body: { roles: ["aidlc_member"] } })).ok).toBe(true);
+    expect(await pushing(f.token.rina)).toEqual(seen);
+    expect(await press("push")).toBe(409);
+    expect(await press("hold")).toBe(409);
+    // The run's record is untouched: a deploy step at work on it saves as if nothing had happened.
+    expect((await m.store.load(1))!.seq).toBe(before);
+    // The minute's sweep asks for it again when its job was lost, and the automatic job never clears it.
+    expect(await pushSweep(db, { enqueue: false, githubPush: true })).toEqual([m.runId]);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBeNull();
+    expect(await pushing()).toEqual(seen);
+    // A failed send ends it too, and a second job for the same press sends nothing.
+    github.readOnly();
+    const job = { spaceId: x.spaceId, runId: m.runId, again: true, asked: seen.at };
+    expect(await pushToSource(db, job, { githubPush: true })).toBe("unreachable");
+    expect(await pushing()).toBeUndefined();
+    const lines = (await m.store.load(1))!.run.log.length;
+    expect(await pushToSource(db, job, { githubPush: true })).toBeNull();
+    expect((await m.store.load(1))!.run.log).toHaveLength(lines);
+    expect(git(there, "rev-parse", "main")).not.toBe(m.sha);
+    expect(await pushSweep(db, { enqueue: false, githubPush: true })).toEqual([]);
+  });
+
   it("gets the merged main sent back with the computer's sign-in, and the run says so with the commit", async () => {
     const { there, x } = await shop();
     const m = await merged(x);

@@ -209,6 +209,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
    * is gone is left out, so the page shows the role instead. Names only: the event already carries the role.
    */
   people: z.record(z.uuid(), z.string()).optional(),
+  /** Push or Hold was pressed and is not done yet: what, who (a display name) and when; left out while nothing is under way. */
+  pushing: z.object({ what: z.enum(["push", "hold"]), who: z.string(), at: z.number() }).optional(),
   /** At G3 only: the release in production now, the version a failed release puts back (PRD 8.6); null: no release yet. */
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
   /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */

@@ -15,14 +15,14 @@
  * log or a screen: each outcome is a fixed sentence.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, pushOutcome, type PushKey, SEND_DAYS, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, pushOutcome, type PushAsked, type PushKey, SEND_DAYS, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
 import { recordWith, StaleWrite } from "@starterkit/shared/aidlc/store";
-import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { aidlcGithubPush } from "../../kernel/config";
-import { db, type Tx } from "../../kernel/db";
+import { db, type InTx, type Tx } from "../../kernel/db";
 import { notFound } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
@@ -36,6 +36,7 @@ import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, inSpace, manager, reposRoot } from "./service";
 import { PgRunStore } from "./store";
+import { runChanged } from "./stream";
 
 const GIT_MS = 120_000;
 /** One deadline for a whole send or take, under the job's expiry (900 s), so a retry never runs beside it (review M3). */
@@ -47,7 +48,7 @@ const TAKE_MS = 5 * 60_000;
 const SOURCE_REF = "refs/aidlc/source-main";
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
 const ORCHESTRATOR = "aidlc-orchestrator";
-const Data = z.object({ spaceId: z.uuid(), runId: z.uuid(), again: z.boolean().optional(), hold: z.string().max(200).optional(), busy: z.number().int().min(0).optional() });
+const Data = z.object({ spaceId: z.uuid(), runId: z.uuid(), again: z.boolean().optional(), hold: z.string().max(200).optional(), asked: z.number().optional(), busy: z.number().int().min(0).optional() });
 /** Busy comebacks before a job gives up waiting (10 minutes); the minute's sweep queues the send again later (review 9). */
 const BUSY_TRIES = 40;
 
@@ -145,10 +146,11 @@ const dueNow = (log: Log, t: Target, on: boolean) => needsPush(log) || (on && si
 /**
  * One job (`aidlc.push`): the run's merge to its project's source, once. Returns the outcome written, or null when there
  * is nothing to do (no source, no merge, already sent; `again`, a person's Push, only after an outcome that
- * didn't reach the source; `hold`, the name of who held it, only while it is asked).
+ * didn't reach the source; `hold`, the name of who held it, only while it is asked). `asked`: the press it does, by its time;
+ * once that one is done, with a line or with nothing left to do, a second job for it does nothing.
  */
 export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps = {}): Promise<PushKey | null> {
-  const { spaceId, runId, again, hold, busy = 0 } = Data.parse(data);
+  const { spaceId, runId, again, hold, asked, busy = 0 } = Data.parse(data);
   const at = { spaceIds: [spaceId], userId: null };
   const found = await withSpace(at, async (tx) => {
     const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId)));
@@ -162,9 +164,20 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
   const store = new PgRunStore({ spaceId, projectId: project.id, on });
   const github = t.kind === "github" && (deps.githubPush ?? aidlcGithubPush());
   const due = (log: Log) => (hold ? pushOutcome(log)?.key === "asking" : again ? mayPushAgain(log) : dueNow(log, t, github));
+  /** The press is done: no page shows it as under way any more. An automatic job never clears a person's press. */
+  const done = async (tx: InTx) => {
+    if (!again && !hold) return;
+    const [x] = await tx.update(r).set({ pushAsked: null }).where(and(eq(r.id, runId), isNotNull(r.pushAsked))).returning({ seq: r.seq });
+    if (x) await runChanged(tx, spaceId, runId, x.seq);
+  };
+  const nothing = async () => { await withSpace(at, done, on); return null; };
   const held = await trySessionLock(on.$client, "aidlcRun", runId, async () => {
+    if (asked !== undefined) {
+      const [now] = await withSpace(at, (tx) => tx.select({ pushAsked: r.pushAsked }).from(r).where(eq(r.id, runId)), on);
+      if (now?.pushAsked?.at !== asked) return null;
+    }
     const rec = await store.load(run.number);
-    if (!rec || !due(rec.run.log)) return null;
+    if (!rec || !due(rec.run.log)) return nothing();
     let out: { key: PushKey; sha?: string };
     const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
     if (hold) out = { key: "held" };
@@ -180,10 +193,13 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
       await deps.beforeWrite?.();
       const now = await store.load(run.number);
       // Another job wrote this merge's line meanwhile: nothing more to write.
-      if (!now || !due(now.run.log)) return null;
+      if (!now || !due(now.run.log)) return nothing();
       const next = recordWith(now, { ...now.run, log: [...now.run.log, pushEntry(out.key, vars, (deps.now ?? Date.now)(), out.sha)] });
       try {
-        await store.save(next.record, next.events, now.seq);
+        await withSpace(at, async (tx) => {
+          await new PgRunStore({ spaceId, projectId: project.id, on: tx }).save(next.record, next.events, now.seq);
+          await done(tx);
+        }, on);
         return out.key;
       } catch (e) {
         if (!(e instanceof StaleWrite)) throw e;
@@ -193,7 +209,7 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
   });
   // The engine's step holds the run: come back shortly, as a new job, so no retry budget is spent waiting (review I1).
   if (!held.held) {
-    if (busy < BUSY_TRIES) await enqueue(QUEUES.aidlcPush, { spaceId, runId, busy: busy + 1, ...(again ? { again } : {}), ...(hold ? { hold } : {}) }, { key: runId, startAfter: new Date(Date.now() + BUSY_MS) });
+    if (busy < BUSY_TRIES) await enqueue(QUEUES.aidlcPush, { spaceId, runId, busy: busy + 1, ...(again ? { again } : {}), ...(hold ? { hold } : {}), ...(asked !== undefined ? { asked } : {}) }, { key: runId, startAfter: new Date(Date.now() + BUSY_MS) });
     return null;
   }
   return held.value;
@@ -205,6 +221,9 @@ export async function enqueuePushIfDue(spaceId: string, runId: string, log: Para
   if (targetOf(setup) && needsPush(log)) await enqueue(QUEUES.aidlcPush, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + 5_000) });
 }
 
+/** What the job of a person's press is told. */
+const jobOf = (a: PushAsked) => ({ ...(a.what === "hold" ? { hold: a.who } : { again: true }), asked: a.at });
+
 /** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
 export const SWEEP_DAYS = SEND_DAYS;
 export const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
@@ -212,6 +231,7 @@ export const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rol
  * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that
  * stopped between the merge and the job, a job that gave up). Read in every space's scope like the setup sweep, since
  * row level security shows nothing outside it (review C1); only runs past a merge that changed in the last SWEEP_DAYS.
+ * A person's Push or Hold that is not done gets its job again too, however old the run: its page says it goes on by itself.
  */
 export async function pushSweep(on: Tx = db, o: { enqueue?: boolean; now?: () => number; githubPush?: boolean } = {}): Promise<string[]> {
   const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
@@ -221,30 +241,35 @@ export async function pushSweep(on: Tx = db, o: { enqueue?: boolean; now?: () =>
     const projects = (await tx.select({ id: p.id, setup: p.setupSource }).from(p).where(and(inArray(p.spaceId, ids), isNotNull(p.setupSource)))).flatMap((x) => { const t = targetOf(x.setup); return t ? [{ id: x.id, t }] : []; });
     if (!projects.length) return [];
     const to = new Map(projects.map((x) => [x.id, x.t])), github = o.githubPush ?? aidlcGithubPush();
-    const runs = await tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, record: r.record }).from(r)
-      .where(and(inArray(r.spaceId, ids), inArray(r.projectId, projects.map((x) => x.id)), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, since)));
-    return runs.filter((x) => dueNow((x.record as { run?: { log?: [] } }).run?.log ?? [], to.get(x.projectId)!, github));
+    const runs = await tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, record: r.record, pushAsked: r.pushAsked }).from(r)
+      .where(and(inArray(r.spaceId, ids), inArray(r.projectId, projects.map((x) => x.id)), or(isNotNull(r.pushAsked), and(inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, since)))));
+    return runs.filter((x) => x.pushAsked !== null || dueNow((x.record as { run?: { log?: [] } }).run?.log ?? [], to.get(x.projectId)!, github));
   }, on);
-  if (o.enqueue !== false) for (const x of rows) await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
+  if (o.enqueue !== false) for (const x of rows) await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, ...(x.pushAsked ? jobOf(x.pushAsked) : {}) }, { key: x.id });
   return rows.map((x) => x.id);
 }
 
 /**
  * Push, or send again (the Product Owner's, `aidlc.manage`): only after an outcome that didn't reach the source. `hold`: Hold,
- * only while the run asks. The job writes the outcome, so the two pressed at once end as the first one.
+ * only while the run asks. The job writes the outcome, so the two pressed at once end as the first one. The press itself is
+ * written here, so everyone's page says it is under way until that outcome is there (Alvien, 29 Dec 2026).
  */
 export function pushAgain(ctx: Ctx, id: string, hold = false) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
-    const [x] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id)));
+    const [x] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
     if (!x) throw notFound("request");
+    if (x.pushAsked) throw refuse("invalid_state", "refusal.pushWaiting");
     const log = (x.record as { run?: { log?: [] } }).run?.log ?? [];
     if (hold ? pushOutcome(log)?.key !== "asking" : !mayPushAgain(log)) throw refuse("invalid_state", "refusal.pushNothing");
     await recordActivity(tx, actor, { action: hold ? "aidlc.run_hold" : "aidlc.run_push", target: { type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` }, after: hold ? { held: true } : { again: true } });
+    const pushAsked: PushAsked = { what: hold ? "hold" : "push", who: actor.user.name, at: Date.now() };
     // One queued send per run: a second press while one waits is refused in words, never a silent 202 (review M5).
-    if (!(await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, ...(hold ? { hold: actor.user.name } : { again: true }) }, { key: x.id, tx }))) {
+    if (!(await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, ...jobOf(pushAsked) }, { key: x.id, tx }))) {
       throw refuse("invalid_state", "refusal.pushWaiting");
     }
+    await tx.update(r).set({ pushAsked }).where(eq(r.id, x.id));
+    await runChanged(tx, x.spaceId, x.id, x.seq);
   });
 }
 

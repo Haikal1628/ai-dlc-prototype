@@ -877,6 +877,30 @@
         "type": "string"
       }
     },
+    "pushing": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": [
+            "push",
+            "hold"
+          ]
+        },
+        "who": {
+          "type": "string"
+        },
+        "at": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "what",
+        "who",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "production": {
       "anyOf": [
         {

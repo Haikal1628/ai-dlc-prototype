@@ -50,6 +50,10 @@ export function pushOutcome(log: readonly Entry[]): { key: PushKey; vars: Record
 export const needsPush = (log: readonly Entry[]): boolean => log.some((e) => e.title === NAMED.merged) && pushOutcome(log) === null;
 /** Outcomes a second try can't change on its own: a server setting or an owner, so the screen offers no Send again for them. */
 export const NO_RETRY: readonly PushKey[] = ["githubOff", "noAccess"];
+/** A person pressed Push (or Send again) or Hold and the job has not written its outcome yet: what, who and when. Every page shows it. */
+export interface PushAsked { what: "push" | "hold"; who: string; at: number }
+/** Past this a push takes longer than usual: the page says so, and that it goes on by itself. */
+export const PUSH_LATE_MS = 60_000;
 /** Push, hold or send again: only after an outcome that didn't reach the source. */
 export function mayPushAgain(log: readonly Entry[]): boolean {
   const o = pushOutcome(log);

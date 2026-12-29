@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { decisionDue } from "@starterkit/shared/aidlc/due";
-import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, pushOutcome } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { designsFirst, isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -270,7 +270,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Whether AI works on this request at all: nobody is at work on a recorded or sample one, or on one still queued.
   const working = mode === "live" && queued === undefined;
   const atWork = working && events && !gate && !ended ? turnOf(run) : null;
-  const source = project.data?.setup.sentTo, onward = d.liveCheck?.ok === false ? null : personNext(run, source, clockNow);
+  // Push or Hold was pressed and is not done yet; the outcome of the last send, once there is one.
+  const pushing = d.pushing ?? null, push = pushOutcome(run.log), sent = push && (push.key === "sent" || push.key === "reached") ? t(`push.${push.key}`, push.vars) : null;
+  const source = project.data?.setup.sentTo, onward = d.liveCheck?.ok === false || pushing ? null : personNext(run, source, clockNow);
   const keysHref = project.data && `/aidlc/projects/${project.data.id}?tab=settings#deploy-keys`;
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
@@ -295,8 +297,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={drawing ? t("state.drawing") : queued ?? words.line.text}>
-              {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : drawing ? t("state.drawing") : ready ? t("state.g1Design") : stateWord(t, run)}
+              label={drawing ? t("state.drawing") : pushing ? t(`pushing.${pushing.what}`, { source: source ?? "" }) : queued ?? words.line.text}>
+              {pushing ? t(`pushing.${pushing.what}Short`) : ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : drawing ? t("state.drawing") : ready ? t("state.g1Design") : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who
                 can decide reads that first; the others who also can are only its tooltip (Alvien, 23 Dec 2026). */}
@@ -308,12 +310,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
           </MetaRow>
         )} />
-      {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
-      {mayPushAgain(run.log) && <SourcePushNotice space={space} runId={id} number={d.number} log={run.log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
+      {/* F-A5: a merge that did not reach the project's source, or is on its way there. Its Product Owner or an Admin may send it again. */}
+      {(pushing || mayPushAgain(run.log)) && <SourcePushNotice space={space} runId={id} log={run.log} source={source ?? null} pushing={pushing} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
-      {working && onward && <PersonNextLine next={onward} source={source} />}
+      {working && onward && <PersonNextLine next={onward} source={source} sent={sent} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
       {/* While its design is drawn the plan can be read, sent back or rejected; only the approval waits for the pictures. */}
       {drawing && (

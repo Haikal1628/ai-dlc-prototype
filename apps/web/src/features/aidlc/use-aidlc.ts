@@ -153,10 +153,12 @@ export function useAidlcWaitingForMe() {
   return useQuery({ queryKey: key, queryFn: () => api<AidlcDecisionPage>(url) });
 }
 
+/** While a push is under way its outcome is asked for too, so the page never stays behind when its live updates are cut off. */
+const PUSH_LOOK_MS = 3_000;
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);
-  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const d = x.state.data; return d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const d = x.state.data; return d?.pushing ? PUSH_LOOK_MS : d?.liveCheck === undefined ? false : liveEvery(d.liveOff, d.liveCheck); } });
   const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { DESIGN_LIMITS, DESIGN_PICTURES_MAX } from "@starterkit/shared/aidlc/figma";
 import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { LiveCheck, LiveOff } from "@starterkit/shared/aidlc/live-check";
+import type { PushAsked } from "@starterkit/shared/aidlc/source-push";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
 import { users } from "../users/schema";
@@ -149,6 +150,8 @@ export const aidlcRuns = pgTable(
     record: jsonb("record").notNull(),
     /** Whether this run works with Figma, as it was when the request was sent (`usesFigma`); a later change leaves it. */
     figma: boolean("figma").notNull().default(false),
+    /** Push or Hold was pressed and is not done yet. Beside the record, not in it: a deploy step at work on the run saves over the seq it read. */
+    pushAsked: jsonb("push_asked").$type<PushAsked>(),
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },

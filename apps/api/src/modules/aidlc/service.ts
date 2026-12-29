@@ -481,6 +481,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   return {
     ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release, verdict), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
+    ...(x.pushAsked ? { pushing: x.pushAsked } : {}),
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
     ...(x.stage === "live" && live === x.number ? await liveNow(tx, ctx, own, x.number) : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),

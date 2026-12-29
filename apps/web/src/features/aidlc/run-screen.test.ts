@@ -40,6 +40,8 @@ const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(in
 let shown: RunState = run;
 /** Where the project's approved changes are sent (null: nowhere), and whether the run's log can be read. */
 let sentTo: string | null = null, logHere = true, source = "live";
+/** Push or Hold pressed and not done yet, as the API says. */
+let pushing: AidlcRunDetailDto["pushing"];
 /** Whether this viewer may stop the request, and the names behind the ids in its record. */
 let mayStop = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
@@ -47,7 +49,7 @@ let lastQc: QueryClient | undefined;
 let deployReady: boolean | undefined;
 /** How the version in production is doing, as the worker last saw it. */
 let liveCheck: AidlcRunDetailDto["liveCheck"];
-const detail = (r: RunState) => ({ ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+const detail = (r: RunState) => ({ ...(pushing ? { pushing } : {}), ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 /** What the API says of the run's design: whether the plan waits for one, and the newest. */
 const NO_DESIGN = { design: null, plan: "none" };
@@ -66,7 +68,7 @@ const client = () => {
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; pushing = undefined; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
   await act(async () => root?.unmount());
@@ -178,6 +180,34 @@ describe("when a person is needed next", () => {
     await open("");
     await settle(() => expect(buttons()).toEqual(["Push"]));
     expect(document.body.textContent).toContain("held by Ana");
+  }, 60_000);
+  it("from the press on the page says it is being pushed, by whom and since when, with nothing left to press; then where it went", async () => {
+    const merged: RunState = { ...approved, applying: null, stage: "merged", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    const vars = { source: "https://github.com/a/b", who: "Ana", sha: "abc1234" };
+    const press = () => [...document.querySelectorAll("button")].filter((b) => ["Push", "Hold", "Send again"].includes(b.textContent ?? ""));
+    const notice = () => document.querySelector("[data-slot='notice'][data-tone='progress']");
+    sentTo = vars.source;
+    // Also after a held one is pushed: never "Done" while it is on its way.
+    shown = { ...merged, log: [...merged.log, pushEntry("held", vars, T0 + 9)] };
+    pushing = { what: "push", who: "Ana Kusuma", at: Date.now() - 5_000 };
+    await open("");
+    await settle(() => expect(notice()?.textContent).toContain("Pushing to https://github.com/a/b."));
+    expect(notice()!.getAttribute("role")).toBe("status");
+    expect(notice()!.textContent).toContain("Ana Kusuma pressed it less than a minute ago.");
+    expect(press()).toEqual([]);
+    expect(line()).toBeNull();
+    expect(document.querySelector("[data-slot='test-head']")!.textContent).toContain("Pushing");
+    pushing = { ...pushing, at: Date.now() - 3 * 60_000 };
+    await open("");
+    await settle(() => expect(notice()?.textContent).toContain("It takes longer than usual."));
+    pushing = { what: "hold", who: "Ana Kusuma", at: Date.now() };
+    await open("");
+    await settle(() => expect(notice()?.textContent).toContain("Holding this request."));
+    pushing = undefined;
+    shown = { ...merged, log: [...merged.log, pushEntry("sent", vars, T0 + 9)] };
+    await open("");
+    expect(notice()).toBeNull();
+    expect(line()).toBe("In the app and sent to https://github.com/a/b as abc1234. Done. There is nothing more to do for this request.");
   }, 60_000);
   it("a request whose live app is down is not said to be done: the page says what is wrong and asks again by itself", async () => {
     shown = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
