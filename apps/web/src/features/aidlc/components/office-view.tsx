@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, PauseIcon, PlayIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { T } from "../i18n";
@@ -48,8 +48,10 @@ const TAG: Record<FolderTag["tone"], string> = { wait: "bg-degraded-mark", down:
 /** The checks' rack and the release lamp, when a line of theirs is shown. */
 const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark" };
 const LAMP: Record<OfficeScene["release"], string> = { off: "bg-unknown-mark", live: "bg-healthy-mark", back: "bg-down-mark", down: "bg-down-mark" };
-/** Both bars: 40 px high, the same corners, one flat surface. */
+/** Every bar: 40 px high, the same corners, one flat surface. */
 const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay";
+/** Between the groups of a bar. */
+const Divider = () => <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />;
 /** One line under the title, only for what needs someone or a way back. */
 const LINE = "flex min-h-10 items-center gap-2 rounded-lg bg-card py-1 pr-1 pl-3 text-body-sm text-fg shadow-overlay";
 
@@ -330,7 +332,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", load.slow && !live && "z-30", hidden)}>
         <div data-slot="office-title" className={cn(BAR, "max-w-full pr-3")}>
           <Button type="button" variant="ghost" size="icon" onClick={onClose} data-slot="office-close" aria-label={t("office.close")} title={t("office.close")}><Icon icon={ArrowLeftIcon} /></Button>
-          <span aria-hidden="true" className="h-5 w-px bg-line" />
+          <Divider />
           <span aria-hidden="true" className={cn("ml-2 size-2 shrink-0 rounded-full", TONE[tone])} />
           <span className="min-w-0 truncate text-label text-fg" title={run || undefined}>{title || t(scene.stage === "rest" && !opens ? "office.noRun" : "office.title")}</span>
           <span className="shrink-0 text-body-sm text-fg-3">{opens ? t("office.loading") : stageWord(t, scene)}</span>
@@ -366,7 +368,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             <Button type="button" variant="ghost" onClick={() => change(runs.next)} data-slot="office-next-run">
               {t("office.nextRun")}<span className="font-normal text-fg-3">{t("office.runOf", { n: runs.at, total: runs.total })}</span><Icon icon={ChevronRightIcon} />
             </Button>
-            {items && <span aria-hidden="true" className="h-5 w-px bg-line" />}
+            {items && <Divider />}
           </>}
           {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
@@ -413,16 +415,18 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       {replay && !opens && (
         <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 w-max -translate-x-1/2 pl-3", hidden)}>
           <span className="max-w-md truncate text-label text-fg" title={narration}>{narration}</span>
-          <span className="mr-1 shrink-0 text-body-sm text-fg-3">{t("office.runOf", { n: replay.at, total: replay.total })}</span>
+          <span className="mr-2 shrink-0 text-body-sm text-fg-3">{t("office.runOf", { n: replay.at, total: replay.total })}</span>
+          <Divider />
           {live && <>
-            <Button type="button" variant="ghost" onClick={() => setPaused(!paused)} data-slot="office-replay-pause">{t(paused ? "office.film.play" : "office.film.pause")}</Button>
-            <Button type="button" variant="ghost" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} data-slot="office-replay-speed" aria-label={t("office.film.speed", { n: speed })} title={t("office.film.speed", { n: speed })}>{speed}×</Button>
+            <Button type="button" variant="ghost" size="icon" onClick={() => setPaused(!paused)} data-slot="office-replay-pause" aria-label={t(paused ? "office.film.play" : "office.film.pause")} title={t(paused ? "office.film.play" : "office.film.pause")}><Icon icon={paused ? PlayIcon : PauseIcon} /></Button>
+            <Button type="button" variant="ghost" className="tabular-nums" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} data-slot="office-replay-speed" aria-label={t("office.film.speed", { n: speed })} title={t("office.film.speed", { n: speed })}>{speed}×</Button>
           </>}
           {replay.next && <Button type="button" variant="ghost" onClick={(e) => {
             // The last scene has no next one: the keyboard goes on to the way out.
             if (replay.at + 1 === replay.total) e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-slot="office-replay-leave"]')?.focus();
             office.current?.settle(); setPaused(false); replay.next!();
           }} data-slot="office-replay-next">{t("office.film.next")}<Icon icon={ChevronRightIcon} /></Button>}
+          {(live || replay.next) && <Divider />}
           <Button type="button" variant="ghost" size="icon" onClick={leaveReplay} data-slot="office-replay-leave" aria-label={t("office.film.leave")} title={t("office.film.leave")}><Icon icon={CloseIcon} /></Button>
         </div>
       )}

@@ -221,7 +221,10 @@ describe("the replay in the scene (PRD 12.12)", () => {
     await show(1);
     expect([got.get("tour"), got.get("pace"), got.has("replay")]).toEqual([[true], [1], true]);
     await act(async () => el("office-replay-speed")!.click()); expect(got.get("pace")).toEqual([2]);
-    await act(async () => el("office-replay-pause")!.click()); expect(got.get("pace")).toEqual([0]);
+    // Built as the bar at the top right: tools are icons with a name, lines stand between the groups.
+    const lines = () => el("office-replay")!.querySelectorAll(":scope > span.w-px").length, pause = () => el("office-replay-pause")!;
+    expect([pause().getAttribute("aria-label"), pause().textContent, lines()]).toEqual(["Pause", "", 2]);
+    await act(async () => el("office-replay-pause")!.click()); expect(got.get("pace")).toEqual([0]); expect(pause().getAttribute("aria-label")).toBe("Play");
     await act(async () => at.built[0]!.rest()); expect(went).toEqual(["next"]);
     await act(async () => el("office-replay-next")!.click()); expect([went.length, got.has("settle"), got.get("pace")]).toEqual([2, true, [2]]);
     await show(3, false);
