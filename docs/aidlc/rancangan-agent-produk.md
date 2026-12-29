@@ -51,8 +51,18 @@ B juga cocok dengan jawaban Alvien soal alur: request sehari-hari tidak berubah.
 Request berikutnya membaca ketiga dokumen itu lebih dulu. Bila bertentangan dengan PRD, itu disebut di persetujuan rencana. Bila
 request mengubah aturan produk, System Analyst memperbarui PRD di run yang sama. Perbaikan kecil (jalur ringan) tidak menyentuhnya.
 
-**Project yang sudah ada** (termasuk skenario revamp Next.js): ketiga dokumen disusun dari kode dan layar yang ada. Yang disimpulkan
-dari kode dan yang merupakan dugaan ditulis terpisah.
+### Kapan PRD ditulis (usulan, menunggu koreksi Alvien)
+
+Membuat project tidak menjalankan agent. PRD ditulis sesudahnya, saat ada yang bisa dijadikan bahan:
+
+| Project | Pemicu | Bahan |
+|---|---|---|
+| Baru, masih kosong | Prompt pertama dikirim | Prompt itu dan identitas project bila ada |
+| Sudah ada kodenya | Orang menekan "Susun PRD dari kode", ditawarkan setelah project tersambung | Kode dan layar yang ada; fakta dari kode dan dugaan ditulis terpisah |
+| Sudah punya PRD sendiri | Sama, tetapi PRD itu dibaca dan dilengkapi, tidak ditulis ulang | PRD itu dan kodenya |
+
+Di project yang sudah ada, langkah ini boleh dilewati: request tetap berjalan seperti sekarang, tanpa jaminan seragam. Untuk revamp
+(skenario Next.js), PRD mencatat dulu apa yang dilakukan aplikasi sekarang, lalu apa yang dipertahankan, diubah, dan dibuang.
 
 ## Tambahan tiap agent
 
