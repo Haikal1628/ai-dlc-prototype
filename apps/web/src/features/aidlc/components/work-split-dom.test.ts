@@ -10,6 +10,8 @@ import { messagesOf } from "../i18n";
 import { typingSpeed } from "../use-typed";
 import type { PatchLine } from "../work-model";
 import { Lines } from "./diff-lines";
+import { WorkBody } from "./work-view";
+import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { WorkSplit } from "./work-split";
 
 // See the work, 1.37 (Alvien, 29 Dec 2026): the change is typed letter by letter, and the line over the Terminal moves.
@@ -76,6 +78,36 @@ describe("the change is typed letter by letter", () => {
     expect(seen()[0]).toBe("old words");
     wait(2000);
     expect(seen()).toEqual(["old words", "new words"]);
+  });
+  it("opened in the middle of a step: what was written before the first read shows at once, what comes after is typed", () => {
+    const block = (seq: number, text: string) => ({ seq, head: `Writing src/a.ts${seq > 1 ? ` (from line ${seq})` : ""}`, lines: [`+ ${text}`] });
+    const body = (activity: ReturnType<typeof block>[], activityRead: boolean) => h(TooltipProvider, null, h(WorkBody, {
+      actor: "Builder", events: [], steps: [], limits: { rework: { used: 0, max: null } }, live: true, now: 0, summary: false, onSummary: () => {}, activity, activityRead }));
+    show(body([], false));
+    show(body([block(1, "const old = 1;")], true));
+    expect(seen()).toEqual(["const old = 1;"]);
+    show(body([block(1, "const old = 1;"), block(2, "const fresh = 2;")], true));
+    wait(16); wait(32);
+    expect(seen()[0]).toBe("const old = 1;");
+    expect((seen()[1] ?? "").length).toBeLessThan(16);
+    wait(1000);
+    expect(seen()).toEqual(["const old = 1;", "const fresh = 2;"]);
+  });
+  it("lines coming faster than the scroll's own event keep the newest in view; scrolling up stops it", () => {
+    const some = (n: number) => Array.from({ length: n }, (_, i) => add(`line ${i}`, i + 1));
+    const file = (n: number) => h(Lines, { lines: some(n), lineWord: word, live: { typing: true }, whole: true });
+    show(file(1));
+    const ol = box.querySelector("ol")!;
+    let height = 500;
+    Object.defineProperty(ol, "scrollHeight", { get: () => height }); Object.defineProperty(ol, "clientHeight", { get: () => 100 });
+    const scrolled = () => act(() => { ol.dispatchEvent(new Event("scroll", { bubbles: true })); });
+    ol.scrollTop = 400; scrolled();
+    height = 700; scrolled(); // the event of the last scroll, heard after more lines came
+    show(file(2)); wait(1000);
+    expect(ol.scrollTop).toBe(700);
+    ol.scrollTop = 200; scrolled();
+    show(file(3)); wait(1000);
+    expect(ol.scrollTop).toBe(200);
   });
   it("the text is there for a screen reader from the start, and a hidden secret is never cut in half", () => {
     show(h(Lines, { lines: [add("const key = 1;", 1)], lineWord: word }));

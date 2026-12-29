@@ -56,6 +56,8 @@ type Props = {
   reading?: WorkReading;
   /** Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; none, the Terminal shows the log's commands. */
   activity?: readonly TermBlock[];
+  /** False until the first of it was read: what that holds was typed before people came. */
+  activityRead?: boolean;
   /** Set when the last live read failed: the Terminal says so with Retry. */
   onActivityRetry?: () => void;
   /** Nobody is at work on this request (a sample, or one still queued): the rail does not move. */
@@ -70,7 +72,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], onActivityRetry, plan = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], activityRead = true, onActivityRetry, plan = null }: Props) {
   const t = useT();
   const docView = isDocRole(actor);
   // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
@@ -152,7 +154,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
         </aside>
         {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a line people drag; it
             starts with the larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
-        <WorkSplit change={<Editor file={open} tabs={tabs} onPick={choose} />} terminal={<Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />} />
+        <WorkSplit change={<Editor read={activityRead} file={open} tabs={tabs} onPick={choose} />} terminal={<Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />} />
       </div>
       </>}
     </div>
@@ -199,15 +201,17 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
 }
 
 /** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
-function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly (WorkFile & { typed?: LiveFile })[]; onPick: (file: string) => void }) {
+function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly (WorkFile & { typed?: LiveFile })[]; onPick: (file: string) => void }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
   const typed = file?.typed, atWork = typed !== undefined && !typed.done;
   // What people have seen is not typed again: a file at work when they came, its change once the step ends, a tab they go back to.
-  const [seen] = useState(() => new Set(tabs.filter((f) => f.typed).map((f) => f.file)));
+  const [seen] = useState(() => new Set<string>()), [before, setBefore] = useState<readonly string[] | null>(null);
+  if (!before && read) setBefore(tabs.filter((f) => f.typed).map((f) => f.file));
   const name = file && (typed || patch) ? file.file : null;
   useEffect(() => { if (name) seen.add(name); }, [name, seen]);
+  const whole = name !== null && (before?.includes(name) || seen.has(name));
   return (
     <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
@@ -226,9 +230,9 @@ function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }
         {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
-        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines} live={{ typing: atWork }} whole={seen.has(file.file)} file={file.file} lineWord={(n) => t("work.line", { n })} />
+        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines} live={{ typing: atWork }} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p data-slot="no-lines-why" className="text-code-mute">{t(`ui.run.noLines.${noLinesWhy(file.file, file.locked)}`)}</p></div>
-          : <Lines key={`${file.file}:${file.at}`} lines={lines} whole={seen.has(file.file)} file={file.file} lineWord={(n) => t("work.line", { n })} />}
+          : <Lines key={`${file.file}:${file.at}`} lines={lines} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
   );
 }
