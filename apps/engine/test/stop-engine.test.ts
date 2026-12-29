@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
@@ -14,7 +14,7 @@ import { freshProject } from "./helpers";
  * goes on. The "agents" are stubs; the checks are real.
  */
 setDefaultTimeout(120_000);
-const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
+const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = ["Fix typo in the greeting label", "The greeting label has a typo that users notice."] as const;
 const FULL = ["Add a farewell message", "Users get a farewell message with their name when they leave."] as const;
 const CUT = "Step interrupted, cost unknown";
@@ -75,17 +75,23 @@ describe("engine: a person stops the work while a step is under way", () => {
   });
 
   test("what a refused change left for the next try is there again after that try was cut off", async () => {
-    const { engine } = await project("cut-kept"), stop = new AbortController();
-    const big = "export const lines = [\n" + "  1,\n".repeat(600) + "];\n", restored: (boolean | undefined)[] = [];
-    // The first change is over the size limit: refused, its files kept for the next try.
-    const refused = engine({ agents: { ...stubAgents(), builder: async (i) => { writeFileSync(path.join(i.dir, "src/big.ts"), big); return { meter: { cost: 0, ms: 1 } }; } } });
-    const id = (await refused.submit(RINA, ...FULL)).id;
-    await refused.advance(id);
-    await refused.decideG1(id, RINA, "approve", "");
-    expect((await refused.advance(id)).parkCause).toBe("gate");
-    await refused.decideParked(id, DIMAS, "resume", "Smaller, please");
-    const sees = (then: (i: AgentInput) => Promise<never>) => async (i: AgentInput) => { restored.push(i.restored && existsSync(path.join(i.dir, "src/big.ts"))); return then(i); };
-    await engine({ signal: stop.signal, agents: { ...stubAgents(), builder: sees(untilCut(() => stop.abort())) } }).advance(id);
+    const { dir, engine } = await project("cut-kept"), stop = new AbortController(), f = path.join(dir, ".aidlc/project.json"), restored: (boolean | undefined)[] = [];
+    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), builderPaths: ["src/", "lib/", "test/"], areas: [{ id: "core", name: "Greetings", paths: ["src/", "test/"] }] }, null, 2));
+    await git(dir, "add", "-A");
+    await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "areas");
+    const sees = (then: (i: AgentInput) => Promise<never>) => async (i: AgentInput) => { restored.push(i.restored && existsSync(path.join(i.dir, "src/page.ts"))); return then(i); };
+    // The first change also writes outside the request's area: refused, the rest kept for the next try, which a person stops.
+    const again = sees(untilCut(() => stop.abort()));
+    let calls = 0;
+    const first = engine({ signal: stop.signal, agents: { ...stubAgents(), builder: async (i) => {
+      if (calls++) return again(i);
+      writeFileSync(path.join(i.dir, "src/page.ts"), "export const page = 1;\n");
+      mkdirSync(path.join(i.dir, "lib"), { recursive: true });
+      writeFileSync(path.join(i.dir, "lib/x.ts"), "export const x = 1;\n");
+      return { meter: { cost: 0, ms: 1 } };
+    } } });
+    const id = (await first.submit(RINA, ...LIGHT, { area: "core" })).id;
+    await first.advance(id);
     await engine({ agents: { ...stubAgents(), builder: sees(async () => { throw new Error("seen"); }) } }).advance(id);
     expect(restored).toEqual([true, true]);
   });
