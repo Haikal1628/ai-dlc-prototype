@@ -282,6 +282,20 @@ describe("an answer to the AI's question", () => {
 });
 
 describe("one decision", () => {
+  it("a closed request opened again (PRD 1.38): the time it was closed is nobody's wait", async () => {
+    const t = today() - 3 * DAY, person = f.ids.owen;
+    const id = await run({
+      projectId: shop, number: 5, events: [
+        { at: t, title: "Run parked" }, { at: t + HOUR, title: "Parked run closed", kind: "decision", person: "Owen" },
+        { at: t + 40 * HOUR, title: "Request reopened", kind: "decision", person: "Owen" }, { at: t + 42 * HOUR, title: "Run resumed", kind: "decision", person: "Owen" },
+      ],
+      decisions: [{ seq: 2, gate: "parked", choice: "close", person, at: t + HOUR }, { seq: 3, gate: "parked", choice: "reopen", person, at: t + 40 * HOUR }, { seq: 4, gate: "parked", choice: "resume", person, at: t + 42 * HOUR }],
+    });
+    const ids = await db.select({ id: aidlcDecisions.id, choice: aidlcDecisions.choice }).from(aidlcDecisions).where(eq(aidlcDecisions.runId, id));
+    const waited = async (choice: string) => (await json<AdminDecisionDetailDto>(`${LIST}/${ids.find((x) => x.choice === choice)!.id}`));
+    expect([await waited("close"), await waited("reopen"), await waited("resume")].map((x) => [x.outcome, x.waitedMs])).toEqual([["closed", HOUR], ["reopened", null], ["tryAgain", 2 * HOUR]]);
+  });
+
   it("shows what was in front of the person, the wait from the event that opened it, and the events around it", async () => {
     const t = today() - 3 * DAY;
     const evidence = { ci: { green: true, round: 2 }, qa: { verdict: "PASS", criteria: [{ criterion: "a", met: true, evidence: "" }, { criterion: "b", met: false, evidence: "" }] }, lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "passed" }, files: [], risk: "Low" };

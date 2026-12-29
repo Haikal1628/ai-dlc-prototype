@@ -179,6 +179,8 @@ export interface RunState {
   closed: boolean;
   /** A closed run: the effect that was still to be applied, so reopening it (`reopenRun`) makes it due again. Absent: closed before this was kept. */
   closedWith?: Effect | null;
+  /** When a closed run was last opened again (`reopenRun`): while it equals `at`, this pause began with that, not with a stop or a missed time. */
+  reopenedAt?: number;
   /** Model and effort per agent role (TR-12). */
   models: Models;
   policyVersion: string;
@@ -1614,17 +1616,25 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict } : {};
   return enter({ ...fresh, ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
-/** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. Who may decide that one may reopen it. */
+/** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. */
 export function parkedAgain<R extends RunState>(r: R): R {
   const { closedWith, ...was } = r;
   return { ...was, stage: "parked", closed: false, applying: closedWith ?? null } as R;
+}
+/**
+ * The run whose "parked" seat may reopen it (`viewerCode`): whoever could decide it before it was closed. A stop its sender
+ * may undo is theirs only while they closed it too: what a Product Owner or an Admin closed is not the sender's to reopen.
+ */
+export function reopenSeat(r: RunState): RunState {
+  const by = r.log.findLast((e) => e.title === "Parked run closed")?.person;
+  return { ...parkedAgain(r), ...(r.parkCause === "stopped" && by ? { stoppedBy: by } : {}) };
 }
 /** A run closed before its pending effect was kept: whether its branch or its approved tests were still to be made, which going on would skip. */
 const missedStep = (r: RunState): boolean => {
   const last = (title: string) => r.log.findLastIndex((e) => e.title === title);
   return r.closedWith === undefined && (last("Run branch created") < 0 || last("G1 approved") > last("Acceptance tests locked"));
 };
-/** Why this run cannot be reopened, or null (PRD 1.38). Who may is `viewerCode`'s rule for `parkedAgain` (act "parked"). */
+/** Why this run cannot be reopened, or null (PRD 1.38). Who may is `viewerCode`'s rule for `reopenSeat` (act "parked"). */
 export function reopenProblem(r: RunState): string | null {
   if (r.stage !== "rejected" || !r.closed || !r.parkCause) return "This request is not closed, so there is nothing to reopen.";
   if (DEPLOY_STOPS.includes(r.parkCause) || (r.from && DEPLOY_STAGES.includes(r.from))) return "This request's change is in the app's code already, so it can't be reopened. Send a new request for what is still needed.";
@@ -1639,7 +1649,7 @@ export function reopenRun<R extends RunState>(r: R, v: Viewer, reason: string, a
   if (reopenProblem(r)) return null;
   const was = parkedAgain(r);
   if (blockReason(v, was, "parked")) return null;
-  return enter(was, "parked", at, human(v, "Request reopened", `The request is paused again where it was closed. No agent works until a person decides.${said(reason)}`, at));
+  return enter({ ...was, reopenedAt: at }, "parked", at, human(v, "Request reopened", `The request is paused again where it was closed. No agent works until a person decides.${said(reason)}`, at));
 }
 /**
  * A stopped deploy step (kontrak G3 sections 4 and 8): resume runs it again, the readiness check first for the test

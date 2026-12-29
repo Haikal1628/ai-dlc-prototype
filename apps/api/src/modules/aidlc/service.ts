@@ -8,7 +8,7 @@ import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, t
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, parkedAgain, reopenProblem, reopenRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { noDeadline } from "@starterkit/shared/aidlc/due";
 import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
@@ -361,7 +361,7 @@ const GATES = ["g1", "g2", "g3", "rollback", "answer", "parked"] as const;
  * would refuse with, in the route's order (recorded, applying, PRD role, the run's rules). Advisory only: the route
  * checks again under the row lock. A person in a code is named by display name.
  */
-function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, now: number, live: number | null, policy: Policy, release: BlockCode | null, verdict: Verdict | null) {
+function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, now: number, live: number | null, policy: Policy, release: BlockCode | null, verdict: Verdict | null, archived: boolean) {
   const run = (x.record as RunRecord).run;
   const block = (d: (typeof GATES)[number]): BlockCode | null => {
     if (x.source === "recorded") return { code: "recorded" };
@@ -378,7 +378,7 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   // Stopping this one request, by the rule the stop route checks again: a git step waiting for the worker is no reason not to.
   const stop = x.source !== "recorded" && stopProblem(run) === null && !("code" in viewerCode(team, me, "stop", run, now));
   // Opening a closed request again, by the rule the reopen route checks again: whoever could decide it before it was closed.
-  const reopen = x.source !== "recorded" && reopenProblem(run) === null && !("code" in viewerCode(team, me, "parked", parkedAgain(run), now));
+  const reopen = !archived && x.source !== "recorded" && reopenProblem(run) === null && !("code" in viewerCode(team, me, "parked", reopenSeat(run), now));
   const blocked = Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>;
   // PRD 11.1: QA's latest verdict, offered to check to the seat of the final approval while the run stands still (reviewRun checks again).
   const g2 = viewerCode(team, me, "g2", run, now);
@@ -471,9 +471,9 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
   const named = [...new Set((x.record as RunRecord).run.log.map((e) => e.person).filter((p): p is string => !!p && UUID.test(p)))].slice(0, PEOPLE_MAX);
-  const [{ project, names }, { waitingFor }, asked, live, verdict] = await Promise.all([
+  const [{ project, names }, { waitingFor }, asked, live, verdict, archived] = await Promise.all([
     people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named]), x.stage === "live" || x.stage === "g3" ? liveRelease(tx, own.id) : null,
-    lastVerdict(tx, x.id),
+    lastVerdict(tx, x.id), isSpaceArchived(tx, ctx.space!.id),
   ]);
   const release = x.stage === "g3" ? await releaseBlock(tx, own, x.id) : null;
   const policy = policyOf(own, (await orgPoliciesOf(tx, [versionOfRun(x)]))(versionOfRun(x)));
@@ -481,7 +481,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const [before] = x.stage === "g3" && live != null
     ? await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, own.id), eq(r.number, live))) : [];
   return {
-    ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release, verdict), waitingFor: waitingFor.get(x.id) ?? null,
+    ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release, verdict, archived), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.pushAsked ? { pushing: x.pushAsked } : {}),
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
@@ -757,7 +757,7 @@ export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
 }
 
 /**
- * Opens a closed request again (PRD 1.38): whoever could decide it before it was closed. It is paused where it was, with
+ * Opens a closed request again (PRD 1.38): whoever could decide it before it was closed (`reopenSeat`). It is paused where it was, with
  * the same ways on, and no agent starts: going on is a decision on a parked run, as before. The same order as a stop. What
  * its branch and folder need is made again by the engine when it goes on (the branch stays when a request is closed).
  */
@@ -772,7 +772,7 @@ export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project);
-    const v = viewerFor(project, actor.user.id, "parked", parkedAgain(rec.run), now);
+    const v = viewerFor(project, actor.user.id, "parked", reopenSeat(rec.run), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = reopenProblem(rec.run);
     if (problem) throw new ApiError("invalid_state", problem);

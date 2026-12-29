@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { stepTimes } from "./admin-waits";
 import { computeMetrics } from "./metrics";
 import {
-  buildReady, ciResult, decideG1, decideParked, effectApplied, intakeDone, isEnded, newRun, parkedAgain, parkedWays, planReady, qaResult, reopenProblem, reopenRun,
+  buildReady, ciResult, decideG1, decideParked, effectApplied, intakeDone, isEnded, newRun, parkedWays, planReady, qaResult, reopenProblem, reopenRun, reopenSeat,
   stopRun, triaged, withBaseline, type RunState, type Viewer,
 } from "./run";
 import { toEvents } from "./events";
@@ -29,7 +29,7 @@ describe("opening a closed request again", () => {
     const was = blocked(), end = closed(was);
     expect([was.stage, isEnded(end), reopenProblem(end)]).toEqual(["parked", true, null]);
     const back = reopenRun(end, SEAT, "Needed after all.", T + 9)!;
-    expect({ ...back, log: [], at: 0 }).toEqual({ ...was, log: [], at: 0 });
+    expect({ ...back, log: [], at: 0 }).toEqual({ ...was, log: [], at: 0, reopenedAt: T + 9 });
     expect(back).toMatchObject({ stage: "parked", at: T + 9, closed: false });
     expect(back.log.slice(end.log.length)).toEqual([{ actor: "Approver", person: "Owen", title: "Request reopened", text: 'The request is paused again where it was closed. No agent works until a person decides. Reason: "Needed after all.".', at: T + 9 }]);
     expect(parkedWays(back)).toEqual(parkedWays(was));
@@ -66,10 +66,12 @@ describe("opening a closed request again", () => {
 
   it("whoever could decide it before it was closed may open it again, nobody else", () => {
     const team: Project = { delegations: [], members: [{ person: "Rina", roles: ["Member"] }, { person: "Budi", roles: ["Member"] }, { person: "Owen", roles: ["Owner"] }, { person: "Ana", roles: ["Admin"] }] };
-    const may = (r: RunState) => ["Rina", "Budi", "Owen", "Ana"].filter((p) => !("code" in viewerCode(team, p, "parked", parkedAgain(r), T)));
+    const may = (r: RunState) => ["Rina", "Budi", "Owen", "Ana"].filter((p) => !("code" in viewerCode(team, p, "parked", reopenSeat(r), T)));
     expect(may(closed(stopRun(building(), RINA, "", T + 1)!, RINA))).toEqual(["Rina", "Owen", "Ana"]);
     expect(may(closed(stopRun(building(), OWEN, "", T + 1)!))).toEqual(["Owen", "Ana"]);
     expect(may(closed(blocked()))).toEqual(["Owen", "Ana"]);
+    // Rina stopped it, a Product Owner closed it: not hers to open again.
+    expect(may(closed(stopRun(building(), RINA, "", T + 1)!))).toEqual(["Owen", "Ana"]);
   });
 
   it("the numbers read it as paused again, and the time it was closed counts for no step", () => {
@@ -77,6 +79,9 @@ describe("opening a closed request again", () => {
     const log = toEvents(back), last = log.at(-1)!;
     const count = (evs: typeof log) => computeMetrics([{ run: 1, events: evs } as never]);
     expect(JSON.stringify(count(log))).toBe(JSON.stringify(count(log.filter((e) => !/^(Parked run closed|Request reopened)$/.test(e.title)))));
+    const merged = (evs: typeof log) => [...evs, { ...last, seq: 999, at: T + 60_000, title: "Merged", text: "", source: "system" as const, person: undefined }];
+    const wait = (evs: typeof log) => computeMetrics([{ project: "p", run: 1, events: merged(evs) } as never]).total.humanWaitMinutesPerDelivery!;
+    expect(wait(log)).toBeLessThan(0.01);
     const goes = decideParked(back, OWEN, "resume", "", T + 61_000)!;
     const times = stepTimes([...toEvents(goes), { ...last, seq: 999, at: T + 63_000, title: "CI green", text: "" }]);
     // Paused from 1 s until it was closed at 5 ms past the start's clock is nothing; reopened for 1 s; then built for 2 s more.

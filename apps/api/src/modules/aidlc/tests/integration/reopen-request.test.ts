@@ -93,6 +93,7 @@ describe("open a closed request again", () => {
     expect((await reopen("owen", id, { reason: "x".repeat(2001) })).status).toBe(400);
     expect((await reopen("owen", id, { reason: "", resume: true })).status).toBe(400);
     await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    expect((await detail("owen", id)).viewer.reopen).toBe(false);
     expect(await json(await reopen("owen", id))).toMatchObject({ error: { code: "space_archived" } });
   });
 });

@@ -29,7 +29,7 @@ export default function ParkedWays<C extends string>({ name, options, first, imp
       {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
       {closing && (
         <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
-          title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t(`parked.closeImpact.${impact}`)]} actionLabel={t("choice.parked.close")}
+          title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t(impact === "notMerged" && !options.some((o) => o.value === "resume") ? "parked.closeImpact.final" : `parked.closeImpact.${impact}`)]} actionLabel={t("choice.parked.close")}
           onConfirm={async () => { setClosing(false); if (way) onSend(way); }} />
       )}
     </>

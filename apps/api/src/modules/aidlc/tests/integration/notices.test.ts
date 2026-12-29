@@ -333,6 +333,16 @@ describe("one request a person stopped", () => {
     expect((await inbox("rina")).map((x) => x.body)).toEqual(["Owen stopped #1 Add a due date, in Tasks app. Finished work is kept. A Product Owner or an Admin can let it go on."]);
   });
 
+  it("closed and opened again (PRD 1.38): nobody is told once more that it was stopped, or that its time ran out", async () => {
+    const run = await request(), late = await request();
+    await stopOne("owen", run.id);
+    await move(late.number, { stage: "parked", parkCause: "g1Timeout", from: "g1" });
+    const before = [(await sent("aidlc.request_stopped")).length, (await sent("aidlc.gate_overdue")).length];
+    for (const x of [run, late]) for (const [what, body] of [["decisions", { gate: "parked", choice: "close", reason: "" }], ["reopen", { reason: "" }]] as const)
+      expect((await call("POST", `${f.base}/runs/${x.id}/${what}`, { token: f.token.owen, body })).status).toBe(200);
+    expect([before, (await sent("aidlc.request_stopped")).length, (await sent("aidlc.gate_overdue")).length]).toEqual([[1, 1], 1, 1]);
+  });
+
   it("whoever sent it left the project: they are not told, and the notice makes nothing fail", async () => {
     const run = await request();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.rina)));

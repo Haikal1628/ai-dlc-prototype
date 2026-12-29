@@ -98,7 +98,8 @@ function measure(logs: RunLog[]): Metrics {
     r.events.slice(0, merge).forEach((e, i, all) => {
       if (e.source !== "human" || e.review) return;
       decisions++;
-      if (i > 0) waitMs += e.at - all[i - 1]!.at;
+      // The time a request was closed (PRD 1.38) is nobody's wait.
+      if (i > 0 && e.title !== "Request reopened") waitMs += e.at - all[i - 1]!.at;
     });
   }
   const tasks = new Map<string, typeof runs>();

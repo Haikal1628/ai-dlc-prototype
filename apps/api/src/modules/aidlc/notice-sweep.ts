@@ -142,12 +142,14 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
   const projects = all.filter((x) => x.space !== "archived");
   const rows = await tx.select({
     id: r.id, number: r.number, spaceId: r.spaceId, stage: r.stage, source: r.source, updatedAt: r.updatedAt, at: sql<string>`${run}->>'at'`, cause: sql<string | null>`${run}->>'parkCause'`,
+    /** A closed request opened again (PRD 1.38): what paused it first was told then. */
+    reopened: sql<boolean>`coalesce(${run}->>'reopenedAt' = ${run}->>'at', false)`,
     /** Someone other than its sender stopped this one request (`stopRun`); null for any other wait. */
-    stoppedBy: sql<string | null>`case when ${run}->>'parkCause' = 'stopped' then nullif(${run}->>'stoppedBy', ${run}->>'requester') end`,
+    stoppedBy: sql<string | null>`case when ${run}->>'parkCause' = 'stopped' and ${run}->>'reopenedAt' is distinct from ${run}->>'at' then nullif(${run}->>'stoppedBy', ${run}->>'requester') end`,
     escalated: sql<boolean>`${run}->'escalated' = 'true'::jsonb`, busy: sql<boolean>`coalesce(jsonb_typeof(${run}->'applying'), 'null') <> 'null'`,
   }).from(r).where(and(inArray(r.spaceId, projects.map((x) => x.spaceId)), inArray(r.stage, Object.keys(GATE)), ne(r.source, "recorded")));
   const waiting = rows.map((x) => {
-    const at = Number(x.at), gate = GATE[x.stage as keyof typeof GATE]!, parked = gate === "parked" ? OVERDUE[x.cause ?? ""] : undefined;
+    const at = Number(x.at), gate = GATE[x.stage as keyof typeof GATE]!, parked = gate === "parked" && !x.reopened ? OVERDUE[x.cause ?? ""] : undefined;
     // A gate past its time (Q2): escalated, then parked for time.
     const late = parked ?? (x.escalated ? Object.values(OVERDUE).find((g) => g === x.stage) : undefined);
     return { ...x, at, gate, key: `${x.id}:${gate}:${at}`, quiet: x.updatedAt <= from || x.source !== "live", late: late && { gate: late, kind: parked ? "parked" as const : "escalated" as const } };

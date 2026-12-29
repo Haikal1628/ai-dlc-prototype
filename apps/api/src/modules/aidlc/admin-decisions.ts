@@ -243,8 +243,8 @@ export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now 
 }
 
 /** The event that opens each decision: the wait is measured from it. A rollback and the kill switch wait on nothing. */
-const OPENED_BY: Partial<Record<AuditGate, string>> = {
-  g1: EVENT_TITLES.waitingG1, g2: EVENT_TITLES.waitingG2, g3: EVENT_TITLES.waitingG3, answer: EVENT_TITLES.blockingQuestion, parked: EVENT_TITLES.runParked,
+const OPENED_BY: Partial<Record<AuditGate, string | readonly string[]>> = {
+  g1: EVENT_TITLES.waitingG1, g2: EVENT_TITLES.waitingG2, g3: EVENT_TITLES.waitingG3, answer: EVENT_TITLES.blockingQuestion, parked: [EVENT_TITLES.runParked, EVENT_TITLES.requestReopened],
 };
 /** How many events the panel shows before and after the decision's own. */
 const AROUND_BEFORE = 4, AROUND_AFTER = 2;
@@ -261,11 +261,12 @@ export async function adminDecision(ctx: Ctx, rawId: string | undefined): Promis
     const [x] = await detailRows(tx).where(eq(d.id, id)).limit(1);
     if (!x) throw notFound("Decision");
     const run = (x.record as RunRecord).run, at = x.decision.decidedAt.getTime(), seq = x.decision.seq;
-    const opener = OPENED_BY[x.decision.gate as AuditGate];
+    // Opening a closed request again (PRD 1.38) is a wait's start, never the end of one.
+    const opener = x.decision.choice === "reopen" ? undefined : OPENED_BY[x.decision.gate as AuditGate];
     const [events, opened] = await Promise.all([
       tx.select({ event: ev.event }).from(ev).where(and(eq(ev.runId, x.runId), gte(ev.seq, seq - AROUND_BEFORE), lt(ev.seq, seq + AROUND_AFTER + 1))).orderBy(asc(ev.seq)),
       opener
-        ? tx.select({ at: ev.at }).from(ev).where(and(eq(ev.runId, x.runId), lt(ev.seq, seq), gte(ev.seq, seq - OPENER_LOOKBACK), eq(sql`${ev.event}->>'title'`, opener)))
+        ? tx.select({ at: ev.at }).from(ev).where(and(eq(ev.runId, x.runId), lt(ev.seq, seq), gte(ev.seq, seq - OPENER_LOOKBACK), inArray(sql`${ev.event}->>'title'`, [opener].flat())))
           .orderBy(desc(ev.seq)).limit(1)
         : Promise.resolve([]),
     ]);
