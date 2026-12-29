@@ -34,11 +34,11 @@ describe("AI-DLC message catalogs", () => {
   });
 
   it("translate fills placeholders in the chosen language", () => {
-    expect(translate("en", "net.count.ci", { used: 2, max: 3 })).toBe("Check round 2 of 3");
-    expect(translate("id", "net.count.ci", { used: 2, max: 3 })).toBe("Putaran pengecekan 2 dari 3");
+    expect(translate("en", "net.count.ci", { used: 2 })).toBe("Check round 2");
+    expect(translate("id", "net.count.ci", { used: 2 })).toBe("Putaran pengecekan 2");
     expect(translate("en", "source.recorded")).toBe("Recorded request");
     // A missing placeholder value or an unknown key fails typecheck (checked by tsc, not at runtime).
-    // @ts-expect-error: net.count.ci needs { used, max }
+    // @ts-expect-error: net.count.ci needs { used }
     void (() => translate("en", "net.count.ci"));
     // @ts-expect-error: no such key
     void (() => translate("en", "no.such.key"));
@@ -57,6 +57,7 @@ describe("AI-DLC message catalogs", () => {
     // codes and pure placeholders.
     const SAME = new Set([
       "design.system", // The approved viewer keeps "Design system" in both.
+      "push.push", // The word git and GitHub use, kept in both.
       "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request", "step.triage", "flow.triage",
       "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",

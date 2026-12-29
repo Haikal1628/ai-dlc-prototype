@@ -223,10 +223,53 @@ describe("a project copied from GitHub, with the server's switch on", () => {
     return { there, x: await project(url) };
   };
 
+  /** The job after a merge: it only asks. */
+  const ask = async (x: { spaceId: string }, runId: string) => expect(await pushToSource(db, { spaceId: x.spaceId, runId }, { githubPush: true })).toBe("asking");
+
+  it("a request that is done asks, push or hold; nothing leaves this computer until a person pushes (Alvien, 29 Dec 2026)", async () => {
+    const { there, x } = await shop(), before = git(there, "rev-parse", "main"), one = await merged(x, 1), two = await merged(x, 2);
+    await ask(x, one.runId);
+    await ask(x, two.runId);
+    expect(await lastEntry(one.store)).toMatchObject({ title: EVENT_TITLES.pushAsked, text: `Merged here. Push it to ${url}, or hold it?` });
+    expect(git(there, "rev-parse", "main")).toBe(before);
+    expect(github.calls.filter((c) => c.what.includes("receive-pack"))).toEqual([]);
+    expect(await pushSweep(db, { enqueue: false, githubPush: true })).toEqual([]);
+    // Pushed: up to that request's merge, never the later one that still waits for its own answer.
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: one.runId, again: true }, { githubPush: true })).toBe("sent");
+    expect(git(there, "rev-parse", "main")).toBe(one.sha);
+    // Held: nothing sent, said with who held it; it can still be pushed.
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: two.runId, hold: "Ana" }, { githubPush: true })).toBe("held");
+    expect(await lastEntry(two.store, 2)).toMatchObject({ title: EVENT_TITLES.pushHeld, text: `Merged here and held by Ana: not sent to ${url}. It goes along when a later request is pushed.` });
+    expect(git(there, "rev-parse", "main")).toBe(one.sha);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: two.runId, again: true }, { githubPush: true })).toBe("sent");
+    expect(git(there, "rev-parse", "main")).toBe(two.sha);
+  });
+
+  it("a merge from when the switch was off is asked once it is on", async () => {
+    const { x } = await shop(), m = await merged(x);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: false })).toBe("githubOff");
+    expect(await pushSweep(db, { enqueue: false, githubPush: false })).not.toContain(m.runId);
+    expect(await pushSweep(db, { enqueue: false, githubPush: true })).toContain(m.runId);
+    await ask(x, m.runId);
+  });
+
+  it("Hold on the page: the Product Owner's, only while the run asks", async () => {
+    const { x } = await shop(), m = await merged(x), hold = `/v1/spaces/${x.spaceId}/aidlc/runs/${m.runId}/hold`;
+    expect((await call("POST", hold, { token: f.token.ana })).status).toBe(409);
+    await ask(x, m.runId);
+    expect((await call("POST", hold, { token: f.token.rina })).status).toBe(403);
+    expect((await call("POST", hold)).status).toBe(401);
+    expect((await call("POST", hold, { token: f.token.ana })).status).toBe(202);
+    expect((await db.select().from(activity).where(eq(activity.action, "aidlc.run_hold"))).length).toBe(1);
+    // Push pressed while the hold waits is refused in words.
+    expect((await call("POST", hold.replace(/hold$/, "push"), { token: f.token.ana })).status).toBe(409);
+  });
+
   it("gets the merged main sent back with the computer's sign-in, and the run says so with the commit", async () => {
     const { there, x } = await shop();
     const m = await merged(x);
-    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("sent");
+    await ask(x, m.runId);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true }, { githubPush: true })).toBe("sent");
     expect(git(there, "rev-parse", "main")).toBe(m.sha);
     expect(git(there, "show", "main:run-1.txt")).toBe("run 1");
     const e = await lastEntry(m.store);
@@ -240,15 +283,17 @@ describe("a project copied from GitHub, with the server's switch on", () => {
 
   it("an empty repository gets its first main", async () => {
     const there = github.repo("new-order-aidlc", "shop"), x = await project(url), m = await merged(x);
-    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("sent");
+    await ask(x, m.runId);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true }, { githubPush: true })).toBe("sent");
     expect(git(there, "rev-parse", "main")).toBe(m.sha);
   });
 
   it("a repository nobody may write to, or changes made there since: nothing is forced, the run says why", async () => {
     const { there, x } = await shop();
     const m = await merged(x);
+    await ask(x, m.runId);
     github.readOnly();
-    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("unreachable");
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true }, { githubPush: true })).toBe("unreachable");
     const other = path.join(base, "other");
     git(base, "clone", "-q", there, other);
     writeFileSync(path.join(other, "other.txt"), "made outside");

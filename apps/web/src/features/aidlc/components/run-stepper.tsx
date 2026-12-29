@@ -11,7 +11,7 @@ const labelOf = (t: T, s: Step) => { const a = AGENT_STEP[s.key]; return a ? t.a
 
 type Limits = { ci: Limit; rework: Limit; replan: Limit };
 /**
- * A loop counter only once a round was used ("Rework 1 of 2"), in plain grey text: at 0 it says nothing, and pips
+ * A loop counter only once a round was used ("Send-back 1"), in plain grey text: at 0 it says nothing, and pips
  * beside a step read as a badge (design review of less text, PRD 0.57).
  */
 function counter(t: T, s: Step, l: Limits, light: boolean) {
@@ -19,7 +19,7 @@ function counter(t: T, s: Step, l: Limits, light: boolean) {
   if (!kind) return undefined;
   const c = l[kind];
   if (s.state === "skipped" || c.used === 0) return undefined;
-  return <span className="text-caption text-fg-3">{t(`stepCount.${kind}`, c)}</span>;
+  return <span className="text-caption text-fg-3">{t(`stepCount.${kind}`, { used: c.used })}</span>;
 }
 
 /**

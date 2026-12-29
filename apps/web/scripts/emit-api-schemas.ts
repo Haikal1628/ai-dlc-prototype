@@ -141,6 +141,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.project_create": ["aidlc_project", "–", "name, repository path and SLA"],
   "aidlc.setup_retry": ["aidlc_project", "–", "retry"],
   "aidlc.run_push": ["aidlc_run", "–", "again"],
+  "aidlc.run_hold": ["aidlc_run", "–", "held"],
   "aidlc.run_design": ["aidlc_run", "–", "attempt"],
   "aidlc.setup_push": ["aidlc_project", "–", "source folder"],
   "aidlc.project_remove": ["aidlc_project", "name and where the code came from", "–"],

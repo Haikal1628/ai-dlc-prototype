@@ -140,7 +140,8 @@ export type AidlcRunListQuery = z.infer<typeof AidlcRunListQuery>;
 export const RunSource = z.enum(["simulation", "live", "recorded"]);
 export type RunSource = z.infer<typeof RunSource>;
 
-const limit = z.object({ used: z.int(), max: z.int() });
+/** `max` null: no limit. */
+const limit = z.object({ used: z.int(), max: z.int().nullable() });
 export const AidlcRunRowDto = z.object({
   id: z.uuid(),
   number: z.int(),
@@ -377,7 +378,6 @@ export const AidlcHomeDto = z.object({
     range: z.enum(["today", "7d", "30d"]), from: z.number(), started: z.int(), previous: z.int(), ended: z.int(), merged: z.int(),
     typicalMs: z.number().nullable(), spentUsd: z.number().nullable(), queued: z.int(),
     dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
-    attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
   }),
   /** Projects of the caller that `projects` leaves out: it lists at most 200, those with a request under way first. Search finds the others. */
   projectsLeftOut: z.int(),

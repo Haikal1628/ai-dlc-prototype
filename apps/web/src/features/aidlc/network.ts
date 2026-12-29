@@ -17,7 +17,7 @@ import { DESKS, ranBefore, ROLE_OF, TOOK_OVER, type DeskKind, type DeskRole } fr
 export { ranBefore, ROLE_OF, type DeskKind, type DeskRole } from "@starterkit/shared/aidlc/desks";
 /** `asking`: an agent whose question waits for a person's answer. */
 export type DeskState = "done" | "working" | "asking" | "waiting" | "todo" | "skipped" | "stopped" | "unassigned";
-export interface DeskCount { kind: "ci" | "rework" | "replan"; used: number; max: number }
+export interface DeskCount { kind: "ci" | "rework" | "replan"; used: number; max: number | null }
 export interface Desk {
   id: string; role: DeskRole; kind: DeskKind; state: DeskState; count?: DeskCount;
   /** A waiting person's desk: whether the viewer is the one who may decide ("your turn"), never assumed. */
@@ -28,7 +28,7 @@ export interface Desk {
    * The work came back past this desk to the Software Engineer now fixing it, with its round (0 used: the limits were reset
    * by a person since). `by`: on the gate alone, the later check that sent it back; the gate's own checks passed then.
    */
-  sentBack?: { used: number; max: number; by?: Check };
+  sentBack?: { used: number; max: number | null; by?: Check };
   /** Not started in this round, though the log shows it ran in an earlier one. */
   again?: true;
   /** A role retired in PRD 1.06 at work on an old run: this desk took its job over, and says who really works. */
@@ -273,11 +273,11 @@ export function deskStateText(t: T, d: Pick<Desk, "state" | "role" | "kind" | "m
   const words = d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
   return d.as ? t("net.state.as", { who: t.actor(d.as), state: words }) : words;
 }
-/** The loop counter in words ("CI round 1 of 2"), only where it means something: on the desk at work, or once a round was used. */
+/** The loop counter in words ("Check round 1"), only where it means something: on the desk at work, or once a round was used. */
 export const deskCountText = (t: T, d: Desk) =>
-  d.sentBack ? (d.sentBack.used > 0 ? t(d.id === "ci" && !d.sentBack.by ? "net.count.ci" : "net.count.rework", { used: d.sentBack.used, max: d.sentBack.max }) : null)
+  d.sentBack ? (d.sentBack.used > 0 ? t(d.id === "ci" && !d.sentBack.by ? "net.count.ci" : "net.count.rework", { used: d.sentBack.used }) : null)
     : d.count && !d.as && (NOW.includes(d.state) || (d.count.used > 0 && d.state !== "skipped" && d.state !== "unassigned"))
-    ? t(`net.count.${d.count.kind}`, { used: d.count.used, max: d.count.max }) : null;
+    ? t(`net.count.${d.count.kind}`, { used: d.count.used }) : null;
 /** Each desk's latest events ("Recent activity"): newest first, three at most, by the actor who wrote them; a retired role under its own id. */
 const DESK_OF: Partial<Record<Actor, string>> = { ...Object.fromEntries(DESKS.map((d) => [d.role, d.id])), BusinessAnalyst: "BusinessAnalyst", TestAutomation: "TestAutomation" };
 export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => string): Record<string, { text: string; at: number; seq: number }[]> {
@@ -292,7 +292,7 @@ export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => s
 /** The short status line: the state, then the task at work, the counter, or what the role made ("Working · task 3 of 4"). */
 export function deskStatus(t: T, d: Desk): string {
   if (d.state === "unassigned") return t(d.off ? "work.role.off" : "net.legend.unassigned");
-  if (d.sentBack) return d.sentBack.used > 0 ? t("net.back", { used: d.sentBack.used, max: d.sentBack.max }) : upper(t("net.state.sentBack"));
+  if (d.sentBack) return d.sentBack.used > 0 ? t("net.back", { used: d.sentBack.used }) : upper(t("net.state.sentBack"));
   const made = d.state === "done" && (d.role === "Planner" || d.role === "Designer") ? t(`net.made.${d.role}`) : null;
   const more = NOW.includes(d.state) && d.task != null ? t("net.task", { n: d.task, of: d.of ?? d.task }) : d.count?.used ? deskCountText(t, d) : made;
   return [upper(deskStateText(t, d)), more].filter(Boolean).join(" · ");

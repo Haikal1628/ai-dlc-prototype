@@ -121,7 +121,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
             {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
             {status && <span className="text-body-sm text-fg-2"><span className="sr-only">{t("work.spent", { dur: "" })}</span>{durText(t, status.ms)}</span>}
             {status && <span className="text-body-sm text-fg-2"><span className="sr-only">{t("work.cost", { usd: "" })}</span>{usd(status.cost)}</span>}
-            {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
+            {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", { used: limits.rework.used })}</span>}
           </MetaRow>
         )}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}

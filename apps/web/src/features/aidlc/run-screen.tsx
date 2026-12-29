@@ -31,9 +31,7 @@ import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
 import type { RunDialog } from "./components/run-dialogs";
-import { RoomLine } from "./components/room-line";
 import { PersonNextLine } from "./components/person-next";
-import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
 import { Evidence } from "./components/proof";
 import { agoText } from "./components/status-line";
@@ -317,7 +315,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {q.error && <StaleNotice q={q} />}
       {working && onward && <PersonNextLine next={onward} source={source} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
-      {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {/* While its design is drawn the plan can be read, sent back or rejected; only the approval waits for the pictures. */}
       {drawing && (
         <div id={planOpen ? undefined : "decision"} className="grid scroll-mt-24 justify-items-start gap-3 [&>:first-child]:w-full">
@@ -328,7 +325,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {gate && (!drawing || planOpen) && (
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
-          <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
+          <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} role={blocked ? undefined : as} request={run.text}
             due={!recorded && project.data ? decisionDue(run, gate, project.data.slaHours) : null}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
@@ -377,7 +374,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, files: g2?.files?.length, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
-            room={<RoomLine rooms={roomLeft(limits(run, policy))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
           {/* The one who decides is the one who fills them in (kontrak G3 section 6). */}
           {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}

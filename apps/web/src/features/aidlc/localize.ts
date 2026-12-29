@@ -103,6 +103,7 @@ function attemptsWords(t: T, a: AttemptsCode, by: FailureCode["by"]): string {
     case "systemStop": return t("attempts.systemStop", { actor: t.actor(by) });
     case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
     case "closeOnly": return t("attempts.closeOnly");
+    case "noLimits": return t("attempts.noLimits", { reworks: a.reworks, ci: a.ci });
     case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
   }
 }

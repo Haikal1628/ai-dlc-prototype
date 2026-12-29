@@ -54,7 +54,7 @@ describe("plainLine (the status sentence, as a code the page words)", () => {
   });
   it("building says how many fix attempts of the limit", () => {
     expect(plainLine({ ...light, stage: "building" })).toEqual({ kind: "building" });
-    expect(plainLine({ ...light, stage: "building", reworks: 1 })).toEqual({ kind: "fixing", attempt: 1, of: 2 });
+    expect(plainLine({ ...light, stage: "building", reworks: 1 })).toEqual({ kind: "fixing", attempt: 1 });
   });
   it("added to the app carries when; rejected carries at which approval; closed is its own", () => {
     const merged = { ...light, stage: "merged" as const, log: [...light.log, { actor: "Orchestrator" as const, title: "Merged", text: "", at: T + 5 }] };

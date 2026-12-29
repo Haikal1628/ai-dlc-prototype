@@ -39,9 +39,9 @@ const versionLine = () => document.querySelector("form p.text-body-sm.text-fg-3"
 
 describe("Ground rules form after a save (re-review)", () => {
   it("keeps the version it saved while the screen's data still holds the older one, and puts it in the cache", async () => {
-    calls.api.mockResolvedValue({ ...v4, rework: 3, version: 5 });
+    calls.api.mockResolvedValue({ ...v4, lightMaxFiles: 4, version: 5 });
     const { qc, render } = await mount(v4);
-    await type("ground-rules-rework", "3");
+    await type("ground-rules-lightMaxFiles", "4");
     await save();
     expect(versionLine()).toContain("Version 5");
     expect(qc.getQueryData<AdminPolicyDto>(aidlcAdminPolicy().key)?.version).toBe(5);
@@ -49,8 +49,8 @@ describe("Ground rules form after a save (re-review)", () => {
     expect(versionLine()).toContain("Version 5");
     expect(document.querySelector('[role="alert"]')).toBeNull();
     // The next save is made on the version it saved, not the stale one.
-    calls.api.mockResolvedValue({ ...v4, rework: 1, version: 6 });
-    await type("ground-rules-rework", "1");
+    calls.api.mockResolvedValue({ ...v4, lightMaxFiles: 1, version: 6 });
+    await type("ground-rules-lightMaxFiles", "1");
     await save();
     expect(JSON.parse(calls.api.mock.calls.at(-1)![1].body).baseVersion).toBe(5);
   });
@@ -58,10 +58,10 @@ describe("Ground rules form after a save (re-review)", () => {
     const { render } = await mount(v4);
     await render({ ...v4, version: 5, ci: 4 });
     expect(versionLine()).toContain("Version 5");
-    await type("ground-rules-rework", "0");
+    await type("ground-rules-lightMaxFiles", "2");
     await render({ ...v4, version: 6, ci: 4 });
     expect(versionLine()).toContain("Version 5");
-    expect(document.querySelector<HTMLInputElement>("#ground-rules-rework")!.value).toBe("0");
+    expect(document.querySelector<HTMLInputElement>("#ground-rules-lightMaxFiles")!.value).toBe("2");
     expect(document.body.textContent).toContain("Version 6");
   });
 });

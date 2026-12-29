@@ -56,14 +56,14 @@ describe("the branches of the storyboard (§12.12.4)", () => {
     expect(moves(story).at(-1)).toBe("qa>builder");
     expect(story.folder).toEqual({ at: "builder", by: "qa" });
     expect(scene.table).toBe("dim"); // never to the round table
-    expect(folderTag(t, story, net, { parked: false })).toEqual({ text: "Send-back 1 of 2", tone: "down" });
+    expect(folderTag(t, story, net, { parked: false })).toEqual({ text: "Send-back 1", tone: "down" });
   });
 
   it("failed checks: the folder comes back from the rack with its round", () => {
     const { story, net } = tell(ciResult(atCi(), false, 9, 100));
     expect(moves(story).slice(-3)).toEqual(["builder>rack", "checks", "builder>builder"]);
     expect(folderTag(id, story, net, { parked: false })!.tone).toBe("down");
-    expect(folderTag(t, story, net, { parked: false })!.text).toMatch(/1 of 2/);
+    expect(folderTag(t, story, net, { parked: false })!.text).toMatch(/round 1$/);
   });
 
   it("security: findings go back to the Software Engineer, the rest goes on to the QA Engineer", () => {

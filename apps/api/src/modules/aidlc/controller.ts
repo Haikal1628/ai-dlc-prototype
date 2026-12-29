@@ -121,6 +121,11 @@ export const aidlcController = () =>
       c.set.status = 202;
       return null;
     }, { guard: { space: "aidlc.manage" } })
+    .post("/v1/spaces/:spaceId/aidlc/runs/:id/hold", async (c) => {
+      await pushAgain(c.ctx, idParam(c.params.id, "run"), true);
+      c.set.status = 202;
+      return null;
+    }, { guard: { space: "aidlc.manage" } })
     .post("/v1/spaces/:spaceId/aidlc/runs/:id/design/retry", async (c) => {
       await designAgain(c.ctx, idParam(c.params.id, "run"));
       c.set.status = 202;

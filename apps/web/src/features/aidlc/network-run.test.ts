@@ -160,8 +160,8 @@ describe("5, 6 and 12. sent back", () => {
     for (const [run, id] of [[qaFail(), "qa"], [sec, "security"]] as const) {
       const n = networkOfRun(run);
       expect(desk(n, "ci").state).toBe("done");
-      expect(words(n, "ci")).toBe("Sent back to fix · 1 of 2");
-      expect(words(n, id)).toBe("Sent back to fix · 1 of 2");
+      expect(words(n, "ci")).toBe("Sent back to fix · 1");
+      expect(words(n, id)).toBe("Sent back to fix · 1");
       expect(lines(n)).toMatchObject({ "builder>ci": "back", [`ci>${id}`]: "back" });
       expect(n.columns.flat().map((d) => deskName(t, d)).join()).not.toContain("Automatic checks, not started");
     }

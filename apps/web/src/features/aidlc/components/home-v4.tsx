@@ -10,7 +10,7 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { APP_TIME_ZONE, formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AlertsIcon, ArrowRightIcon, ColumnChartIcon, FolderIcon, SuccessIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, ColumnChartIcon, FolderIcon, SuccessIcon } from "@starterkit/ui/ui/icons";
 import { withFrom } from "@/lib/shared/back-list";
 import { DOT_FILL, DOT_STATES } from "../dot-tone";
 import { barState, cardKind, chartColumns, countsOf, deltaOf, nowOf, projectRows, VIEWS, type View } from "../home-v4-model";
@@ -148,7 +148,7 @@ function ProjectBars({ h }: { h: Home }) {
   );
 }
 
-/** Runs today (PRD 0.83): the big number and its delta, three lines, the dot chart, and one attention sentence when real. */
+/** Runs today (PRD 0.83): the big number and its delta, three lines and the dot chart. */
 export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view: View; onView: (v: View) => void }) {
   const t = useT();
   const lang = useLang();
@@ -180,14 +180,6 @@ export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view:
         <Legend />
         </div>
       </div>
-      {r.attention && (
-        <div role="status" data-slot="attention" className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          <span aria-hidden="true" className="grid size-7 place-items-center rounded-md bg-fg text-bg"><Icon icon={AlertsIcon} className="size-4" /></span>
-          <span className="min-w-0 flex-1 text-body-sm text-fg">{t(`home4.attention.${r.attention.kind}`, { n: r.attention.number })}</span>
-          <Button asChild variant="secondary" size="sm"><Link href={withFrom(`${runHref(r.attention.runId)}?work=${r.attention.kind === "qaLastTry" ? "QA" : "CI"}`, "home")}>{t("home4.seeWork")}</Link></Button>
-          <Button asChild size="sm"><Link href={withFrom(runHref(r.attention.runId), "home")}>{t("home4.openRun", { n: r.attention.number })}<Icon icon={ArrowRightIcon} className="size-4" /></Link></Button>
-        </div>
-      )}
     </Panel>
   );
 }

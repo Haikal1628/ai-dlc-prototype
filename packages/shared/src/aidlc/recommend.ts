@@ -33,7 +33,7 @@ export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Part
     if (i.files === 0) return { choice: null, because: "noChange" };
     return { choice: "approve", because: "allChecks" };
   }
-  const replanLeft = r.triage?.path === "full" && r.replans < policy.replan;
+  const replanLeft = r.triage?.path === "full" && (policy.noLimits || r.replans < policy.replan);
   const replan = (because: RecommendWhy): Recommendation => (replanLeft ? { choice: "replan", because } : { choice: null, because: "noReplanLeft" });
   const cause = r.parkCause;
   if (cause && RESUME.includes(cause)) return { choice: "resume", because: "resumeRetry" };

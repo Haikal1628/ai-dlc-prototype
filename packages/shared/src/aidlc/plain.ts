@@ -1,5 +1,5 @@
 import { workLog } from "./human-review";
-import { DEPLOY_STAGES, isDeployEffect, limits, workStage, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
+import { DEPLOY_STAGES, isDeployEffect, workStage, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman" and 12.5: the six plain steps and the status sentence a first-time reader
@@ -60,7 +60,7 @@ export type PlainLine =
   | { kind: "live"; rollingBack: boolean }
   | { kind: "rolledBack" }
   | { kind: "building" }
-  | { kind: "fixing"; attempt: number; of: number }
+  | { kind: "fixing"; attempt: number }
   | { kind: "checks" }
   | { kind: "review" }
   | { kind: "added"; at: number }
@@ -84,7 +84,7 @@ export function plainLine(r: RunState): PlainLine {
     case "g1": return { kind: "wait", act: "planApproval" };
     case "needsInput": return { kind: "wait", act: "answer" };
     case "verified": return { kind: "wait", act: "finalApproval" };
-    case "building": return r.reworks ? { kind: "fixing", attempt: r.reworks, of: limits(r).rework.max } : { kind: "building" };
+    case "building": return r.reworks ? { kind: "fixing", attempt: r.reworks } : { kind: "building" };
     case "ci": return { kind: "checks" };
     case "qa": return { kind: "review" };
     case "merged": return { kind: "added", at: workLog(r.log).at(-1)?.at ?? r.at };

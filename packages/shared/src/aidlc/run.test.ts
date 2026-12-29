@@ -38,6 +38,34 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const twice = ciResult(buildReady(once, T, M), false, T, 500);
     expect(twice).toMatchObject({ stage: "parked", parkCause: "ciLimit", ci: POLICY.ci, totals: { ci: 2 } });
   });
+  describe("no limits (Alvien, 29 Dec 2026): no loop parks a real run", () => {
+    const OPEN = { ...POLICY, noLimits: true };
+    const red = (r: RunState) => ciResult(buildReady(r, T, M), false, T, 500, OPEN);
+    const fail = (r: RunState) => qaResult(ciResult(buildReady(r, T, M), true, T, 500, OPEN), "FAIL", T, M, OPEN);
+    it("red checks always go back to the Software Engineer", () => {
+      let r = ciResult(atCi(), false, T, 500, OPEN);
+      for (let i = 0; i < 6; i++) r = red(r);
+      expect(r).toMatchObject({ stage: "building", ci: 7, parkCause: null });
+      expect(r.log.some((e) => e.title === "CI failed (7)")).toBe(true);
+      expect(limits(r, OPEN).ci).toEqual({ used: 7, max: null });
+    });
+    it("work sent back gets a new plan after every two send-backs of one plan, and never parks", () => {
+      let r = qaResult(ciResult(atCi(), true, T, 500, OPEN), "FAIL", T, M, OPEN);
+      const seen: string[] = [r.stage];
+      for (let i = 0; i < 8; i++) { r = r.stage === "planning" ? planReady(r, T, M) : fail(r); seen.push(r.stage); }
+      expect(seen).toEqual(["building", "building", "planning", "building", "building", "building", "planning", "building", "building"]);
+      expect(r).toMatchObject({ reworks: 5, replans: 2, parkCause: null });
+    });
+    it("the light path, which has no plan, is reworked each time", () => {
+      let r: RunState = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
+      for (let i = 0; i < 5; i++) r = fail(r);
+      expect(r).toMatchObject({ stage: "building", reworks: 5, replans: 0 });
+    });
+    it("a person may ask for a rework at the final approval as often as they like", () => {
+      const r = { ...qaResult(ciResult(atCi(), true, T, 500, OPEN), "PASS", T, M, OPEN), reworks: 9 };
+      expect(decideG2(r, APPROVER, "rework", "Once more.", T, OPEN)).toMatchObject({ stage: "building", reworks: 10 });
+    });
+  });
   it("CI green goes to QA", () => {
     expect(ciResult(atCi(), true, T, 500).stage).toBe("qa");
   });

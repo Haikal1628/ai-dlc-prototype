@@ -23,7 +23,7 @@ describe("plainLineWords", () => {
   it("the work in progress, without naming an agent", () => {
     expect(plainLineWords(en, { kind: "sorting" }, null, null)).toBe("Sorting the request: deciding if it is a small change.");
     expect(plainLineWords(en, { kind: "planning", rewriting: false }, null, null)).toBe("The AI is writing the plan.");
-    expect(plainLineWords(en, { kind: "fixing", attempt: 1, of: 2 }, null, null)).toBe("The AI is fixing a problem found by the checks (attempt 1 of 2).");
+    expect(plainLineWords(en, { kind: "fixing", attempt: 1 }, null, null)).toBe("The AI is fixing a problem found by the checks (attempt 1).");
     expect(plainLineWords(en, { kind: "checks" }, null, null)).toBe("Running the automatic checks.");
     for (const s of [en, id]) for (const k of ["sorting", "building", "checks", "review"] as const) expect(plainLineWords(s, { kind: k }, null, null)).not.toMatch(/Orchestrator|Builder|QA|CI|G1|G2|Merged|Parked/);
   });
@@ -83,10 +83,10 @@ describe("the project Requests tab's words (PRD 0.37)", () => {
     expect(waitingNames(id, { you: true, names: [] })).toBe("Anda");
   });
   it("room used: check rounds and what the run spent, no cap (PRD 1.27); an unknown step's cost says at least", () => {
-    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false })).toBe("Checks 1/2, $0.62");
-    expect(roomWords(en, { used: 0, max: 2 }, { usd: 0, lowerBound: false })).toBe("Nothing used yet");
-    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true })).toBe("Checks 2/2, at least $1.00");
-    expect(roomWords(id, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false })).toBe("Pengecekan 1/2, biaya $0.62");
+    expect(roomWords(en, { used: 1 }, { usd: 0.62, lowerBound: false })).toBe("Checks 1, $0.62");
+    expect(roomWords(en, { used: 0 }, { usd: 0, lowerBound: false })).toBe("Nothing used yet");
+    expect(roomWords(en, { used: 2 }, { usd: 1, lowerBound: true })).toBe("Checks 2, at least $1.00");
+    expect(roomWords(id, { used: 1 }, { usd: 0.62, lowerBound: false })).toBe("Pengecekan 1, biaya $0.62");
   });
 });
 

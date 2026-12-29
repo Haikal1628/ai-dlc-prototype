@@ -1,6 +1,6 @@
 import { jakartaDayStart } from "./caps";
 import { workLog } from "./human-review";
-import { ENDED_STAGES, limits, type RunState } from "./run";
+import { ENDED_STAGES, type RunState } from "./run";
 
 /**
  * Home v4 (PRD 0.83): the Runs card, the per-project hourly bars and the typical decision wait, from the logged events
@@ -13,10 +13,9 @@ export type HomeRange = (typeof HOME_RANGES)[number];
 export type DotState = "merged" | "running" | "paused" | "rejected" | "queued";
 export const DOTS_MAX = 200;
 export interface RunDot { runId: string; spaceId: string; number: number; projectId: string; at: number; state: DotState }
-export interface Attention { runId: string; spaceId: string; number: number; kind: "qaLastTry" | "ciLastTry"; left: number }
 export interface RunsBlock {
   range: HomeRange; from: number; started: number; previous: number; ended: number; merged: number; typicalMs: number | null;
-  spentUsd: number | null; queued: number; dots: RunDot[]; attention: Attention | null;
+  spentUsd: number | null; queued: number; dots: RunDot[];
 }
 export type Hourly = Record<DotState, number>;
 
@@ -56,11 +55,6 @@ export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: n
   const previous = i.rows.filter((x) => x.run.created >= prevFrom && x.run.created < prevTo).length;
   const took = i.rows.map((x) => ({ at: mergedAt(x.run), start: x.run.created })).filter((m): m is { at: number; start: number } => m.at !== null && i.now - m.at <= 30 * D);
   const dots = inWin.map((x) => ({ runId: x.id, spaceId: x.spaceId, number: x.run.id, projectId: x.projectId, at: x.run.created, state: dotState(x.run) }));
-  const attention = i.rows.filter((x) => !ENDED_STAGES.includes(x.run.stage) && x.run.stage !== "parked").map((x) => {
-    const l = limits(x.run);
-    const kind = l.rework.used > 0 && l.rework.max - l.rework.used === 1 ? "qaLastTry" as const : l.ci.used > 0 && l.ci.max - l.ci.used === 1 ? "ciLastTry" as const : null;
-    return kind && { x, kind, left: 1 };
-  }).filter((a) => !!a).sort((a, b) => b.x.run.at - a.x.run.at)[0];
   return {
     range: i.range, from, started: inWin.length, previous,
     ended: inWin.filter((x) => ENDED_STAGES.includes(x.run.stage)).length, merged: inWin.filter((x) => inApp(x.run)).length,
@@ -68,7 +62,6 @@ export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: n
     spentUsd: i.spentToday,
     queued: i.rows.filter((x) => dotState(x.run) === "queued").length,
     dots: dots.slice(-DOTS_MAX),
-    attention: attention ? { runId: attention.x.id, spaceId: attention.x.spaceId, number: attention.x.run.id, kind: attention.kind, left: attention.left } : null,
   };
 }
 

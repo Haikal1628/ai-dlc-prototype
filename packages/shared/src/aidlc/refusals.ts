@@ -83,7 +83,7 @@ export const REFUSALS = {
   "refusal.reviewStale": "QA judged this request again since you opened it. Reload the page and check the latest result.",
   "refusal.reviewNothing": "You haven't checked this result, so there is nothing to take back.",
   "refusal.reviewNotNow": "This result can't be checked now. Reload the page and try again.",
-  "refusal.pushNothing": "This request has nothing to send again: its change reached its source, or it was never sent.",
+  "refusal.pushNothing": "This request has nothing to push or hold: its change reached its source, or it was never sent.",
   "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
 } as const;
 export type RefusalKey = keyof typeof REFUSALS;

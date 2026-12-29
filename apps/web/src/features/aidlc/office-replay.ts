@@ -37,7 +37,7 @@ function runAt(run: RunState, log: readonly RunEvent[], o: { listed: boolean; qu
   const r: RunState = { ...run, ...START, roster: o.listed ? null : run.roster, log: [...log] as RunState["log"] };
   let agreed = false;
   for (const { title, text, roster } of log) {
-    const way = /^Triage: (light|full) path, risk (High|Medium|Low)/.exec(title), n = /^(CI failed \(|Rework |G2: rework requested \(|Replan )(\d+)\//.exec(title);
+    const way = /^Triage: (light|full) path, risk (High|Medium|Low)/.exec(title), n = /^(CI failed \(|Rework |G2: rework requested \(|Replan )(\d+)(?=[/)]|$)/.exec(title);
     if (way) r.triage = { path: way[1] as "light" | "full", risk: way[2] as Risk, rule: text.replace(/ (Next: System Analyst|System Analyst and G1 are skipped)[\s\S]*$/, "") };
     else if (/^(Rerouted to|Moved to) the full path$/.test(title)) r.triage = run.triage?.path === "full" ? run.triage : { path: "full", risk: r.triage?.risk ?? "Medium", rule: "" };
     if (roster) r.roster = roster;

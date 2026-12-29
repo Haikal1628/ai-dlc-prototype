@@ -164,6 +164,21 @@ describe("when a person is needed next", () => {
       expect(line() !== null, key).toBe(done);
     }
   });
+  it("a request that is done asks Push or Hold; held, only Push is left (Alvien, 29 Dec 2026)", async () => {
+    const merged: RunState = { ...approved, applying: null, stage: "merged", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    const vars = { source: "https://github.com/a/b", who: "Ana" };
+    const buttons = () => [...document.querySelectorAll("button")].map((b) => b.textContent).filter((x) => x === "Push" || x === "Hold");
+    sentTo = vars.source;
+    shown = { ...merged, log: [...merged.log, pushEntry("asking", vars, T0 + 9)] };
+    await open("");
+    await settle(() => expect(buttons()).toEqual(["Push", "Hold"]));
+    expect(document.body.textContent).toContain("Push it to https://github.com/a/b, or hold it?");
+    await act(async () => root?.unmount());
+    shown = { ...shown, log: [...shown.log, pushEntry("held", vars, T0 + 10)] };
+    await open("");
+    await settle(() => expect(buttons()).toEqual(["Push"]));
+    expect(document.body.textContent).toContain("held by Ana");
+  }, 60_000);
   it("a request whose live app is down is not said to be done: the page says what is wrong and asks again by itself", async () => {
     shown = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
     liveCheck = { ok: false, at: Date.now(), since: Date.now() - 5 * 60_000, why: "taken", detail: null, restartedAt: null };
@@ -300,9 +315,8 @@ describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
     await open("");
     const checked = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter((x) => x.checked && x.closest('[data-slot="decision-card"]')).map((x) => x.value);
     await settle(() => expect(checked()).toEqual(["replan"]));
-    await act(async () => { lastQc!.setQueryData(aidlcRun(S, R).key, detail({ ...shown, replans: 1, at: T0 + 20 } as RunState)); });
-    await settle(() => expect(document.body.textContent).toMatch(/re-plan/i));
-    expect(checked()).toEqual([]);
+    await act(async () => { lastQc!.setQueryData(aidlcRun(S, R).key, detail({ ...shown, parkCause: "stopped", at: T0 + 20 } as RunState)); });
+    await settle(() => expect(checked()).toEqual([]));
   }, 60_000);
 });
 

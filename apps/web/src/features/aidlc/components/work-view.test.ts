@@ -45,7 +45,7 @@ describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed co
     expect(withLines).toMatch(/<header data-slot="work-bar" class="[^"]*\bh-13\b/);
     expect(bar).toMatch(new RegExp(`<p title="${long}" class="[^"]*\\btruncate\\b`));
     // In order on the one row: the rail, the facts (no cost limit, decision 34), then Summary only.
-    expect(bar).toMatch(/data-slot="role-node"[\s\S]*Started[\s\S]*\$0\.10[\s\S]*Fix attempts 1 of 2[\s\S]*Summary only/);
+    expect(bar).toMatch(/data-slot="role-node"[\s\S]*Started[\s\S]*\$0\.10[\s\S]*Fix attempts 1[\s\S]*Summary only/);
     expect(bar).not.toMatch(/ of \$/);
     expect(withLines).not.toContain('data-slot="work-dock"');
     expect(withLines).not.toContain("Replay");
@@ -103,9 +103,9 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("bun test");
     expect(en).toContain("exit 1");
     expect(en).toContain("✗ keeps two decimals");
-    expect(en).toContain("Fix attempts 1 of 2");
+    expect(en).toContain("Fix attempts 1");
     expect(en).toContain("$0.42");
-    expect(id).toContain("Percobaan perbaikan 1 dari 2");
+    expect(id).toContain("Percobaan perbaikan 1");
   });
 
   it("the editor gets the main space; the terminal is capped at about a third of the body and scrolls itself (Alvien, 1875 px)", () => {

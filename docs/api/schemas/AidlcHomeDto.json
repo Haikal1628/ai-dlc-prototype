@@ -258,53 +258,6 @@
             ],
             "additionalProperties": false
           }
-        },
-        "attention": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "runId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "spaceId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "number": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "qaLastTry",
-                    "ciLastTry"
-                  ]
-                },
-                "left": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
-                }
-              },
-              "required": [
-                "runId",
-                "spaceId",
-                "number",
-                "kind",
-                "left"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -317,8 +270,7 @@
         "typicalMs",
         "spentUsd",
         "queued",
-        "dots",
-        "attention"
+        "dots"
       ],
       "additionalProperties": false
     },

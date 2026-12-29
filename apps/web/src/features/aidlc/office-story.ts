@@ -118,7 +118,7 @@ export function folderTag(t: T, story: Story, net: Network | undefined, o: { par
   if (!story.folder) return null;
   if (o.parked) return o.cause ? { text: cap(causeWords(t, o.cause)), tone: "wait" } : null;
   const desks = net?.columns.flat() ?? [], back = net?.back && net.back !== "person" ? desks.find((d) => d.id === net.back)?.sentBack : undefined;
-  if (back?.used) return { text: t(net!.back === "ci" ? "net.count.ci" : "net.count.rework", { used: back.used, max: back.max }), tone: "down" };
+  if (back?.used) return { text: t(net!.back === "ci" ? "net.count.ci" : "net.count.rework", { used: back.used }), tone: "down" };
   if (!story.verdict || story.folder.at === "archive") return null;
   return { text: t(`out.verdict.${story.verdict}`), tone: story.verdict === "PASS" ? "ok" : story.verdict === "FAIL" ? "down" : "wait" };
 }

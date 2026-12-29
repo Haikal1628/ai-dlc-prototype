@@ -183,7 +183,7 @@ describe("runs and events", () => {
     await withRuns();
     const { items } = await json(await call("GET", `${f.base}/runs?sort=number`, { token: f.token.obi }));
     expect(items[0]).toMatchObject({ number: 1, path: null, risk: null, status: "working", waitingOn: null,
-      limits: { ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } } });
+      limits: { ci: { used: 0, max: null }, rework: { used: 0, max: null }, replan: { used: 0, max: null } } });
     expect(items[1]).toMatchObject({ number: 2, stage: "g1", status: "waiting", waitingOn: "Owner" });
   });
 

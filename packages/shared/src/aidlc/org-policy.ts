@@ -48,6 +48,6 @@ export type TrialAgent = (typeof TRIAL_AGENTS)[number];
 export interface RunRules { ci: number; rework: number; replan: number }
 /**
  * The rules a screen reads a run against: its own loop numbers over `POLICY`. `limits`, `recommend` and `failureCode` read
- * only these three, so the screen says what the server decides (Q12: an Admin may change them).
+ * only these, so the screen says what the server decides (Q12). No loop limit holds on a real run (`noLimits`).
  */
-export const ruledBy = (rules: RunRules): Policy => ({ ...POLICY, ci: rules.ci, rework: rules.rework, replan: rules.replan });
+export const ruledBy = (rules: RunRules): Policy => ({ ...POLICY, ci: rules.ci, rework: rules.rework, replan: rules.replan, noLimits: true });

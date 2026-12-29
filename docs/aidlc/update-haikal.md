@@ -26,7 +26,7 @@ Setelan di `apps/api/.env` (penjelasan di `apps/api/.env.example`):
 | Setelan | Bawaan | Akibat kalau dinyalakan |
 | --- | --- | --- |
 | `AIDLC_LIVE` | mati | Agent memakai Claude sungguhan. **Memakan biaya, dan tidak ada batas biaya (PRD 1.27).** Kalau mati, request diparkir |
-| `AIDLC_GITHUB_PUSH` | mati | Setiap hasil yang disetujui dikirim ke `main` repository GitHub project itu |
+| `AIDLC_GITHUB_PUSH` | mati | Setiap request yang selesai menanyakan Push atau Hold; Push mengirim hasilnya ke `main` repository GitHub project itu, tanpa klik tidak ada yang terkirim |
 | `AIDLC_REPOS_ROOT` | folder scratch | Tempat salinan kode project |
 
 Izin Alvien tetap diperlukan sebelum menyalakan dua yang pertama untuk project sungguhan.

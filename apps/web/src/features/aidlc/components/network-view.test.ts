@@ -10,35 +10,35 @@ const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci"
 const steps = (at: StepKey): Step[] => KEYS.map((key, i) => ({ key, label: key, actor: "Orchestrator", state: i < KEYS.indexOf(at) ? "done" : i === KEYS.indexOf(at) ? "current" : "todo" }));
 const L = { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } } satisfies Record<string, Limit>;
 const none = () => {};
-const view = (network: Network) => both(h(NetworkView, { network, now: "The fix goes to the checks. Check round 1 of 2.", cost: { spentUsd: 0.18 }, onSeeWork: none }));
+const view = (network: Network) => both(h(NetworkView, { network, now: "The fix goes to the checks. Check round 1.", cost: { spentUsd: 0.18 }, onSeeWork: none }));
 
 describe("network view", () => {
   it("each desk is a button whose name says who, the state and the counter; the desk at work is selected in the panel", () => {
     const { en, id } = view(networkOf(steps("ci"), L));
-    expect(en).toContain('aria-label="Automatic checks, working, Check round 1 of 2"');
+    expect(en).toContain('aria-label="Automatic checks, working, Check round 1"');
     expect(en).toContain('aria-label="Software Engineer, done"');
     // v3: two people, six agents (the conditional ones drawn as not assigned without a role list) and the gate.
     expect([...en.matchAll(/data-desk="(\w+)"/g)].map((m) => m[1])).toEqual(["owner", "planner", "architect", "designer", "builder", "ci", "security", "qa", "approver"]);
     expect(en).toContain('aria-label="Security Engineer, not assigned, no cost"');
     expect(en).toMatch(/data-desk="ci"[^>]*aria-pressed="true"/);
-    expect(en).toContain("The fix goes to the checks. Check round 1 of 2.");
+    expect(en).toContain("The fix goes to the checks. Check round 1.");
     // No run cap (PRD 1.27): the panel says what the run spent so far, nothing more.
     expect(en).toContain(">$0.18<");
     expect(en).not.toMatch(/\bcap\b/i);
     expect(en).toContain(">See the work<");
     expect(id).toContain(">Lihat pekerjaannya<");
-    expect(id).toContain("Pengecekan otomatis, bekerja, Putaran pengecekan 1 dari 2");
+    expect(id).toContain("Pengecekan otomatis, bekerja, Putaran pengecekan 1");
   });
 
-  it("the panel: the short status line, Tries with what happens at the limit behind its i, recent activity, a close button and the See the work caption", () => {
+  it("the panel: the short status line, Tries, recent activity, a close button and the See the work caption", () => {
     const n = networkOf(steps("building"), L, { rail: [{ agent: "Builder", state: "now", task: 3, of: 4 }, { agent: "QA", state: "next" }] });
     const recent = [{ text: "Sent the first change to the checks", at: Date.now() - 6 * 60_000 }];
     const { en, id } = both(h(NetworkView, { network: n, now: "", cost: { spentUsd: 0.31 }, details: { builder: { recent } }, onSeeWork: none }));
     for (const w of ["Working · task 3 of 4", ">Got from</dt>", ">Hands to</dt>", ">Tries</dt>", ">Cost so far</dt>",
-      ">Check round 1 of 2<", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
+      ">Check round 1<", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
       "Its steps, files and terminal, as they happen"]) expect(en).toContain(w);
-    // Less text (Q48, teks-ringkas.html): what happens at the limit is behind the "i" beside Tries, not on the panel.
-    expect(en).toContain('aria-label="About Tries"');
+    // No limit on the tries, so nothing to explain beside them (Alvien, 29 Dec 2026).
+    expect(en).not.toContain('aria-label="About Tries"');
     expect(en).not.toContain("a person decides");
     // No kind label on anyone: an agent is never tagged AI (decision 22), and nothing is a badge.
     expect(en).not.toMatch(/>(AI|Person|System|Result)</);
@@ -47,8 +47,8 @@ describe("network view", () => {
 
   it("sent back by the checks: the words under the gate, amber lines, and no count of failed checks (rulings 2 and 5)", () => {
     const { en, id } = view(networkOf(steps("building"), L));
-    expect(en).toContain("Sent back to fix\u00a0· 1 of 2");
-    expect(id).toContain("Dikembalikan\u00a0· 1 dari 2");
+    expect(en).toContain("Sent back to fix\u00a0· 1");
+    expect(id).toContain("Dikembalikan\u00a0· 1");
     expect(en).toMatch(/data-edge="builder&gt;ci" data-state="back"/);
     expect(en).not.toMatch(/\d+ of \d+ failed/);
     const qa = view(networkOf(steps("building"), { ...L, rework: { used: 1, max: 2 } })).en;

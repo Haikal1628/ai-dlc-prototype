@@ -27,7 +27,7 @@ export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy
     case "sorting": case "building": case "checks": case "review": return t(`plain.${line.kind}`);
     case "closed": return t(line.after === "release" ? "plain.closedAfterRelease" : line.after === "merge" ? "plain.closedAfterMerge" : "plain.closed");
     case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
-    case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
+    case "fixing": return t("plain.fixing", { n: line.attempt });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
     case "added": return t("plain.added", { date: t.date(line.at) });
     case "applying": return t(`plain.applying.${line.effect}`);
@@ -71,10 +71,10 @@ export function careWords(t: T, care: PlainCare): string {
 }
 
 /** Room used (PRD 0.37): check rounds and what the run spent (no cap, PRD 1.27); "at least" when a step's cost is unknown. */
-export function roomWords(t: T, ci: { used: number; max: number }, cost: { usd: number; lowerBound: boolean }): string {
+export function roomWords(t: T, ci: { used: number }, cost: { usd: number; lowerBound: boolean }): string {
   if (!ci.used && !cost.usd && !cost.lowerBound) return t("plain.room.none");
   const spent = cost.lowerBound ? t("plain.atLeast", { usd: usd(cost.usd) }) : usd(cost.usd);
-  return t("plain.room", { ci: `${ci.used}/${ci.max}`, cost: spent });
+  return t("plain.room", { ci: ci.used, cost: spent });
 }
 
 /**

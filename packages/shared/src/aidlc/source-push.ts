@@ -7,7 +7,8 @@ import { templates } from "./templates";
  * from GitHub gets main sent back after each merge, never forced. Each outcome is one Orchestrator entry in the run's
  * log, after its "Merged": the sentence is fixed (read back by `pushOf` so a screen says it in its language) and, when a
  * commit was sent or found there, the commit is the entry's version. That entry is also the done marker: a merge with
- * none after it still needs a send.
+ * none after it still needs a send. To GitHub nothing goes by itself (Alvien, 29 Dec 2026): the entry after the merge
+ * asks (`asking`), and a person pushes it or holds it (`held`).
  */
 export const PUSH_TEXT = {
   sent: "Merged and sent to {source} as {sha}.",
@@ -17,6 +18,8 @@ export const PUSH_TEXT = {
   unreachable: "Merged here, but not sent to {source}: it couldn't be reached. Check that it is still there, then send again.",
   githubOff: "Merged here. Sending to GitHub is turned off on this server.",
   noAccess: "Merged here, but not sent to {source}: this computer sends only to GitHub repositories of {owner}.",
+  asking: "Merged here. Push it to {source}, or hold it?",
+  held: "Merged here and held by {who}: not sent to {source}. It goes along when a later request is pushed.",
   noCopy: "Merged here, but not sent to {source}: this project's folder is missing on the server.",
 } as const;
 export type PushKey = keyof typeof PUSH_TEXT;
@@ -27,10 +30,10 @@ export const pushOf = T.of;
 
 /** Written out and held to the list by the compiler: the request page opens with this file, and the whole list would come with it. */
 const NAMED = {
-  merged: "Merged", pushed: "Pushed to the remote", pushFailed: "Push failed", pushOff: "Not sent", tookSource: "Took changes from the source",
-} as const satisfies Pick<typeof EVENT_TITLES, "merged" | "pushed" | "pushFailed" | "pushOff" | "tookSource">;
-const TITLE: Record<PushKey, string> = { sent: NAMED.pushed, reached: NAMED.pushed, githubOff: NAMED.pushOff, noAccess: NAMED.pushOff, moved: NAMED.pushFailed, dirty: NAMED.pushFailed, unreachable: NAMED.pushFailed, noCopy: NAMED.pushFailed };
-const TITLES = new Set([NAMED.pushed, NAMED.pushFailed, NAMED.pushOff] as string[]);
+  merged: "Merged", pushed: "Pushed to the remote", pushFailed: "Push failed", pushOff: "Not sent", pushAsked: "Push or hold", pushHeld: "Push held", tookSource: "Took changes from the source",
+} as const satisfies Pick<typeof EVENT_TITLES, "merged" | "pushed" | "pushFailed" | "pushOff" | "pushAsked" | "pushHeld" | "tookSource">;
+const TITLE: Record<PushKey, string> = { sent: NAMED.pushed, reached: NAMED.pushed, githubOff: NAMED.pushOff, noAccess: NAMED.pushOff, asking: NAMED.pushAsked, held: NAMED.pushHeld, moved: NAMED.pushFailed, dirty: NAMED.pushFailed, unreachable: NAMED.pushFailed, noCopy: NAMED.pushFailed };
+const TITLES = new Set([NAMED.pushed, NAMED.pushFailed, NAMED.pushOff, NAMED.pushAsked, NAMED.pushHeld] as string[]);
 
 export function pushEntry(key: PushKey, vars: Record<string, string>, at: number, sha?: string): LogEv {
   return { actor: "Orchestrator", title: TITLE[key], text: pushText(key, vars), at, ...(sha ? { version: sha } : {}) };
@@ -47,7 +50,7 @@ export function pushOutcome(log: readonly Entry[]): { key: PushKey; vars: Record
 export const needsPush = (log: readonly Entry[]): boolean => log.some((e) => e.title === NAMED.merged) && pushOutcome(log) === null;
 /** Outcomes a second try can't change on its own: a server setting or an owner, so the screen offers no Send again for them. */
 export const NO_RETRY: readonly PushKey[] = ["githubOff", "noAccess"];
-/** Send again: only after an outcome that didn't reach the source. */
+/** Push, hold or send again: only after an outcome that didn't reach the source. */
 export function mayPushAgain(log: readonly Entry[]): boolean {
   const o = pushOutcome(log);
   return o !== null && o.key !== "sent" && o.key !== "reached";
@@ -56,11 +59,12 @@ export function mayPushAgain(log: readonly Entry[]): boolean {
 export const SEND_DAYS = 7;
 /**
  * What is left of sending the run's merge to where the project's code lives (`source`; null: nowhere, the merge is all):
- * "due" while it goes on its own, "failed" once a person has to put something right and send it again, else null.
+ * "due" while it goes on its own, "failed" once a person has to act (push or hold it, or put something right and send it
+ * again), else null: a held one was decided.
  */
 export function sendLeft(log: readonly Entry[], source: string | null, changedAt: number, now: number): "due" | "failed" | null {
   const o = pushOutcome(log);
-  if (o) return mayPushAgain(log) && !NO_RETRY.includes(o.key) ? "failed" : null;
+  if (o) return mayPushAgain(log) && !NO_RETRY.includes(o.key) && o.key !== "held" ? "failed" : null;
   return source !== null && needsPush(log) && now - changedAt < SEND_DAYS * 86_400_000 ? "due" : null;
 }
 

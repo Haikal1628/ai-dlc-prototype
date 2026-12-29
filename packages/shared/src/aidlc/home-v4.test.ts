@@ -54,9 +54,9 @@ describe("Home v4: the Runs card", () => {
 
   it("a released run is in the app and over: not running, not open, not asking for attention; a rolled back one is over, not in the app", () => {
     const over = (stage: "live" | "rolledBack", o: Partial<RunState> = {}): RunState => ({ ...merged(1, T - 3 * H, H), stage, reworks: 1, ...o });
-    const state = (r: RunState) => { const s = home([row("a", r)]); return { dot: s.runs.dots[0]!.state, ended: s.runs.ended, merged: s.runs.merged, typical: s.runs.typicalMs, attention: s.runs.attention, open: s.tiles.openRequests, week: s.tiles.mergedThisWeek, bar: s.projects.find((x) => x.id === "a")!.hourly[20] }; };
-    expect(state(over("live"))).toEqual({ dot: "merged", ended: 1, merged: 1, typical: H, attention: null, open: 0, week: 1, bar: { merged: 1, running: 0, paused: 0, rejected: 0, queued: 0 } });
-    expect(state(over("rolledBack"))).toEqual({ dot: "rejected", ended: 1, merged: 0, typical: null, attention: null, open: 0, week: 0, bar: { merged: 0, running: 0, paused: 0, rejected: 1, queued: 0 } });
+    const state = (r: RunState) => { const s = home([row("a", r)]); return { dot: s.runs.dots[0]!.state, ended: s.runs.ended, merged: s.runs.merged, typical: s.runs.typicalMs, open: s.tiles.openRequests, week: s.tiles.mergedThisWeek, bar: s.projects.find((x) => x.id === "a")!.hourly[20] }; };
+    expect(state(over("live"))).toEqual({ dot: "merged", ended: 1, merged: 1, typical: H, open: 0, week: 1, bar: { merged: 1, running: 0, paused: 0, rejected: 0, queued: 0 } });
+    expect(state(over("rolledBack"))).toEqual({ dot: "rejected", ended: 1, merged: 0, typical: null, open: 0, week: 0, bar: { merged: 0, running: 0, paused: 0, rejected: 1, queued: 0 } });
     // While the rollback itself runs, the run is at work again, in the chart and in the count alike.
     const back = home([row("a", over("live", { applying: { kind: "rollback" } as RunState["applying"] }))]);
     expect([back.runs.dots[0]!.state, back.tiles.runningByStage]).toEqual(["running", { live: 1 }]);
@@ -85,14 +85,6 @@ describe("Home v4: the Runs card", () => {
     expect(s.runs.dots).toHaveLength(200);
     expect(s.runs.dots[0]!.number).toBe(31);
     expect(s.runs.dots.at(-1)!.number).toBe(230);
-  });
-
-  it("attention: the newest run on its last QA or CI try; null when none", () => {
-    // One rework used of 2: one QA try left.
-    const qaOnce = (n: number, at: number) => ciResult(buildReady(qaResult(ciResult(building(n, at), true, at, 1), "FAIL", at, M), at, M), true, at, 1);
-    const s = home([row("a", qaOnce(1, T - 3 * H)), row("b", qaOnce(2, T - 2 * H)), row("a", building(3, T - H))]);
-    expect(s.runs.attention).toEqual({ runId: "r-b-2", spaceId: "s-b", number: 2, kind: "qaLastTry", left: 1 });
-    expect(home([row("a", building(3, T - H))]).runs.attention).toBeNull();
   });
 
   it("spent today for the projects the viewer owns or runs, with no cap beside it (PRD 1.27)", () => {

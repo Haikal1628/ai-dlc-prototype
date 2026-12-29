@@ -13,7 +13,7 @@ import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { ROLES, isEnded, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { ROLES, isEnded, limits, usedOf, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
@@ -130,7 +130,7 @@ export function describeRun(r: RunState): string {
     ...(r.stage === "parked" ? cardLines(r) : []),
     `Status: ${status(r).label}${who ? ` (turn: ${actorName(who)})` : ""}${r.parkCause ? `. Parked by: ${r.parkCause}${r.blockedBy ? ` (${r.blockedBy})` : ""}` : ""}`,
     `Path: ${r.triage ? `${r.triage.path}. ${r.triage.rule}` : "not triaged yet"}`,
-    `Limits this run: CI ${l.ci.used}/${l.ci.max}, rework ${l.rework.used}/${l.rework.max}, replan ${l.replan.used}/${l.replan.max}`,
+    `Limits this run: CI ${usedOf(l.ci)}, rework ${usedOf(l.rework)}, replan ${usedOf(l.replan)}`,
     ...steps(r).map((s) => `  ${s.label.padEnd(18)}${s.state}${s.count ? `  ${s.count}` : ""}`),
     ...(r.question && !r.question.answer ? [`Question: ${r.question.text} Options: ${r.question.options.join(" | ")}`] : []),
     ...(nextCommand(r) ? [`Decide with: ${nextCommand(r)}`] : []),

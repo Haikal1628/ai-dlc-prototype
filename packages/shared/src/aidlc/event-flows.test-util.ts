@@ -54,6 +54,12 @@ export function eventFlows(): RunState[] {
   w(decideG2(verified(), DIMAS, "reject", "Wrong approach.", T));
   w(humanReview(verified(), DIMAS, { label: "confirmed", blind: true, note: "" }, T));
   w(kill(building(), ADMIN, "Stop.", T));
+  // The same loops on a real run, which has no limits: red checks, send-backs up to a new plan, a person's rework
+  const open = { ...POLICY, noLimits: true };
+  w(ciResult(buildReady(building(), T, M), false, T, 500, open));
+  let sentBack = building();
+  for (let i = 0; i < 3; i++) sentBack = w(qaResult(ciResult(buildReady(sentBack, T, M), true, T, 500, open), "FAIL", T, M, open));
+  w(decideG2(verified(), DIMAS, "rework", "Once more.", T, open));
   // CI failing to its limit, QA failing to rework and replan limits, inconclusive and blocked, then resume, replan, close
   const ciPark = w(ciResult(buildReady(ciResult(buildReady(building(), T, M), false, T, 500), T, M), false, T, 500));
   w(decideParked(ciPark, DIMAS, "resume", "Try again.", T));

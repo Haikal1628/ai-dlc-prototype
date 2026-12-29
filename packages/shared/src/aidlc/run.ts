@@ -85,8 +85,11 @@ export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string
  * `lightMaxFiles` and `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
  * `soloDeveloper`: an accepted no-op since PRD 0.78 removed separation of duties for every project; still parsed so an
  * old `.aidlc/project.json` loads.
+ * `noLimits`: no loop ever parks the run (Alvien, 29 Dec 2026): red checks, send-backs and a person's rework go on until the
+ * work passes or a person stops it. `rework` then only says after how many send-backs of one plan the full path gets a new
+ * one. Every real run works this way; without it (an old record, a simulated flow) the numbers are limits that park.
  */
-export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean }
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean; noLimits?: boolean }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
@@ -596,14 +599,18 @@ export function withReviewSha<R extends RunState>(r: R, sha: string): R {
 
 // ---------------------------------------------------------------- reading a run
 
-export interface Limit { used: number; max: number }
+/** `max` null: no limit. */
+export interface Limit { used: number; max: number | null }
 export function limits(r: RunState, p: Policy = POLICY): { ci: Limit; rework: Limit; replan: Limit } {
+  const max = (n: number) => (p.noLimits ? null : n);
   return {
-    ci: { used: r.ci, max: p.ci },
-    rework: { used: r.reworks, max: p.rework },
-    replan: { used: r.replans, max: r.triage?.path === "light" ? 0 : p.replan },
+    ci: { used: r.ci, max: max(p.ci) },
+    rework: { used: r.reworks, max: max(p.rework) },
+    replan: { used: r.replans, max: r.triage?.path === "light" ? 0 : max(p.replan) },
   };
 }
+/** "1/2", or "1" with no limit. */
+export const usedOf = (l: Limit): string => (l.max === null ? `${l.used}` : `${l.used}/${l.max}`);
 export const runCost = (r: RunState) => r.log.reduce((n, e) => n + (e.cost ?? 0), 0);
 /** The run's cost as text: "at least" when a step was interrupted with its cost unknown. */
 export const runCostText = (r: RunState) => `${r.costLowerBound ? "at least " : ""}$${runCost(r).toFixed(2)}`;
@@ -694,8 +701,8 @@ export function steps(r: RunState, p: Policy = POLICY): Step[] {
     let state: StepState = i < at ? "done" : i === at ? (stopped ? "stopped" : "current") : "todo";
     if (cancelled && key === "live") state = "skipped";
     if (light && (key === "planning" || key === "g1")) state = "skipped";
-    const count = key === "ci" ? `CI ${l.ci.used}/${l.ci.max}` : key === "building" ? `Rework ${l.rework.used}/${l.rework.max}`
-      : key === "planning" && !light ? `Replan ${l.replan.used}/${l.replan.max}` : undefined;
+    const count = key === "ci" ? `CI ${usedOf(l.ci)}` : key === "building" ? `Rework ${usedOf(l.rework)}`
+      : key === "planning" && !light ? `Replan ${usedOf(l.replan)}` : undefined;
     return count ? { key, label, actor, state, count } : { key, label, actor, state };
   });
 }
@@ -777,7 +784,8 @@ export type AttemptsCode =
   | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
   | { kind: "reworkRequest"; reworks: number; rework: number }
   | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "stepCost" | "stopped" | "systemStop" | "closeOnly" | "timeout" | "deploy" }
-  | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
+  | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number }
+  | { kind: "noLimits"; reworks: number; ci: number };
 /**
  * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
  * English the run log records. The cause sentence is not here: it is what the engine wrote, kept as recorded.
@@ -800,7 +808,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "projectNotLive": return { kind: "closeOnly" };
     case "deployNotReady": case "stagingUnhealthy": case "rollbackFailed": return { kind: "deploy" };
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
-    default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
+    default: return p.noLimits ? { kind: "noLimits", reworks: r.reworks, ci: r.ci } : { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
   }
 }
 function nextOptions(r: RunState): NextOptions {
@@ -830,6 +838,7 @@ function attemptsText(a: AttemptsCode, by: Role): string {
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     case "deploy": return "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.";
     case "default": return `Reworks ${a.reworks} of ${a.rework} (${left(a.reworks, a.rework)}); CI ${a.ci} of ${a.ciMax}.`;
+    case "noLimits": return `Reworks ${a.reworks}, failed CI rounds ${a.ci}; no limit on either.`;
   }
 }
 /** What a stop means for the app: before the merge nothing changed; at a deploy step the change is in main already. */
@@ -947,14 +956,14 @@ export function buildReady<R extends RunState>(r: R, at: number, m: Meter, field
   return enter(r, "ci", at, ev("Builder", high ? "Fix pushed (effort high)" : "Code and self-tests pushed (effort medium)",
     `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m, ...(fields.length ? { fields: [...fields] } : {}) }));
 }
-/** CI finished. A failure retries until the CI limit, then parks. */
+/** CI finished. A failure retries until the CI limit, then parks; with no limits it always retries. */
 export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {
   if (!only(r, "ci")) return r;
-  if (pass) return withTurn(enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${r.ci} of ${p.ci}.`, at, { ms })), assigned(r, "Security") ? "Security" : null);
+  if (pass) return withTurn(enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${p.noLimits ? r.ci : `${r.ci} of ${p.ci}`}.`, at, { ms })), assigned(r, "Security") ? "Security" : null);
   const n = r.ci + 1;
-  const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
-  if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
-  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Software Engineer retries.`, at));
+  const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${usedOf({ used: n, max: p.noLimits ? null : p.ci })})`, "Lint, build or tests failed on the pull request.", at, { ms }));
+  if (!p.noLimits && n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
+  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${p.noLimits ? n : `${n} of ${p.ci}`} used. The Software Engineer retries.`, at));
 }
 /** The engine's own sentence on a "QA verdict" event when the QA Engineer left no note: a restatement, not QA's words. */
 export const QA_VERDICT_TEXT = {
@@ -985,19 +994,21 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
   const failed = add(nr, qa(QA_VERDICT_TEXT.FAIL));
   return sentBack(failed, at, p, "The Software Engineer fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
-/** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. */
+/** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. With no limits: a rework each time, and on the full path a new plan whenever one plan's work came back `p.rework` times. */
 function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: string, parked: string): R {
-  if (failed.reworks < p.rework) {
+  const full = failed.triage?.path === "full", max = (n: number) => (p.noLimits ? null : n);
+  const again = p.noLimits ? !full || failed.reworks - failed.replans * p.rework < p.rework : failed.reworks < p.rework;
+  if (again) {
     const n = failed.reworks + 1;
     return enter({ ...failed, reworks: n, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
-      ev("Orchestrator", `Rework ${n}/${p.rework}`, rework, at));
+      ev("Orchestrator", `Rework ${usedOf({ used: n, max: max(p.rework) })}`, rework, at));
   }
-  if (failed.triage?.path === "full" && failed.replans < p.replan) {
+  if (full && (p.noLimits || failed.replans < p.replan)) {
     const n = failed.replans + 1;
     // A replan rewrites plan and tasks only. A change to the Goal Baseline or a locked acceptance test is never a
     // replan: it needs the Owner at G1, and a locked test changes only through a parked run (design review 2026-12-16).
     return enter({ ...failed, replans: n, replanning: true, totals: { ...failed.totals, replans: failed.totals.replans + 1 } }, "planning", at,
-      ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The System Analyst rewrites the plan and tasks.", at));
+      ev("Orchestrator", `Replan ${usedOf({ used: n, max: max(p.replan) })}`, `${p.noLimits ? "The work kept coming back on this plan." : "Reworks used up."} The System Analyst rewrites the plan and tasks.`, at));
   }
   return park(failed, "qaLimit", at, parked, failed.escalated, p);
 }
@@ -1387,10 +1398,10 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
     const kept = noted(r, "g2", v, reason, at);
-    if (r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
+    if (!p.noLimits && r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
     return enter({ ...kept, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
-      { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
+      { ...decided(v, r, "g2", `G2: rework requested (${usedOf({ used: n, max: p.noLimits ? null : p.rework })})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
 }

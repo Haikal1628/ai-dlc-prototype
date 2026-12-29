@@ -51,6 +51,7 @@ export function policyFor(x: ProjectRules, org: OrgPolicy | null): Policy {
     ...POLICY,
     version: org ? orgVersionName(org.version) : POLICY_VERSION,
     ci: org?.ci ?? POLICY.ci, rework: org?.rework ?? POLICY.rework, replan: org?.replan ?? POLICY.replan,
+    noLimits: true,
     gateTimeoutMs: x.slaHours * 3_600_000,
     lightMaxFiles: x.lightMaxFiles ?? org?.lightMaxFiles ?? POLICY.lightMaxFiles,
     lightMaxLines: x.lightMaxLines ?? org?.lightMaxLines ?? POLICY.lightMaxLines,

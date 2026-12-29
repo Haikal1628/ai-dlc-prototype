@@ -370,11 +370,9 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en.match(/This needs an Admin\./g)).toHaveLength(1);
     expect(both(card(parked())).en).toContain("Go on with this choice");
   });
-  it("run-rapi: G1 and G2 end in one foot, Room left on the left and the choices on the right, 200 px each", () => {
-    const en = both(card(g2({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en;
-    expect(en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="min-w-0"><span data-slot="room-test">Room left<\/span><\/div><div class="ml-auto flex gap-3"><div class="grid w-50/);
-    expect(en.match(/data-slot="room-test"/g)).toHaveLength(1);
-    expect(both(card(parked({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en).not.toContain("decision-foot");
+  it("run-rapi: G1 and G2 end in one foot, the choices on the right, 200 px each; no limits line", () => {
+    expect(both(card(g2())).en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="ml-auto flex gap-3"><div class="grid w-50/);
+    expect(both(card(parked())).en).not.toContain("decision-foot");
   });
   it("G1 names what the plan changes outside its part, whether or not another request works there (run #3)", () => {
     const { en, id } = both(card(g1({ outside: ["package.json", "Product catalog"] })));
@@ -740,15 +738,11 @@ describe("Q22: one consequence line under each decision button (PRD 12.4 G2 card
     const id = b.getAttribute("aria-describedby")?.split(" ").find((x) => el.querySelector(`[id="${x}"]`)?.hasAttribute("data-consequence"));
     return id ? el.querySelector(`[id="${id}"]`)!.textContent : null;
   };
-  it("G2: approve, send back with the send-backs left, reject; each line is the button's description", async () => {
-    const el = await mount(g2({ sendBacks: { used: 0, max: 2 } }));
+  it("G2: approve, send back, reject; each line is the button's description", async () => {
+    const el = await mount(g2());
     expect(lineOf(el, "Approve")).toBe("The change goes into the app.");
-    expect(lineOf(el, "Ask for a fix")).toBe("The AI fixes what you name. 2 of 2 send-backs left.");
+    expect(lineOf(el, "Ask for a fix")).toBe("The AI fixes what you name.");
     expect(lineOf(el, "Reject the work")).toBe("The request ends. Nothing goes into the app.");
-  });
-  it("G2 with no send-back left says what sending back does then", async () => {
-    const el = await mount(g2({ sendBacks: { used: 2, max: 2 } }));
-    expect(lineOf(el, "Ask for a fix")).toBe("No send-backs left. Sending it back stops the work for a person to decide.");
   });
   it("G1: approve, ask for changes, reject", async () => {
     const el = await mount(g1());
@@ -757,7 +751,7 @@ describe("Q22: one consequence line under each decision button (PRD 12.4 G2 card
     expect(lineOf(el, "Reject the request")).toBe("The request ends. Nothing is built.");
   });
   it("in the viewer's language", async () => {
-    const el = await mount(g2({ sendBacks: { used: 1, max: 2 } }), "id");
-    expect([...el.querySelectorAll("[data-consequence]")].map((x) => x.textContent)).toContain("AI memperbaiki yang Anda sebut. Sisa kirim balik 1 dari 2.");
+    const el = await mount(g2(), "id");
+    expect([...el.querySelectorAll("[data-consequence]")].map((x) => x.textContent)).toContain("AI memperbaiki yang Anda sebut.");
   });
 });

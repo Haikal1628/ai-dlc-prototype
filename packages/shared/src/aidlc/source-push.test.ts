@@ -3,7 +3,7 @@ import { EVENT_TITLES } from "./event-titles";
 import { mayPushAgain, needsPush, PUSH_TEXT, pushEntry, pushOf, pushOutcome, pushText, SEND_DAYS, sendLeft } from "./source-push";
 
 const merged = { actor: "Orchestrator" as const, title: EVENT_TITLES.merged, text: "Merged into main as abc1234.", at: 1 };
-const vars = { source: "D:/work/app", sha: "abc1234", app: "App", copy: "D:/repos/app", owner: "acme" };
+const vars = { source: "D:/work/app", sha: "abc1234", app: "App", copy: "D:/repos/app", owner: "acme", who: "Ana Kusuma" };
 
 describe("sending a merge to the project's source (F-A5)", () => {
   it("every outcome fills its values and reads back to the same key and values", () => {
@@ -42,6 +42,14 @@ describe("sending a merge to the project's source (F-A5)", () => {
     expect(mayPushAgain([merged, pushEntry("githubOff", vars, 2)])).toBe(true);
     expect(mayPushAgain([merged, pushEntry("reached", vars, 2)])).toBe(false);
     expect(mayPushAgain([merged])).toBe(false);
+  });
+
+  it("a merge that asks whether to push needs a person; a held one was decided, and can still be pushed", () => {
+    const asking = [merged, pushEntry("asking", vars, 2)], held = [...asking, pushEntry("held", { ...vars, who: "Ana" }, 3)];
+    expect([asking, held].map((l) => needsPush(l))).toEqual([false, false]);
+    expect([asking, held].map((l) => mayPushAgain(l))).toEqual([true, true]);
+    expect([asking, held].map((l) => sendLeft(l, "https://github.com/a/b", 1, 5))).toEqual(["failed", null]);
+    expect(pushOutcome(held)).toMatchObject({ key: "held", vars: { who: "Ana" } });
   });
 
   it("what is left: on its way until its first outcome, a person's once a send failed, nothing once it arrived or there is nowhere to send", () => {

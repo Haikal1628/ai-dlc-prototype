@@ -253,7 +253,6 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
     : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.off ? "off" : (desk.state as "done")}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
-  // Less text (Q48): the row says the round, the "i" beside Tries what happens at the limit.
   const rows: [string, string, string?][] = [
     [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
     desk.state === "waiting" && desk.kind === "person"
@@ -261,7 +260,7 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
       : (desk.state === "stopped" || desk.state === "asking") && deciders.length
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
-    ...(tries ? [[t("net.panel.tries"), tries, t("net.panel.triesOf", { max: by?.sentBack?.max ?? desk.count!.max })] as [string, string, string]] : []),
+    ...(tries ? [[t("net.panel.tries"), tries] as [string, string]] : []),
     [t("net.panel.cost"), usd(cost.spentUsd)],
   ];
   const recent = (own?.recent ?? []).slice(0, 3);

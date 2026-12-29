@@ -129,8 +129,6 @@ export type DecisionCardProps = {
   notChecked?: readonly string[] | null;
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
-  /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
-  room?: ReactNode;
   /** G2: the run's own test server (kontrak-agent-0.79 section 5): its health address and whether it answered. */
   preview?: { url: string; healthy: boolean; account?: string };
   /** G2: what the run has cost (no cap, PRD 1.27). */
@@ -174,7 +172,6 @@ export type DecisionCardProps = {
   /** The last send's failure, kept in the card. */
   error?: string | null;
   /** Q22: G2's send-backs so far and the limit (the rework counter), said under "Send back". */
-  sendBacks?: { used: number; max: number };
   /** Q21: the next decision waiting for the viewer (another run), for someone deciding one after another; none: no link. */
   next?: { href: string; title: string } | null;
   onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
@@ -191,7 +188,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, design, onDecide } = p;
+  const { variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -216,17 +213,14 @@ export function DecisionCard(p: DecisionCardProps) {
     .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
 
-  // Q22: what each choice leads to, in one line; send back says the send-backs left (the rework counter, PRD 12.4).
+  // Q22: what each choice leads to, in one line.
   const consequence = (c: Choice): string => {
     if (design && c !== "reject") {
       const n = Object.keys(design.notes).length, counted = t(n === 1 ? "design.notesOne" : "design.notesN", { n });
       if (c === "approve") return !design.ready ? t("decision.needDesign") : n ? t("then.g1.unsent", { notes: counted }) : t("then.g1.approveDesign");
       return `${n ? `${counted}. ` : ""}${t("then.g1.changeDesign")}`;
     }
-    if (c !== "rework") return t(`then.${variant}.${c}` as "then.g1.approve");
-    if (!sendBacks) return t("then.g2.rework");
-    const left = Math.max(0, sendBacks.max - sendBacks.used);
-    return left > 0 ? `${t("then.g2.rework")} ${t("then.sendBacksLeft", { left, max: sendBacks.max })}` : t("then.g2.reworkNone");
+    return t(`then.${variant}.${c}` as "then.g1.approve");
   };
   const passed = checks?.filter((c) => c.ok === true).length ?? 0;
   const reasons = recommendation?.choice == null ? []
@@ -260,7 +254,6 @@ export function DecisionCard(p: DecisionCardProps) {
       {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence; it speaks to who decides. */}
       {variant !== "g3" && !readOnly && !blocked && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
-      {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
       {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} named={named} alsoChanges={alsoChanges} /></ChunkBoundary>}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
@@ -326,10 +319,9 @@ export function DecisionCard(p: DecisionCardProps) {
       </div>
       )}
       {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
-      {/* run-rapi: the card's foot, Room left on the left and the choices on the right, each 200 px, also when they do not fit beside it. */}
+      {/* run-rapi: the card's foot, the choices on the right, each 200 px, also when they do not fit beside it. */}
       {(variant === "g1" || variant === "g2") && !readOnly && (
         <div data-slot="decision-foot" className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">{room}</div>
         <div className="ml-auto flex gap-3">
           {choices.map(([c, l]) => (
             <div key={c} className="grid w-50 content-start justify-items-stretch gap-1.5">
