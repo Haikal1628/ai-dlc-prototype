@@ -589,14 +589,17 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(onDecide).toHaveBeenLastCalledWith({ choice: "resume", reason: "", followed: false });
   });
 
-  it("Close the request confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
+  it.each([
+    ["it can be opened again later (PRD 1.38)", ["resume", "replan", "close"], "Nothing from this request goes into the app. You can reopen it later from its page."],
+    ["a request with no way on can't", ["close"], "Nothing from this request goes into the app, and it can't be reopened."],
+  ] as const)("Close the request confirms first, with its impact; only the confirm sends it (AGENTS §7): %s", async (_, ways, impact) => {
     const onDecide = vi.fn();
-    const el = await mount(parked({ onDecide }));
+    const el = await mount(parked({ onDecide, ways: [...ways] }));
     await act(async () => el.querySelector<HTMLInputElement>('input[value="close"]')!.click());
     await act(async () => button(el, "Go on with this choice").click());
     expect(onDecide).not.toHaveBeenCalled();
-    for (let i = 0; i < 20 && !document.body.textContent?.includes("can't be reopened"); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
-    expect(document.body.textContent).toContain("Nothing from this request goes into the app, and it can't be reopened.");
+    for (let i = 0; i < 20 && !document.body.textContent?.includes(impact); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    expect(document.body.textContent).toContain(impact);
     const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the request" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
     await act(async () => confirm.click());
     for (let i = 0; i < 10 && !onDecide.mock.calls.length; i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
