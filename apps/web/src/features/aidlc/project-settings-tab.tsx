@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
-import { cloneElement, type FormEvent, useRef, useState } from "react";
+import { cloneElement, type FormEvent, Fragment, useRef, useState } from "react";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { ErrorSummary, FormFooter, InfoTip, Panel, useForm } from "@starterkit/ui/ds";
@@ -103,12 +103,13 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
 /**
  * The agents this project adds to its new requests (owner, 22 Dec 2026): saved at once, like the org's switches on the
  * AI helpers page, so they sit outside the form's Save. An agent an Admin turned off in every project shows the
- * project's choice, cannot be pressed, and says why under its name.
+ * project's choice, cannot be pressed, and says why under its name. Under the UI/UX Designer stands whether its design is
+ * kept in Figma (mockup pilihan-figma): it can be chosen while that agent is off, and then says nothing is drawn.
  */
 function AiTeam({ space, project }: { space: string; project: AidlcProjectDto }) {
   const t = useT();
   const qc = useQueryClient();
-  const [busy, setBusy] = useState<ProjectAgent | null>(null);
+  const [busy, setBusy] = useState<ProjectAgent | "figma" | null>(null);
   async function turn(agent: ProjectAgent, on: boolean) {
     // The pressed switch keeps its focus while the change runs (only the others are disabled); a second press waits.
     if (busy) return;
@@ -124,13 +125,28 @@ function AiTeam({ space, project }: { space: string; project: AidlcProjectDto })
       setBusy(null);
     }
   }
+  const switches = agentSwitches(project), draws = switches.some((s) => s.agent === "Designer" && s.on && !s.orgOff);
+  async function keepInFigma(on: boolean) {
+    if (busy) return;
+    setBusy("figma");
+    try {
+      await api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project`, { method: "PATCH", body: JSON.stringify({ figma: on ? "on" : "off" }) });
+      toast.success(t(!on ? "settings.figmaOff" : draws ? "settings.figmaOn" : "settings.figmaNoAgent"));
+    } catch (e) {
+      toast.error(`${t("settings.figmaFailed")} ${errorText(e)}`);
+    } finally {
+      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      setBusy(null);
+    }
+  }
   return (
     <Panel size="roomy" title={t("settings.agents")} description={t("settings.agentsText")}>
       <ul className="m-0 grid list-none gap-4 p-0">
-        {agentSwitches(project).map(({ agent, on, orgOff }) => {
+        {switches.map(({ agent, on, orgOff }) => {
           const name = t.actor(agent), noteId = `aidlc-agent-${agent}-org`;
           return (
-            <li key={agent} data-agent={agent} aria-busy={busy === agent || undefined} className="flex items-start justify-between gap-6">
+            <Fragment key={agent}>
+            <li data-agent={agent} aria-busy={busy === agent || undefined} className="flex items-start justify-between gap-6">
               <div className="grid min-w-0 gap-0.5">
                 <span className="text-body-sm font-medium text-fg">{name}</span>
                 <span className="text-body-sm text-fg-2">{t(`admin.agents.does.${agent}`)}</span>
@@ -143,6 +159,20 @@ function AiTeam({ space, project }: { space: string; project: AidlcProjectDto })
                   disabled={orgOff || (busy !== null && busy !== agent)} onChange={(next) => void turn(agent, next)} />
               </span>
             </li>
+            {agent === "Designer" && (
+              <li data-figma aria-busy={busy === "figma" || undefined} className="-mt-1 ml-4 flex items-start justify-between gap-6 border-l border-line pl-4">
+                <div className="grid min-w-0 gap-0.5">
+                  <span className="text-body-sm font-medium text-fg">{t("settings.figma")}</span>
+                  <span id="aidlc-figma-why" className="text-body-sm text-fg-2">{t(!draws ? "settings.figmaNoAgent" : project.figma.beforePlan ? "settings.figmaBefore" : "settings.figmaAfter")}</span>
+                </div>
+                <span className="flex shrink-0 items-center gap-2">
+                  {busy === "figma" && <><Icon icon={SpinnerIcon} className="size-4 text-fg-3 motion-safe:animate-spin" /><span role="status" className="sr-only">{t("settings.figmaSaving")}</span></>}
+                  <Switch checked={project.figma.choice === "on"} label={t("settings.figma")} describedBy="aidlc-figma-why"
+                    disabled={busy !== null && busy !== "figma"} onChange={(next) => void keepInFigma(next)} />
+                </span>
+              </li>
+            )}
+            </Fragment>
           );
         })}
       </ul>

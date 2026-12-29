@@ -25,7 +25,7 @@ export const designsRoot = () => path.join(reposRoot() ?? path.join(tmpdir(), "a
 export const pictureFile = (x: { spaceId: string; designId: string; id: string }) => path.join(designsRoot(), x.spaceId, x.designId, `${x.id}.png`);
 
 /** The project's Figma choice, its file, the design system's version with its screens, and how its newest job went. */
-export async function projectFigma(tx: InTx, x: typeof aidlcProjects.$inferSelect): Promise<AidlcProjectDto["figma"]> {
+export async function projectFigma(tx: InTx, x: typeof aidlcProjects.$inferSelect): Promise<Omit<AidlcProjectDto["figma"], "beforePlan">> {
   const of = and(eq(g.spaceId, x.spaceId), eq(g.projectId, x.id));
   const [last] = await tx.select({ state: g.state, created: g.createdAt, finished: g.finishedAt }).from(g).where(of).orderBy(desc(g.createdAt), desc(g.id)).limit(1);
   const [done] = await tx.select({ version: g.version, screens: g.screens }).from(g).where(and(of, eq(g.state, "done"))).orderBy(desc(g.createdAt), desc(g.id)).limit(1);

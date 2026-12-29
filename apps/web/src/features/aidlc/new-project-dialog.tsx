@@ -136,6 +136,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
                 <p className="m-0 text-body-sm text-fg-2">{!githubPush ? t("newProject.githubChangesOff")
                   : !signInOwner(location) ? t("newProject.githubChangesNoAccess", { owner: SIGN_IN_OWNER })
                   : t("newProject.githubChangesText")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{t("newProject.githubFigma")}</p>
               </section>
             ) : (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
@@ -145,6 +146,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
                 <p className="m-0 text-body-sm text-fg-2">{where === "empty"
                   ? t("newProject.nextAgentsNew", { on: all(t, ALWAYS), also: all(t, NEW_APP_AGENTS), off: all(t, PROJECT_AGENTS.filter((a) => !NEW_APP_AGENTS.includes(a))) })
                   : t("newProject.nextAgents", { on: all(t, ALWAYS), off: all(t, PROJECT_AGENTS) })}</p>
+                {where === "empty" && <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextFigma")}</p>}
               </section>
             )}
             {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{said(failed.text)}</p>}

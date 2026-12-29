@@ -339,6 +339,9 @@
                   "type": "null"
                 }
               ]
+            },
+            "beforePlan": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -346,7 +349,8 @@
             "url",
             "version",
             "screens",
-            "last"
+            "last",
+            "beforePlan"
           ],
           "additionalProperties": false
         },

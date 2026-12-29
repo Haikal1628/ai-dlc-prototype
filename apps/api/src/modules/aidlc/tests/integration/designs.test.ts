@@ -70,8 +70,24 @@ beforeEach(async () => {
 afterEach(() => { for (const s of [f.spaceId, f.otherSpaceId]) rmSync(path.join(designsRoot(), s), { recursive: true, force: true }); });
 
 describe("the project's choice", () => {
+  it("says a new app's design comes before its plan, until something was added to the app", async () => {
+    const before = async () => (await project()).figma.beforePlan;
+    await set({ setupSource: { kind: "folder", path: "D:/work/shop" } });
+    expect(await before()).toBe(false);
+    await set({ setupSource: { kind: "github", url: "https://github.com/new-order-aidlc/shop", owner: "new-order-aidlc", repo: "shop", empty: true } });
+    expect(await before()).toBe(true);
+    await set({ setupSource: { kind: "empty" } });
+    expect(await before()).toBe(true);
+    const { id } = await send();
+    const stage = (x: string) => withSpace(at(), (tx) => tx.update(aidlcRuns).set({ stage: x }).where(eq(aidlcRuns.id, id)));
+    await stage("rejected");
+    expect(await before()).toBe(true);
+    await stage("merged");
+    expect(await before()).toBe(false);
+  });
+
   it("a project that was there before is not asked yet; its Product Owner or the Admin answers, once in the activity log", async () => {
-    expect((await project()).figma).toEqual({ choice: "unasked", url: null, version: null, screens: 0, last: null });
+    expect((await project()).figma).toEqual({ choice: "unasked", url: null, version: null, screens: 0, last: null, beforePlan: false });
     expect((await patch(f.token.owen, { figma: "on" })).status).toBe(200);
     expect((await patch(f.token.ana, { figma: "on" })).status).toBe(200);
     const off = (await (await patch(f.token.ana, { figma: "off" })).json()) as AidlcProjectDto;

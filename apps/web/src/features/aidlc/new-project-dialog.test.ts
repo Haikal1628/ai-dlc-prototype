@@ -37,7 +37,11 @@ it("New project says which agents will work and which stay off until somebody tu
   // A new app's screens are made from nothing, so its UI/UX Designer is on from the start (PRD 1.33).
   expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests, and UI/UX Designer on larger ones with a screen.");
   expect(text()).toContain("Solution Architect and Security Engineer stay off until you turn them on in the project's Settings.");
+  // Told, not asked (mockup pilihan-figma, way 2).
+  const figma = "The UI/UX Designer draws the design in Figma. You can turn that off in the project's Settings.";
+  expect(text()).toContain(figma);
   await existing();
+  expect(text()).not.toContain(figma);
   expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests. Solution Architect, UI/UX Designer, and Security Engineer stay off");
 });
 
@@ -105,6 +109,7 @@ describe("a project from code that is there already", () => {
     await existing();
     await type("location", address);
     expect(text()).toContain(words);
+    expect(text()).toContain("If this repository is empty, its design is kept in Figma. You can turn that off in the project's Settings.");
   });
 
   it("a refusal stands under the field it is about, with the focus there, and goes once that field changes", async () => {

@@ -43,8 +43,9 @@ export const AidlcProjectDto = z.object({
   /**
    * Its design in Figma (PRD 1.27): whether the project keeps one ("unasked": nobody has answered yet, so nothing is
    * drawn), its file, the design system's version and how many screens it has, and how the newest drawing went.
+   * `beforePlan`: nothing is built in the app yet, so a new request's design is drawn before its plan is approved.
    */
-  figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable() }),
+  figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable(), beforePlan: z.boolean() }),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
   /**

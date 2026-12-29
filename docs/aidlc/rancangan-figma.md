@@ -51,7 +51,7 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 
 ## Data (langkah 3)
 
-- **Pilihan per project** (`aidlc_projects.figma`): menyala, mati, atau belum dijawab. App baru mulai menyala; project lain dan project yang sudah ada mulai belum dijawab, dan itu sama dengan tidak ada panggilan Figma. Yang bisa mengubah: Product Owner project dan Admin, tercatat di activity log. Mematikannya tidak menghapus gambar, alamat file, atau file di Figma.
+- **Pilihan per project** (`aidlc_projects.figma`): menyala, mati, atau belum dijawab. App baru mulai menyala; project lain dan project yang sudah ada mulai belum dijawab, dan itu sama dengan tidak ada panggilan Figma. Yang bisa mengubah: Product Owner project dan Admin, tercatat di activity log. Saklarnya ada di Settings project, tepat di bawah UI/UX Designer, dan dialog New project cukup memberi tahu bahwa Figma menyala (cara 2 dari [pilihan-figma.html](mockups/pilihan-figma/pilihan-figma.html); dibangun 29 Des 2026 mengikuti saran, mockup-nya belum disetujui Alvien secara khusus). `beforePlan` pada project mengatakan apakah desain request berikutnya digambar sebelum rencananya disetujui. Mematikannya tidak menghapus gambar, alamat file, atau file di Figma.
 - **Run menyimpan pilihan saat request dikirim** (`aidlc_runs.figma`): menyala hanya bila project menyala, UI/UX Designer menyala dan tidak dimatikan Admin untuk semua project, dan run-nya bukan simulasi.
 - **Satu baris per penggambaran** (`aidlc_designs`), dengan gambarnya di `aidlc_design_pictures` dan berkas PNG di luar repo. Desain yang selesai tidak pernah berubah; menggambar lagi, juga sesudah "Ask for changes", membuat baris baru. Paling banyak 20 layar per desain (202 gambar), 10 MB per gambar.
 - **Langkah 4 sudah ditulis, baru dites dengan agent tiruan; satu run nyata menunggu izin Alvien.** Satu kunci per project dipegang selama menggambar, jadi baris yang masih `running` saat kunci itu didapat pasti ditinggal worker yang mati, dan ditutup sebagai `interrupted`. Berkas gambar tanpa baris dihapus sesudah 24 jam.
@@ -66,6 +66,13 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 - **Beda dari mockup:** isinya hanya untuk dilihat, karena desainnya digambar sesudah merge. Di app baru, yang desainnya diputuskan bersama rencana, kolom catatan ("Note on ...") dan "Back to the decision" ada (langkah 6). "You get a notification" tidak ditulis, karena notifikasinya belum ada.
 - **Tambahan di luar mockup:** tanda "Not in the app" (keadaan yang belum ada di kode) dan "Has a note" (kontras rendah atau lepas dari design system), penjelasannya di bawah gambar besar, dan kalimat bila gambarnya menunjukkan app yang lebih baru dari request itu.
 - Gambarnya boleh diunduh sampai 10 menit, seperti lampiran (`backend.ts`), hanya di alamat persisnya.
+
+## Pilihan Figma di layar
+
+Mockup: [pilihan-figma.html](mockups/pilihan-figma/pilihan-figma.html), cara 2 (diberi tahu, tidak ditanya). Dibangun 29 Des 2026 mengikuti saran, sesudah Alvien menjawab "ya lanjutkan" pada daftar yang memuat saran itu; ia belum menyebut cara 2 secara khusus.
+
+- **New project:** satu kalimat bahwa desainnya digambar di Figma dan bisa dimatikan. Untuk alamat GitHub kalimatnya "kalau repository ini kosong", karena kosong atau tidaknya baru dicek saat dibuat.
+- **Settings project, di bawah UI/UX Designer:** satu saklar "Keep the design in Figma" yang langsung tersimpan. Kalimatnya mengikuti keadaan: desain sebelum rencana (`figma.beforePlan`: app baru yang belum berisi apa pun), sesudah masuk ke aplikasi, atau tidak ada yang digambar karena UI/UX Designer mati.
 
 ## App baru: desain sebelum G1 (langkah 6)
 

@@ -44,6 +44,17 @@ test("a project rule is saved, and a wrong value is refused", async ({ as }) => 
   await expect(time).toHaveValue("12");
 });
 
+test("whether the design is kept in Figma is saved at once and stays", async ({ as }) => {
+  const page = await as("owner"), keep = page.getByRole("switch", { name: t("settings.figma") });
+  await go(page, `${await projectUrl(page)}?tab=settings`);
+  for (const next of ["true", "false"]) {
+    await keep.click();
+    await expect(keep).toHaveAttribute("aria-checked", next);
+    await reload(page);
+    await expect(keep).toHaveAttribute("aria-checked", next);
+  }
+});
+
 test("Escape closes the list of people only; the dialog and its text stay", async ({ as }) => {
   const page = await as("owner");
   await go(page, `${await projectUrl(page)}?tab=members`);
