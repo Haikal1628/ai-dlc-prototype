@@ -8,12 +8,13 @@ import {
   DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FullViewIcon, MoreIcon, PauseIcon, PlayIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, ExitFullViewIcon, FollowWorkIcon, FullViewIcon, MoreIcon, PauseIcon, PlayIcon, RefreshIcon, WholeOfficeIcon } from "@starterkit/ui/ui/icons";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { deskRole, type Network } from "../network";
+import { AREAS, type Area, type View } from "../office-area";
 import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
 import { dashOf } from "../office-dash";
 import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
@@ -25,7 +26,7 @@ import type { Screens } from "../office-monitor";
 import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
 import { bubbleOf, type Said } from "../office-walk";
 import type { Say } from "../office/crew";
-import type { Office, Pickable } from "../office/office-scene";
+import type { Focus, Office, Pickable } from "../office/office-scene";
 import type { WaitingFor } from "../who-words";
 import { introDue, introSeen } from "../office-intro";
 import { LOAD, NEAR, OfficeLoader, type LoadStep } from "./office-loader";
@@ -34,6 +35,7 @@ import { OfficeStill } from "./office-still";
 /** What the stage area shows: the scene, or the still picture with why (reduced motion or chosen, no WebGL, a failed load). */
 type Mode = "loading" | "scene" | "still" | "noWebgl" | "failed";
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
+const isPerson = (w: Pickable): w is OfficeWho => (OFFICE_WHO as readonly string[]).includes(w);
 const isAgent = (w: OfficeWho): w is Agent => w !== "owner" && w !== "approver";
 
 const DOT: Record<OfficeDoing, string> = { work: "bg-progress-mark", wait: "bg-degraded-mark", idle: "bg-unknown-mark" };
@@ -54,6 +56,11 @@ const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay"
 const Divider = () => <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />;
 /** One line under the title, only for what needs someone or a way back. */
 const LINE = "flex min-h-10 items-center gap-2 rounded-lg bg-card py-1 pr-1 pl-3 text-body-sm text-fg shadow-overlay";
+
+/** What the keyboard can reach in the room: people, the other requests' papers, and the areas the camera can go down to. */
+type Stop = Exclude<Pickable, "dash">;
+const areaOf = (w: Pickable | null): Area | null => (w?.startsWith("area:") ? (w.slice(5) as Area) : null);
+const restOf = (v: View): Focus => (v === "auto" || v === "wide" ? { kind: v } : { kind: "area", at: v });
 
 const session = () => window.sessionStorage;
 const seconds = (n: number) => new Promise<void>((done) => { setTimeout(done, n * 1000); });
@@ -162,10 +169,12 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 
   const [hover, setHover] = useState<Pickable | null>(null);
   /** Whoever the keyboard is on in the roster. */
-  const [keyed, setKeyed] = useState<OfficeWho | "pile" | null>(null);
+  const [keyed, setKeyed] = useState<Stop | null>(null);
   const [card, setCard] = useState<OfficeWho | null>(null);
   /** Where the camera was sent: the chosen one's desk, the wall screen, behind the Owner walking in, or the drone's way in. */
   const [camera, setCamera] = useState<"desk" | "dash" | "follow" | "intro" | null>(null);
+  /** Where the camera rests, and goes back to: following the work, over the whole office, or down in one area. The viewer's choice stays. */
+  const [view, setView] = useState<View>("auto");
   const [full, setFull] = useState(false);
   /** Which menu is open: the bar's, or the card's "Send to". */
   const [menu, setMenu] = useState<"more" | "send" | null>(null);
@@ -187,7 +196,10 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const dash = dashOf(t, home.data ?? null, { ...scene, title, project, cost });
   const dashKey = JSON.stringify(dash);
 
-  const toOffice = () => { office.current?.aim({ kind: "auto" }); setCamera(null); };
+  const look = (v: View) => { setView(v); office.current?.aim(restOf(v)); setCamera(null); };
+  const toOffice = () => look(view);
+  const resting = useRef(view);
+  useEffect(() => { resting.current = view; });
   const refocus = () => {
     const to = opener.current;
     opener.current = null;
@@ -196,12 +208,15 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const closeCard = () => { if (camera) toOffice(); setCard(null); setSentTo(""); refocus(); };
   const choose = (w: Pickable | null) => {
     if (full || camera === "intro") return;
-    if (!w) { if (card && !camera) closeCard(); return; }
+    const area = areaOf(w);
+    // A click beside whoever was chosen closes their card first.
+    if (!w || (area && card && !camera)) { if (card && !camera) closeCard(); return; }
     if (w === "pile") { setListing(true); setMenu("more"); return; }
     if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
+    if (area) { setCard(null); look(area); return; }
     if (w === "dash") { setCard(null); setCamera("dash"); office.current?.aim({ kind: "dash" }); return; }
     if (w !== card && camera) toOffice();
-    setCard(w);
+    setCard(w as OfficeWho);
   };
   const watch = (w: Agent) => { setCamera("desk"); office.current?.aim({ kind: "desk", who: w }); };
   const leaveFull = () => { setFull(false); requestAnimationFrame(() => fullBtn.current?.focus()); };
@@ -219,11 +234,12 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
     // Whoever is held up goes back first.
     if (office.current?.letGo()) return true;
     // Under the loader there is nothing to take back yet: Esc leaves.
-    const step = escStep({ menu: menu !== null, full, camera: camera !== null && (camera !== "intro" || load.gone), card: card !== null });
+    const step = escStep({ menu: menu !== null, full, camera: camera !== null && (camera !== "intro" || load.gone), card: card !== null, area: live && view !== "auto" && view !== "wide" });
     if (step === "menu") setMenu(null);
     else if (step === "full") leaveFull();
     else if (step === "camera") { const from = camera; toOffice(); if (from !== "desk") refocus(); }
     else if (step === "card") closeCard();
+    else if (step === "area") { look("wide"); refocus(); }
     else if (replay) { leaveReplay(); return true; }
     return step !== "leave";
   };
@@ -262,6 +278,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       // Chosen while it was being made.
       made.quality(firstQuality.current);
       if (intro) setCamera("intro");
+      else if (resting.current !== "auto") made.aim(restOf(resting.current));
       latest.current?.();
       at(2);
       await made.ready;
@@ -304,17 +321,19 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const statusOf = (w: OfficeWho) => { const at = isAgent(w) ? away[w] : undefined; return at ? t(at === "stroll" ? "office.stroll" : "office.break", { place: at === "stroll" ? "" : t(`office.spot.${at}`).toLowerCase() }) : status[w]; };
   const others = runs?.others ?? [];
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
-  const named: Pickable | null = live && !full && !camera ? busy ?? keyed ?? hover : null;
+  // An area's name only from above, and not beside an open card, which a click on the floor closes.
+  const under = areaOf(hover) && (card || areaOf(hover) === view) ? null : hover;
+  const named: Pickable | null = live && !full && !camera ? busy ?? keyed ?? under : null, namedArea = areaOf(named);
   useEffect(() => { office.current?.tag(tagEl.current, named); }, [named]);
-  const [stop, setStop] = useState<OfficeWho | "pile" | null>(null);
-  /** The keyboard's stops: everyone in the room, then the other requests' papers on the table. */
-  const stops: (OfficeWho | "pile")[] = others.length ? [...present, "pile"] : present;
+  const [stop, setStop] = useState<Stop | null>(null);
+  /** The keyboard's stops: everyone in the room, the other requests' papers on the table, then the areas the camera can go down to. */
+  const stops: Stop[] = [...present, ...(others.length ? ["pile" as const] : []), ...(live ? AREAS.map((a) => `area:${a}` as const) : [])];
   const at = stop && stops.includes(stop) ? stop : present[0]!;
 
   const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const need = needOf(t, scene, waiting), tone = stageTone(scene);
   const opens = mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
-  const hidden = full && "invisible";
+  const hidden = full && "invisible", cameraWord = t(view === "auto" ? "office.camera.wide" : "office.camera.follow");
   /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
   const tunable = !reduced && gl && loaded !== "failed";
   const items = tunable || !!onReplay || others.length > 0 || !!runs?.auto;
@@ -327,7 +346,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         <p aria-live="polite">{t("net.now")} · {narration}</p>
         <p aria-live="polite" data-slot="office-handing">{line ? `${nameOf(t, handing.who)} · ${line}` : ""}</p>
       </div>
-      <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo}</p>
+      <p role="status" className="sr-only">{full ? t("office.full.on") : sentTo || (!live || view === "auto" ? "" : view === "wide" ? t("office.camera.on") : t(`office.area.${view}`))}</p>
 
       <div className={cn("absolute top-5 left-5 z-10 grid max-w-1/2 justify-items-start gap-2", load.slow && !live && "z-30", hidden)}>
         <div data-slot="office-title" className={cn(BAR, "max-w-full pr-3")}>
@@ -348,6 +367,9 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             {onOpenDecision && <Button type="button" size="sm" onClick={() => onOpenDecision(scene.turn!)}>{t("office.openDecision")}</Button>}
           </div>
         ) : null}
+        {live && !camera && view !== "auto" && view !== "wide" && (
+          <div data-slot="office-area" className={LINE}>{t(`office.area.${view}`)}<BackButton key={view} onBack={() => { look("wide"); refocus(); }} label={t("office.area.back")} /></div>
+        )}
         {runs?.urgent && (
           <div role="status" data-slot="office-urgent" className={LINE}>
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-degraded-mark" />{t("office.urgent", { run: runs.urgent.name })}
@@ -370,6 +392,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             </Button>
             {items && <Divider />}
           </>}
+          {live && <Button type="button" variant="ghost" size="icon" onClick={() => look(view === "auto" ? "wide" : "auto")} data-slot="office-camera" aria-label={cameraWord} title={cameraWord}><Icon icon={view === "auto" ? WholeOfficeIcon : FollowWorkIcon} /></Button>}
           {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
             <DropdownMenu open={menu === "more"} onOpenChange={(on) => { if (on) setListing(false); setMenu(on ? "more" : null); }}>
@@ -379,7 +402,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
               {/* Inside the office: a full-screen element shows nothing that sits in <body>. */}
               {listing && others.length > 0 ? <DropdownMenuContent container={root} align="end" data-slot="office-others" className="max-h-80 max-w-80 scroll-quiet overflow-y-auto">{otherItems}</DropdownMenuContent> : <DropdownMenuContent container={root} align="end" className="w-56">
                 {canReplay && <DropdownMenuItem onSelect={() => office.current?.replay()}><Icon icon={RefreshIcon} />{t("office.replay")}</DropdownMenuItem>}
-                {onReplay && <DropdownMenuItem onSelect={() => { setPaused(false); setSpeed(1); change(onReplay); }}>{t("office.film.start")}</DropdownMenuItem>}
+                {onReplay && <DropdownMenuItem onSelect={() => { setPaused(false); setSpeed(1); change(onReplay); look("auto"); }}>{t("office.film.start")}</DropdownMenuItem>}
                 {tunable && (
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>{t("office.quality")}<span className="text-fg-3">{t(`office.quality.${quality}`)}</span></DropdownMenuSubTrigger>
@@ -440,7 +463,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       )}
       {live && (
         <div ref={tabletEl} data-slot="office-tablet" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-1">
-          {told?.table && !camera && !full && (
+          {told?.table && !camera && view !== "wide" && !full && (
             <div className="grid max-w-64 gap-0.5 rounded-md bg-card px-3 py-2 shadow-overlay"><span className="text-label text-fg">{told.table.title}</span><span className="line-clamp-4 text-body-sm text-fg-2">{told.table.text}</span></div>
           )}
         </div>
@@ -456,8 +479,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
         <div ref={tagEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
           {named && (
             <span className={cn("flex items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-label whitespace-nowrap text-fg shadow-overlay", keyed === named && "outline-2 outline-primary")}>
-              {named !== "dash" && named !== "pile" && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
-              {named === "dash" ? t("office.dash.hover") : named === "pile" ? otherWords : deskRole(t, { role: OFFICE_ROLE[named] })}
+              {isPerson(named) && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[named])} />}
+              {namedArea ? t(`office.area.${namedArea}`) : named === "pile" ? otherWords : isPerson(named) ? deskRole(t, { role: OFFICE_ROLE[named] }) : t("office.dash.hover")}
               {busy === named && <span className="font-normal text-fg-3">{t("office.busy")}</span>}
             </span>
           )}
@@ -497,6 +520,10 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             className="-mx-1.5 rounded-sm px-1.5 py-0.5 text-left text-body-sm text-fg-2 hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
             onFocus={() => { setStop("pile"); setKeyed("pile"); }} onBlur={() => setKeyed(null)} onClick={() => choose("pile")}>{otherWords}</button>
         )}
+        {live && AREAS.map((a) => (
+          <button key={a} type="button" data-who={`area:${a}`} tabIndex={at === `area:${a}` ? 0 : -1} aria-pressed={view === a}
+            onFocus={() => { setStop(`area:${a}`); setKeyed(`area:${a}`); }} onBlur={() => setKeyed(null)} onClick={() => choose(`area:${a}`)}>{t("office.area.see", { area: t(`office.area.${a}`) })}</button>
+        ))}
         <p className="m-0 text-body-sm text-fg-2" data-slot="office-ci-text">{t(`office.ci.${scene.ci}`)}</p>
         {told?.release && <p className="m-0 text-body-sm text-fg-2" data-slot="office-release-text">{t("office.release")} · {told.release.text}</p>}
       </div>

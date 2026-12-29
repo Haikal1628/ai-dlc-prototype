@@ -203,7 +203,10 @@ describe("the other requests' papers on the round table (PRD 12.12.5)", () => {
   it("the keyboard reaches them after the last person, and their label shows over them", async () => {
     mount(); await put(inApp(h(OfficeView, { scene, screens, narration: "", runs: runs as never, onClose: () => {} }))); await later(2.5);
     const papers = el("office-others-text")!, first = document.querySelector<HTMLElement>('[data-slot="office-roster"] [data-who]')!;
-    await act(async () => { first.focus(); first.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
+    // Between the last person and the first area.
+    const area = document.querySelector<HTMLElement>('[data-who="area:table"]')!;
+    await act(async () => { area.focus(); });
+    await act(async () => { area.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(document.activeElement).toBe(papers);
     expect([el("office-hover")!.textContent, papers.tabIndex, first.tabIndex]).toEqual([t("office.otherRuns", { n: 2 }), 0, -1]);
     await act(async () => { papers.click(); await vi.advanceTimersByTimeAsync(50); });
@@ -232,5 +235,41 @@ describe("the replay in the scene (PRD 12.12)", () => {
     await act(async () => at.built[0]!.rest());
     await act(async () => el("office-replay-leave")!.click()); expect(went).toEqual(["next", "next", "leave"]);
     await show(0); expect([got.get("tour"), got.get("pace")]).toEqual([[false], [1]]);
+  });
+});
+
+describe("where the camera looks (PRD 12.12.6): it follows the work, or stays where the viewer put it", () => {
+  const press = (slot: string) => act(async () => el(slot)!.click()), aim = () => at.built.at(-1)!.got.get("aim")?.[0];
+  const pick = (w: string) => act(async () => at.built.at(-1)!.pick(w));
+  const esc = { current: null as (() => boolean) | null };
+  const shown = (extra: object = {}) => put(inApp(h(OfficeView, { scene, screens, narration: "The checks run.", onClose: () => {}, escRef: esc, ...extra })));
+  it("one button goes over the whole office and back to the work", async () => {
+    mount(); await shown(); await later(2.5);
+    expect(el("office-camera")!.getAttribute("aria-label")).toBe("See the whole office");
+    await press("office-camera"); expect([aim(), el("office-camera")!.getAttribute("aria-label")]).toEqual([{ kind: "wide" }, "Follow the work"]);
+    await press("office-camera"); expect([aim(), el("office-camera")!.getAttribute("aria-label")]).toEqual([{ kind: "auto" }, "See the whole office"]);
+  });
+  it("a click on an area goes down there; its line and Esc go back to the whole office, and only the next Esc leaves", async () => {
+    mount(); await shown(); await later(2.5);
+    await pick("area:glass"); expect(aim()).toEqual({ kind: "area", at: "glass" }); expect(el("office-area")!.textContent).toBe("Glass roomBack to the whole office");
+    let kept = true;
+    await act(async () => { kept = esc.current!(); }); expect([kept, aim(), el("office-area")]).toEqual([true, { kind: "wide" }, null]);
+    await act(async () => { kept = esc.current!(); }); expect(kept).toBe(false);
+  });
+  it("from a desk or the wall screen it goes back where it was; beside an open card a click only closes that", async () => {
+    mount(); await shown(); await later(2.5);
+    await pick("area:desks"); await pick("dash"); expect([aim(), el("office-area")]).toEqual([{ kind: "dash" }, null]);
+    await act(async () => { esc.current!(); }); expect(aim()).toEqual({ kind: "area", at: "desks" });
+    await press("office-camera"); await pick("builder"); expect(el("office-card")).not.toBeNull();
+    await pick("area:table"); expect([el("office-card"), aim()]).toEqual([null, { kind: "auto" }]);
+  });
+  it("another theme builds the scene again and keeps the choice; the keyboard reaches every area", async () => {
+    mount(); await shown(); await later(2.5);
+    await press("office-camera"); at.theme = "dark"; await shown(); await later(2.5);
+    expect([at.built.length, aim()]).toEqual([2, { kind: "wide" }]);
+    const areas = [...document.querySelectorAll<HTMLElement>('[data-who^="area:"]')];
+    expect(areas.map((a) => a.textContent)).toEqual(["Round table", "Agents' desks", "Glass room", "Game corner", "Table tennis and reading corner", "Pantry and lifts"].map((a) => `Look closer: ${a}`));
+    await act(async () => { areas[3]!.focus(); }); expect(el("office-hover")!.textContent).toBe("Game corner");
+    await act(async () => { areas[3]!.click(); }); expect(aim()).toEqual({ kind: "area", at: "lounge" });
   });
 });

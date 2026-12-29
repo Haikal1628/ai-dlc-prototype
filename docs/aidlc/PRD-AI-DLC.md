@@ -1488,6 +1488,7 @@ Ketentuan:
 - Dengan `prefers-reduced-motion`, sinematik tidak diputar; panel Owner tetap terbuka.
 - Kamera tidak pernah berganti run tanpa alasan dari aturan fokus urgensi (bagian 12.12.5) atau pilihan pengguna.
 - Setelah pengguna selesai memeriksa sebuah meja (menutup panel atau Esc), kamera kembali ke pandangan atas.
+- **Pandangan pilihan pengguna (Alvien, 29 Des 2026: "saran untuk kamera bisa fokus ke satu area atau bisa melihat area kantornya yang luas", usulan disetujui "boleh"):** satu tombol ikon di bar kanan atas, di sebelah Full view, berganti antara "See the whole office" dan "Follow the work". Dari pandangan atas, nama area muncul saat lantainya disorot dan klik membawa kamera ke sana: meja bundar, meja para agent, ruang kaca, pojok hiburan, tenis meja dan pojok baca, pantry dan lift. Satu baris di bawah judul menyebut areanya dengan tombol "Back to the whole office"; Esc melakukan hal yang sama. Pilihan pengguna tetap berlaku saat tahap atau request berganti, dan sesudah memeriksa meja atau layar dinding kamera kembali ke pilihan itu. Baris "Waiting for ..." tetap tampil. Putar ulang request selalu mulai dengan mengikuti pekerjaan. Dengan keyboard, area dicapai dengan panah sesudah orang terakhir.
 
 **Konsekuensi gaya low-poly buatan sendiri:**
 
