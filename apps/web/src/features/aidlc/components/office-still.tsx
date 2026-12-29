@@ -96,7 +96,7 @@ export function OfficeStill({ scene, folder, others = 0, className }: { scene: O
       {others > 0 && (
         <g data-slot="office-pile">
           {[0, 1, 2].slice(0, others).map((i) => <polygon key={i} points={turned(PILE.x - i * 0.04, PILE.z - i * 0.04, 0.16, 0.21, PILE.ry)} className="fill-card stroke-fg-3" />)}
-          <text x={iso(PILE.x, PILE.z).X - 2} y={iso(PILE.x, PILE.z).Y + 1} textAnchor="middle" fontSize={9} className="fill-fg">{others}</text>
+          <text x={iso(PILE.x, PILE.z).X} y={iso(PILE.x, PILE.z).Y + 2} textAnchor="middle" fontSize={12} className="fill-fg">{others}</text>
         </g>
       )}
       {people.map(({ who, at }) => {

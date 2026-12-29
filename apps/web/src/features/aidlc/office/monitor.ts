@@ -178,7 +178,7 @@ export function makeScreen(W: number, H: number): Screen {
     // The files beside the code, and the title bar over everything.
     if (m.files) {
       x.fillStyle = "#16181e"; x.fillRect(0, top, TREE, H - top);
-      x.font = `400 11px ${mono}`;
+      x.font = `400 12px ${mono}`;
       m.files.forEach((f, i) => {
         const y = top + 8 + i * 20;
         if (f.on) { x.fillStyle = "#2a2e3a"; x.fillRect(0, y, TREE, 20); }
