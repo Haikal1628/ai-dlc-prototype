@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer, upgradeToFull
 } from "./run";
 import { answerOf } from "./admin-decisions";
@@ -48,6 +48,15 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
       expect(r).toMatchObject({ stage: "building", ci: 7, parkCause: null });
       expect(r.log.some((e) => e.title === "CI failed (7)")).toBe(true);
       expect(limits(r, OPEN).ci).toEqual({ used: 7, max: null });
+    });
+    it("a change that keeps leaving the request's area asks a person: trying again can't open an area", () => {
+      const why = "The change is outside the area Billing, which this request is for: src/a.ts.";
+      let r = atCi();
+      r = ciResult(r, false, T, 500, OPEN);
+      for (let i = 0; i < 2; i++) r = areaRefused(r, why, T, M, OPEN);
+      expect(r.parkCause).toBeNull();
+      for (let i = 0; i < 4 && r.stage === "building"; i++) r = areaRefused(r, why, T, M, OPEN);
+      expect(r).toMatchObject(r.triage?.path === "full" ? { stage: "planning" } : { stage: "parked", parkCause: "qaLimit" });
     });
     it("work sent back gets a new plan after every two send-backs of one plan, and never parks", () => {
       let r = qaResult(ciResult(atCi(), true, T, 500, OPEN), "FAIL", T, M, OPEN);

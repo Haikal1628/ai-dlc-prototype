@@ -1293,13 +1293,20 @@ export function sharedTouched<R extends RunState>(r: R, files: readonly string[]
 }
 /**
  * The gate refused a change that wrote into another area (section 3.3): the work goes back to the Software Engineer and
- * counts as a rework, then a replan on the full path, then the run parks, as after a QA FAIL.
+ * counts as a rework, then a replan on the full path, then the run parks, as after a QA FAIL. This one stops also with no
+ * limits: the agent may not write there, so trying forever costs money and changes nothing; only a person can widen the area.
  */
 export function areaRefused<R extends RunState>(r: R, reason: string, at: number, m: Meter, p: Policy = POLICY): R {
   if (!only(r, "building")) return r;
   const noted = add(r, ev("Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms }), ev("Orchestrator", "Change outside the area", reason, at));
+  const full = r.triage?.path === "full";
+  if (p.noLimits) {
+    const tries = noted.log.slice(noted.log.findLastIndex((e) => e.title === "Run parked") + 1).filter((e) => e.title === "Change outside the area").length;
+    const max = (full ? 2 : 1) * (POLICY.rework + 1);
+    if (tries >= max) return park(noted, "qaLimit", at, `The change was still outside the request's area after ${full ? max - 2 : max - 1} reworks${full ? " and 1 replan" : ""}.`, noted.escalated, p);
+  }
   return sentBack(noted, at, p, "The Software Engineer keeps the change inside the area this request is for.",
-    `The change was still outside the request's area after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+    `The change was still outside the request's area after ${p.rework} reworks${full ? ` and ${p.replan} replan` : ""}.`);
 }
 
 /**

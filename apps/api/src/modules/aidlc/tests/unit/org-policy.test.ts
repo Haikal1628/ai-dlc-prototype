@@ -13,7 +13,7 @@ const project = { slaHours: 24, lightMaxFiles: null, lightMaxLines: null };
 
 describe("policyFor", () => {
   it("no version: the built-in rules under the app's policy name, with the project's deadline", () => {
-    expect(policyFor(project, null)).toEqual({ ...POLICY, version: POLICY_VERSION, gateTimeoutMs: 24 * 3_600_000 });
+    expect(policyFor(project, null)).toEqual({ ...POLICY, version: POLICY_VERSION, gateTimeoutMs: 24 * 3_600_000, noLimits: true });
   });
   it("a version's numbers over the built-in ones, named org-<n>; the project's own light-path size wins over both", () => {
     expect(policyFor(project, org())).toMatchObject({ version: "org-3", ci: 1, rework: 0, replan: 0, lightMaxFiles: 5, lightMaxLines: 50 });
