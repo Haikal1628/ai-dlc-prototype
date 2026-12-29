@@ -75,18 +75,20 @@ describe("idle agents: random, but by the rules (PRD 12.12.7)", () => {
   });
 
   it("one at a time at the arcade, the machine, the dispenser and the armchair; two at the foosball and table tennis, opposite each other", () => {
+    // One expect over what went wrong: one for each place at each step was some hundred thousand, over the time limit on a busy machine.
+    const wrong: string[] = [];
     for (const seed of ["a", "b", "c"]) {
       const o = room(seed);
       o.run(1800, () => {
         for (const p of PLACES) {
-          const there = agents.filter((w) => o.idle.place(w) === p), duo = p === "foosball" || p === "pingpong";
-          expect(there.length).toBeLessThanOrEqual(duo ? 2 : 1);
-          const steps = there.map((w) => JSON.stringify(o.idle.spot(w)));
-          expect(new Set(steps).size).toBe(steps.length);
+          const there = agents.filter((w) => o.idle.place(w) === p), most = p === "foosball" || p === "pingpong" ? 2 : 1;
+          if (there.length > most) wrong.push(`${seed} ${o.now()}: ${there.join(", ")} at the ${p}`);
+          if (there.length > 1 && new Set(there.map((w) => JSON.stringify(o.idle.spot(w)))).size < there.length) wrong.push(`${seed} ${o.now()}: ${there.join(", ")} on one spot of the ${p}`);
         }
-        for (const w of agents) if (o.idle.away(w)?.game) expect(agents.some((x) => x !== w && o.idle.place(x) === o.idle.place(w) && o.idle.away(x)?.game === o.idle.away(w)!.game)).toBe(true);
+        for (const w of agents) if (o.idle.away(w)?.game && !agents.some((x) => x !== w && o.idle.place(x) === o.idle.place(w) && o.idle.away(x)?.game === o.idle.away(w)!.game)) wrong.push(`${seed} ${o.now()}: ${w} plays alone`);
       });
     }
+    expect(wrong).toEqual([]);
   });
 
   it("a game for two needs two with the time: with one idle agent the tables stay empty", () => {
