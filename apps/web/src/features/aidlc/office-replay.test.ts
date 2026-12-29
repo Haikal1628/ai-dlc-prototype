@@ -66,6 +66,14 @@ describe("the scenes of a request, from its arrival to where it ended", () => {
     const more = { ...run, stage: "killed" as const, parkCause: null, from: "qa" as const, log: [...run.log, { actor: "Owner" as const, person: "rina", title: "Run resumed", text: "Limits reset by a person.", at: 12 }] };
     expect(replayOf(more, false, logOf(more)).filter((m) => m.run.stage === "parked").map((m) => m.run.parkCause)).toEqual(["inconclusive"]);
   });
+  it("closed and opened again, it did not end there: the pause and what came after it are played too", () => {
+    const paused = qaResult(atQa(), "INCONCLUSIVE", 11, M), say = (title: string, text: string, at: number) => ({ actor: "Owner" as const, person: "rina", title, text, at });
+    const ended = { ...paused, stage: "rejected" as const, closed: true, log: [...paused.log, say("Parked run closed", "Closed without a merge.", 12)] };
+    const again = { ...paused, log: [...ended.log, say("Request reopened", "The request is paused again where it was closed.", 13)] };
+    expect(replayOf(again, false, logOf(again)).at(-1)!.run.stage).toBe("parked");
+    expect(replayOf(again, false, logOf(again)).at(-1)!.log.at(-1)!.title).toBe("Request reopened");
+    expect(replayOf(ended, false, logOf(ended)).at(-1)!.log.some((e) => e.title === "Request reopened")).toBe(false);
+  });
   it("released, and taken back: the lamp is green before it is red", () => {
     expect(stages(live()).slice(-2)).toEqual(["merge", "done"]);
     const back = replayOf(rolledBack(), false, logOf(rolledBack()));

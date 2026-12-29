@@ -36,8 +36,9 @@ export const digestEnd = (now: number) => jakartaDayStart(now - 8 * HOUR) + 8 * 
 const dayOf = (end: number) => new Date(end).toISOString().slice(0, 10);
 
 /** What each event says of its run. A run counts once, by the last of its outcomes not reported yet. */
-const OUTCOME: Partial<Record<EventTitleKey, "added" | "released" | "rolledBack" | "closed">> = {
-  merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed",
+/** Null: a closed request opened again (PRD 1.38) is no longer an outcome to tell. */
+const OUTCOME: Partial<Record<EventTitleKey, "added" | "released" | "rolledBack" | "closed" | null>> = {
+  merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed", requestReopened: null,
 };
 const RETRIED: readonly EventTitleKey[] = ["stepRetried", "stepInterrupted", "ciFailed"];
 /**
@@ -91,8 +92,8 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
           // The request's sender, and whoever may decide on it (`viewerCode`: the Product Owner, the app's Admin).
           if (run.requester !== person && "code" in viewerCode(project, person, "g1", run, now)) continue;
           const fresh = byRun.get(x.id)!.filter((e) => e.event.seq > (seen?.runs.get(run.id) ?? 0) && e.event.at > until);
-          const last = fresh.findLast((e) => e.key && OUTCOME[e.key]);
-          const outcome = last && last.event.person !== person ? OUTCOME[last.key!]! : null;
+          const last = fresh.findLast((e) => e.key && e.key in OUTCOME);
+          const outcome = last && last.event.person !== person ? OUTCOME[last.key!] ?? null : null;
           const retried = fresh.filter((e) => e.key && RETRIED.includes(e.key)).length;
           if (!outcome && !retried) continue;
           if (outcome) line[outcome]++;

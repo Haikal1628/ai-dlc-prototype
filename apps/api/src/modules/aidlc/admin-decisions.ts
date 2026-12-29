@@ -218,7 +218,7 @@ const GATE_TEXT: Record<AuditGate, string> = {
 };
 const OUTCOME_TEXT: Record<DecisionOutcome, string> = {
   approved: "Approved", sentBack: "Sent back", rejected: "Rejected", answered: "Answered", tryAgain: "Chose: try again", newPlan: "Chose: new plan",
-  closed: "Closed", released: "Released", held: "Held", cancelled: "Cancelled", rolledBack: "Rolled back", stopped: "Stopped",
+  closed: "Closed", reopened: "Reopened", released: "Released", held: "Held", cancelled: "Cancelled", rolledBack: "Rolled back", stopped: "Stopped",
 };
 const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", none: "No suggestion" } as const;
 

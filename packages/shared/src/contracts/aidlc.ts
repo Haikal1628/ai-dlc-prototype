@@ -194,6 +194,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     moveFull: z.boolean(),
     /** The caller may stop this one request now (`POST …/runs/{id}/stop` checks again). */
     stop: z.boolean(),
+    /** The caller may open this closed request again now (`POST …/runs/{id}/reopen` checks again). */
+    reopen: z.boolean(),
     /**
      * PRD 11.1: QA's latest verdict the caller may check now (the seat of the final approval, the run standing still), with
      * its event's seq to send back and the caller's own latest check of it; null when they may not check one now.
@@ -321,6 +323,9 @@ export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
 /** Stop one request (PRD 1.34): its AI ends within seconds and it is paused; going on or closing it is a decision ("parked"). */
 export const AidlcStopBody = z.strictObject({ reason });
 export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
+/** Open a closed request again (PRD 1.38): it is paused where it was closed; what happens next is a decision ("parked"). */
+export const AidlcReopenBody = z.strictObject({ reason });
+export type AidlcReopenBody = z.infer<typeof AidlcReopenBody>;
 
 /**
  * PRD 11.1: a person's check of QA's result. `verdictSeq` is the verdict event the caller read (viewer.review), refused

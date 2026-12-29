@@ -45,14 +45,14 @@ let sentTo: string | null = null, logHere = true, source = "live";
 /** Push or Hold pressed and not done yet, as the API says. */
 let pushing: AidlcRunDetailDto["pushing"];
 /** Whether this viewer may stop the request, and the names behind the ids in its record. */
-let mayStop = false, known: Record<string, string> = {};
+let mayStop = false, mayReopen = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
 /** Whether the project's main has deploy settings by now, as the server says of a request that ended without a deploy. */
 let deployReady: boolean | undefined;
 /** How the version in production is doing, as the worker last saw it. */
 let liveCheck: AidlcRunDetailDto["liveCheck"];
 const detail = (r: RunState) => ({ ...(pushing ? { pushing } : {}), ...(liveCheck === undefined ? {} : { liveCheck, liveOff: null, liveSwitch: true }), ...(deployReady === undefined ? {} : { deployReady }), id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
+  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop, reopen: mayReopen }, waitingFor: waiting, people: known });
 /** What the API says of the run's design: whether the plan waits for one, and the newest. */
 const NO_DESIGN = { design: null, plan: "none" };
 let planDesign: { design: object | null; plan: string } = NO_DESIGN;
@@ -70,7 +70,7 @@ const client = () => {
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(PrefsProvider, { initial: DEFAULT_PREFS, secure: false, children: h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; pushing = undefined; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; mayReopen = false; known = {}; deployReady = undefined; liveCheck = undefined; pushing = undefined; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
   await act(async () => root?.unmount());
@@ -322,6 +322,19 @@ describe("stopping one request (PRD 1.34)", () => {
     await open("");
     expect(card().textContent).toContain("A person stopped this request.");
     expect(document.body.textContent).not.toContain("0190a0b0-0000-7000-8000-00000000000f");
+  }, 60_000);
+  it("closed, whoever may open it again has a button for it that asks first; anyone else has none", async () => {
+    shown = decideParked(stopped("rina", "Owner"), { person: "rina", role: "Owner" }, "close", "", T0 + 12)!; mayReopen = true;
+    await open("");
+    expect(card()).toBeNull();
+    const [button] = named("Reopen this request");
+    await act(async () => button!.click());
+    await settle(() => expect(dialog()?.textContent).toContain("Reopen this request?"));
+    expect(urls.filter((u) => u.endsWith("/reopen"))).toEqual([]);
+    await act(async () => root?.unmount());
+    mayReopen = false;
+    await open("");
+    expect(named("Reopen this request")).toEqual([]);
   }, 60_000);
   it("gone on, the page shows the agent at work again", async () => {
     shown = decideParked(stopped("rina", "Owner"), { person: "rina", role: "Owner" }, "resume", "", T0 + 12)!; mayStop = true;

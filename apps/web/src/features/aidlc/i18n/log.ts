@@ -147,6 +147,8 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   planAgain: { en: "The {planner} rewrites the plan.", id: "{planner} menulis ulang rencananya." },
   goesOn: { en: "The request goes on where it stopped.", id: "Request dilanjutkan dari tempatnya berhenti." },
   closedNoMerge: { en: "Closed. Nothing was added to the app.", id: "Ditutup. Tidak ada yang masuk ke aplikasi." },
+  pausedAgain: { id: "Request diparkir lagi di tempatnya ditutup." },
+  noAgentYet: { id: "Tidak ada agent yang bekerja sampai orang memutuskan." },
   closedNoRelease: { en: "Closed without a release. The change stays in the app's code.", id: "Ditutup tanpa rilis. Perubahannya tetap ada di kode aplikasi." },
   closedRollback: { id: "Ditutup saat rollback belum selesai: periksa production." },
   rollbackAgain: { id: "Rollback dijalankan lagi." },

@@ -177,6 +177,8 @@ export interface RunState {
   /** The stage a parked, rejected or killed run stopped at. */
   from: Stage | null;
   closed: boolean;
+  /** A closed run: the effect that was still to be applied, so reopening it (`reopenRun`) makes it due again. Absent: closed before this was kept. */
+  closedWith?: Effect | null;
   /** Model and effort per agent role (TR-12). */
   models: Models;
   policyVersion: string;
@@ -1583,10 +1585,10 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     const again: Partial<RunState> = r.from === "staging" ? { applying: { kind: "staging", ready: false, sha: deploySha(r) } } : {};
     return enter({ ...r, ...again, parkCause: null, from: null, escalated: false }, r.from, at, human(v, "Run resumed", `The run goes on where it stopped.${said(reason)}`, at));
   }
-  // A closed run applies nothing: a pending effect (an approved merge that could not run) is dropped with it.
+  // A closed run applies nothing: a pending effect (an approved merge that could not run) is only kept, for `reopenRun`.
   if (d === "close") {
     const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
-    return enter({ ...r, closed: true, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
+    return enter({ ...r, closed: true, closedWith: r.applying ?? null, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
   }
   const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
@@ -1611,6 +1613,33 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   // final approval could never be given.
   const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict } : {};
   return enter({ ...fresh, ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+}
+/** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. Who may decide that one may reopen it. */
+export function parkedAgain<R extends RunState>(r: R): R {
+  const { closedWith, ...was } = r;
+  return { ...was, stage: "parked", closed: false, applying: closedWith ?? null } as R;
+}
+/** A run closed before its pending effect was kept: whether its branch or its approved tests were still to be made, which going on would skip. */
+const missedStep = (r: RunState): boolean => {
+  const last = (title: string) => r.log.findLastIndex((e) => e.title === title);
+  return r.closedWith === undefined && (last("Run branch created") < 0 || last("G1 approved") > last("Acceptance tests locked"));
+};
+/** Why this run cannot be reopened, or null (PRD 1.38). Who may is `viewerCode`'s rule for `parkedAgain` (act "parked"). */
+export function reopenProblem(r: RunState): string | null {
+  if (r.stage !== "rejected" || !r.closed || !r.parkCause) return "This request is not closed, so there is nothing to reopen.";
+  if (DEPLOY_STOPS.includes(r.parkCause) || (r.from && DEPLOY_STAGES.includes(r.from))) return "This request's change is in the app's code already, so it can't be reopened. Send a new request for what is still needed.";
+  if (!parkedWays(r).includes("resume")) return "This request can't go on in this project, so it can't be reopened. Send it as a new request.";
+  return missedStep(r) ? "This request was closed before its first steps were done, so it can't be reopened. Send it as a new request." : null;
+}
+/**
+ * A person opens a closed run again (PRD 1.38): it is paused where it was closed and nothing starts by itself; going on, a
+ * new plan or closing it once more is the decision on its card, under the same rules as before.
+ */
+export function reopenRun<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
+  if (reopenProblem(r)) return null;
+  const was = parkedAgain(r);
+  if (blockReason(v, was, "parked")) return null;
+  return enter(was, "parked", at, human(v, "Request reopened", `The request is paused again where it was closed. No agent works until a person decides.${said(reason)}`, at));
 }
 /**
  * A stopped deploy step (kontrak G3 sections 4 and 8): resume runs it again, the readiness check first for the test

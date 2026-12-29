@@ -13,7 +13,7 @@ const MARKERS: readonly [RegExp, Stage][] = [
   [/^Rolled back$/, "rolledBack"],
   [/^(G1 rejected|G2 rejected|Parked run closed)$/, "rejected"],
   [/^Kill switch$/, "killed"],
-  [/^Run parked$/, "parked"],
+  [/^(Run parked|Request reopened)$/, "parked"],
   [/^Verified PR: waiting for G2$/, "verified"],
   [/^Waiting for G1$/, "g1"],
   [/^Blocking question for the Owner$/, "needsInput"],

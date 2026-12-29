@@ -2,7 +2,7 @@ import {
   answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged,
   callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
-  CONDITIONAL_AGENTS, designReady, stopRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
+  CONDITIONAL_AGENTS, designReady, stopRun, reopenRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
@@ -146,7 +146,7 @@ export function eventFlows(): RunState[] {
   // one request stopped by a person: while an agent works and at a question, with and without a reason; then on, planned anew, closed
   const halted = w(stopRun(building(), OWNER, "Wrong page.", T, { agent: "Builder", attempt: 1 }));
   parked(halted, "resume");
-  parked(halted, "close");
+  w(reopenRun(parked(halted, "close"), OWNER, "Needed after all.", T));
   w(decideParked(halted, OWNER, "replan", "Start from the export page.", T));
   w(decideParked(w(stopRun(asked, ADMIN, "", T)), OWNER, "resume", "Go on.", T));
   const clashed = w(mergeConflicted(merging, ["src/report.ts"], T));

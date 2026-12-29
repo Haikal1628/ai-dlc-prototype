@@ -158,8 +158,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
   const workFrom = useRef<HTMLElement | null>(null);
-  // The dialog that is open: Q20's "Move to the full path", PRD 1.34's "Stop this request" (also on the Working now card) or
-  // PRD 11.1's check of QA's result, each offered only to someone the API says may (viewer.moveFull, stop, review).
+  // The dialog that is open: Q20's "Move to the full path", PRD 1.34's "Stop this request" (also on the Working now card), PRD
+  // 1.38's "Reopen this request" or PRD 11.1's check of QA's result, each offered only to someone the API says may (viewer).
   const [asking, setAsking] = useState<RunDialog | null>(null);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
@@ -287,6 +287,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
         } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setAsking("path") }] : []),
+          // A closed request's way back is a button of its own, not one more line in the menu (Alvien, 29 Dec 2026).
+          ...(d.viewer.reopen ? [{ label: t("reopen.menu"), onSelect: () => setAsking("reopen") }] : []),
           ...(d.viewer.stop ? [{ label: t("stop.menu"), menuOnly: true, onSelect: () => setAsking("stop") }] : []),
           ...(d.viewer.review ? [{ label: t("review.menu"), menuOnly: true, onSelect: () => setAsking("review") }] : [])]}
         description={(

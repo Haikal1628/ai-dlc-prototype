@@ -148,6 +148,8 @@ export const EVENT_TEXTS = {
   planAgain: "The System Analyst rewrites the plan.",
   goesOn: "The run goes on where it stopped.",
   closedNoMerge: "Closed without a merge.",
+  pausedAgain: "The request is paused again where it was closed.",
+  noAgentYet: "No agent works until a person decides.",
   closedNoRelease: "Closed without a release. The change stays in main.",
   closedRollback: "Closed with the rollback unfinished: check production.",
   rollbackAgain: "The rollback runs again.",

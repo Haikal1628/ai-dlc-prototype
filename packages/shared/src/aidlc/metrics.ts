@@ -46,7 +46,9 @@ export interface Metrics {
 type Status = "merged" | "rejected" | "killed" | "parked" | "open";
 function status(evs: RunEvent[]): Status {
   if (evs.some((e) => e.title === "Merged")) return "merged";
-  if (evs.some((e) => /^(G1 rejected|G2 rejected|Parked run closed)$/.test(e.title))) return "rejected";
+  // A closed run that was reopened (PRD 1.38) is what it became since.
+  const last = (re: RegExp) => evs.findLastIndex((e) => re.test(e.title));
+  if (evs.some((e) => /^(G1 rejected|G2 rejected)$/.test(e.title)) || last(/^Parked run closed$/) > last(/^Request reopened$/)) return "rejected";
   if (evs.some((e) => e.title === "Kill switch")) return "killed";
   const park = evs.findLastIndex((e) => e.title === "Run parked");
   const back = evs.findLastIndex((e) => /^(Run resumed|Manual replan)$/.test(e.title));

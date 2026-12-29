@@ -167,6 +167,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],
   "aidlc.path_full": ["aidlc_run", "–", "to, role, reason"],
   "aidlc.stop": ["aidlc_run", "–", "role, reason"],
+  "aidlc.reopen": ["aidlc_run", "–", "role, reason"],
   "aidlc.review": ["aidlc_run", "–", "label, blind, verdictSeq, role, note"],
   "aidlc.away_set": ["aidlc_away", "–", "period and lent roles"],
   "aidlc.away_end": ["aidlc_away", "period", "period ended now"],
