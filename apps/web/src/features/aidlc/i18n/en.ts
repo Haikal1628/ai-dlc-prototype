@@ -993,7 +993,6 @@ export const en = {
   "work.asked.none": "No questions to the requester.",
   "work.asked.waiting": "Waiting for {name}",
   "work.asked.answer": "Answer: {answer}",
-  "work.now": "Working now",
   "work.handoff": "Handoff",
   "work.handoff.starts": "{role} starts now.",
   "work.handoff.following": "Following this request in",

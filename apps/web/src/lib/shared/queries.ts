@@ -328,7 +328,7 @@ export const aidlcOpenRequests = (projectId: string | null) => ({
   key: [...AIDLC_KEY, "open", projectId ?? ""] as const,
   url: `/api/aidlc/requests?${new URLSearchParams([["pageSize", "100"], ["sort", "number"], ["tab", "all"], ...(projectId ? [["projectId", projectId]] : []), ...["running", "waiting", "parked"].map((s) => ["status", s])])}`,
 });
-/** See the work's Working now strip (PRD 12.11): every running request the caller may see, newest first, one page. */
+/** Who works now, for the 3D office: every running request the caller may see, newest first, one page. */
 export const aidlcWorkingNow = () => ({
   key: [...AIDLC_KEY, "workingNow"] as const,
   url: `/api/aidlc/requests?${new URLSearchParams([["page", "1"], ["pageSize", "25"], ["sort", "-updatedAt"], ["tab", "all"], ["status", "running"]])}`,

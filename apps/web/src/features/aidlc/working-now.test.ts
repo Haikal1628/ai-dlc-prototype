@@ -1,24 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import type { AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
-import { handoff, workingNow } from "./working-now";
+import { handoff } from "./working-now";
 
-// See the work (PRD 12.11 "Working now, serah terima, dan kurasi"): who works now across requests, and the handoff.
+// See the work (PRD 12.11 "Serah terima dan kurasi"): the handoff.
 const base = newRun({ id: 5, title: "Export invoices", text: "Users export invoices as CSV.", requester: "Owner", at: 0 });
 const at = (stage: RunState["stage"], turn?: RunState["turn"]): RunState => ({ ...base, stage, ...(turn ? { turn } : {}) });
-const row = (id: string, run: RunState, title = "Export invoices"): AidlcRequestRowDto =>
-  ({ id, number: 3, title, projectName: "Billing", spaceId: "s", projectId: "p", run }) as unknown as AidlcRequestRowDto;
-
-describe("workingNow: one item per request, the agent whose turn it is", () => {
-  it("lists the agent at work in each running request; a stage with no agent at work (a gate) is left out", () => {
-    const items = workingNow([row("a", at("building")), row("b", at("building", "TestAutomation"), "Fix the date"), row("c", at("planning")), row("d", at("g1"))]);
-    expect(items).toEqual([
-      { runId: "a", number: 3, title: "Export invoices", projectName: "Billing", actor: "Builder" },
-      { runId: "b", number: 3, title: "Fix the date", projectName: "Billing", actor: "TestAutomation" },
-      { runId: "c", number: 3, title: "Export invoices", projectName: "Billing", actor: "Planner" },
-    ]);
-  });
-});
 
 describe("handoff: the watched agent's turn ended", () => {
   it("to the next agent: from, to; with a view the sheet follows after the countdown", () => {

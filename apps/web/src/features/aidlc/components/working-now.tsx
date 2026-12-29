@@ -3,47 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Agent } from "@starterkit/shared/aidlc/run";
 import { AvatarStack } from "@starterkit/ui/ds";
-import { cn } from "@starterkit/ui/lib/cn";
-import { Icon } from "@starterkit/ui/ui/icon";
-import { FolderIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import type { Handoff, WorkingItem } from "../working-now";
+import type { Handoff } from "../working-now";
 import { RoleAvatar } from "./role-avatar";
-
-/**
- * Working now (PRD 12.11, curation block): every agent at work on a request the caller may see, one per request, like an
- * online list. The watched one is framed; a click switches the sheet to it, which never touches the agent. No filter:
- * the row scrolls sideways when long.
- */
-export function WorkingNowStrip({ items, watched, onWatch }: { items: readonly WorkingItem[]; watched: string; onWatch: (item: WorkingItem) => void }) {
-  const t = useT();
-  return (
-    // mr-10 keeps the sheet's close button (top right) clear of the strip.
-    <nav aria-label={t("work.now")} className="mr-10 flex min-w-0 items-center gap-3 rounded-lg bg-card py-2 pr-2 pl-4 shadow-xs">
-      <h2 className="flex shrink-0 items-baseline gap-1.5 text-label text-fg">{t("work.now")}<span className="text-caption text-fg-3 tabular">{items.length}</span></h2>
-      <span aria-hidden="true" className="h-7 w-px shrink-0 bg-line" />
-      <ul className="scroll-quiet flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
-        {items.map((x) => {
-          const role = t.actor(x.actor), on = x.runId === watched;
-          return (
-            <li key={x.runId} className="shrink-0">
-              <button type="button" data-slot="working-item" aria-current={on ? "true" : undefined} onClick={() => onWatch(x)}
-                className={cn("flex items-center gap-2.5 rounded-md py-1.5 pr-3 pl-1.5 text-left hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on && "bg-tray inset-ring-1 inset-ring-primary")}>
-                <RoleAvatar actor={x.actor} name={role} size={32} live />
-                <span className="grid">
-                  <span className="text-body-sm font-medium whitespace-nowrap text-fg">{x.title}</span>
-                  <span className="flex items-center gap-1.5 text-caption whitespace-nowrap text-fg-3">
-                    {role}<Icon icon={FolderIcon} size={14} className="ml-1 size-3.5" />{x.projectName}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
 
 /** Seconds before the sheet follows the request to the next agent (PRD 12.11: a 3-second countdown). */
 const FOLLOW_SECONDS = 3;

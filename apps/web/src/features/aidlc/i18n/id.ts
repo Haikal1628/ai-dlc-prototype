@@ -1814,7 +1814,6 @@ export const id: Record<keyof typeof en, string> = {
   "work.asked.none": "Tidak ada pertanyaan ke peminta.",
   "work.asked.waiting": "Menunggu {name}",
   "work.asked.answer": "Jawaban: {answer}",
-  "work.now": "Sedang bekerja",
   "work.handoff": "Serah terima",
   "work.handoff.starts": "{role} mulai sekarang.",
   "work.handoff.following": "Mengikuti request ini dalam",

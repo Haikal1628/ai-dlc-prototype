@@ -422,7 +422,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       </section>}
       {asking && <RunDialogs open={asking} space={space} id={id} own={run.requester === user.id} review={d.viewer.review} onClose={() => setAsking(null)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} working={working} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
-        waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
+        waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );
 }

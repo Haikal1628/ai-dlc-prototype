@@ -1,22 +1,10 @@
 import { turnOf, type Agent, type RunState } from "@starterkit/shared/aidlc/run";
-import type { AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import type { Gate } from "./localize";
 import { gateOf, workActor } from "./run-page";
 
 /**
- * See the work (PRD 12.11, "Working now, serah terima, dan kurasi"): who is at work across the requests the caller may
- * see, one item per request (inside a request agents take turns), and what happens when the watched agent's turn ends.
+ * See the work (PRD 12.11, "Serah terima dan kurasi"): what happens when the watched agent's turn ends.
  */
-export type WorkingItem = { runId: string; number: number; title: string; projectName: string; actor: Agent };
-
-/** The agent whose turn it is in each running request; until every agent has its view, only those with one are listed. */
-export function workingNow(rows: readonly AidlcRequestRowDto[]): WorkingItem[] {
-  return rows.flatMap((x) => {
-    const actor = turnOf(x.run as unknown as RunState);
-    return actor && workActor(actor) ? [{ runId: x.id, number: x.number, title: x.title, projectName: x.projectName, actor }] : [];
-  });
-}
-
 export type Handoff =
   /** The next agent starts; `follow`: its view exists, so the sheet moves there after the countdown. */
   | { kind: "next"; from: Agent; to: Agent; follow: boolean }

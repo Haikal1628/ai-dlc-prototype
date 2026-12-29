@@ -79,7 +79,7 @@ export function DocColumns({ actor, events, live, reading, terminal = null, typi
           )}
         </section>
       </aside>
-      <div className={cn("grid min-h-0 gap-4", terminal && (open ? "grid-rows-[minmax(0,1fr)_minmax(0,45%)]" : "grid-rows-[auto_minmax(0,1fr)]"))}>
+      <div className={cn("grid min-h-0 gap-4", terminal && (open ? "grid-rows-[minmax(0,1fr)_minmax(0,50%)]" : "grid-rows-[auto_minmax(0,1fr)]"))}>
       <article ref={ref} onScroll={onScroll} className="scroll-quiet grid min-h-0 content-start gap-3 overflow-y-auto rounded-lg bg-card p-6 shadow-xs">
         {open ? <>
           <h3 className="text-label text-fg-2">{docName(t, open)}</h3>
