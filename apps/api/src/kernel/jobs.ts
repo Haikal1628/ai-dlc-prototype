@@ -110,8 +110,25 @@ function jobsPool(): SQL {
   return (pool = new SQL(DATABASE_URL, { max: JOBS_POOL_MAX, connection: { statement_timeout: 5000, idle_in_transaction_session_timeout: 10000 } }));
 }
 
+/**
+ * pg-boss over Bun's SQL. Bun hands a uuid[] back as its text ("{a,b}"), where pg-boss reads a list: the refresh of a
+ * running job (every heartbeatSeconds / 2) then never found that job among the ids, and aborted its signal as if another
+ * worker had taken it. Every handler that heeds its signal was cut off after 15 s.
+ */
+function bunDb(): NonNullable<ConstructorOptions["db"]> {
+  const db = fromBunSql(jobsPool());
+  return {
+    ...db,
+    async executeSql(text, values) {
+      const out = await db.executeSql(text, values);
+      for (const row of out.rows as { ids?: unknown }[]) if (typeof row.ids === "string") row.ids = row.ids.slice(1, -1).split(",").filter(Boolean);
+      return out;
+    },
+  };
+}
+
 function newBoss(options: ConstructorOptions): PgBoss {
-  const b = new PgBoss({ db: fromBunSql(jobsPool()), migrate: false, ...options });
+  const b = new PgBoss({ db: bunDb(), migrate: false, ...options });
   b.on("error", (err) => log.error({ err: errorDetail(err) }, "job queue error"));
   return b;
 }

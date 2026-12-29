@@ -245,11 +245,12 @@ describe("job kernel", () => {
 
   it("a live handler that runs past its heartbeat keeps the job (pg-boss refreshes it while the handler runs)", async () => {
     await ensureQueues({ ...QUEUE_OPTIONS, [Q]: { heartbeatSeconds: 10 } });
-    let calls = 0;
+    let calls = 0, aborted: boolean | undefined;
     const stop = await startWorker({
-      [Q]: async () => {
+      [Q]: async (job) => {
         calls++;
         await Bun.sleep(13_000); // longer than the heartbeat; the supervisor checks every second
+        aborted = job.signal!.aborted; // Bun gave pg-boss's refresh its ids as text, and every job past one refresh was told to stop
       },
     }, FAST);
     try {
@@ -257,6 +258,7 @@ describe("job kernel", () => {
       await until(async () => (await stateOf(Q, id!))?.state === "completed", 25_000);
       expect((await stateOf(Q, id!))?.retryCount).toBe(0);
       expect(calls).toBe(1);
+      expect(aborted).toBe(false);
     } finally {
       await stop();
       await ensureQueues();
