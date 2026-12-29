@@ -195,27 +195,30 @@ describe("prompts: where QA reports text that tries to steer it", () => {
   });
 });
 
-describe("prompts: the gate's size limit (first real web run, 23 Dec 2026)", () => {
-  const paths = { ...PATHS, maxDiffLines: 400 };
+describe("prompts: a change has no size limit (Alvien, 29 Dec 2026)", () => {
+  const paths = PATHS;
   const at = 1;
-  test("who writes code or tests is told the limit, and that documents do not count; who writes only documents, or only reads, is not", () => {
-    expect(taskPrompt("planner", input(), paths)).toContain("At most 400 lines in the acceptance test");
-    expect(taskPrompt("planner", input(), paths)).toContain("Your documents in the run folder do not count");
-    expect(taskPrompt("builder", input(), paths)).toContain("At most 400 lines in all");
-    // Quality first (Alvien, 28 Dec 2026): a try told to stay far under the limit leaves out what was asked.
-    for (const role of ["planner", "builder"] as const) expect(taskPrompt(role, input(), paths)).not.toMatch(/well under/i);
-    expect(taskPrompt("planner", { ...input(), run: { ...input().run, replanning: true } } as AgentInput, paths)).not.toContain("400 lines");
-    for (const role of ["architect", "designer", "qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("400 lines");
-    expect(taskPrompt("designer", input(), PATHS)).not.toContain("Size of your change");
+  test("who plans and who builds is told so, also on a replan; the others hear nothing of size", () => {
+    for (const role of ["planner", "builder"] as const) expect(taskPrompt(role, input(), paths)).toContain("There is no limit on how many lines a change has");
+    expect(taskPrompt("planner", { ...input(), run: { ...input().run, replanning: true } } as AgentInput, paths)).toContain("There is no limit on how many lines");
+    for (const role of ["architect", "designer", "qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("Size of your change");
+  });
+  test("a run the old limit stopped is told that it is gone, never to fit in it", () => {
+    const log = [{ actor: "Orchestrator" as const, title: "Gate failed", text: "The change has 435 lines, over the limit of 400.", at }];
+    for (const restored of [true, false]) {
+      const said = taskPrompt("planner", { ...input({ run: run({ log }) }), restored } as AgentInput, paths);
+      expect(said).toContain("a size limit that no longer exists");
+      expect(said).not.toMatch(/435 lines|limit of 400|Avoid the same reason/);
+    }
   });
   test("a refused try says why to the next one, until an agent finishes something", () => {
     const refused = [
       { actor: "Designer" as const, title: "Change refused", text: "The agent's change was undone by the gate.", at },
-      { actor: "Orchestrator" as const, title: "Gate failed", text: "The change has 515 lines, over the limit of 400.", at },
+      { actor: "Orchestrator" as const, title: "Gate failed", text: "The UI/UX Designer changed a path it is not allowed to touch: src/a.ts.", at },
       { actor: "Approver" as const, title: "Run resumed", text: "Limits reset by a person.", at },
     ];
-    expect(taskPrompt("designer", input({ run: run({ log: refused }) }), paths)).toContain("515 lines, over the limit");
+    expect(taskPrompt("designer", input({ run: run({ log: refused }) }), paths)).toContain("not allowed to touch: src/a.ts");
     const later = [...refused, { actor: "Designer" as const, title: "Screen design ready", text: "Done.", at }];
-    expect(taskPrompt("builder", input({ run: run({ log: later }) }), paths)).not.toContain("515 lines");
+    expect(taskPrompt("builder", input({ run: run({ log: later }) }), paths)).not.toContain("src/a.ts");
   });
 });

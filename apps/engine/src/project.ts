@@ -10,7 +10,7 @@ import { gitRun } from "./git";
  * them, but for the Builder's `deploy` key (`deployOnlyChange`, checked by the gate; reviewed at G2 as a high-risk path,
  * and in effect only once merged). `ci`: the commands CI runs, in order.
  * `builderPaths`: where the Builder may write. `lockedPaths`: acceptance tests, written by the Planner before G1 and
- * never changed by an agent after. `maxDiffLines`: the largest change the gate lets through.
+ * never changed by an agent after. A change has no size limit (Alvien, 29 Dec 2026): `maxDiffLines` in an older file is ignored.
  */
 /**
  * `highRiskPaths`: the project's high-risk paths for triage layer 2 (PRD §5.2); the default list when not set.
@@ -20,7 +20,7 @@ import { gitRun } from "./git";
  * 3.1); none: one implicit area, the whole app. `sharedPaths`: folders every area's run may write, as a full-path change.
  */
 export interface ProjectConfig {
-  ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[]; browser?: { entry: string };
+  ci: string[][]; builderPaths: string[]; lockedPaths: string[]; highRiskPaths: string[]; browser?: { entry: string };
   areas: Area[]; sharedPaths: string[];
 }
 
@@ -90,12 +90,11 @@ async function projectText(dir: string): Promise<string> {
 export async function readProject(dir: string): Promise<ProjectConfig> {
   const raw = JSON.parse(await projectText(dir)) as Record<string, unknown>;
   const ci = Array.isArray(raw.ci) ? raw.ci.map(strs).filter((c) => c.length > 0) : [];
-  const max = typeof raw.maxDiffLines === "number" && raw.maxDiffLines > 0 ? raw.maxDiffLines : 400;
   if (!ci.length) throw new Error(".aidlc/project.json has no CI command");
   const highRiskPaths = Array.isArray(raw.highRiskPaths) ? strs(raw.highRiskPaths) : [...DEFAULT_HIGH_RISK_PATHS];
   const browser = browserOf(raw.browser);
   const builderPaths = strs(raw.builderPaths);
-  return { ci, builderPaths, lockedPaths: strs(raw.lockedPaths), maxDiffLines: max, highRiskPaths, ...(browser ? { browser } : {}), ...areasOf(raw, builderPaths) };
+  return { ci, builderPaths, lockedPaths: strs(raw.lockedPaths), highRiskPaths, ...(browser ? { browser } : {}), ...areasOf(raw, builderPaths) };
 }
 
 /**

@@ -33,9 +33,9 @@ describe("a refused change is not paid for twice (run #3, 23 Dec 2026)", () => {
     expect([r.stage, r.reworks]).toEqual(["verified", 1]);
   });
   test("the prompt says the files are back, and only then", () => {
-    const log = [{ actor: "Orchestrator", title: "Gate failed", text: "The change has 515 lines, over the limit of 400.", at: 1 }];
+    const log = [{ actor: "Orchestrator", title: "Gate failed", text: "The UI/UX Designer changed a path it is not allowed to touch: src/a.ts.", at: 1 }];
     const input = { run: { id: 1, title: "t", text: "x", stage: "building", log, requester: "Rina" } as unknown as RunState, dir: ".", runDir: ".aidlc/runs/1/", attempt: 2, findings: [], ci: null };
-    const paths = { builderPaths: ["src/"], lockedPaths: [], maxDiffLines: 400 };
+    const paths = { builderPaths: ["src/"], lockedPaths: [] };
     expect(taskPrompt("designer", { ...input, restored: true }, paths)).toContain("its files are back in place");
     expect(taskPrompt("designer", input, paths)).toContain("refused and undone");
   });

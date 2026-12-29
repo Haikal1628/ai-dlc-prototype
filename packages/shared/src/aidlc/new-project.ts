@@ -84,7 +84,7 @@ const STARTER_PATHS = ["src/", "test/", "index.html", "package.json", "README.md
 /** Never the Software Engineer's: the app's own settings and git's folder. */
 const NOT_BUILDER = new Set([".aidlc", ".git"]);
 
-export interface StarterConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[] }
+export interface StarterConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; highRiskPaths: string[] }
 /**
  * `.aidlc/project.json` for a repository that has none (the starter commit): checks run the project's
  * tests when package.json has a test script, else a placeholder; the Software Engineer may change the repository's own
@@ -96,7 +96,6 @@ export function starterConfig(repo: { testScript: boolean; entries: readonly { n
     ci: repo.testScript ? [["bun", "test"]] : [["git", "diff", "--check"]],
     builderPaths: [...new Set([...own, ...STARTER_PATHS])],
     lockedPaths: ["test/acceptance/"],
-    maxDiffLines: 400,
     highRiskPaths: [],
   };
 }

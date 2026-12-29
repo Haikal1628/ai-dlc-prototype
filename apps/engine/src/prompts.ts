@@ -224,19 +224,16 @@ export type PromptRole = keyof typeof SYSTEM;
 /** The roles whose files go through the gate. */
 const WRITERS: readonly PromptRole[] = ["planner", "architect", "designer", "builder"];
 /**
- * The gate's size limit as each writer is told it: only code and tests count, never the documents and sketches in the run
- * folder, so who writes only those (the Solution Architect, the UI/UX Designer, a replan) hears of no limit. Quality first
- * (Alvien, 28 Dec 2026): a Software Engineer told to stay far under it left out what was asked.
+ * A change has no size limit (Alvien, 29 Dec 2026). Said to who plans and who builds, since an older project's settings
+ * file or an earlier plan may still name one, and a plan cut down to fit it leaves out what was asked.
  */
-function sizeRule(role: PromptRole, max: number, replan: boolean): string | null {
-  if (role === "builder") {
-    return `At most ${max} lines in all, counting every line you add or remove. Over that, the whole change is refused and undone. Build everything the plan asks for and nothing beside it: do not leave a part of it out, and do not squeeze code together, to save lines.`;
-  }
-  if (role === "planner" && !replan) {
-    return `At most ${max} lines in the acceptance test. Over that, everything you wrote is refused and undone. Your documents in the run folder do not count.`;
-  }
-  return null;
-}
+const NO_SIZE_LIMIT = "There is no limit on how many lines a change has. If `.aidlc/project.json` (`maxDiffLines`), an earlier plan or a note names one, it no longer holds.";
+const SIZE: Partial<Record<PromptRole, string>> = {
+  planner: `${NO_SIZE_LIMIT} Plan everything the request asks for; never leave a part out, or put it off to a later request, to save lines.`,
+  builder: `${NO_SIZE_LIMIT} Build everything the plan asks for and nothing beside it: do not leave a part of it out, and do not squeeze code together, to save lines.`,
+};
+/** A refusal for size, from before the limit was removed: the log of a run that was under way still ends with it. */
+const SIZE_REFUSAL = /^The change has \d+ lines, over the limit of \d+\.$/;
 const AGENT_ACTORS: ReadonlySet<string> = new Set(["Planner", "Architect", "Designer", "Builder", "QA", "Security"]);
 /** Why the gate refused the last change, while no agent has finished anything since; null otherwise. */
 function refusedBefore(r: AgentInput["run"]): string | null {
@@ -349,21 +346,20 @@ export const rulesBlock = (rules: readonly string[]): string => block("Rules aga
  * `design`: the pictures of the design approved with the plan, for the Software Engineer and QA (paths in its working copy).
  * `shots`: the browser's screenshots as QA, the Software Engineer on a rework or the UI/UX Designer can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null, design: string[] = []): string {
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null, design: string[] = []): string {
   const r = i.run, first = designsFirst(r);
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
     block("Run folder", i.runDir),
     block("Attempt", String(i.tries ?? i.attempt)),
   ];
-  // The gate counts every line added or removed outside the run folder: a writer who is not told loses the whole step.
-  const size = paths.maxDiffLines ? sizeRule(role, paths.maxDiffLines, !!r.replanning) : null;
+  const size = SIZE[role];
   if (size) parts.push(block("Size of your change", size));
-  if (paths.maxDiffLines && WRITERS.includes(role)) {
-    const no = refusedBefore(r);
+  if (WRITERS.includes(role)) {
+    const was = refusedBefore(r), no = was && SIZE_REFUSAL.test(was) ? "It was over a size limit that no longer exists: finish it in full." : was;
     if (no) parts.push(i.restored
       ? block("Your last change was refused, and its files are back in place", `${no}\nThe files you may write are in the working copy as you left them. Read them and change only what the reason asks; do not write them again from the start.`)
-      : block("Your last change was refused and undone", `${no}\nAvoid the same reason this time.`));
+      : block("Your last change was refused and undone", `${no}\n${SIZE_REFUSAL.test(was ?? "") ? "Write it again." : "Avoid the same reason this time."}`));
   }
   const attached = ATTACHMENT_ROLES.includes(role) ? attachmentsBlock(i) : null;
   if (attached) parts.push(attached);

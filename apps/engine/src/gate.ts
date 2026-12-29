@@ -93,13 +93,10 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     await git(dir, "add", "-A");
     const rows = await lineCounts(dir, "--cached");
     let lines = 0;
-    // What the limit is for: code and tests. A long design is not a risky change (update-haikal.md 4.1, T1).
-    let counted = 0;
     const files: string[] = [];
     for (const { path: file, added, removed } of rows) {
       files.push(file);
       lines += added + removed;
-      if (!file.startsWith(runFolder(i))) counted += added + removed;
       if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
         return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       }
@@ -129,7 +126,6 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
           : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.path).filter(mayWrite));
       }
     }
-    if (counted > i.cfg.maxDiffLines) return await refuse(`The change has ${counted} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
     return { ok: true, files, lines, shared };
   } catch (e) {
     return refuse(`The gate could not check the change: ${(e as Error).message}`);

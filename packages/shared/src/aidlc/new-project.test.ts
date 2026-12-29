@@ -75,7 +75,8 @@ describe("starterConfig", () => {
     // A repository with only a README: the first request must be able to add src/ (the gate refused it).
     expect(starterConfig({ testScript: false, entries: [{ name: "README.md", dir: false }] }).builderPaths).toContain("src/");
     expect(c.lockedPaths).toEqual(["test/acceptance/"]);
-    expect(c.maxDiffLines).toBe(400);
+    // No limit on the size of a change (Alvien, 29 Dec 2026).
+    expect(c).not.toHaveProperty("maxDiffLines");
   });
 
   it("an empty repository gets the usual starting parts", () => {

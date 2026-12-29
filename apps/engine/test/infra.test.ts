@@ -218,26 +218,21 @@ describe("deterministic gate", () => {
     expect(g.ok).toBe(false);
     if (!g.ok) expect(g.reason).toMatch(/goal-baseline\.md/);
   });
-  test("a diff over the size limit is refused", async () => {
-    const { dir, cfg, base } = await setup("gate-size");
-    write(dir, "src/big.ts", Array.from({ length: cfg.maxDiffLines + 1 }, (_, i) => `export const v${i} = ${i};`).join("\n"));
-    const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
-    expect(g.ok).toBe(false);
-    if (!g.ok) expect(g.reason).toMatch(/lines/i);
-  });
-  // T1 (update-haikal.md 4.1): run #3 lost a whole screen design of 515 lines to a limit meant for code.
-  test("the run's documents and sketches do not count against the size limit; what is written beside them does", async () => {
-    const { dir, cfg, base } = await setup("gate-size-docs");
-    const long = (n: number, line: string) => Array.from({ length: n }, (_, i) => `${line} ${i}`).join("\n");
-    write(dir, ".aidlc/runs/1/design.md", long(cfg.maxDiffLines, "- screen"));
-    write(dir, ".aidlc/runs/1/sketch.svg", long(cfg.maxDiffLines, "<rect/>"));
-    const drawn = await gate(dir, { role: "designer", runId: 1, cfg, base, killFile: noKill });
-    expect(drawn).toMatchObject({ ok: true, files: [".aidlc/runs/1/design.md", ".aidlc/runs/1/sketch.svg"], lines: 2 * cfg.maxDiffLines });
+  // Alvien, 29 Dec 2026: the limit of 400 lines twice threw away a whole plan of a real request. An older project's file may still name one.
+  test("a change of any size passes, also where the project's settings still name a limit", async () => {
+    const { dir, base } = await setup("gate-size");
+    const long = (n: number, line: string) => Array.from({ length: n }, (_, i) => `${line} ${i}`).join("\n") + "\n";
+    const settings = JSON.parse(readFileSync(path.join(dir, ".aidlc/project.json"), "utf8")) as object;
+    write(dir, ".aidlc/project.json", JSON.stringify({ ...settings, maxDiffLines: 5 }));
+    await git(dir, "commit", "-qam", "an older project's settings");
+    const from = await head(dir), cfg = await readProject(dir);
+    expect(from).not.toBe(base);
+    write(dir, "src/big.ts", long(3000, "// line"));
+    expect(await gate(dir, { role: "builder", runId: 1, cfg, base: from, killFile: noKill })).toMatchObject({ ok: true, files: ["src/big.ts"], lines: 3000 });
     const plan = await setup("gate-size-plan");
-    write(plan.dir, ".aidlc/runs/1/spec.md", long(cfg.maxDiffLines, "- rule"));
-    write(plan.dir, "test/acceptance/run-1.accept.test.ts", long(cfg.maxDiffLines + 1, "// check"));
-    const planned = await gate(plan.dir, { role: "planner", runId: 1, cfg, base: plan.base, killFile: noKill });
-    expect(planned).toMatchObject({ ok: false, reason: `The change has ${cfg.maxDiffLines + 1} lines, over the limit of ${cfg.maxDiffLines}.` });
+    write(plan.dir, ".aidlc/runs/1/spec.md", long(900, "- rule"));
+    write(plan.dir, "test/acceptance/run-1.accept.test.ts", long(900, "// check"));
+    expect(await gate(plan.dir, { role: "planner", runId: 1, cfg: plan.cfg, base: plan.base, killFile: noKill })).toMatchObject({ ok: true, lines: 1800 });
   });
   test("an agent that committed by itself is refused", async () => {
     const { dir, cfg, base } = await setup("gate-commit");

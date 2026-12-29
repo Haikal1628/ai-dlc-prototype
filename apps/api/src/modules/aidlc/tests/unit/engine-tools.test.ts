@@ -22,7 +22,7 @@ describe("the tools behind the AI", () => {
     expect(CHECKS_RUN_ON).toBe("server");
     const outside = path.join(folder(), "outside.txt");
     writeFileSync(outside, "seen from the check");
-    const run = await runCi(folder(), { ci: [[process.execPath, "-e", `console.log(await Bun.file(${JSON.stringify(outside)}).text())`]], builderPaths: [], lockedPaths: [], maxDiffLines: 400, highRiskPaths: [], areas: [], sharedPaths: [] });
+    const run = await runCi(folder(), { ci: [[process.execPath, "-e", `console.log(await Bun.file(${JSON.stringify(outside)}).text())`]], builderPaths: [], lockedPaths: [], highRiskPaths: [], areas: [], sharedPaths: [] });
     expect(run.pass).toBe(true);
     expect(run.commands[0]?.tail).toBe("seen from the check");
   });

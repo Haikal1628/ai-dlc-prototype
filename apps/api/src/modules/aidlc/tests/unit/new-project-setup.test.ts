@@ -41,7 +41,7 @@ describe("setupRepo", () => {
     expect(await setupRepo({ kind: "empty" }, { root, slug: "shop", projectId: ID })).toMatchObject({ ok: true });
     expect(run(target(), "branch", "--show-current")).toBe("main");
     expect(log()).toEqual([STARTER_MESSAGE]);
-    expect(settings()).toMatchObject({ builderPaths: ["src/", "test/", "index.html", "package.json", "README.md", ".gitignore"], maxDiffLines: 400 });
+    expect(settings()).toMatchObject({ builderPaths: ["src/", "test/", "index.html", "package.json", "README.md", ".gitignore"] });
   });
 
   it("a folder: copied with the source as origin; the starter commit reads the repository's own parts and test script", async () => {

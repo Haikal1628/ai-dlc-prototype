@@ -2041,7 +2041,7 @@ Seluruh alur diperiksa per agent dan per bagian kode, 51 temuan. Bagian ini menc
 - Setiap request menampilkan keenam agent. Yang tidak ikut menyebut alasannya: tidak dibutuhkan, dimatikan di project, atau dimatikan Admin (A6).
 - UI/UX Designer mendapat gambar halaman sebelum perubahan (A7).
 - Aplikasi baru mulai dengan UI/UX Designer menyala (aturan 1.33, bagian 4.2, sekarang ada di kode). Dialog New project mengatakannya.
-- Batas ukuran perubahan (`maxDiffLines`, 400) hanya menghitung kode dan tes. Dokumen dan sketsa di folder run tidak dihitung, dan Software Engineer diminta membangun semua yang ada di rencana, bukan sekecil mungkin (T1; angkanya sendiri belum diubah).
+- **Batas ukuran perubahan dihapus (Alvien, 29 Des 2026).** Sebelumnya perubahan di atas 400 baris kode dan tes ditolak dan dibuang (`maxDiffLines`, T1). Sekarang tidak ada batas; nilai lama di `.aidlc/project.json` diabaikan, dan System Analyst serta Software Engineer diberi tahu bahwa batas itu tidak berlaku lagi. Jumlah baris tetap menentukan jalur ringan atau penuh (bagian 5.2), tetapi tidak menghentikan request.
 - System Analyst tidak bisa mengubah atau mengosongkan tes terkunci milik request sebelumnya.
 - Nama berkas dan folder part boleh memakai huruf apa pun, termasuk beraksen dan spasi (A9).
 
