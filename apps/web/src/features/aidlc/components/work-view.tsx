@@ -1,7 +1,7 @@
 "use client";
 
 import type { TermBlock } from "../live-activity";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
@@ -26,6 +26,7 @@ import { outputTone } from "../code-tokens";
 import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";
 import { useStick } from "../use-stick";
+import { WorkSplit } from "./work-split";
 import { patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
@@ -149,12 +150,9 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
               : <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => choose(f.file)} />)}</ul>}
           </section>
         </aside>
-        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a hairline with the
-            larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
-        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
-          <Editor file={open} tabs={tabs} onPick={choose} />
-          <Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />
-        </div>
+        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a line people drag; it
+            starts with the larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
+        <WorkSplit change={<Editor file={open} tabs={tabs} onPick={choose} />} terminal={<Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />} />
       </div>
       </>}
     </div>
@@ -201,12 +199,15 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
 }
 
 /** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
-function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly WorkFile[]; onPick: (file: string) => void }) {
+function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly (WorkFile & { typed?: LiveFile })[]; onPick: (file: string) => void }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
   const typed = file?.typed, atWork = typed !== undefined && !typed.done;
-  const { ref, onScroll } = useStick<HTMLOListElement>(typed?.lines.length, typed !== undefined);
+  // What people have seen is not typed again: a file at work when they came, its change once the step ends, a tab they go back to.
+  const [seen] = useState(() => new Set(tabs.filter((f) => f.typed).map((f) => f.file)));
+  const name = file && (typed || patch) ? file.file : null;
+  useEffect(() => { if (name) seen.add(name); }, [name, seen]);
   return (
     <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
@@ -225,9 +226,9 @@ function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }
         {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
-        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines.map((x) => x.line)} steps={typed.lines.map((x) => x.step)} cursor={atWork} scrollRef={ref} onScroll={onScroll} file={file.file} lineWord={(n) => t("work.line", { n })} />
+        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines} live={{ typing: atWork }} whole={seen.has(file.file)} file={file.file} lineWord={(n) => t("work.line", { n })} />
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p data-slot="no-lines-why" className="text-code-mute">{t(`ui.run.noLines.${noLinesWhy(file.file, file.locked)}`)}</p></div>
-          : <Lines key={`${file.file}:${file.at}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
+          : <Lines key={`${file.file}:${file.at}`} lines={lines} whole={seen.has(file.file)} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
   );
 }
@@ -237,7 +238,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
   const last = activity.length ? `a${activity.at(-1)!.seq}` : commands.at(-1)?.seq;
   const { ref: scroller, onScroll } = useStick<HTMLDivElement>(last);
   return (
-    <section aria-label={t("work.terminal")} className={cn("grid min-h-0 border-t border-code-sep", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
+    <section aria-label={t("work.terminal")} className={cn("grid min-h-0", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />

@@ -23,13 +23,18 @@ describe("prefs cookie", () => {
     expect(parsePrefs("lang=fr").lang).toBe("en");
     expect(DEFAULT_PREFS.lang).toBe("en");
   });
+  it("remembers how See the work's panel is shared (PRD 12.11): 20 to 80 percent, 45 by default", () => {
+    expect(parsePrefs(value(prefsCookie({ ...DEFAULT_PREFS, workSplit: 70 }, false))).workSplit).toBe(70);
+    expect(prefsCookie(DEFAULT_PREFS, false)).not.toContain("split");
+    for (const [raw, is] of [["99", 80], ["05", 20], ["7", 45], ["1e1", 45], ["", 45]] as const) expect(parsePrefs(`split=${raw}`).workSplit, raw).toBe(is);
+  });
   it("round-trips compact density and collapsed sidebar", () => {
-    const c = prefsCookie({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, project: null, lang: "id" }, false);
-    expect(parsePrefs(value(c))).toEqual({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, project: null, lang: "id" });
+    const c = prefsCookie({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, project: null, lang: "id", workSplit: 45 }, false);
+    expect(parsePrefs(value(c))).toEqual({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, project: null, lang: "id", workSplit: 45 });
   });
   it("missing or unknown values fall back to comfortable/expanded", () => {
-    expect(parsePrefs(undefined)).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en" });
-    expect(parsePrefs("density=huge&sidebar=x")).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en" });
+    expect(parsePrefs(undefined)).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en", workSplit: 45 });
+    expect(parsePrefs("density=huge&sidebar=x")).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en", workSplit: 45 });
   });
 });
 
@@ -54,7 +59,7 @@ describe("remembered table views", () => {
   });
   it("round-trip through the cookie for the list pages only", () => {
     const views = { "/users": "role=Admin&sort=-createdAt", "/audit/activity": "pageSize=50&range=30d" };
-    expect(parsePrefs(value(prefsCookie({ sidebar: "expanded", density: "comfortable", views, columns: {}, keys: "on", space: null, project: null, lang: "en" }, false))).views).toEqual(views);
+    expect(parsePrefs(value(prefsCookie({ sidebar: "expanded", density: "comfortable", views, columns: {}, keys: "on", space: null, project: null, lang: "en", workSplit: 45 }, false))).views).toEqual(views);
     expect(parsePrefs(new URLSearchParams({ "view:/me": "a=1", "view:/users/x": "b=2" }).toString()).views).toEqual({});
   });
   it("a cookie value is normalized, drops the page, and an oversized one is ignored", () => {
@@ -66,7 +71,7 @@ describe("remembered table views", () => {
     expect(savedView(new URLSearchParams("page=2&q=x"), ["q"])).toBe("");
   });
   it("viewHref reopens the saved view; the path itself never changes", () => {
-    const prefs = { sidebar: "expanded" as const, density: "comfortable" as const, views: { "/users": "role=Admin" }, columns: {}, keys: "on" as const, space: null, project: null, lang: "en" as const };
+    const prefs = { sidebar: "expanded" as const, density: "comfortable" as const, views: { "/users": "role=Admin" }, columns: {}, keys: "on" as const, space: null, project: null, lang: "en" as const, workSplit: 45 };
     expect(viewHref("/users", prefs)).toBe("/users?role=Admin");
     expect(viewHref("/roles", prefs)).toBe("/roles");
     expect(viewHref("/users", { ...prefs, views: { "/users": "a=%2F%2Fevil.com#x" } })).toBe("/users?a=%2F%2Fevil.com%23x");

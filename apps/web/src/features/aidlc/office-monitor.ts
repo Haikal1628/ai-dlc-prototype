@@ -120,7 +120,7 @@ function codeOf(t: T, w: MonitorWork, role: Role, live: boolean, typing: readonl
   const open = typed ? null : done.findLast((f) => f.patch) ?? done.at(-1) ?? null, file = typed?.file ?? open?.file ?? null;
   const base = { look: "code" as const, live, title: file ?? t("work.editor"), ...(w.fields ? { side: w.fields } : {}),
     ...(names.length > 1 ? { files: names.slice(-SHOWN_FILES).map((f) => ({ name: f.split("/").pop() ?? f, on: f === file })) } : {}) };
-  if (typed) return { ...base, id: `typed:${typed.file}`, typing: !typed.done, at: "end", rows: last(typed.lines.map((x) => codeRow(x.line, typed.file, t)), ROWS_KEPT * 2) };
+  if (typed) return { ...base, id: `typed:${typed.file}`, typing: !typed.done, at: "end", rows: last(typed.lines.map((x) => codeRow(x, typed.file, t)), ROWS_KEPT * 2) };
   if (!open) return { ...base, id: "code:none", rows: [plain(t("work.editor.empty"))] };
   if (!open.patch) return { ...base, id: `code:${open.file}`, rows: [plain(t("work.editor.none"), "ink"), plain(t(`ui.run.noLines.${noLinesWhy(open.file, open.locked)}`))] };
   const lines = patchLines(open.patch), first = lines.findIndex((l) => l.kind === "add" || l.kind === "del");

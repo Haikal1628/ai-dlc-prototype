@@ -1865,6 +1865,8 @@ export const id: Record<keyof typeof en, string> = {
   "work.editor": "Perubahan",
   "work.editor.anim": "Animasi dari suntingan nyata",
   "work.editor.typing": "Sedang diketik",
+  "work.split": "Ukuran Perubahan dan Terminal",
+  "work.split.hint": "Geser untuk mengubah ukuran. Klik dua kali untuk mengembalikannya.",
   "work.editor.none": "Perubahan ini tidak punya tampilan baris.",
   "work.editor.empty": "Perubahan tampil di sini begitu agent menyunting file.",
   "work.terminal": "Terminal",

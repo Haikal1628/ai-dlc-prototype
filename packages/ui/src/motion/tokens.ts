@@ -57,6 +57,12 @@ export const STAGGER = { step: 0.035, max: 8 } as const;
  */
 export const LOADING = { delay: 0.15, minVisible: 0.3, margin: 0.02 } as const;
 
+/**
+ * Code typed letter by letter (See the work, PRD 12.11): at least `cps` letters a second, faster when more arrived, so what
+ * is there is typed out within `live` seconds while the agent writes, or `replay` for a finished change that is opened.
+ */
+export const TYPING = { cps: 90, live: 0.9, replay: 1.6 } as const;
+
 /** Chart bars grow one after another (spec §7.4): 12 ms per bar, at most 200 ms in total. */
 export const CHART_STAGGER = { step: 0.012, max: 0.2 } as const;
 

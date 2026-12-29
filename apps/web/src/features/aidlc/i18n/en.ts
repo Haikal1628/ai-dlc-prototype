@@ -1043,6 +1043,8 @@ export const en = {
   "work.editor": "Change",
   "work.editor.anim": "Animation of a real edit",
   "work.editor.typing": "Being typed now",
+  "work.split": "Size of the change and the Terminal",
+  "work.split.hint": "Drag to resize. Double-click to reset.",
   "work.editor.none": "This change has no line view.",
   "work.editor.empty": "The change shows here once the agent edits a file.",
   "work.terminal": "Terminal",

@@ -112,7 +112,8 @@ describe("See the work: the Software Engineer view", () => {
     seq = 0;
     const events = [ev({ actor: "Builder", kind: "edit", file: "a.ts", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 9, text: "ok" })];
     const { en } = both(body(events, { live: true }));
-    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,9fr\)_minmax\(0,11fr\)\]/);
+    // The change starts with 45 percent, the Terminal with 55 (0.9 to 1.1); people move the line between them.
+    expect(en).toMatch(/data-slot="work-split"[\s\S]*?flex:45 1 0px[\s\S]*?role="separator"[\s\S]*?flex:55 1 0px/);
     expect(en).not.toContain("max-h-72");
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
   });
@@ -127,7 +128,7 @@ describe("See the work: the Software Engineer view", () => {
     const { en } = both(body(events, { live: true }));
     // One panel: the split itself is the dark surface, and the editor and terminal draw no card of their own.
     expect(en).toMatch(/data-slot="work-split"[^>]*bg-code-panel/);
-    expect(en).toMatch(/aria-label="Terminal"[^>]*border-t border-code-sep/);
+    expect(en).toMatch(/role="separator"[^>]*aria-orientation="horizontal"[^>]*aria-label="Size of the change and the Terminal"/);
     expect(en).not.toMatch(/aria-label="(Editor|Terminal)"[^>]*bg-card/);
     // Neon: a keyword pink, a string mint, both glowing; a comment grey italic.
     expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*glow[^"]*">export<\/span>/);

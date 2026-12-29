@@ -11,6 +11,8 @@ import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunDesign, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
+import { DEFAULT_PREFS } from "@/lib/shared/prefs";
+import { PrefsProvider } from "@/lib/client/prefs-context";
 import { LangProvider } from "./i18n/lang";
 
 /**
@@ -66,7 +68,7 @@ const client = () => {
   lastQc = qc;
   return qc;
 };
-const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
+const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(PrefsProvider, { initial: DEFAULT_PREFS, secure: false, children: h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) }) })));
 let root: Root | undefined;
 afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; deployReady = undefined; liveCheck = undefined; pushing = undefined; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
