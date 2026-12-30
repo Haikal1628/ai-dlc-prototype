@@ -3593,7 +3593,7 @@ export const id: Record<keyof typeof en, string> = {
   "admin.tools.codingNone": "Belum terlihat",
   "admin.tools.codingNoneText": "Versinya tampil setelah AI mengerjakan request sungguhan.",
   "admin.tools.checks": "Yang menjalankan pengecekan",
-  "admin.tools.skills": "Skill yang boleh dipakai",
+  "admin.tools.skills": "Skill {agent}",
   "admin.tools.checksOn.server": "Server ini",
   "admin.tools.checksOn.serverText": "Pengecekan milik project berjalan langsung di server, tanpa sandbox.",
   "admin.tools.skillsText": "Hanya diberikan ke {agent}. Skill dan plugin yang terpasang di server tidak dipakai.",

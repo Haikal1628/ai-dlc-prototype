@@ -9,7 +9,7 @@ import { claudeAgents, type Runner } from "../src/claude";
 import { SLOP_FILES } from "../src/antislop";
 import { checkScript, readCheck } from "../src/figma-check";
 import type { ToolCall } from "../src/figma-log";
-import { UI_RULES_FIRST, UI_SKILLS } from "../src/prompts";
+import { RULES_TITLE, UI_RULES_FIRST, UI_SKILLS } from "../src/prompts";
 import { drawDesign, FIGMA_DRAW_TOOLS, FIGMA_MCP, type FigmaJob } from "../src/figma";
 import { changedScreens, type ScreensJob } from "../src/figma-screens";
 import { figmaAddress, pngSize, PICTURE_MAX_BYTES, type Download } from "../src/figma-pictures";
@@ -156,7 +156,7 @@ describe("the Figma call's options", () => {
       expect(c.cwd).not.toBe(j.dir);
       expect(c.files).toEqual([]);
       expect(existsSync(c.cwd)).toBe(false); // gone after the call
-      expect(c.args.join(" ")).not.toMatch(/Show the tasks|Task list|antislop|Four UI skills/);
+      expect(c.args.join(" ")).not.toMatch(/Show the tasks|Task list|antislop|Five UI skills/);
     }
   });
   test("a dollar limit covers all calls together; without one there is none", async () => {
@@ -487,6 +487,8 @@ describe("the UI/UX Designer's rules and skills", () => {
     const { calls, runner } = fake(drawn());
     await drawDesign(job({ runner }));
     const draw = calls[1], system = opt(draw!.args, "--append-system-prompt")!, prompt = opt(draw!.args, "-p")!;
+    expect(system).toContain(`under "${RULES_TITLE}"`);
+    expect(prompt).toContain(`## ${RULES_TITLE}`);
     expect(system).toContain(UI_RULES_FIRST);
     expect(system).toContain(UI_SKILLS);
     expect(prompt).toMatch(/in this order: design\.md in \.aidlc\/runs\/7\/ or the project's DESIGN\.md, then the styles in its code, then the skills\..*never replace a look the project has/);

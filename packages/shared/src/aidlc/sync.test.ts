@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseTitle } from "./event-titles";
 import {
-  buildReady, ciResult, decideG1, decideG2, effectApplied, intakeDone, mergeAfterSync, mergeConflicted, newRun, planReady, qaResult, status, syncedWithMain,
+  LOOK_ROUNDS, buildReady, ciResult, decideG1, decideG2, effectApplied, intakeDone, mergeAfterSync, mergeConflicted, newRun, planReady, qaResult, status, syncedWithMain,
   triaged, withBaseline, withReviewSha, type RunState, type Viewer,
 } from "./run";
 
@@ -58,6 +58,14 @@ describe("sync before merge: main moved since the Verified PR", () => {
     // a new G2 approval merges, and clears the sync
     const again = decideG2(r, DIMAS, "approve", "Read the new evidence.", T + 5)!;
     expect(again).toMatchObject({ applying: { kind: "merge", sha: NEW, by: "Dimas" }, synced: null });
+  });
+  it("only the look is left open on the combined code: the approval is asked again and the log says why", () => {
+    const r = mergeAfterSync({ ...recheck([]), verdict: "FAIL", looks: LOOK_ROUNDS }, T + 4);
+    expect(r.applying ?? null).toBeNull();
+    expect(r.log.at(-1)).toMatchObject({ title: "Final approval asked again" });
+    expect(r.log.at(-1)!.text).toMatch(/open points in the look only. Dimas's earlier approval/);
+    const failed = { ...recheck([]), verdict: "FAIL" as const };
+    expect(mergeAfterSync(failed, T + 4)).toBe(failed);
   });
   it("a run that never synced is left alone", () => {
     const r = verified();

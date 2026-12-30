@@ -4,7 +4,7 @@ import {
   callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, stopRun, reopenRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
+  LOOK_CHECK, LOOK_ROUNDS, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -60,6 +60,9 @@ export function eventFlows(): RunState[] {
   let sentBack = building();
   for (let i = 0; i < 3; i++) sentBack = w(qaResult(ciResult(buildReady(sentBack, T, M), true, T, 500, open), "FAIL", T, M, open));
   w(decideG2(verified(), DIMAS, "rework", "Once more.", T, open));
+  // Only the look comes back: its rounds, then G2 with what is still open
+  let look = building();
+  for (let i = 0; i <= LOOK_ROUNDS; i++) look = w(qaResult(ciResult(buildReady(look, T, M), true, T, 500, open), "FAIL", T, M, open, undefined, undefined, [{ criterion: LOOK_CHECK, met: false, evidence: "M-01 on screen-1.png." }]));
   // CI failing to its limit, QA failing to rework and replan limits, inconclusive and blocked, then resume, replan, close
   const ciPark = w(ciResult(buildReady(ciResult(buildReady(building(), T, M), false, T, 500), T, M), false, T, 500));
   w(decideParked(ciPark, DIMAS, "resume", "Try again.", T));
@@ -126,6 +129,7 @@ export function eventFlows(): RunState[] {
   const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
   w(mergeAfterSync(recheck([]), T));
   w(mergeAfterSync(recheck(["src/report.ts"]), T));
+  w(mergeAfterSync({ ...recheck([]), verdict: "FAIL", looks: LOOK_ROUNDS }, T));
   w(decideParked(w(systemStop(merging, "stepFailed", "It was tried several times and failed each time. The details are in the server log.", T)), ADMIN, "replan", "Not this way.", T));
   w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
   // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop

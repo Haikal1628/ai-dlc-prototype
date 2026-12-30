@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { MODERN, SLOP_FILES, slopRules } from "../src/antislop";
+import { MODERN, ROLE_SKILLS, SLOP_FILES, slopRules } from "../src/antislop";
 import { claudeAgents, type Runner } from "../src/claude";
 import { SYSTEM, type PromptRole } from "../src/prompts";
 import { SCRATCH, track } from "./helpers";
@@ -53,7 +53,7 @@ describe("antislop: the pinned copy", () => {
 });
 
 describe("antislop: each agent's rules (fake runner, no CLI call)", () => {
-  test("every role but security finds its files during the call; they are gone before the gate", async () => {
+  test("every role finds its files during the call; they are gone before the gate", async () => {
     const dir = workingCopy("roles");
     const seen: string[][] = [];
     const prompts: string[] = [];
@@ -71,7 +71,8 @@ describe("antislop: each agent's rules (fake runner, no CLI call)", () => {
       for (const f of SLOP_FILES[role]) expect(prompts[i], role).toContain(`- ${RULES}/${f}`);
       expect(existsSync(path.join(dir, RULES)), role).toBe(false);
     }
-    expect(prompts[ROLES.indexOf("security")]).not.toContain("antislop");
+    expect(SLOP_FILES.security).toEqual(Object.keys(ROLE_SKILLS.security));
+    expect(SLOP_FILES.planCheck).toEqual([]);
   });
 
   test("gone also when the call fails, and a file planted there is not read as a rule", async () => {
@@ -91,7 +92,7 @@ describe("antislop: what the prompts ask", () => {
     for (const role of ROLES) {
       const named = [...SYSTEM[role].matchAll(/\b(core|ui|layoutmobile|human|copywriting|code|modern)\.md\b/g)].map((m) => m[0]);
       for (const f of named) expect(SLOP_FILES[role], `${role}: ${f}`).toContain(f);
-      if (SLOP_FILES[role].length) expect(SYSTEM[role], role).toMatch(/rank below the request, the project's DESIGN\.md, the plan approved at G1/);
+      if (SLOP_FILES[role].includes("core.md")) expect(SYSTEM[role], role).toMatch(/rank below the request, the project's DESIGN\.md, the plan approved at G1/);
       else expect(SYSTEM[role], role).not.toMatch(/generic design/);
     }
   });
@@ -120,6 +121,6 @@ describe("antislop: what the prompts ask", () => {
     expect(SYSTEM.builder).toMatch(/For a screen, always core\.md and modern\.md: QA checks the Hard Gate rules/);
     expect(SYSTEM.builder).toMatch(/goes against design\.md, follow the finding/);
     expect(SYSTEM.qa).toMatch(/never R-23, R-33, R-35 or R-37/);
-    for (const role of ROLES.filter((x) => SLOP_FILES[x].length)) expect(SYSTEM[role], role).toMatch(/say to ask the user or the owner, decide yourself/);
+    for (const role of ROLES.filter((x) => SLOP_FILES[x].includes("core.md"))) expect(SYSTEM[role], role).toMatch(/say to ask the user or the owner, decide yourself/);
   });
 });

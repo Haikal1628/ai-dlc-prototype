@@ -12,7 +12,7 @@ import { ACTOR_NAMES } from "./names";
 import { healthText, readinessOk, readinessText, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import type { BoundPlanSummary, PlanField, PlanSummary } from "./plan-summary";
 import type { BoundPlanCheck, PlanCheck } from "./plan-check";
-import type { Evidence, QaCriterion } from "./evidence";
+import { EVIDENCE_CRITERIA_MAX, type Evidence, type QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
 import { triage } from "./triage";
@@ -90,6 +90,13 @@ export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string
  * one. Every real run works this way; without it (an old record, a simulated flow) the numbers are limits that park.
  */
 export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean; noLimits?: boolean }
+/**
+ * How often one request goes back for its look alone (owner, 30 Dec 2026: 5). A look can always be better, so past it a
+ * person sees what is still open and decides at G2. What does not work is never counted here and has no limit.
+ */
+export const LOOK_ROUNDS = 5;
+/** QA's finding on the look of the parts a change built (prompts.ts). "Screen check" is about broken screens: no look. */
+export const LOOK_CHECK = "Design check";
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
@@ -158,6 +165,10 @@ export interface RunState {
   triage: Triage | null;
   ci: number;
   reworks: number;
+  /** The rounds for the look alone (`LOOK_ROUNDS`) since a person last gave them; absent: none. */
+  looks?: number;
+  /** Of `reworks`, all that were for the look alone: they never use up a plan's send-backs. */
+  lookReworks?: number;
   replans: number;
   /** The planning step under way is a replan: it goes straight to the Builder, the agreed baseline is unchanged. */
   replanning: boolean;
@@ -996,12 +1007,29 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return park(add({ ...nr, blockedBy: by }, qa(QA_VERDICT_TEXT.BLOCKED(by))), "blocked", at, "QA is blocked. Escalated.", true, p);
   }
   const failed = add(nr, qa(QA_VERDICT_TEXT.FAIL));
+  if (p.noLimits && onlyLook(criteria)) {
+    const n = (failed.looks ?? 0) + 1;
+    // The verdict stays FAIL: the card says QA did not pass it and recommends nothing. Only a person may take it as it is.
+    if (n > LOOK_ROUNDS) {
+      return enter(failed, "verified", at, ev("Orchestrator", "Verified PR: waiting for G2",
+        `The look still has open points after ${LOOK_ROUNDS} rounds; they are listed for whoever decides. Evidence bundle attached. The requester, a Product Owner or an Admin decides.`, at));
+    }
+    return enter({ ...failed, looks: n, lookReworks: (failed.lookReworks ?? 0) + 1, reworks: failed.reworks + 1, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
+      ev("Orchestrator", `Rework ${failed.reworks + 1}`, `Only the look is left to fix: round ${n} of ${LOOK_ROUNDS}. The Software Engineer fixes the code from QA's findings.`, at));
+  }
   return sentBack(failed, at, p, "The Software Engineer fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
+/** QA found nothing wrong but the look. A list at its cap may hide a goal that is not met: then it is not only the look. */
+const onlyLook = (criteria?: readonly QaCriterion[]): boolean => {
+  const open = criteria?.filter((c) => !c.met) ?? [];
+  return open.length > 0 && criteria!.length < EVIDENCE_CRITERIA_MAX && open.every((c) => c.criterion.trim() === LOOK_CHECK);
+};
+/** At G2 with only its look not passed, after every round for it was used: a person may approve it as it is. */
+export const lookLeftOpen = (r: RunState): boolean => r.stage === "verified" && r.verdict === "FAIL" && (r.looks ?? 0) >= LOOK_ROUNDS;
 /** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. With no limits: a rework each time, and on the full path a new plan whenever one plan's work came back `p.rework` times. */
 function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: string, parked: string): R {
   const full = failed.triage?.path === "full", max = (n: number) => (p.noLimits ? null : n);
-  const again = p.noLimits ? !full || failed.reworks - failed.replans * p.rework < p.rework : failed.reworks < p.rework;
+  const again = p.noLimits ? !full || failed.reworks - (failed.lookReworks ?? 0) - failed.replans * p.rework < p.rework : failed.reworks < p.rework;
   if (again) {
     const n = failed.reworks + 1;
     return enter({ ...failed, reworks: n, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
@@ -1402,7 +1430,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   if (decisionProblem(v, r, "g2", d, reason, sha, p)) return null;
   const on = r.reviewSha ? { version: r.reviewSha } : {};
   if (d === "approve") {
-    if (r.verdict !== "PASS") return null;
+    if (r.verdict !== "PASS" && !lookLeftOpen(r)) return null;
     const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
     return add({ ...r, applying: merge, ...(r.synced ? { synced: null } : {}) }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
   }
@@ -1411,7 +1439,8 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
     const kept = noted(r, "g2", v, reason, at);
     if (!p.noLimits && r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
-    return enter({ ...kept, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
+    // A person asked again: the look gets its rounds back.
+    return enter({ ...kept, reworks: n, ...(kept.looks ? { looks: 0 } : {}), verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
       { ...decided(v, r, "g2", `G2: rework requested (${usedOf({ used: n, max: p.noLimits ? null : p.rework })})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
@@ -1547,11 +1576,17 @@ export function syncedWithMain<R extends RunState>(r: R, sha: string, overlap: r
 }
 /**
  * After a sync, once QA passed again on the commit now bound for review (`reviewSha`): with no overlap the G2 approval
- * already given stands and the merge is applied; with an overlap the run waits for a new final approval. Anything else as is.
+ * already given stands and the merge is applied; with an overlap, or with points open in the look, the run waits for a new
+ * final approval. Anything else as is.
  */
 export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
   const s = r.synced;
-  if (!s || r.stage !== "verified" || r.verdict !== "PASS") return r;
+  if (!s || r.stage !== "verified") return r;
+  // The person took the look as it was; what is open on the combined code may be something else.
+  if (lookLeftOpen(r)) {
+    return add(r, ev("Orchestrator", "Final approval asked again", `On the combined code QA found open points in the look only. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
+  }
+  if (r.verdict !== "PASS") return r;
   if (s.overlap.length) {
     return add(r, ev("Orchestrator", "Final approval asked again", `QA passed again on the combined code, but main also changed ${s.overlap.join(", ")}. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
   }
@@ -1592,7 +1627,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
     return enter({ ...r, closed: true, closedWith: r.applying ?? null, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
   }
-  const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, ...(r.looks || r.lookReworks ? { looks: 0, lookReworks: 0 } : {}), replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
@@ -1613,7 +1648,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   const back: Stage = r.from === "planning" && by === "building" ? "planning" : by;
   // Back at G2 (a G2 timeout, a system stop while it waited there): QA's verdict on the same commit still stands, or the
   // final approval could never be given.
-  const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict } : {};
+  const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict, ...(r.looks ? { looks: r.looks } : {}) } : {};
   return enter({ ...fresh, ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
 /** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. */

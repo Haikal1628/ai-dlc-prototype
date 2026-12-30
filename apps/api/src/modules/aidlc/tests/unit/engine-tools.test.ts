@@ -3,19 +3,19 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SKILL_FILES, SLOP_FILES } from "@starterkit/engine/src/antislop";
+import { ROLE_SKILLS } from "@starterkit/engine/src/antislop";
 import { runCi } from "@starterkit/engine/src/ci";
-import { AGENT_SKILLS, CHECKS_RUN_ON, SKILLS_AGENT } from "@starterkit/shared/aidlc/engine-tools";
+import { AGENT_SKILLS, CHECKS_RUN_ON } from "@starterkit/shared/aidlc/engine-tools";
 
 const made: string[] = [];
 const folder = () => { const d = mkdtempSync(path.join(tmpdir(), "aidlc-tools-")); made.push(d); return d; };
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 describe("the tools behind the AI", () => {
-  it("the skills named are the ones the engine hands out, to the UI/UX Designer alone", () => {
-    expect(AGENT_SKILLS.map((s) => s.folder).sort()).toEqual([...new Set(Object.values(SKILL_FILES).map((f) => f.split("/")[0]!))].sort());
-    const skilled = Object.entries(SLOP_FILES).filter(([, files]) => files.some((f) => f in SKILL_FILES)).map(([role]) => role);
-    expect(skilled).toEqual([SKILLS_AGENT.toLowerCase()]);
+  it("the skills named are the ones the engine hands out, each to its own agent", () => {
+    const named = Object.fromEntries(AGENT_SKILLS.map((a) => [a.agent.toLowerCase(), a.skills.map((s) => s.folder as string).sort()]));
+    const given = Object.fromEntries(Object.entries(ROLE_SKILLS).map(([role, files]) => [role, [...new Set(Object.values(files).map((f) => f.split("/")[1]!))].sort()]));
+    expect(named).toEqual(given);
   });
 
   it("the checks run on the server without a sandbox: a check command reads a file outside its project", async () => {
