@@ -65,8 +65,9 @@ it("the report says which marked lines are real, and the file with one opens fir
   expect(files[1]!.hits[0]!.verdict).toEqual({ real: true, title: "Query from input" });
   expect(firstOf(files)).toBe("src/b.ts");
 });
-it("a server that sends no code still names the file", () => {
-  expect(sourcesOf([ev(1, "review", { kind: "reading", file: "src/a.ts", from: null, to: null, code: null })], null).files[0]).toMatchObject({ parts: [], hidden: false, read: true, span: null });
+it("a file opened without its code says it is hidden; a library's file, marked without a line, does not", () => {
+  expect(sourcesOf([ev(1, "review", { kind: "reading", file: "src/a.ts", from: null, to: null, code: null })], null).files[0]).toMatchObject({ parts: [], hidden: true, read: true, span: null });
+  expect(sourcesOf([ev(1, "libraries", { kind: "flagged", step: "libraries", tool: "OSV", rule: "GHSA-1", file: "bun.lock", line: null, code: null })], null).files[0]).toMatchObject({ parts: [], hidden: false, hits: [{ line: null, tool: "OSV" }] });
 });
 
 it("one field takes a project by its name, a GitHub address or a full folder, and nothing else", () => {

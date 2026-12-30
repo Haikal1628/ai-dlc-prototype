@@ -41,11 +41,11 @@ export function CheckEye({ eye, events, pinned, small }: { eye: ReturnType<typeo
 
 /** Its work as a full-screen sheet (PRD 19.9): the steps and the files on the left, the opened code over the terminal on the right. */
 export default function CheckWork({ check: c, events, read, failed, onRetry, step, onStep, onClose }: {
-  const giveBack = useGiveBack();
   check: SecurityCheckDto; events: readonly CheckEvent[]; read: boolean; failed: boolean; onRetry: () => void;
   /** The one step chosen; null follows the work. */
   step: CheckStep | null; onStep: (s: CheckStep | null) => void; onClose: () => void;
 }) {
+  const giveBack = useGiveBack();
   const t = useT(), st = stepsOf(c), now = nowOf(c), k = step ?? now ?? "review", eye = useCheckEye(c, events);
   const [pin, setPin] = useState<string | null>(null), pinned = eye.files.find((f) => f.file === pin) ?? null;
   const rows = step ? events.filter((e) => e.step === step) : events, res = resultOf(t, c, events, k, st[k]);

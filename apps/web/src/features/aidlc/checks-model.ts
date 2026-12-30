@@ -116,7 +116,8 @@ export function sourcesOf(events: readonly CheckEvent[], report: SecurityCheckDt
   for (const { what: w } of events) {
     if (w.kind !== "flagged" && w.kind !== "reading") continue;
     const s = of(w.file);
-    if (w.code) s.raw.push(w.code); else if (w.code === null) s.hidden = true;
+    // A scanner that names a file and no line (a library) has no code to hide.
+    if (w.code) s.raw.push(w.code); else if (w.kind === "reading" || w.line !== null) s.hidden = true;
     if (w.kind === "flagged") s.hits.push({ line: w.line, tool: w.tool }); else { s.read = true; s.span = w.from && w.to ? { from: w.from, to: w.to } : null; }
     now = w.file;
   }
