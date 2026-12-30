@@ -35,7 +35,7 @@ describe("Requests: a refresh that failed over kept rows", () => {
 describe("Requests: the shared /aidlc layout and its states", () => {
   it("the page head has its line; 24 px between stacked cards; Mine and All are the card's head, not a row above it", () => {
     const out = render({});
-    expect(out).toContain("Every request you can see, across your projects.");
+    expect(out).toContain("Ask for one change: add a feature, fix a bug or change how it looks.");
     expect(out).toMatch(/^<div class="grid gap-6"/);
     const card = out.indexOf('data-card="roomy"');
     expect(card).toBeGreaterThan(0);

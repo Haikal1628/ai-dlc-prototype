@@ -44,7 +44,7 @@ export function searchWordsIn(m: Messages): SearchWords {
 export function navWordsOf(lang: Lang): Record<string, string> | null {
   if (lang === "en") return null;
   const m = CATALOG[lang];
-  return { Work: m["nav.work"], Home: m["nav.home"], Decisions: m["nav.decisions"], Requests: m["nav.requests"], Projects: m["nav.projects"], Help: m["nav.help"], "People and access": m["nav.people"], Roles: m["admin.people.tab.roles"], "People and access / Roles": `${m["nav.people"]} / ${m["admin.people.tab.roles"]}`, Settings: m["nav.settings"], "Organization-wide": m["nav.orgWide"] };
+  return { Work: m["nav.work"], "Ask AI": m["nav.ask"], Planning: m["nav.plans"], Home: m["nav.home"], Decisions: m["nav.decisions"], Requests: m["nav.requests"], Projects: m["nav.projects"], Help: m["nav.help"], "People and access": m["nav.people"], Roles: m["admin.people.tab.roles"], "People and access / Roles": `${m["nav.people"]} / ${m["admin.people.tab.roles"]}`, Settings: m["nav.settings"], "Organization-wide": m["nav.orgWide"] };
 }
 
 /** The design system's words (`kit.*`) in `lang` for `KitWordsProvider`; null in English (the kit's own). */

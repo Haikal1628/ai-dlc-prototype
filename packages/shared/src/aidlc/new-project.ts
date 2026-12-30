@@ -33,7 +33,7 @@ export const LOCATION_PROBLEM = {
   isFile: "That path is a file. Enter the repository's folder.",
   appRepo: "That folder is {app}'s own repository. Use another folder.",
   inRoot: "That folder is already in {app}'s projects folder. Enter the repository the code comes from.",
-  notGit: "That folder is not a git repository. Run git init there first, or choose Start empty.",
+  notGit: "That folder is not a git repository. Run git init there first, or choose New app.",
   insideRepo: "That folder is inside a git repository. Enter the repository's top folder.",
   notOwnGit: "That folder has no own .git folder: it is a worktree or points at another repository. Enter the repository's main folder.",
   noMain: "That repository has no main branch. {app} works on main.",

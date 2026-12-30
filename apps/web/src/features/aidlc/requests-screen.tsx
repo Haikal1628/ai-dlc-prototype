@@ -27,7 +27,7 @@ import { listError } from "./lists-model";
 type Tab = "mine" | "all";
 const TABS: readonly Tab[] = ["mine", "all"];
 const STATUSES = ["running", "waiting", "parked", "done"] as const;
-const DEFAULTS = { q: "", status: "" };
+const DEFAULTS = { q: "", status: "", kind: "change" };
 /** A requester the API names by user id; a recorded run keeps the name its log gives. */
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
@@ -63,8 +63,8 @@ export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] 
 }
 
 /**
- * Requests (PRD 12.4, decision 0.31, mockup menu-lima): every request the caller may read across their projects, Mine or
- * All, filtered by status; the top bar's project narrows it. Each row opens the run.
+ * Requests (PRD 12.4, decision 0.31, mockup menu-lima; 1.53, tiga-menu): every request for a change the caller may read across their projects, Mine or
+ * All (a product's plan is on Planning, and here only through the sidebar's Now links), filtered by status; the top bar's project narrows it. Each row opens the run.
  */
 export function AidlcRequestsScreen() {
   const t = useT();
@@ -76,11 +76,12 @@ export function AidlcRequestsScreen() {
   const tab: Tab = q.state.tab === "all" ? "all" : "mine";
   const now = useNow();
   const columns = requestColumns(t, now);
-  const filtered = !!(q.state.q || q.state.status);
+  const filtered = !!(q.state.q || q.state.status || q.state.kind === "all");
   const statusOptions = STATUSES.map((s) => ({ value: s, label: t(`reqs.status.${s}`) }));
   const fields = [
     { key: "q", label: t("reqs.searchField") },
     { key: "status", label: t("reqs.statusFilter"), multiple: true, format: (v: string) => ((STATUSES as readonly string[]).includes(v) ? t(`reqs.status.${v as (typeof STATUSES)[number]}`) : v) },
+    { key: "kind", label: t("reqs.kind"), format: () => t("reqs.kindAll") },
   ] as const;
   return (
     // U5 (PRD l.759): the page head with its line, 24 px between stacked cards, Mine and All as the card's head.
@@ -89,7 +90,7 @@ export function AidlcRequestsScreen() {
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder"), quietLabel: true }} busy={q.paging.busy}
-          values={{ q: q.state.q, status: q.state.status }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
+          values={{ q: q.state.q, status: q.state.status, kind: q.state.kind }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (
             <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />
           )}>

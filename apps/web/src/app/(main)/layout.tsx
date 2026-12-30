@@ -10,7 +10,7 @@ import { NavWordsProvider, SearchWordsProvider } from "@/components/shell/nav-wo
 /**
  * The product's signed-in pages (/, /aidlc through its own layout, users, roles, the activity log, me): the signed-in
  * frame with the AI-DLC shell parts of PRD 12.4. Sidebar v4 (PRD 0.83): no top bar; the picker and search top the
- * floating sidebar, NOW and PROJECTS follow the menu, the mode is the picker's second line. The starter kit's modules
+ * floating sidebar, NOW follows the menu, the mode is the picker's second line. The starter kit's modules
  * are in (starter), whose first load carries none of these parts.
  */
 export default function MainLayout({ children }: { children: React.ReactNode }) {

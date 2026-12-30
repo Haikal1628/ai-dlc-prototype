@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { newRun, productDoing, triaged, intakeDone, type RunState } from "@starterkit/shared/aidlc/run";
 import { PRODUCT_PIECES } from "@starterkit/shared/aidlc/product";
 import { plainLine, plainSteps } from "@starterkit/shared/aidlc/plain";
@@ -7,7 +6,6 @@ import { flowRows } from "./detail-model";
 import { getT } from "./i18n";
 import { lineWords } from "./localize";
 import { plainLineWords, plainStepLabel } from "./plain-words";
-import { productPlanBody } from "./project-settings";
 import { nextUp, pictureName, productPictureUrl, waves, webAddress } from "./product-model";
 
 const T = 1_800_000_000_000;
@@ -42,11 +40,5 @@ describe("a product plan on the pages", () => {
     const r = start();
     expect(flowRows(r, [], () => undefined, T, false).map((x) => x.key)).toEqual(["request", "triage", "plan", "planApproval", "added"]);
     expect(plainStepLabel(getT("en"), plainSteps({ ...r, stage: "merged" }))).toBe("Done");
-  });
-  it("turning it on brings the two agents it needs, and turning it off takes none away", () => {
-    const p = (agentRoles: string[]) => ({ agentRoles, orgAgentsOff: [] }) as unknown as AidlcProjectDto;
-    expect(productPlanBody(p(["Security"]), true)).toEqual({ productPlan: true, agentRoles: expect.arrayContaining(["Architect", "Designer", "Security"]) });
-    expect(productPlanBody(p(["Architect", "Designer"]), true)).toEqual({ productPlan: true });
-    expect(productPlanBody(p(["Architect", "Designer"]), false)).toEqual({ productPlan: false });
   });
 });

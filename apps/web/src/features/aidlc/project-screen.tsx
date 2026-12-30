@@ -181,7 +181,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
           {tabs.map((x) => <Link key={x} href={tabHref(x)} aria-current={x === tab ? "page" : undefined}>{t(`tab.${x}`)}</Link>)}
         </RouteTabs>
       )}
-      {tab === "runs" && !archived && p.setup.state === "ready" && <ChunkBoundary><ProjectProduct space={space} projectId={id} settingsHref={manage ? tabHref("settings") : null} /></ChunkBoundary>}
+      {tab === "runs" && !archived && p.setup.state === "ready" && <ChunkBoundary><ProjectProduct space={space} projectId={id} /></ChunkBoundary>}
       {tab === "runs" && <ProjectRuns space={space} projectId={id} view={view} onView={setView} />}
       {tab !== "runs" && <ChunkBoundary>
         {tab === "members" && <ProjectMembers space={space} name={p.name} can={archived ? [] : can} myRoles={roles} />}

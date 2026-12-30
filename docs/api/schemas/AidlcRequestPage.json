@@ -213,6 +213,36 @@
           "projectName": {
             "type": "string"
           },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "approved": {
+                "type": "boolean"
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "sent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "done": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "approved",
+              "requests",
+              "sent",
+              "done"
+            ],
+            "additionalProperties": false
+          },
           "requesterName": {
             "type": [
               "string",

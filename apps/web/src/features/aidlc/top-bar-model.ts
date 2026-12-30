@@ -146,6 +146,6 @@ export function nowCounts(d: { tiles: { runningByStage: Record<string, number>; 
 
 /**
  * Where each Now row of the sidebar opens the Requests page; "Running" is running or waiting. A choice of several is the
- * key repeated (status=a&status=b), as the filter sheet writes it and the API's filterSelection reads it.
+ * key repeated (status=a&status=b), and `kind=all` adds the plans, which these counts hold too, as the filter sheet writes it and the API's filterSelection reads it.
  */
-export const NOW_HREF = { running: "/aidlc/requests?tab=all&status=running&status=waiting", queued: "/aidlc/requests?tab=all&status=running", paused: "/aidlc/requests?tab=all&status=parked" } as const;
+export const NOW_HREF = { running: "/aidlc/requests?tab=all&status=running&status=waiting&kind=all", queued: "/aidlc/requests?tab=all&status=running&kind=all", paused: "/aidlc/requests?tab=all&status=parked&kind=all" } as const;

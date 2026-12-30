@@ -13,12 +13,13 @@ import { rmSync } from "node:fs";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
-import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
+import { DEFAULT_SLA_HOURS, PLANNED_APP_AGENTS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
 import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { log } from "../../kernel/log";
 import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
 import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
@@ -29,7 +30,7 @@ import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } fr
 import { latestOrgPolicy } from "./org-policy";
 import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
-import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
+import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot, sendRun, wakeWaiting } from "./service";
 
 /**
  * Who may create a project (PRD 0.74 "Siapa"): the app's Admin, read again inside the transaction. The one place this
@@ -81,12 +82,14 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
       // Decision 34: every project made here runs live.
       // The setup job's id beside the source, so the sweep can tell a job that is gone (`setupSweep`).
       const job = Bun.randomUUIDv7();
-      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source) }).returning();
+      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source), ...(b.idea ? { agentRoles: [...PLANNED_APP_AGENTS] } : {}) }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
       await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
-      return projectDto(s, row!);
+      // The idea is planned at once (PRD 1.53): refused, nothing is made; sent, it waits for the folder (`setupProjectJob`).
+      const plan = b.idea ? (await sendRun(s, ctx, row!, { title: row!.name, text: b.idea, product: "idea" })).made : null;
+      return { project: await projectDto(s, row!), plan: plan && { runId: plan.id, number: plan.number } };
     }, tx);
-    return { spaceId: space.id, project: x };
+    return { spaceId: space.id, ...x };
   });
 }
 
@@ -138,6 +141,8 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
       if (by) await recordActivity(tx, { user: by }, { action: "aidlc.setup_push", target: target(now), after: { source: source!.path } });
     }
   }, on);
+  // The plan sent with the project starts now; if this fails, the minute's sweep starts it.
+  if (!error) await wakeWaiting(on, { projectId }).catch((e: unknown) => { log.warn({ projectId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: starting a new project's plan failed; the sweep tries again"); });
 }
 
 export const setupHandlers = (on: typeof db): Record<typeof QUEUES.aidlcSetup, JobHandler> => ({

@@ -79,7 +79,7 @@ export const aidlcProjects = pgTable(
      */
     figma: text("figma").notNull().default("unasked"),
     figmaFileKey: text("figma_file_key").unique(),
-    /** The product first, then its requests (PRD 19.2, rancangan-agent-produk.md): a plan of the whole product may be made here. Off: exactly as before. */
+    /** Not read since PRD 1.53 (asking for a plan is enough); dropped with the next migration of this table. */
     productPlan: boolean("product_plan").notNull().default(false),
     createdAt: time("created_at").notNull().defaultNow(),
   },
