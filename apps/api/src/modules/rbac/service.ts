@@ -7,7 +7,7 @@ import {
   CATALOG_MAX, type CreatePermissionsResult, type CreateRoleBody, PERMISSION_ROLES_SHOWN, type PermissionDto, type PermissionListQuery, type RoleDetailDto, type RoleDto,
   type RoleImpactDto, type RoleListQuery, type RoleOption, type RoleOptionQuery, type UpdateRoleBody,
 } from "@starterkit/shared/contracts/rbac";
-import { withViews } from "@starterkit/shared/permissions";
+import { SUPERADMIN_ROLE, withViews } from "@starterkit/shared/permissions";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { xactLock } from "../../kernel/locks";
@@ -313,4 +313,16 @@ export async function grantRoles(tx: Tx, userId: string, roleIds: string[]): Pro
 /** Takes the roles `roleIds` from user `userId`. */
 export async function revokeRoles(tx: Tx, userId: string, roleIds: string[]): Promise<void> {
   if (roleIds.length) await tx.delete(userRoles).where(and(eq(userRoles.userId, userId), inArray(userRoles.roleId, roleIds)));
+}
+
+/**
+ * Whether `actorId` may act on `targetId` as far as the Superadmin goes (Alvien, 30 Dec 2026): nobody but a Superadmin
+ * touches a Superadmin's account or place in a project, whatever permissions they hold. Read in the caller's transaction.
+ */
+export async function mayActOn(tx: InTx, actorId: string, targetId: string): Promise<boolean> {
+  const ids = [...new Set([actorId, targetId].map((id) => id.toLowerCase()))];
+  if (ids.length === 1) return true;
+  const supers = (await tx.select({ id: userRoles.userId }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(eq(roles.name, SUPERADMIN_ROLE), inArray(userRoles.userId, ids)))).map((x) => x.id);
+  return !supers.includes(ids[1]!) || supers.includes(ids[0]!);
 }

@@ -2,6 +2,7 @@
 import { AIDLC_ROLE_PERMS, AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { isSpacePermission } from "@starterkit/shared/permissions";
 import type { RoleOptionQuery, SpaceRoleOptionDto } from "@starterkit/shared/contracts/rbac";
+import { refusal, refusalText } from "@starterkit/shared/aidlc/refusals";
 import { SPACE_ACTION } from "@starterkit/shared/spaces";
 import { and, eq, ilike, inArray, ne, sql } from "drizzle-orm";
 import { db, type InTx } from "../../kernel/db";
@@ -9,7 +10,7 @@ import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { ApiError, notFound } from "../../kernel/errors";
 import { holdsAidlcMembers } from "../aidlc";
 import { actorPermissions, type Ctx } from "../auth";
-import { roles, rolePermissions } from "../rbac";
+import { mayActOn, roles, rolePermissions } from "../rbac";
 import { users } from "../users";
 import { spaceAccessOf } from "./access";
 import { spaceMembers, spaces } from "./schema";
@@ -79,6 +80,10 @@ export async function assertMemberDelegation(tx: InTx, ctx: Ctx, spaceId: string
   if (!global && !manager && !aidlcMembers) throw new ApiError("forbidden");
   const changed = [...before.filter(key => !after.includes(key)), ...after.filter(key => !before.includes(key))];
   if (!changed.length) return;
+  if (target && !(await mayActOn(tx, ctx.user.id, target))) {
+    const why = refusal("refusal.superadminOnly");
+    throw new ApiError("forbidden", refusalText(why), undefined, undefined, why);
+  }
   const rows = await tx.select({ key: roles.key, locked: roles.locked, permission: rolePermissions.permission }).from(roles)
     .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id)).where(inArray(roles.key, changed));
   if (new Set(rows.map(r => r.key)).size !== changed.length || rows.some(r => r.locked)) {

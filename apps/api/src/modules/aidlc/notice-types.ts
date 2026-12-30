@@ -15,7 +15,7 @@ import { isUuid } from "../../kernel/parse";
 import type { NotificationDefinition } from "../notifications";
 import { isSpaceArchived, spaceMembers, spaces, withSpace } from "../spaces";
 import { users } from "../users";
-import { allProjectSpaces, appAdminIds, overdueIds } from "./app-admin";
+import { adminRoleIds, allProjectSpaces, appAdminIds } from "./app-admin";
 import { aidlcOrg, aidlcProjects, aidlcRuns } from "./schema";
 import { orgKilled, people } from "./service";
 
@@ -46,7 +46,7 @@ export function waitOf(r: RunState) {
 /** Everyone who may take the decision this run waits on, by the rule the Decisions page and Home read (`decider`). */
 export async function decidersOf(tx: InTx, spaceId: string, run: RunState): Promise<string[]> {
   if (!waitOf(run) || (await isSpaceArchived(tx, spaceId))) return [];
-  return decidersIn((await people(tx, spaceId)).project, run);
+  return decidersIn((await people(tx, spaceId, adminRoleIds)).project, run);
 }
 export function decidersIn(project: Awaited<ReturnType<typeof people>>["project"], run: RunState): string[] {
   const wait = waitOf(run), now = Date.now();
@@ -65,7 +65,7 @@ export async function waitingRuns(tx: InTx, spaceId: string, byStop: boolean) {
   const rows = await tx.select({ id: aidlcRuns.id, source: aidlcRuns.source, record: aidlcRuns.record }).from(aidlcRuns).where(and(eq(aidlcRuns.spaceId, spaceId), inArray(aidlcRuns.stage, byStop ? ["parked"] : Object.keys(GATE)), ne(aidlcRuns.source, "recorded"),
     byStop ? sql`${aidlcRuns.record}->'run'->>'parkCause' = 'killSwitch'` : undefined));
   if (!rows.length || (await isSpaceArchived(tx, spaceId))) return [];
-  const { project } = await people(tx, spaceId);
+  const { project } = await people(tx, spaceId, adminRoleIds);
   // One record that can't be read has no deciders; the others keep theirs.
   return rows.map(({ id, source, record }) => ({ id, source, deciders: decidersOrNone(project, id, (record as Partial<RunRecord>).run) }));
 }
@@ -168,7 +168,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
     audience: async (tx, _ctx, event) => {
       const p = Waiting.parse(event.payload), run = await runOf(tx, p.runId);
       // Past its time, the app's Admins hear it through `aidlc.gate_overdue`: not twice.
-      const told = run && (run.escalated || OVERDUE[run.parkCause ?? ""]) ? await overdueIds(tx) : [];
+      const told = run && (run.escalated || OVERDUE[run.parkCause ?? ""]) ? await appAdminIds(tx) : [];
       return run ? but(await decidersOf(tx, event.spaceId!, run), [...p.by, ...told]) : [];
     },
     // Read again when it is delivered and when it is mailed: still this wait, and still theirs to decide.
@@ -204,7 +204,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
     },
   }, {
     ...base, type: "aidlc.ai_stopped", category: "system", schema: Stopped, visible: inSpace,
-    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!)).project.members.map((m) => m.person), byOf(Stopped.parse(event.payload))),
+    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!, adminRoleIds)).project.members.map((m) => m.person), byOf(Stopped.parse(event.payload))),
     eligible: async (tx, _who, event) => {
       const p = Stopped.parse(event.payload);
       const [x] = await tx.select({ at: aidlcProjects.killedAt }).from(aidlcProjects).where(eq(aidlcProjects.id, p.projectId));
@@ -221,7 +221,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const at = await allProjectSpaces(tx);
       const members = at.length ? await tx.selectDistinct({ id: users.id }).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId)).innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
         .where(and(inArray(spaceMembers.spaceId, at), inArray(spaceMembers.role, AIDLC_ROLES), eq(users.isActive, true), ne(spaces.status, "archived"))) : [];
-      return but([...(await appAdminIds(tx)), ...members.map((x) => x.id)], byOf(AllStopped.parse(event.payload)));
+      return but([...(await adminRoleIds(tx)), ...members.map((x) => x.id)], byOf(AllStopped.parse(event.payload)));
     },
     eligible: async (tx, _who, event) => {
       const [x] = await tx.select({ at: aidlcOrg.killedAt }).from(aidlcOrg);
@@ -243,7 +243,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
   }, {
     ...base, type: "aidlc.live_down", category: "system", schema: LiveDown, visible: inSpace,
     // Whoever may roll it back or see to the computer: the project's Product Owners and the app's Admins.
-    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!)).project.members.filter((m) => m.roles.some((x) => x === "Owner" || x === "Admin")).map((m) => m.person), []),
+    audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!, adminRoleIds)).project.members.filter((m) => m.roles.some((x) => x === "Owner" || x === "Admin")).map((m) => m.person), []),
     // Still the same stop: once it answers again there is nothing left to tell.
     eligible: async (tx, _who, event) => {
       const p = LiveDown.parse(event.payload);

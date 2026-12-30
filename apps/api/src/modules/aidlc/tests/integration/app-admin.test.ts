@@ -1,7 +1,7 @@
 // Q17 (PRD 4.3, 1.18; design's ruling 21 Dec 2026): the app's Admin is an app role, not a project row. A holder of the
 // global role Admin gets the AI-DLC capabilities, and only those, in every space that holds an AI-DLC project, read per
-// request; they decide anyone's request there. A Superadmin keeps opening every space but decides only with a project
-// role (FR-UI-03).
+// request; they decide anyone's request there, and so does a Superadmin, whose place in a project only a Superadmin
+// changes (FR-UI-03; Alvien, 30 Dec 2026).
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { effectApplied, intakeDone, planReady, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
@@ -62,10 +62,12 @@ describe("the app's Admin in AI-DLC (Q17)", () => {
     await db.delete(userRoles).where(and(eq(userRoles.userId, u!.id), eq(userRoles.roleId, r!.id)));
     expect((await call("GET", `${f.base}/project`, { token: admin })).status).toBe(403);
   });
-  it("a Superadmin with no project row still decides nothing (FR-UI-03)", async () => {
+  it("a Superadmin with no project row does all an Admin does there: decides, sends a request, stops the AI (FR-UI-03)", async () => {
     const id = await atG1();
-    expect((await g1(f.superadmin, id)).status).toBe(403);
-    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+    expect((await g1(f.superadmin, id)).status).toBe(200);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(1);
+    expect((await call("POST", `${f.base}/runs`, { token: f.superadmin, body: NEED })).status).toBe(201);
+    expect((await call("POST", `${f.base}/project/kill`, { token: f.superadmin, body: { on: true, reason: "Practice stop." } })).status).toBe(200);
   });
   it("a member with no AI-DLC role is refused before anything is read", async () => {
     expect((await call("GET", `${f.base}/project`, { token: f.token.mira })).status).toBe(403);
@@ -109,6 +111,21 @@ describe("the app's Admin manages the project's people (Q17, aidlc.members), and
     expect((await call("PATCH", `/v1/spaces/${f.spaceId}`, { token: a, body: { name: "Taken over" } })).status).toBe(403);
     expect((await call("POST", `/v1/spaces/${f.spaceId}/integration-bindings`, { token: a, body: {} })).status).toBe(403);
     expect((await call("GET", `/v1/spaces/${f.spaceId}/integration-bindings/admin`, { token: a })).status).toBe(403);
+  });
+
+  it("nobody but a Superadmin changes a Superadmin's place in a project: not an Admin, a Product Owner or a space admin", async () => {
+    const [sa] = await db.select({ id: users.id }).from(users).where(eq(users.username, "superadmin")), to = `/v1/spaces/${f.spaceId}/members/${sa!.id}`;
+    expect((await put(f.superadmin, f.ids.mira, ["space_admin", "aidlc_member"])).status).toBe(200);
+    for (const token of [admin, f.token.owen, f.token.mira]) expect((await put(token, sa!.id, ["aidlc_member"])).status).toBe(403);
+    expect((await put(f.superadmin, sa!.id, ["aidlc_member"])).status).toBe(200);
+    for (const token of [admin, f.token.owen, f.token.mira]) {
+      const r = await put(token, sa!.id, ["aidlc_owner"]);
+      expect([r.status, (await json(r)).error.reason]).toEqual([403, { key: "refusal.superadminOnly", values: {} }]);
+      expect((await call("DELETE", to, { token })).status).toBe(403);
+    }
+    for (const token of [admin, f.token.owen]) expect((await call("PATCH", `${f.base}/member-permissions/${sa!.id}`, { token, body: { canRequest: false } })).status).toBe(403);
+    expect(await rolesOf(sa!.id)).toEqual(["aidlc_member"]);
+    expect((await call("DELETE", to, { token: f.superadmin })).status).toBe(200);
   });
 
   it("can't make themselves Product Owner or Member (a row would bring member.manage, the space's settings and bindings)", async () => {

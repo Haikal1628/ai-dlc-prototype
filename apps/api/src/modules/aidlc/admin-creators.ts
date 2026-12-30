@@ -11,6 +11,7 @@ import { notFound } from "../../kernel/errors";
 import { idParam } from "../../kernel/parse";
 import { recordActivity } from "../audit";
 import { actorPermissions, currentMutationActor, type Ctx, permsOf, rolesOf } from "../auth";
+import { mayActOn } from "../rbac";
 import { checkTargetRank, users } from "../users";
 import { requireAppAdmin } from "./admin-access";
 import { refuse } from "./refuse";
@@ -46,7 +47,7 @@ export async function setAdminCreator(ctx: Ctx, rawId: string | undefined, b: Ad
     const u = await person(tx, id);
     const actor = await currentMutationActor(tx, ctx, null, "request");
     requireAppAdmin(actor);
-    if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms)) throw refuse("forbidden", "refusal.creatorRank");
+    if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms) || !(await mayActOn(tx, actor.user.id, u.id))) throw refuse("forbidden", "refusal.creatorRank");
     if (isAppAdmin(u.roles)) throw refuse("invalid_state", "refusal.creatorAdmin");
     // Turning an inactive person on is refused even when the row is already there; turning them off never is.
     if (b.on && !u.isActive) throw refuse("invalid_state", "refusal.creatorOff");

@@ -313,13 +313,13 @@ const versionOfRun = (x: Run) => (x.record as RunRecord).run.policyVersion;
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,
  * so a refusal names people, never ids.
  */
-export async function people(tx: InTx, spaceId: string) {
+export async function people(tx: InTx, spaceId: string, adminsOf = appAdminIds) {
   const rows = await tx.select({ userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
     .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(eq(spaceMembers.spaceId, spaceId), eq(users.isActive, true)));
   const roles = new Map<string, string[]>(), names = new Map<string, string>();
   for (const m of rows) { roles.set(m.userId, [...(roles.get(m.userId) ?? []), m.role]); names.set(m.userId, m.name); }
   // Q17: the app's Admins decide in every project (PRD 4.3), with no project row; the rules read them as "Admin".
-  const admins = await appAdminIds(tx);
+  const admins = await adminsOf(tx);
   if (admins.some((id) => !names.has(id))) for (const u of await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, admins))) names.set(u.id, u.name);
   // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
   const flags = await memberFlags(tx, [spaceId]);
@@ -328,16 +328,6 @@ export async function people(tx: InTx, spaceId: string) {
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
-}
-
-/**
- * A Superadmin opens every space (DEC-051) and reads its AI-DLC data, but decides and requests only through an AI-DLC role
- * of their own: whether DEC-052's override reaches G1 and G2 is the owner's call (separation of duties), fail-closed until then.
- */
-function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }): never | void {
-  if (actor.user.roles.includes(SUPERADMIN_ROLE) && !project.members.some((m) => m.person === actor.user.id)) {
-    throw refuse("forbidden", "refusal.superadminRole");
-  }
 }
 
 /** A live session, a space that is not archived: the actor of a request or a decision, read inside the transaction. */
@@ -536,7 +526,6 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
   const actor = await member(tx, ctx);
   const { project, words } = await people(tx, ctx.space!.id);
   const now = Date.now();
-  superadminWithoutRole(actor, project);
   const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
   if (typeof v === "string") throw new ApiError("forbidden", words(v));
   return { actor, project, words };
@@ -562,7 +551,6 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
@@ -634,7 +622,6 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const ruled = policyOf(x, (await orgPoliciesOf(tx, [rec.run.policyVersion]))(rec.run.policyVersion));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const choice = b.gate === "answer" ? "answer" : b.gate === "rollback" ? "rollback" : b.choice, reason = b.gate === "answer" ? "" : b.reason;
@@ -703,7 +690,6 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "g1", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = pathChangeProblem(v, rec.run, b.to);
@@ -735,7 +721,6 @@ export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "stop", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = stopProblem(rec.run);
@@ -771,7 +756,6 @@ export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "parked", reopenSeat(rec.run), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = reopenProblem(rec.run);
@@ -806,7 +790,6 @@ export function reviewRun(ctx: Ctx, id: string, b: AidlcReviewBody) {
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
-    superadminWithoutRole(actor, project);
     const v = viewerFor(project, actor.user.id, "g2", rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     if (!reviewOpen(rec.run)) throw refuse("invalid_state", "refusal.reviewWorking");

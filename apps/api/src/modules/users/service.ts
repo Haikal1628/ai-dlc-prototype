@@ -25,7 +25,7 @@ import {
   actorPermissions, createInvite, type Ctx, deleteUserTokens, endSession, endUserSessions, revokeTrustedDevice, revokeTrustedDevices, hashPassword, mutationPermissions, permsOf, providersOf, rolesOf, sessionLive,
   sessions, toUserRow,
 } from "../auth";
-import { checkRoleGrant, grantRoles, inCatalogOrder, type RoleRef, revokeRoles, roles, rolesByName, rolesOfUser, userRoles } from "../rbac";
+import { checkRoleGrant, grantRoles, inCatalogOrder, mayActOn, type RoleRef, revokeRoles, roles, rolesByName, rolesOfUser, userRoles } from "../rbac";
 import { assertManagersRemain } from "../spaces";
 import { bulk, canonical, checkPasswordOp, checkTargetRank, checkUserChange, SUPERADMIN, temporaryPassword, type UserChange } from "./rules";
 import { recoveryCodes, users } from "./schema";
@@ -219,10 +219,10 @@ async function otherSuperadmins(tx: Tx, userId: string): Promise<number> {
   return c!.n;
 }
 
-/** The actor's permissions, read now; 403 when `u` holds one the actor lacks (actor rank). */
+/** The actor's permissions, read now; 403 when `u` holds one the actor lacks (actor rank), or is a Superadmin and the actor is not. */
 async function actorOver(tx: InTx, ctx: Ctx, u: UserRowDto, permission?: PermissionName): Promise<Set<PermissionName>> {
   const grants = permission ? await mutationPermissions(tx, ctx, permission) : await actorPermissions(tx, ctx.user.id);
-  if (checkTargetRank(grants, u.permissions)) throw RANK();
+  if (checkTargetRank(grants, u.permissions) || !(await mayActOn(tx, ctx.user.id, u.id))) throw RANK();
   return grants;
 }
 
@@ -354,6 +354,7 @@ export async function bulkUsers(ctx: Ctx, b: BulkUserBody): Promise<BulkResult> 
     if (action === "assignRole" && !role) throw new ApiError("bad_request", "This role doesn't exist. Pick a role from the list.");
     const actor = await mutationPermissions(tx, ctx, action === "delete" ? "user.delete" : "user.edit");
     const grant = role ? checkRoleGrant(actor, role) : null;
+    const superActor = !!found.get(ctx.user.id.toLowerCase())?.roles.includes(SUPERADMIN);
     const rule = async (u: UserRowDto): Promise<ErrorCode | null> => {
       if (action === "activate" || action === "deactivate") return stopCode(await statusRule(tx, ctx, u, action === "activate"));
       if (action === "delete") return stopCode(await deleteRule(tx, ctx, u));
@@ -365,7 +366,9 @@ export async function bulkUsers(ctx: Ctx, b: BulkUserBody): Promise<BulkResult> 
       ids,
       async (id) => {
         const u = found.get(id);
-        return u ? checkTargetRank(actor, u.permissions) ?? (await rule(u)) : "not_found";
+        if (!u) return "not_found";
+        if (u.roles.includes(SUPERADMIN) && !superActor) return "forbidden";
+        return checkTargetRank(actor, u.permissions) ?? (await rule(u));
       },
       async (id) => {
         const u = found.get(id)!;

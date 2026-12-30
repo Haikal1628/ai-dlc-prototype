@@ -2830,7 +2830,7 @@ export const en = {
   "admin.roles.lead": "Three roles. An Admin can do everything, a Product Owner runs their own projects, a Member asks for changes and follows the work. Project roles are given in each project's Members tab.",
   "admin.roles.matrix": "Who can do what",
   "admin.roles.note": "A Product Owner or an Admin turns \"{a}\" and \"{b}\" on or off for each Member. Both are on for a new Member.",
-  "admin.roles.superadmin": "A Superadmin opens these pages, but decides on requests only through a role in the project.",
+  "admin.roles.superadmin": "A Superadmin can do everything an Admin can, and manages the app's roles and permissions. Only a Superadmin can change a Superadmin's account.",
   "admin.people.moreLabel": "Show {n} more projects of {name}",
   "admin.people.unknownProject": "Unknown project",
   "admin.people.role": "Role",

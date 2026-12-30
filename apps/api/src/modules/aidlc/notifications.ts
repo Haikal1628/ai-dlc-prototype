@@ -2,7 +2,7 @@ import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isSuperadmin } from "@starterkit/shared/permissions";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
-import { APP_ADMIN_ROLE, appAdminIds, overdueIds, projectSpaces } from "./app-admin";
+import { adminRoleIds, APP_ADMIN_ROLE, appAdminIds, projectSpaces } from "./app-admin";
 import { decidersOf, noticeTypes, quiet, runOf, unlessQuiet } from "./notice-types";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { db, type InTx } from "../../kernel/db";
@@ -30,7 +30,7 @@ export const aidlcNotifications: NotificationDefinition[] = [{
   audience: async (tx, _ctx, event) => [...new Set([
     ...(await tx.select({ id: spaceMembers.userId }).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId))
       .where(and(eq(spaceMembers.spaceId, event.spaceId!), inArray(spaceMembers.role, TELLS), eq(users.isActive, true)))).map((x) => x.id),
-    ...(await appAdminIds(tx)),
+    ...(await adminRoleIds(tx)),
   ])],
   // Seen by whoever may read the space's AI-DLC work (every aidlc role carries aidlc.view), and the app's Admins.
   visible: (who, _subject, spaceId) => isSuperadmin(who.user.roles) || who.user.roles.includes(APP_ADMIN_ROLE) ? sql`true` : exists(db.select(one).from(spaceMembers)
@@ -55,12 +55,12 @@ const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.stri
 const GATE_WORDS = { g1: "Plan approval", needsInput: "An agent's question", verified: "Final approval" } as const;
 aidlcNotifications.push({
   type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "action_required", email: unlessQuiet, schema: overdue,
-  // Read again on delivery: only who may still decide it (a Superadmin with no project role may not).
+  // Read again on delivery: only who may still decide it and is told of it.
   eligible: async (tx, who, event) => {
     const run = await runOf(tx, event.id), p = overdue.parse(event.payload);
     return !!run && run.stage === (p.kind === "parked" ? "parked" : p.gate) && (await decidersOf(tx, event.spaceId!, run)).includes(who.user.id);
   },
-  audience: (tx) => overdueIds(tx),
+  audience: (tx) => appAdminIds(tx),
   // An app Admin may not be a member of the space: the role itself lets them read it.
   visible: (who, ...rest) => isAppAdmin(who.user.roles) ? sql`true` : aidlcNotifications[0]!.visible(who, ...rest),
   render: (event) => {

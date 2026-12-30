@@ -31,7 +31,7 @@ function Rule({ icon, title, text }: { icon: IconData; title: string; text: stri
 /**
  * People and access / Roles (F-B3, mockup people-and-access): the three roles and what each may do, read only. The cells
  * come from the rules the app applies (roles-model.ts); project roles are given in each project's Members tab. The Admin
- * column is the global role Admin: a Superadmin opens these pages but decides only through a project role (the line under it).
+ * column is the global role Admin: a Superadmin can do all of it and more (the line under it).
  */
 export function RolesScreen() {
   const t = useT();

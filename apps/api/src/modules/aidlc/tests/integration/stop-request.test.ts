@@ -67,12 +67,13 @@ describe("stop one request", () => {
     for (const who of ["dimas", "obi", "mira"] as const) expect((await stop(who, id)).status).toBe(403);
     expect((await json(await stop("dimas", id))).error.message).toBe("Dimas cannot decide whether this request stops: it is decided by the requester, a Product Owner or an Admin.");
     expect((await call("POST", `${f.base}/runs/${id}/stop`, { body: { reason: "" } })).status).toBe(401);
-    expect((await call("POST", `${f.base}/runs/${id}/stop`, { token: f.superadmin, body: { reason: "" } })).status).toBe(403);
     expect([(await record(id)).run.stage, (await entries()).length, (await decisions()).length]).toEqual(["building", 0, 0]);
     const other = await place(2);
     expect((await stop("owen", id)).status).toBe(200);
     expect((await stop("ana", other)).status).toBe(200);
-    expect((await decisions()).map((d) => d.role).sort()).toEqual(["Admin", "Owner"]);
+    const third = await place(3);
+    expect((await call("POST", `${f.base}/runs/${third}/stop`, { token: f.superadmin, body: { reason: "" } })).status).toBe(200);
+    expect((await decisions()).map((d) => d.role).sort()).toEqual(["Admin", "Admin", "Owner"]);
   });
 
   it("an agent at work is written down as cut off: no step stays open and the cost is a lower bound", async () => {
