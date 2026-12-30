@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcRunProductDto",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "prd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "guide": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "design": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "prd",
+    "guide",
+    "design"
+  ],
+  "additionalProperties": false
+}

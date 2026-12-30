@@ -62,6 +62,20 @@ Belum dicoba dengan Claude sungguhan, khusus pesanan ini: (1) A4 mengenali batas
 pada jawaban CLI, yang baru diuji dengan jawaban tiruan. Opus 5.5 sebagai bawaan (A1) dan prompt System Analyst yang baru (A6)
 sudah dipakai di dua run nyata pada 22 Des 2026 (PRD bagian 18.7).
 
+## Status pesanan 30 Desember 2026 (PRD bagian 19)
+
+Dikerjakan Haikal (dengan Claude Code). Semua diuji dengan agent tiruan saja; laporannya di PRD bagian 18.10.
+
+| Butir | Status | Tempatnya |
+| --- | --- | --- |
+| Q-1, Q-2 kebuntuan QA | Selesai | `STANDSTILL` di `packages/shared/src/aidlc/run.ts`, `apps/engine/src/root-cause.ts` |
+| Q-3 halaman dari server project | Selesai | `apps/engine/src/server-pages.ts` |
+| Q-4 tes Software Engineer di CI | Selesai | `apps/engine/src/ci.ts` |
+| Fondasi tampilan | Selesai, tanpa foto stok | `apps/engine/vendor/foundation/`, `rules/foundation.md` |
+| PRD dari kode | Selesai | `rules/product-prd-code.md`, `src/product.ts` |
+| P-1 sampai P-4 di mesin | Selesai | `src/product.ts`, `src/product-step.ts`; migrasi `0063_aidlc_product_plan` |
+| P-1 sampai P-4 di website | Dibangun di sisi web atas persetujuan Alvien, mohon ditinjau | `apps/web/src/features/aidlc/project-product.tsx`, `components/product-plan.tsx` |
+
 ## Yang sudah dan belum dicoba dengan Claude sungguhan
 
 Alur G1 sampai G3 lewat terminal sudah dijalankan dua kali dengan Claude pada 22 Des 2026, keduanya sampai Live (PRD bagian

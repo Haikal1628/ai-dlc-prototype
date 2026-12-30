@@ -2,7 +2,7 @@
 
 Keputusan owner, 30 Desember 2026: alurnya mengikuti [`rancangan-agent-produk.md`](rancangan-agent-produk.md) (PRD 1.40 bagian 19.2,
 P-1 sampai P-4; laporannya di bagian 18.9), dengan tiga hal yang tetap milik owner: skill tiap agent, bentuk PRD dari Mega-SDD, dan 5 putaran perbaikan tampilan.
-Ini alat untuk uji coba (langkah 1 rancangan itu). Hanya jalan dari terminal, jadi alur request sehari-hari tidak berubah.
+Sejak PRD 1.42 alur ini terpasang di mesin dan website, dengan sakelar per project. Selama sakelarnya mati, alur request sehari-hari tidak berubah.
 
 Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** sebuah aplikasi baru punya request, repo, atau kode.
 
@@ -64,15 +64,22 @@ Tiga hal ini keputusan owner:
 | Bentuk PRD | Fitur Must sampai Won't, yang diputuskan sendiri ditandai "Asumsi" | Bentuk Mega-SDD: tiap klaim menunjuk sumbernya, yang tidak diketahui menjadi pertanyaan. Prioritas ada di tiap request; yang tidak dibuat ada di bagian F |
 | Panduan Designer | Satu panduan singkat | Skill yang dipilih owner |
 
+## Di website
+
+Sakelar "Rancang produk dulu" ada di Pengaturan tiap project, bawaannya mati. Kalau menyala, halaman project menawarkan "Tulis ide" (project kosong)
+atau "Susun PRD dari kode" (project yang sudah berisi). Hasilnya disetujui sekali, masuk `main`, lalu daftar request-nya tampil di halaman project
+untuk dikirim satu per satu. Rinciannya di PRD bagian 18.10. Alat terminal (`apps/engine/src/real-product.ts`) tetap ada.
+
+Yang disetujui adalah isi yang persis dilihat orang: `product.json` mencatat sidik (sha256) tiap dokumen, dan mesin mencocokkannya dengan git
+sebelum apa pun masuk `main`.
+
 ## Belum ada
 
 - Percobaan alur ini dengan Claude sungguhan. Percobaan 30 Desember 2026 (booking servis bengkel motor, $20,59, 45 menit) memakai alur lama:
   6 layar, tanpa nilai QA. Pencarian dengan `WebSearch` saja dan pembacaan gambar referensi belum pernah dicoba sungguhan.
 - Pemotret sudah dicoba ke situs nyata: kurang dari separuh bisa dipotret. Sisanya menolak browser otomatis (misalnya Airbnb, Tokopedia, dan
   JobStreet) dan dilewati, jadi referensi kurang dari tiga bisa saja terjadi.
-- Pemasangan ke mesin (langkah 2 sampai 7 di rancangan): menunggu uji coba dinilai Alvien. Termasuk persetujuan, menyalin dokumen ke project,
-  halaman web, dan sakelar per project. Sekarang semuanya lewat terminal (`apps/engine/src/real-product.ts`).
-- Fondasi (huruf, ikon, komponen, dan foto berlisensi) dan PRD dari project yang sudah punya kode.
+- Foto stok berlisensi. Huruf, ikon, dan komponennya sudah ada di `apps/engine/vendor/foundation/`.
 
 Kode: `packages/shared/src/aidlc/product.ts` (aturan), `apps/engine/tools/reference-shots.ts` (pemotret), `apps/engine/src/product.ts` (urutan kerja), `apps/engine/src/product-prompts.ts`
 (instruksi agent), `apps/engine/rules/product-prd.md` (format PRD), `apps/engine/vendor/mega-sdd/` (sumber format).

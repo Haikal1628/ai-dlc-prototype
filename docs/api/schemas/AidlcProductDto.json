@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcProductDto",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "idea",
+            "code"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "why": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "off",
+            "going",
+            "made",
+            "started"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "agentsOff": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "number": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "from": {
+              "type": "string",
+              "enum": [
+                "idea",
+                "code"
+              ]
+            },
+            "approved": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "runId",
+            "number",
+            "from",
+            "approved"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requests": {
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "Must",
+              "Should",
+              "Could"
+            ]
+          },
+          "wave": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "sent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "runId",
+                  "number",
+                  "done"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitsFor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "text",
+          "priority",
+          "wave",
+          "sent",
+          "waitsFor"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "on",
+    "from",
+    "why",
+    "agentsOff",
+    "plan",
+    "requests"
+  ],
+  "additionalProperties": false
+}

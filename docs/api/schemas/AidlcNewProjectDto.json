@@ -354,6 +354,9 @@
           ],
           "additionalProperties": false
         },
+        "productPlan": {
+          "type": "boolean"
+        },
         "archived": {
           "type": "boolean"
         },
