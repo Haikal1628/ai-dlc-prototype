@@ -4,8 +4,9 @@ export type PictureTheme = "light" | "dark";
 export type PictureDevice = "desktop" | "phone";
 /** The name a drawn screen's picture has in the project ("stock-desktop-light.png"). */
 export const pictureName = (screen: string, device: PictureDevice, theme: PictureTheme) => `${screen}-${device}-${theme}.png`;
+/** Without its ".png": the app's way to the API (`v1Path`) lets no dot through, and the API takes the bare name. */
 export const productPictureUrl = (space: string, run: string, name: string) =>
-  `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(run)}/product/pictures/${encodeURIComponent(name)}`;
+  `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(run)}/product/pictures/${encodeURIComponent(name.replace(/\.png$/, ""))}`;
 /** The requests by the wave they may be built in, the first wave first. */
 export function waves<R extends { wave: number }>(requests: readonly R[]): { wave: number; requests: R[] }[] {
   return [...new Set(requests.map((r) => r.wave))].sort((a, b) => a - b).map((wave) => ({ wave, requests: requests.filter((r) => r.wave === wave) }));
