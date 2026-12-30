@@ -780,6 +780,7 @@ export const en = {
   "office.turn": "Waiting on their decision",
   "office.skip": "Skip",
   "office.intro.skip": "Skip intro",
+  "office.intro.again": "Replay intro",
   "office.replay": "Replay arrival",
   "office.openDecision": "Open decision",
   "office.film.start": "Replay the request",

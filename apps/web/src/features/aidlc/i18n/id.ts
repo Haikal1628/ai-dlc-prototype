@@ -1617,6 +1617,7 @@ export const id: Record<keyof typeof en, string> = {
   "office.turn": "Menunggu keputusannya",
   "office.skip": "Lewati",
   "office.intro.skip": "Lewati intro",
+  "office.intro.again": "Putar ulang intro",
   "office.replay": "Putar ulang kedatangan",
   "office.openDecision": "Buka keputusan",
   "office.film.start": "Putar ulang request",

@@ -247,6 +247,9 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const pick = useRef(choose), drags = useRef(!full);
   useEffect(() => { pick.current = choose; drags.current = !full; });
 
+  /** "Replay intro": the office opens anew, from its clouds to the drone's landing, whether the intro was due or not. */
+  const [opened, setOpened] = useState(0), again = useRef(false);
+  const replayIntro = () => { again.current = true; setCard(null); setView("auto"); setOpened((n) => n + 1); root?.parentElement?.focus(); };
   const firstQuality = useRef(quality);
   useEffect(() => { firstQuality.current = quality; office.current?.quality(quality); }, [quality]);
   useEffect(() => {
@@ -260,7 +263,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       at(1);
       await painted();
       if (!on || !host.current) return;
-      const intro = introDue(session);
+      const intro = again.current || introDue(session);
       const made = await m.createOffice(host.current, {
         dark, quality: firstQuality.current, intro, closed: () => !on,
         onHover: setHover,
@@ -290,12 +293,13 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
     build().catch(() => { if (on) setLoaded("failed"); });
     // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
     return () => { on = false; clearTimeout(late); office.current?.dispose(); office.current = null; setLoaded("loading"); setLoad(START); setCamera(null); setHanding(null); setAway({}); };
-  }, [flat, gl, dark]);
+  }, [flat, gl, dark, opened]);
   const parted = () => {
     setLoad((l) => ({ ...l, gone: true }));
     if (camera !== "intro") return;
     office.current?.fly();
     introSeen(session);
+    again.current = false;
   };
   // "Skip intro" goes away with the intro: whoever was on it stays in the office, so Esc still reaches it.
   useEffect(() => {
@@ -393,6 +397,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             {items && <Divider />}
           </>}
           {live && <Button type="button" variant="ghost" size="icon" onClick={() => look(view === "auto" ? "wide" : "auto")} data-slot="office-camera" aria-label={cameraWord} title={cameraWord}><Icon icon={view === "auto" ? WholeOfficeIcon : FollowWorkIcon} /></Button>}
+          {live && load.gone && camera !== "intro" && !replay && <Button type="button" variant="ghost" size="icon" onClick={replayIntro} data-slot="office-intro-again" aria-label={t("office.intro.again")} title={t("office.intro.again")}><Icon icon={RefreshIcon} /></Button>}
           {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
             <DropdownMenu open={menu === "more"} onOpenChange={(on) => { if (on) setListing(false); setMenu(on ? "more" : null); }}>
