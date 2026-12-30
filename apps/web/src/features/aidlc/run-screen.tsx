@@ -105,9 +105,10 @@ export function AidlcRunScreen({ id }: { id: string }) {
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
 /** Loaded only for a merge that did not reach its source: most runs never show it. */
 const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
-/** Only a released run has it: its panel keeps its place while it loads. */
+/** Where the final approval is asked for and after it: the code before and after, and what a security request fixes. */
 const CodeCompare = dynamic(() => import("./components/code-compare"), { ssr: false, loading: () => <LazyShape h={420} /> });
 const FixedFindings = dynamic(() => import("./components/fixed-findings"), { ssr: false });
+/** Only a released run has it: its panel keeps its place while it loads. */
 const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
 /** Only a rolled back run has these two: why it went back, and its fix request. */
 const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });

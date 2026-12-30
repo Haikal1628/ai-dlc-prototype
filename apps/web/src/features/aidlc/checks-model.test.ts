@@ -66,7 +66,7 @@ it("the report says which marked lines are real, and the file with one opens fir
   expect(firstOf(files)).toBe("src/b.ts");
 });
 it("a server that sends no code still names the file", () => {
-  expect(sourcesOf([ev(1, "review", { kind: "reading", file: "src/a.ts" })], null).files[0]).toMatchObject({ parts: [], hidden: false, read: true, span: null });
+  expect(sourcesOf([ev(1, "review", { kind: "reading", file: "src/a.ts", from: null, to: null, code: null })], null).files[0]).toMatchObject({ parts: [], hidden: false, read: true, span: null });
 });
 
 it("one field takes a project by its name, a GitHub address or a full folder, and nothing else", () => {

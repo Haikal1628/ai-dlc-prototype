@@ -8,7 +8,7 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon } from "@starterkit/ui/ui/icons";
-import { beganOf, nowOf, passed, resultOf, startedOf, stepsOf, timeOf, tookOf, whoOf, type CheckEvent, type Shown } from "../checks-model";
+import { beganOf, nowOf, passed, resultOf, stepsOf, timeOf, tookOf, whoOf, type CheckEvent, type Shown } from "../checks-model";
 import { useT } from "../i18n/lang";
 import { useNow } from "../store";
 import { CHECK_ICON, CheckFace } from "./check-face";
@@ -27,7 +27,7 @@ export interface CheckLogRead { events: readonly CheckEvent[]; read: boolean; fa
 
 /** How long the step at work has been at it; null until the log or the check says when it began. */
 function useSince(c: SecurityCheckDto, events: readonly CheckEvent[], step: CheckStep | null): number | null {
-  const now = useNow(), from = step && beganOf(events, startedOf(c), step);
+  const now = useNow(), from = step && beganOf(events, c.startedAt, step);
   return from === null ? null : Math.max(0, now - from);
 }
 
@@ -56,7 +56,7 @@ function Steps({ c, log, onSee }: { c: SecurityCheckDto; log: CheckLogRead; onSe
     <ol aria-label={t("checks.flow.steps")} className="m-0 list-none divide-y divide-line p-0">
       {CHECK_STEPS.map((k, i) => {
         const s = st[k], prev = i ? st[CHECK_STEPS[i - 1]!] : null, next = CHECK_STEPS[i + 1] && st[CHECK_STEPS[i + 1]!], run = s === "running", idle = s === "waiting" || s === "off";
-        const took = passed(s) && s !== "off" ? tookOf(c, log.events, startedOf(c), k) : null, icon = <Icon icon={CHECK_ICON[k]} size={18} strokeWidth={1.8} />;
+        const took = passed(s) && s !== "off" ? tookOf(c, log.events, c.startedAt, k) : null, icon = <Icon icon={CHECK_ICON[k]} size={18} strokeWidth={1.8} />;
         return (
           <li key={k} className={cn("relative grid h-14 grid-cols-[2.25rem_minmax(0,1fr)_13.75rem_1.75rem_4rem] items-center gap-4 px-3", run && "rounded-lg border-transparent bg-tray")}>
             {prev && <span aria-hidden="true" className={cn("absolute top-0 left-7.5 h-1/2 w-0.5 -translate-x-1/2", passed(prev) && s !== "waiting" ? "bg-healthy-mark" : "bg-line")} />}

@@ -16,7 +16,7 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { type HeaderAction, PageHeader } from "@/components/shell/page-header";
 import { api, isNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcCheck } from "@/lib/shared/queries";
-import { going, markedOf, passed, startedOf, stepsOf, timeOf, whereOf, type CheckEvent } from "./checks-model";
+import { going, markedOf, passed, stepsOf, timeOf, whereOf, type CheckEvent } from "./checks-model";
 import { CheckFlow } from "./components/check-flow";
 import { CheckResult } from "./components/check-result";
 import { Kpi, KpiBox, Ring } from "./components/run-kpis";
@@ -87,7 +87,7 @@ function Shown({ c, log, stale }: { c: SecurityCheckDto; log: ReturnType<typeof 
 
 const whole = (v: number) => String(Math.round(v));
 function Kpis({ c, events }: { c: SecurityCheckDto; events: readonly CheckEvent[] }) {
-  const t = useT(), now = useNow(), st = stepsOf(c), on = CHECK_STEPS.filter((s) => st[s] !== "off"), n = on.filter((s) => passed(st[s])).length, from = startedOf(c);
+  const t = useT(), now = useNow(), st = stepsOf(c), on = CHECK_STEPS.filter((s) => st[s] !== "off"), n = on.filter((s) => passed(st[s])).length, from = c.startedAt;
   const ms = from ? Math.max(0, (c.finishedAt ? Date.parse(c.finishedAt) : now) - Date.parse(from)) : 0, r = c.report, found = r ? r.findings.length : markedOf(events);
   const lost = r?.unchecked.filter((u) => u.why !== "notChosen").length ?? 0;
   return (

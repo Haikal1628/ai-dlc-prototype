@@ -111,8 +111,9 @@ export function CheckLog({ events, live, tail, empty }: { events: readonly Check
   const rows = events.map((e) => ({ seq: e.seq, ...logWords(t, e.what) })), total = rows.reduce((n, r) => n + r.head.length + r.rest.length, 0);
   const shown = useTyped(total, { whole: true, within: TYPING.live });
   const { ref, onScroll } = useStick<HTMLDivElement>(shown, live);
-  let from = 0;
-  const typed = rows.flatMap((r) => { const n = shown - from; from += r.head.length + r.rest.length; return n > 0 ? [{ ...r, n, last: live && shown < total ? shown <= from : live && r === rows.at(-1) }] : []; });
+  // Where each line ends in what is typed so far.
+  const ends = rows.reduce<number[]>((l, r) => [...l, (l.at(-1) ?? 0) + r.head.length + r.rest.length], []);
+  const typed = rows.flatMap((r, i) => { const from = ends[i - 1] ?? 0; return shown > from ? [{ ...r, n: shown - from, last: live && shown < total ? shown <= ends[i]! : live && i === rows.length - 1 }] : []; });
   if (!typed.length) return <p className="m-0 p-5 font-sans text-body-sm text-code-mute">{empty}</p>;
   return (
     <div ref={ref} onScroll={onScroll} className={cn("scroll-quiet min-h-0 overflow-auto font-mono text-body-sm text-code-ink", tail && "flex flex-col justify-end overflow-hidden py-2")}>

@@ -9,15 +9,7 @@ import { stepTime } from "./components/run-kpis";
 
 /** The Security menu's reading of a check (PRD 19.9). Pure: every word comes from the catalog, nothing is made up here. */
 
-/** A piece of the checked code, its secrets already blanked by the engine. Null: it may not be shown. */
-export type CheckCode = { from: number; lines: readonly string[] } | null;
-/** What a scanner marked and what the agent opens carry their piece of the code (K-12); a server without it says the file only. */
-export type CheckWhat = Exclude<CheckActivity, { kind: "reading" | "flagged" }>
-  | { kind: "flagged"; step: CheckStep; tool: string; rule: string | null; file: string; line: number | null; code: CheckCode }
-  | { kind: "reading"; file: string; from?: number | null; to?: number | null; code?: CheckCode };
-export type CheckEvent = Omit<SecurityActivityDto, "what"> & { what: CheckWhat };
-/** When it began to work; a check that waited its turn began later than it was asked for. */
-export const startedOf = (c: Pick<SecurityCheckRowDto, "createdAt"> & { startedAt?: string | null }): string | null => (c.startedAt === undefined ? c.createdAt : c.startedAt);
+export type CheckEvent = SecurityActivityDto;
 export type Tone = "done" | "warn" | "bad" | "busy" | "off";
 export const TONE_DOT: Record<Tone, string> = { done: "bg-healthy-mark", warn: "bg-degraded-mark", bad: "bg-down-mark", busy: "bg-progress-mark", off: "bg-fg-3" };
 
@@ -81,7 +73,7 @@ export const markedOf = (events: readonly CheckEvent[]) => events.reduce((n, e) 
 
 export type LogInk = "cyan" | "mint" | "gold" | "red" | "pink";
 /** One line of the terminal: its first word, the rest, and the first word's colour. */
-export function logWords(t: T, w: CheckWhat): { head: string; rest: string; ink: LogInk } {
+export function logWords(t: T, w: CheckActivity): { head: string; rest: string; ink: LogInk } {
   switch (w.kind) {
     case "copied": return { head: t("checks.log.copied"), rest: t("checks.log.copiedText", { n: w.files, branch: w.branch, commit: w.commit.slice(0, 7) }), ink: "mint" };
     case "scanned": return { head: w.version ? `${w.tool} ${w.version}` : w.tool, rest: w.count ? t("checks.log.scanned", { n: w.count }) : t("checks.log.scannedNone"), ink: "gold" };
