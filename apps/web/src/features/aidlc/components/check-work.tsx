@@ -6,6 +6,7 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { CommandsIcon } from "@starterkit/ui/ui/icons";
 import { filesCopied, firstOf, nowOf, resultOf, sourcesOf, stepsOf, whoOf, type CheckEvent, type Source } from "../checks-model";
+import { useGiveBack } from "../use-give-back";
 import { useT } from "../i18n/lang";
 import { CheckLog, CheckNoSource, CheckScanning, CheckSource, PanelHead } from "./check-source";
 import { CHECK_MARK, CheckFace } from "./check-face";
@@ -40,6 +41,7 @@ export function CheckEye({ eye, events, pinned, small }: { eye: ReturnType<typeo
 
 /** Its work as a full-screen sheet (PRD 19.9): the steps and the files on the left, the opened code over the terminal on the right. */
 export default function CheckWork({ check: c, events, read, failed, onRetry, step, onStep, onClose }: {
+  const giveBack = useGiveBack();
   check: SecurityCheckDto; events: readonly CheckEvent[]; read: boolean; failed: boolean; onRetry: () => void;
   /** The one step chosen; null follows the work. */
   step: CheckStep | null; onStep: (s: CheckStep | null) => void; onClose: () => void;
@@ -50,7 +52,7 @@ export default function CheckWork({ check: c, events, read, failed, onRetry, ste
   const open = pinned?.file ?? eye.file?.file;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")} className="inset-4 h-auto w-auto max-w-none translate-x-0 translate-y-0 bg-sheet px-5 pt-3.5 pb-4 md:max-h-none md:grid-rows-[auto_minmax(0,1fr)]">
+      <DialogContent closeLabel={t("dialog.close")} onCloseAutoFocus={giveBack} className="inset-4 h-auto w-auto max-w-none translate-x-0 translate-y-0 bg-sheet px-5 pt-3.5 pb-4 md:max-h-none md:grid-rows-[auto_minmax(0,1fr)]">
         <header className="flex min-h-12 items-center gap-3 pr-10">
           <CheckFace step={k} live={st[k] === "running"} />
           <div className="grid min-w-0"><DialogDescription className="m-0 text-body-sm text-fg-2">{whoOf(t, k)}</DialogDescription><DialogTitle className="truncate text-title-sm">{t(`checks.step.${k}`)}{res && `: ${res}`}</DialogTitle></div>
