@@ -21,7 +21,7 @@ describe("backList", () => {
     for (const p of ["/aidlc", "/aidlc/requests", "/aidlc/decisions", "/aidlc/projects", "/aidlc/help", "/aidlc/requests/new"]) expect(backList(p, "decisions"), p).toBeNull();
   });
   it("each list's address is fixed (never taken from the query)", () => {
-    expect(BACK_PATH).toEqual({ requests: "/aidlc/requests", plans: "/aidlc/plans", decisions: "/aidlc/decisions", projects: "/aidlc/projects", home: "/aidlc" });
+    expect(BACK_PATH).toEqual({ requests: "/aidlc/requests", plans: "/aidlc/plans", security: "/aidlc/security", decisions: "/aidlc/decisions", projects: "/aidlc/projects", home: "/aidlc" });
   });
 });
 

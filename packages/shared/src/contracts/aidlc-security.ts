@@ -40,7 +40,7 @@ export const SecurityReportDto = z.object({
 }) satisfies z.ZodType<SecurityReport>;
 export type SecurityReportDto = z.infer<typeof SecurityReportDto>;
 
-/** What was checked. `project`: in New Order. The others have no project: `location` is the address or the folder. */
+/** What was checked. `project`: one of the app's. The others have no project: `location` is the address or the folder. */
 export const SecurityTargetDto = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("project"), projectId: z.uuid(), spaceId: z.uuid() }),
   z.object({ kind: z.literal("github"), location: z.string() }),
