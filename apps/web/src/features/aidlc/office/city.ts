@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { TOWER } from "../office-layout";
 import type { Kit } from "./outside";
+import { buildRoad } from "./road";
+import { ROAD, onRoad } from "./road-plan";
+
+export { ROAD };
 
 /**
  * The neighbourhood of the tower on Jl. Kapten Tendean (PRD §12.12.7a), laid out from photos of 2024 and 2025 and distances
@@ -17,8 +21,7 @@ export const NEIGHBOURS = {
   datacomm: { at: [3, 21, 30, 45], h: 38 }, orange: { at: [0, 20, 53, 75], h: 41 },
   ayala: { at: [83, 105, -23, 8], h: 118 }, gayanti: { at: [98, 134, -80, -50], h: 118 }, gayantiOffice: { at: [118, 160, -34, -2], h: 84 }, mercure: { at: [86, 122, 40, 76], h: 108 },
 } as const satisfies Record<string, { at: Rect; h: number }>;
-/** The road's strip, and the ground no house stands on. */
-export const ROAD = { x0: 36, x1: 54 };
+/** The ground no house stands on. */
 const OPEN: Rect[] = [
   [-80, 34, -68, 30], [-62, 34, 28, 118], [ROAD.x0 - 6, 66, -900, 900], [-14, 36, 78, 205], [2, 36, -286, -165], [-98, -74, -56, 2],
   [-114, -60, -92, -58], [-126, -108, 36, 56], [66, 215, -90, 100],
@@ -30,13 +33,7 @@ const LOWBLOCKS: [Rect, number][] = [
   [[70, 170, -150, -92], 9], [[180, 260, -160, -100], 8], [[70, 150, -230, -170], 8], [[150, 200, -80, -40], 7],
 ];
 const inside = (x: number, z: number, [x0, x1, z0, z1]: Rect, m = 0) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m;
-const taken = (x: number, z: number, m: number) => OPEN.some((r) => inside(x, z, r, m)) || LOWBLOCKS.some(([r]) => inside(x, z, r, m)) || nearGatsu(x, z);
-/** Gatot Subroto, the wide road that crosses behind the high-rises, as a line on the ground. */
-const GATSU = [[620, -540], [290, -60], [168, 117], [85, 248], [26, 413], [-30, 640]] as const;
-const nearGatsu = (x: number, z: number) => GATSU.slice(1).some(([bx, bz], i) => {
-  const [ax, az] = GATSU[i]!, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
-  return Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < 32;
-});
+const taken = (x: number, z: number, m: number) => OPEN.some((r) => inside(x, z, r, m)) || LOWBLOCKS.some(([r]) => inside(x, z, r, m)) || onRoad(x, z);
 
 export interface House { x: number; z: number; w: number; d: number; h: number; zinc: boolean }
 /**
@@ -121,58 +118,14 @@ export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">, far = false): (t
   // The ground: earth, the lanes' grey, the paved compound, two fields.
   const ground = mesh(new THREE.PlaneGeometry(8000, 8000), dark ? new THREE.MeshBasicMaterial({ color: 0x17181e }) : mat(0xd6cfbf, 0), 0, STREET - 0.05, 0);
   ground.rotation.x = -Math.PI / 2;
-  const paving = mat(0xd9d8d3, 0x24262d), grass = mat(0x9dae6c, 0x1c2a1c), asphalt = mat(0x6d7077, 0x1d1f25), walk = mat(0xc9c5bc, 0x2a2c33);
+  const paving = mat(0xd9d8d3, 0x24262d), grass = mat(0x9dae6c, 0x1c2a1c);
   block([-80, 33, -68, 30], 0.08, paving); block([-60, 33, 30, 80], 0.06, paving);
   block([-12, 34, 80, 203], 0.08, grass); block([4, 34, -284, -167], 0.08, grass);
-  const dash = mat(0xf1efe8, 0x6a6d76), kerbs = mat(0xffffff, 0x777a83);
-
-  // Jl. Kapten Tendean: two carriageways with a median, pavements, lane dashes, the black and white kerb, a zebra crossing.
-  block([ROAD.x0, ROAD.x1, -900, 900], 0.1, asphalt);
-  block([ROAD.x0 - 4, ROAD.x0, -900, 900], 0.22, walk); block([ROAD.x1, ROAD.x1 + 3, -900, 900], 0.22, walk);
-  many(new THREE.BoxGeometry(0.16, 0.04, 3), dash, 120, (o, i) => o.position.set(i % 2 ? 39.2 : 51.6, STREET + 0.12, -360 + Math.floor(i / 2) * 12));
-  many(new THREE.BoxGeometry(0.35, 0.3, 1.2), kerbs, 320, (o, i, c) => { o.position.set(i % 2 ? 42.6 : 48.6, STREET + 0.2, -96 + Math.floor(i / 2) * 1.25); if (Math.floor(i / 2) % 2) c.setHex(0x23252b); });
-  many(new THREE.BoxGeometry(0.6, 0.04, 4), dash, 6, (o, i) => o.position.set(36.9 + i * 1.05, STREET + 0.12, 38));
+  const drive = buildRoad(city, dark);
   // The lanes between the houses, under everything paved.
   const lane = mat(0xb5b2aa, 0x202228);
   for (let i = -36; i <= 0; i += 6) mesh(new THREE.BoxGeometry(5, 0.06, 640), lane, i * 8.6, STREET - 0.01, 0);
   for (let j = -35; j <= 35; j += 5) mesh(new THREE.BoxGeometry(344, 0.06, 5), lane, -140, STREET - 0.015, j * 8.8);
-  // Gatot Subroto behind the high-rises, with its planted median.
-  GATSU.slice(1).forEach(([bx, bz], i) => {
-    const [ax, az] = GATSU[i]!, len = Math.hypot(bx - ax, bz - az) + 12;
-    for (const [w, y, m] of [[44, 0.09, asphalt], [5, 0.3, grass]] as const) mesh(new THREE.BoxGeometry(w, 0.1, len), m, (ax + bx) / 2, STREET + y, (az + bz) / 2).rotation.y = Math.atan2(bx - ax, bz - az);
-  });
-
-  // Decks: the busway's two lanes coming down west of the tower, and the cars' concrete flyover rising east of the station.
-  const concrete = mat(0xb9b8b2, 0x363942), rail = mat(0x8d8f92, 0x4a4d57), piers: [number, number, number][] = [];
-  type P3 = readonly [x: number, h: number, z: number];
-  const deck = (path: readonly P3[], w: number) => path.slice(1).forEach((b, i) => {
-    const a = path[i]!, from = new THREE.Vector3(a[0], STREET + a[1], a[2]), to = new THREE.Vector3(b[0], STREET + b[1], b[2]), len = from.distanceTo(to), g = new THREE.Group();
-    g.position.copy(from).add(to).multiplyScalar(0.5);
-    g.lookAt(to);
-    city.add(g);
-    mesh(new THREE.BoxGeometry(w, 0.9, len + 0.6), concrete, 0, -0.35, 0, g);
-    mesh(new THREE.BoxGeometry(w - 1, 0.06, len + 0.6), asphalt, 0, 0.13, 0, g);
-    for (const sd of [-1, 1]) { mesh(new THREE.BoxGeometry(0.3, 0.8, len + 0.6), concrete, sd * (w / 2 - 0.15), 0.45, 0, g); mesh(new THREE.BoxGeometry(0.1, 0.1, len + 0.6), rail, sd * (w / 2 - 0.15), 1.15, 0, g); }
-    for (let d = 14; d < len; d += 28) { const t = d / len, h = a[1] + (b[1] - a[1]) * t; if (h > 3) piers.push([a[0] + (b[0] - a[0]) * t, h, a[2] + (b[2] - a[2]) * t]); }
-  });
-  const westbound: P3[] = [[44.5, 0, 12], [44.5, 10.4, -205], [46, 12, -239], [57, 14, -288]], eastbound: P3[] = [[57.5, 0, -30], [59.5, 14, -288]];
-  deck(westbound, 5); deck(eastbound, 5); deck([[58.5, 14, -288], [62, 14, -900]], 10);
-  deck([[50.5, 0, 61], [51, 2, 97], [54, 4.6, 125], [63.5, 7, 161], [69.5, 7.6, 195], [69.5, 7.6, 241], [61.5, 7.2, 281], [37, 6, 337], [18, 5, 400]], 9);
-  many(new THREE.BoxGeometry(2, 1, 1.6), concrete, piers.length, (o, i) => { const [x, h, z] = piers[i]!; o.position.set(x, STREET + h / 2 - 0.4, z); o.scale.y = h - 0.8; });
-
-  // Tegal Mampang station, on the ground between the carriageways: a dark frame, silver panels, the orange roof edge.
-  {
-    const frame = mat(0x23262d, 0x15171c), panel = mat(0xd3d8dc, 0x4a505a, { roughness: 0.5 }), orange = mat(0xd9693f, 0x8f452a), glass = mat(0x5d7078, 0x2a3440, dark ? { emissive: 0xffd08a, emissiveIntensity: 0.35 } : {});
-    block([43.4, 48, 47, 101], 0.9, frame);
-    block([43.8, 47.6, 47.4, 100.6], 1.7, glass, 0.9); block([43.7, 47.7, 47.2, 100.8], 2, panel, 2.6);
-    many(new THREE.BoxGeometry(4.3, 3.8, 0.16), frame, 14, (o, i) => o.position.set(45.7, STREET + 2.8, 47.4 + i * 4.09));
-    block([42.6, 48.8, 46, 102], 0.3, orange, 4.7).rotation.z = 0.05; block([42.9, 48.5, 46.4, 101.6], 0.12, panel, 5.05).rotation.z = 0.05;
-    const board = sign(5, 1.1, 512, (g, w, h) => {
-      g.fillStyle = "#1d1f26"; g.fillRect(0, 0, w, h); g.fillStyle = "#7b5cd6"; g.beginPath(); g.arc(56, h / 2, 34, 0, Math.PI * 2); g.fill();
-      g.fillStyle = "#fff"; g.textAlign = "center"; g.font = `700 32px ${font}`; g.fillText("13", 56, h / 2 + 2); g.textAlign = "left"; g.font = `700 52px ${font}`; g.fillText("Tegal Mampang", 108, h / 2 + 2);
-    });
-    board.position.set(45.7, STREET + 3.9, 46.9); board.rotation.y = Math.PI;
-  }
 
   // The Trans building south of the tower, facing the road: a white grid with green glass, a round glass bay and a porch in the
   // middle, the top floor set back under a wide roof on columns, the letters, the mast before a lattice drum; its lower wing
@@ -279,7 +232,7 @@ export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">, far = false): (t
 
   // Trees: the broad dark ones along the road, palms on the forecourt, others between the houses.
   const TREES: [number, number, number][] = [], PALMS: [number, number][] = [[24, -14], [28, -20], [28, 14], [27, 22], [14, -24], [2, -24], [-10, -24]];
-  for (let z = -300; z <= 320; z += 13) if (z < -14 || z > 14) { if (z < 44 || z > 104) TREES.push([33.5, z + rnd() * 4, 1 + rnd() * 0.5]); TREES.push([58 + rnd() * 3, z + (z < -20 ? 400 : 0), 0.9 + rnd() * 0.4]); }
+  for (let z = -300; z <= 320; z += 13) if (z < -14 || z > 14) { if (z < 44 || z > 104) TREES.push([33.5, z + rnd() * 4, 1 + rnd() * 0.5]); const x = 58 + rnd() * 3, k = 0.9 + rnd() * 0.4, at = z + (z < -20 ? 400 : 0); if (!onRoad(x, at, 1)) TREES.push([x, at, k]); }
   PALMS.push([-13, -26], [-13, -31], [-10, -62], [0, -62], [10, -62], [20, -62]);
   for (let i = 0; i < 260; i++) { const x = (rnd() - 0.55) * 560, z = (rnd() - 0.5) * 580; if (!taken(x, z, 3)) TREES.push([Math.round(x / 51.6) * 51.6, z, 0.7 + rnd() * 0.5]); }
   for (let i = 0; i < 26; i++) TREES.push([i % 2 ? 6 + rnd() * 24 : 2 + rnd() * 30, i % 2 ? 84 + rnd() * 116 : -280 + rnd() * 108, 0.7 + rnd() * 0.4]);
@@ -292,11 +245,6 @@ export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">, far = false): (t
   });
   many(new THREE.CylinderGeometry(0.22, 0.34, 9, 6), trunk, PALMS.length, (o, i) => o.position.set(PALMS[i]![0], STREET + 4.5, PALMS[i]![1]));
   many(new THREE.ConeGeometry(0.55, 4.2, 4).rotateX(Math.PI / 2).translate(0, 0, 2), leaf, PALMS.length * 8, (o, i) => { const [x, z] = PALMS[i >> 3]!; o.position.set(x, STREET + 9.1, z); o.rotation.set(0.32, ((i % 8) / 8) * Math.PI * 2, 0, "YXZ"); o.scale.y = 0.25; });
-  // Street lamps: white poles with an arm, lit at night.
-  const pole = mat(0xe9ebec, 0x70747e), lamp = new THREE.MeshStandardMaterial({ color: 0xf4efe0, emissive: 0xffd9a0, emissiveIntensity: dark ? 2.4 : 0 });
-  many(new THREE.CylinderGeometry(0.1, 0.16, 10, 6), pole, 22, (o, i) => o.position.set(35, STREET + 5, -300 + i * 28));
-  many(new THREE.BoxGeometry(3, 0.12, 0.12), pole, 22, (o, i) => { o.position.set(36.4, STREET + 10.1, -300 + i * 28); o.rotation.z = 0.12; });
-  many(new THREE.BoxGeometry(1, 0.14, 0.36), lamp, 22, (o, i) => o.position.set(37.7, STREET + 10.2, -300 + i * 28));
 
   // The skyline: Kuningan to the north and north-east, almost nothing to the south.
   for (let i = 0; i < 44; i++) {
@@ -305,43 +253,5 @@ export function buildCity({ s, dark }: Pick<Kit, "s" | "dark">, far = false): (t
     if (i < 12) building([Math.cos(a) * r - w / 2, Math.cos(a) * r + w / 2, Math.sin(a) * r - w / 2, Math.sin(a) * r + w / 2], h, m, roofGrey, Math.round(h / 4));
     else block([Math.cos(a) * r - w / 2, Math.cos(a) * r + w / 2, Math.sin(a) * r - w / 2, Math.sin(a) * r + w / 2], h, mat(0xc3d0d8, 0x1b1e26));
   }
-
-  // Traffic: cars and motorbikes keep left on both carriageways, buses use the busway down to the station.
-  const LANES = [[38, 1], [40.8, 1], [50.2, -1], [53, -1]] as const, PAINT = [0xf4f5f7, 0x2a2c34, 0xb4b8bc, 0xd8343a, 0x2e6f9f, 0xe8e2d4], CARS = 64, BIKES = 48, SPAN = 720;
-  const car = many(new THREE.BoxGeometry(1.8, 0.8, 4.2), plain, CARS, (_o, i, c) => c.setHex(PAINT[(i * 5) % 6]!)), cabin = many(new THREE.BoxGeometry(1.6, 0.7, 2.3), mat(0x2a3440, 0x14171d), CARS, () => {});
-  const bike = many(new THREE.BoxGeometry(0.5, 0.9, 1.7), plain, BIKES, (_o, i, c) => c.setHex([0x2a2c34, 0xb03a34, 0x2f5f9f][i % 3]!)), rider = many(new THREE.BoxGeometry(0.55, 0.9, 0.5), plain, BIKES, (_o, i, c) => c.setHex([0x3fae4a, 0x3a4a66, 0x54585f, 0x3fae4a][i % 4]!));
-  for (const m of [car, cabin, bike, rider]) m.frustumCulled = false;
-  const wrap = (z: number) => ((((z + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2, o = new THREE.Object3D();
-  const place = (m: THREE.InstancedMesh, i: number, x: number, y: number, z: number) => { o.position.set(x, STREET + y, z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); };
-  const gap = Array.from({ length: CARS + BIKES }, () => rnd());
-  const line = (path: readonly P3[]) => new THREE.CurvePath<THREE.Vector3>().curves.concat(path.slice(1).map((b, i) => new THREE.LineCurve3(new THREE.Vector3(...path[i]!), new THREE.Vector3(...b))));
-  const ROUTES = [line([[41.9, 0, 104], [42.2, 0, 44], ...westbound, [57.5, 14, -560]]), line([[59.5, 14, -560], [59.5, 14, -288], [57.5, 0, -30], [49.4, 0, 30], [49.2, 0, 104]])].map((cs) => ({ cs, len: cs.reduce((n, c) => n + c.getLength(), 0) }));
-  const BUS = 9, busBlue = mat(0x1f63b0, 0x1b4d7a), busWhite = mat(0xf4f5f7, 0xc9ced6), busGlass = mat(0x26323f, 0x26323f, dark ? { emissive: 0xffdf90, emissiveIntensity: 0.9 } : {});
-  const buses = [0, 1, 2, 3].map((i) => {
-    const g = new THREE.Group();
-    city.add(g);
-    mesh(new THREE.BoxGeometry(2.5, 2.2, 12), busBlue, 0, 1.5, 0, g); mesh(new THREE.BoxGeometry(2.55, 0.85, 11.6), busGlass, 0, 1.95, 0, g); mesh(new THREE.BoxGeometry(2.4, 0.3, 11.8), busWhite, 0, 2.72, 0, g);
-    return { g, route: ROUTES[i % 2]!, at: i < 2 ? 0.2 : 0.7 };
-  });
-  const p = new THREE.Vector3(), q = new THREE.Vector3();
-  const point = (r: (typeof ROUTES)[number], d: number, out: THREE.Vector3) => {
-    for (const c of r.cs) { const l = c.getLength(); if (d <= l) { c.getPoint(d / l, out); break; } d -= l; c.getPoint(1, out); }
-    out.y += STREET + 0.15;
-  };
-  return (t) => {
-    for (let i = 0; i < CARS; i++) {
-      const [x, dir] = LANES[i % 4]!, n = Math.floor(i / 4), z = wrap(-SPAN / 2 + (n + gap[i]! * 0.5) * (SPAN / (CARS / 4)) + dir * t * (7 + (i % 4)));
-      place(car, i, x, 0.75, z); place(cabin, i, x, 1.45, z - dir * 0.3);
-    }
-    for (let i = 0; i < BIKES; i++) {
-      const left = i % 2, z = wrap((i / BIKES) * SPAN + gap[CARS + i]! * 9 + (left ? 1 : -1) * t * 9.5), x = (left ? 36.7 : 51.6) + (gap[CARS + i]! - 0.5) * 0.7;
-      place(bike, i, x, 0.65, z); place(rider, i, x, 1.4, z);
-    }
-    for (const m of [car, cabin, bike, rider]) m.instanceMatrix.needsUpdate = true;
-    for (const b of buses) {
-      const d = (b.at * b.route.len + t * BUS) % (b.route.len - 1);
-      point(b.route, d, p); point(b.route, d + 1, q);
-      b.g.position.copy(p); b.g.lookAt(q);
-    }
-  };
+  return drive;
 }
