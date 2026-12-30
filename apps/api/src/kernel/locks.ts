@@ -34,6 +34,8 @@ const LOCK_KINDS = {
   aidlcProduction: 10,
   /** AI-DLC: one design at a time per project, held for the whole drawing (it writes the project's one Figma file). */
   aidlcDesign: 11,
+  /** AI-DLC: a security check, held while it runs, so whoever takes it knows a check still running was left by a dead worker. */
+  aidlcSecurity: 12,
 } as const;
 
 /**

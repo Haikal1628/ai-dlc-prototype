@@ -562,3 +562,90 @@ export const aidlcDesignPictures = pgTable(
     check("aidlc_design_pictures_sides", sql`${t.width} between 1 and ${sql.raw(String(DESIGN_LIMITS.side))} and ${t.height} between 1 and ${sql.raw(String(DESIGN_LIMITS.side))}`),
   ],
 );
+
+/**
+ * A security check (PRD 19.9): of a project, or of a GitHub address or a folder without one (`space_id` null, seen by who
+ * started it and the app's Admins only). It is no run: it takes no turn, has no gate, and changes nothing it reads. A check
+ * done or failed never comes back; checking again makes a new row. No secret's value is in any column.
+ */
+export const aidlcSecurityChecks = pgTable(
+  "aidlc_security_checks",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: uuid("space_id").references(() => spaces.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id"),
+    /** Without a project: what was checked, as the location check read it, and whether this computer's own GitHub sign-in was needed. */
+    kind: text("kind").notNull(),
+    location: text("location"),
+    signIn: boolean("sign_in").notNull().default(false),
+    name: text("name").notNull(),
+    language: text("language").notNull(),
+    /** What was chosen to look for (`FINDING_KINDS`). */
+    kinds: text("kinds").array().notNull(),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    state: text("state").notNull().default("pending"),
+    failure: text("failure"),
+    /** `{ copy: "done", secrets: "running", … }`, written as the check goes. */
+    steps: jsonb("steps").notNull().default({}),
+    /** `SecurityReport`, once done, and what the list shows of it. */
+    report: jsonb("report"),
+    counts: jsonb("counts"),
+    unchecked: integer("unchecked"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull().default(0),
+    costLowerBound: boolean("cost_lower_bound").notNull().default(false),
+    ms: integer("ms").notNull().default(0),
+    createdAt: time("created_at").notNull().defaultNow(),
+    startedAt: time("started_at"),
+    finishedAt: time("finished_at"),
+  },
+  (t) => [
+    // One at a time for a project, and for one person's address or folder: a second press starts nothing.
+    uniqueIndex("aidlc_security_checks_project_going").on(t.projectId).where(sql`${t.state} in ('pending', 'running')`),
+    uniqueIndex("aidlc_security_checks_location_going").on(t.startedBy, t.location).where(sql`${t.state} in ('pending', 'running') and ${t.projectId} is null`),
+    index("aidlc_security_checks_space").on(t.spaceId, t.createdAt),
+    index("aidlc_security_checks_started").on(t.startedBy, t.createdAt),
+    foreignKey({ name: "aidlc_security_checks_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    check("aidlc_security_checks_target", sql`(${t.spaceId} is null) = (${t.projectId} is null) and (${t.projectId} is null) = (${t.location} is not null) and ${t.kind} in ('project', 'github', 'folder') and (${t.kind} = 'project') = (${t.projectId} is not null)`),
+    check("aidlc_security_checks_state", sql`${t.state} in ('pending', 'running', 'done', 'failed')`),
+    check("aidlc_security_checks_end", sql`(${t.failure} is not null) = (${t.state} = 'failed') and (${t.report} is not null) = (${t.state} = 'done') and (${t.finishedAt} is not null) = (${t.state} in ('done', 'failed')) and (${t.counts} is null) = (${t.report} is null) and (${t.unchecked} is null) = (${t.report} is null)`),
+    check("aidlc_security_checks_kinds", sql`${t.kinds} <@ array['code', 'secret', 'library']::text[] and cardinality(${t.kinds}) between 1 and 3`),
+    check("aidlc_security_checks_language", sql`${t.language} in ('id', 'en')`),
+    check("aidlc_security_checks_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0`),
+  ],
+);
+
+/** What happened during a check, for its terminal: codes, values and a few censored lines of the code (`CheckActivity`), kept 7 days like a run's. */
+export const aidlcSecurityActivity = pgTable(
+  "aidlc_security_activity",
+  {
+    id: uuid("id").primaryKey(),
+    /** The check's own, null with it. */
+    spaceId: uuid("space_id").references(() => spaces.id, { onDelete: "cascade" }),
+    checkId: uuid("check_id").notNull().references(() => aidlcSecurityChecks.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    step: text("step").notNull(),
+    what: jsonb("what").notNull(),
+    at: time("at").notNull().defaultNow(),
+  },
+  (t) => [unique("aidlc_security_activity_seq").on(t.checkId, t.seq), index("aidlc_security_activity_at").on(t.at)],
+);
+
+/** The requests made from a report ("Fix selected", K-4), with the findings each took along by their number in the report. */
+export const aidlcSecurityFixes = pgTable(
+  "aidlc_security_fixes",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    checkId: uuid("check_id").notNull().references(() => aidlcSecurityChecks.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").notNull(),
+    findings: text("findings").array().notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("aidlc_security_fixes_run").on(t.runId),
+    index("aidlc_security_fixes_check").on(t.checkId, t.createdAt),
+    index("aidlc_security_fixes_space").on(t.spaceId),
+    foreignKey({ name: "aidlc_security_fixes_run_fkey", columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    check("aidlc_security_fixes_findings", sql`cardinality(${t.findings}) between 1 and 50`),
+  ],
+);

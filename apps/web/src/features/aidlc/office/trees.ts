@@ -29,12 +29,12 @@ function grow({ mid, wide, deep, balls, trunk }: Shape, rnd: () => number, detai
 /** Plants them all; the ones past `near` metres from the tower are plainer lumps. */
 export function plantTrees(town: Town, trees: readonly Planted[], near = 80): void {
   const { clay, many, c } = town, rnd = seeded(23);
-  for (const kind of Object.keys(SHAPES) as Kind[]) for (const far of [false, true]) {
-    const all = trees.filter((t) => t.kind === kind && Math.hypot(t.x, t.z) > near === far), makes = far || kind === "shrub" ? 1 : 2;
+  for (const kind of Object.keys(SHAPES) as Kind[]) for (const far of [0, 1, 2]) {
+    const all = trees.filter((t) => { const d = Math.hypot(t.x, t.z); return t.kind === kind && (d > near * 2.5 ? 2 : d > near ? 1 : 0) === far; }), makes = far || kind === "shrub" ? 1 : 2;
     for (let make = 0; make < makes; make++) {
       const own = all.filter((_, i) => i % makes === make);
       if (!own.length) continue;
-      const { crown, wood } = grow(SHAPES[kind], seeded(500 + make * 31 + kind.length * 7), far ? 1 : 4), turns = own.map(() => [rnd() * 6.3, 0.95 + rnd() * 0.25] as const);
+      const { crown, wood } = grow(SHAPES[kind], seeded(500 + make * 31 + kind.length * 7), [4, 2, 1][far]!), turns = own.map(() => [rnd() * 6.3, 0.95 + rnd() * 0.25] as const);
       const set = (o: THREE.Object3D, i: number) => { const t = own[i]!, [turn, fat] = turns[i]!; o.position.set(t.x, STREET + (t.y ?? 0), t.z); o.rotation.y = turn; o.scale.set(t.h * fat, t.h, t.h * fat); };
       if (wood) many(wood, clay, own.length, (o, i, k) => { set(o, i); k.setHex(c(BARK)); }, !far);
       many(crown, clay, own.length, (o, i, k) => { set(o, i); k.setHex(c(GREEN[Math.max(0, Math.min(3, Math.floor(own[i]!.tone * 4)))]!)); });

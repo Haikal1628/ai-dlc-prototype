@@ -12,6 +12,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ExportIcon, FileIcon } from "@starterkit/ui/ui/icons";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
 import { useDelayedFlag } from "@starterkit/ui/motion";
+import { CodeBody, CodeLook } from "./code-compare";
 import { DocWords } from "./doc-words";
 import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
@@ -76,7 +77,7 @@ function download(name: string, text: string) {
  * are read in the plan itself, higher on the page, and the tab says so.
  */
 export default function FilesTab({ space, id, run, ended, light, name }: {
-  space: string; id: string; run: Pick<RunState, "text" | "requester" | "log" | "product">; ended: boolean; light: boolean; name: (person: string) => string | undefined;
+  space: string; id: string; run: Pick<RunState, "text" | "requester" | "log" | "product" | "fixes">; ended: boolean; light: boolean; name: (person: string) => string | undefined;
 }) {
   const t = useT();
   const q = useRunEvents(space, id);
@@ -87,7 +88,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
   const f = useMemo(() => filesOf(run, events), [run, events]);
   const loading = useDelayedFlag(!q.items && !q.error);
-  const [diff, setDiff] = useState(false);
+  const [diff, setDiff] = useState(false), [look, setLook] = useState<"two" | "one">("two");
   const pick = search.get("file");
   // Without ?file=, the first item with something to read: the plan's goal, else what changed, else the request.
   const open: FileKey = run.product ? "request" : (KEYS as readonly string[]).includes(pick ?? "") ? (pick as FileKey)
@@ -174,7 +175,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
     changed: {
       meta: i.changed.changes.length > 0 && (i.changed.added === null || i.changed.removed === null ? t(none === "yet" ? "files.changed.noLinesYet" : "files.changed.noLines") : t(i.changed.changes.length === 1 ? "files.changed.metaOne" : "files.changed.meta", { n: i.changed.changes.length, added: i.changed.added, removed: i.changed.removed })),
       body: i.changed.changes.length === 0 ? empty("changed", "files.notYet.changed") : (
-        <div className="grid gap-3">
+        diff ? <div className="grid gap-3"><div className="justify-self-end"><CodeLook look={look} onLook={setLook} /></div><CodeBody changes={i.changed.changes} fixes={run.fixes} look={look} /></div> : (
           <table className="w-full text-body-sm">
             <caption className="sr-only">{t("files.changed")}</caption>
             <thead><tr className="text-left text-caption text-fg-3"><th className="py-1 font-normal">{t("files.changed.file")}</th>{i.changed.mark && <th className="py-1 text-right font-normal">{t("files.changed.lines")}</th>}</tr></thead>
@@ -185,10 +186,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
               </tr>
             ))}</tbody>
           </table>
-          {diff && i.changed.changes.filter((c) => c.patch).map((c) => (
-            <pre key={c.path} className="m-0 max-h-80 overflow-auto rounded-lg bg-tray p-3 font-mono text-body-sm text-fg-2 scroll-quiet">{c.patch}</pre>
-          ))}
-        </div>
+        )
       ),
     },
     review: {

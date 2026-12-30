@@ -19,10 +19,10 @@ export function hoursMinutes(t: T, ms: number): string {
   return m < 60 ? stepTime(t, ms) : t("kpi.hm", { h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0") });
 }
 const whole = (v: number) => String(Math.round(v));
-const box = (icon: Parameters<typeof Icon>[0]["icon"]) => <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><Icon icon={icon} size={20} /></span>;
+export const KpiBox = ({ icon }: { icon: Parameters<typeof Icon>[0]["icon"] }) => <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><Icon icon={icon} size={20} /></span>;
 
 /** One of four equal cards (run-rapi): a 36 px icon box (the ring for Steps done), a small label, the number at 20 px. */
-function Kpi({ label, lead, children }: { label: string; lead: ReactNode; children: ReactNode }) {
+export function Kpi({ label, lead, children }: { label: string; lead: ReactNode; children: ReactNode }) {
   return (
     <div data-slot="run-kpi" className="flex h-19 min-w-0 items-center gap-3.5 rounded-lg border border-line bg-card px-5 shadow-xs">
       {lead}
@@ -35,7 +35,7 @@ function Kpi({ label, lead, children }: { label: string; lead: ReactNode; childr
 }
 
 /** Steps done as a ring that draws in once (role-arc, --dur-draw; none with reduced motion). */
-function Ring({ done, total }: { done: number; total: number }) {
+export function Ring({ done, total }: { done: number; total: number }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <svg aria-hidden="true" viewBox="0 0 36 36" className="size-9 shrink-0 -rotate-90">
@@ -61,11 +61,11 @@ export function RunKpis({ k }: { k: Kpis }) {
         <span aria-hidden="true"><NumberTween value={k.done} format={whole} countUp /> <span className="text-body-sm text-fg-3">{t("kpi.of", { total: k.total })}</span></span>
         </>}
       </Kpi>
-      <Kpi label={t(k.ended ? "kpi.took" : "kpi.time")} lead={box(TimeIcon)}>{hoursMinutes(t, k.ms)}</Kpi>
-      <Kpi label={t("kpi.spent")} lead={box(TokensIcon)}>
+      <Kpi label={t(k.ended ? "kpi.took" : "kpi.time")} lead={<KpiBox icon={TimeIcon} />}>{hoursMinutes(t, k.ms)}</Kpi>
+      <Kpi label={t("kpi.spent")} lead={<KpiBox icon={TokensIcon} />}>
         <NumberTween value={k.spent} format={usdText} countUp />
       </Kpi>
-      <Kpi label={t("kpi.checks")} lead={box(SecureIcon)}>{t(k.ended && k.checks.code === "none" ? "kpi.checks.never" : `kpi.checks.${k.checks.code}`)}</Kpi>
+      <Kpi label={t("kpi.checks")} lead={<KpiBox icon={SecureIcon} />}>{t(k.ended && k.checks.code === "none" ? "kpi.checks.never" : `kpi.checks.${k.checks.code}`)}</Kpi>
     </div>
   );
 }

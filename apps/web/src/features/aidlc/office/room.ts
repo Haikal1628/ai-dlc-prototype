@@ -3,6 +3,7 @@ import { BRAND } from "@starterkit/shared/brand";
 import { CABINETS, DESKS, DESK_SCREENS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import type { Screens } from "../office-monitor";
+import { CUP, POT, clay } from "./clay";
 import { buildCorners, type Play } from "./corners";
 import { makeScreen, type Screen } from "./monitor";
 import type { Kit } from "./outside";
@@ -43,29 +44,29 @@ export interface Room {
   materials: THREE.Material[];
 }
 
-export function buildRoom(k: Kit): Room {
-  const { s, M, E, rb, sphere, put, G, dark } = k;
-  const P = { desk: 0xf4efe8, metal: 0x4a4d57, wood: 0xc8763a, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
+export function buildRoom(kit: Kit): Room {
+  const k = clay(kit), { s, M, E, rb, sphere, slab, lathe, put, G, dark } = k;
+  const P = { desk: 0xf4efe8, metal: 0x737a8c, wood: 0xdb8544, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
   const zb = FLOOR.back - 0.15;
   const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, dark ? i * 2.2 : i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
 
-  const shell = buildShell(k);
+  const shell = buildShell(kit);
 
   // Three pale wooden cabinets on the back wall, with folders (clear of the release lamp) and a trailing plant on top, and the whiteboard with notes.
   {
     const g = G(-1.22, 0, FLOOR.back), box = M(dark ? 0xb08a62 : 0xe2cfb0), front = M(dark ? 0xc49a6e : 0xecdcc0, { roughness: 0.75 }), pull = M(0x2a2c34, { roughness: 0.4 });
-    put(g, rb(2.46, 0.72, 0.36, 0.02), box, 0, 2.89, 0.18);
+    put(g, rb(2.46, 0.72, 0.36, 0.03), box, 0, 2.89, 0.18);
     for (let i = 0; i < 3; i++) {
       const x = -0.8 + i * 0.8;
-      put(g, rb(0.76, 0.66, 0.02, 0.01), front, x, 2.89, 0.37);
-      put(g, rb(0.016, 0.22, 0.02, 0.006), pull, x + (i === 0 ? 0.3 : -0.3), 2.8, 0.39);
+      put(g, slab(0.76, 0.64, 0.04, 0.07), front, x, 2.89, 0.37);
+      put(g, rb(0.035, 0.2, 0.035, 0.015), pull, x + (i === 0 ? 0.3 : -0.3), 2.8, 0.39);
     }
     [0x3f6fd8, 0xe0a23a, 0x3fae74, 0x8a5bd6].forEach((c, i) => put(g, rb(0.07, 0.3, 0.26, 0.01), M(c, { roughness: 0.7 }), -0.4 + i * 0.085, 3.4, 0.18));
-    put(g, rb(0.22, 0.16, 0.2, 0.03), M(0xf2ede6), 0.85, 3.33, 0.18);
-    for (let i = 0; i < 5; i++) put(g, new THREE.IcosahedronGeometry(0.09 - i * 0.008, 0), M(0x4f9a52, { flatShading: true }), 0.85 + (i % 2 ? 0.07 : -0.05), 3.42 - i * 0.13, 0.3 + (i ? 0.06 : 0));
+    put(g, lathe(POT, 0.2), M(0xf2ede6), 0.85, 3.25, 0.18);
+    for (let i = 0; i < 5; i++) put(g, sphere(+(0.105 - i * 0.009).toFixed(3), 14, 10), M(0x4f9a52), 0.85 + (i % 2 ? 0.07 : -0.05), 3.42 - i * 0.13, 0.3 + (i ? 0.06 : 0));
   }
-  put(s, rb(2.4, 1.3, 0.06, 0.02), M(0xfafafa, { roughness: 0.3 }), 1.5, 2.6, zb + 0.18);
-  for (let i = 0; i < 8; i++) put(s, new THREE.PlaneGeometry(0.26, 0.22), M([0xffd36b, 0xff9f80, 0xa3d977, 0xa9c4ff][i % 4]!), 0.6 + (i % 4) * 0.55, 2.9 - Math.floor(i / 4) * 0.4, zb + 0.22);
+  put(s, slab(2.4, 1.3, 0.07, 0.09), M(0xfafafa, { roughness: 0.3 }), 1.5, 2.6, zb + 0.18);
+  for (let i = 0; i < 8; i++) put(s, slab(0.27, 0.23, 0.02, 0.04), M([0xffd36b, 0xff9f80, 0xa3d977, 0xa9c4ff][i % 4]!), 0.6 + (i % 4) * 0.55, 2.9 - Math.floor(i / 4) * 0.4, zb + 0.22);
 
   // The wall clock shows the viewer's own time.
   const clock = G(5.5, 3.9, zb + 0.16);
@@ -101,22 +102,30 @@ export function buildRoom(k: Kit): Room {
   // Small things on desks and shelves.
   const plant = (p: THREE.Object3D, x: number, y: number, z: number, kk = 1) => {
     const g = G(x, y, z, 0, p);
-    put(g, rb(0.42 * kk, 0.5 * kk, 0.42 * kk, 0.05), M(0xf2ede6), 0, 0.25 * kk, 0);
-    for (let i = 0; i < 8; i++) put(g, new THREE.IcosahedronGeometry(0.2 * kk, 0), M(i % 2 ? P.leaf : P.leaf2, { flatShading: true }), Math.sin(i * 1.7) * 0.17 * kk, (0.65 + (i % 3) * 0.17) * kk, Math.cos(i * 1.7) * 0.17 * kk);
+    put(g, lathe(POT, 0.5 * kk), M(0xf2ede6), 0, 0, 0);
+    // Plump leaves around a middle one, each its own size: a bush made of clay.
+    const leaf = [M(P.leaf), M(P.leaf2)];
+    for (let i = 0; i < 8; i++) put(g, sphere(+((0.18 + (i % 3) * 0.025) * kk).toFixed(3), 16, 12), leaf[i % 2]!, Math.sin(i * 1.7) * 0.18 * kk, (0.62 + (i % 3) * 0.17) * kk, Math.cos(i * 1.7) * 0.18 * kk);
+    put(g, sphere(+(0.2 * kk).toFixed(3), 16, 12), leaf[0]!, 0, 1.08 * kk, 0);
   };
-  const stack = (p: THREE.Object3D, x: number, y: number, z: number, n: number) => { const cs = [0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a]; for (let i = 0; i < n; i++) put(p, rb(0.42, 0.06, 0.3, 0.01), M(cs[i % 4]!), x, y + 0.03 + i * 0.065, z, 0, (i % 3) * 0.15); };
-  const mug = (p: THREE.Object3D, x: number, y: number, z: number, c = 0xfff1d8) => put(p, new THREE.CylinderGeometry(0.06, 0.055, 0.12, 16), M(c), x, y + 0.06, z);
+  const stack = (p: THREE.Object3D, x: number, y: number, z: number, n: number) => { const cs = [0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a]; for (let i = 0; i < n; i++) put(p, rb(0.42, 0.062, 0.3, 0.02), M(cs[i % 4]!), x, y + 0.03 + i * 0.065, z, 0, (i % 3) * 0.15); };
+  const HANDLE = new THREE.TorusGeometry(0.03, 0.011, 8, 16);
+  const mug = (p: THREE.Object3D, x: number, y: number, z: number, c = 0xfff1d8) => {
+    const m = M(c);
+    put(p, lathe(CUP), m, x, y, z);
+    put(p, HANDLE, m, x + 0.068, y + 0.062, z);
+  };
   // An office chair on casters; its seat and back share one material, so the lit one can glow.
   const chair = (p: THREE.Object3D, x: number, z: number, ry: number) => {
-    const g = G(x, 0, z, ry, p), m = M(0x3a3d48, { roughness: 0.7 });
-    put(g, rb(0.56, 0.1, 0.54, 0.05), m, 0, 0.52, 0);
-    put(g, rb(0.54, 0.66, 0.09, 0.05), m, 0, 0.92, 0.25, -0.12);
-    const metal = M(P.metal, { metalness: 0.6, roughness: 0.35 });
-    put(g, new THREE.CylinderGeometry(0.035, 0.035, 0.36, 10), metal, 0, 0.3, 0);
+    const g = G(x, 0, z, ry, p), m = M(0x59627a);
+    put(g, rb(0.62, 0.15, 0.58, 0.07), m, 0, 0.495, 0.01);
+    put(g, slab(0.58, 0.66, 0.15, 0.2), m, 0, 0.94, 0.28, -0.12);
+    const metal = M(P.metal), wheel = M(0x3a3e4b);
+    put(g, new THREE.CylinderGeometry(0.05, 0.05, 0.36, 16), metal, 0, 0.28, 0);
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 2 / 5;
-      put(g, rb(0.34, 0.04, 0.06, 0.02), metal, Math.cos(a) * 0.17, 0.08, Math.sin(a) * 0.17, 0, -a);
-      put(g, sphere(0.04, 8, 6), M(0x222222), Math.cos(a) * 0.33, 0.04, Math.sin(a) * 0.33);
+      put(g, rb(0.34, 0.07, 0.08, 0.03), metal, Math.cos(a) * 0.17, 0.11, Math.sin(a) * 0.17, 0, -a);
+      put(g, sphere(0.055, 12, 10), wheel, Math.cos(a) * 0.32, 0.055, Math.sin(a) * 0.32);
     }
     g.userData.seat = m;
     return g;
@@ -149,22 +158,22 @@ export function buildRoom(k: Kit): Room {
   const deskGroup = new Map<Agent, THREE.Group>(), deskChair = new Map<Agent, THREE.Group>();
   for (const who of Object.keys(DESKS) as Agent[]) {
     const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), count = DESK_SCREENS[who];
-    put(g, rb(1.9, 0.07, 0.85, 0.02), M(P.desk, { roughness: 0.4 }), 0, 0.92, 0);
-    for (const a of [-0.88, 0.88]) {
-      put(g, rb(0.06, 0.88, 0.06, 0.02), M(P.metal, { metalness: 0.6, roughness: 0.4 }), a, 0.46, 0);
-      put(g, rb(0.06, 0.04, 0.75, 0.02), M(P.metal, { metalness: 0.6 }), a, 0.02, 0);
+    put(g, slab(1.92, 0.87, 0.09, 0.16), M(P.desk), 0, 0.91, 0, -Math.PI / 2);
+    for (const a of [-0.8, 0.8]) {
+      put(g, rb(0.1, 0.86, 0.1, 0.04), M(P.metal), a, 0.45, 0);
+      put(g, rb(0.11, 0.08, 0.75, 0.035), M(P.metal), a, 0.04, 0);
     }
-    put(g, rb(1.9, 0.5, 0.05, 0.02), M(DIVIDER[who], { roughness: 1 }), 0, 1.2, -0.45);
+    put(g, slab(1.92, 0.52, 0.08, 0.14), M(DIVIDER[who], { roughness: 1 }), 0, 1.2, -0.46);
     const idle = screenMat(wallpaper(new THREE.Color(DIVIDER[who]).multiplyScalar(0.72).getHex())), work: Screen[] = [];
     const screens: THREE.Mesh[] = [];
     (count === 1 ? [0] : [-0.42, 0.42]).forEach((dx) => {
       work.push(makeScreen(512, 300));
-      put(g, rb(0.78, 0.48, 0.04, 0.02), M(0x22232a, { roughness: 0.35 }), dx, 1.35, -0.22, 0, dx ? -dx * 0.35 : 0);
+      put(g, slab(0.81, 0.51, 0.06, 0.06), M(0x2c2f3a), dx, 1.35, -0.227, 0, dx ? -dx * 0.35 : 0);
       screens.push(put(g, new THREE.PlaneGeometry(0.72, 0.42), idle, dx, 1.35, -0.195, 0, dx ? -dx * 0.35 : 0));
     });
-    put(g, rb(0.08, 0.3, 0.08, 0.02), M(0x22232a), 0, 1.07, -0.24);
-    put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
-    put(g, rb(0.08, 0.02, 0.12, 0.02), M(0x2a2b30), 0.42, 0.97, 0.14);
+    put(g, rb(0.1, 0.3, 0.08, 0.035), M(0x2c2f3a), 0, 1.07, -0.25);
+    put(g, slab(0.56, 0.2, 0.03, 0.05), M(0x3a3e4b), 0, 0.967, 0.12, -Math.PI / 2);
+    put(g, sphere(0.05, 14, 10), M(0x3a3e4b), 0.42, 0.955, 0.14).scale.set(0.9, 0.6, 1.3);
     mug(g, 0.75, TOP, 0.2, 0xe8573f);
     if (who === "designer") plant(g, -0.78, TOP, 0.2, 0.45); else stack(g, -0.74, TOP, 0.1, 2);
     const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
@@ -176,12 +185,12 @@ export function buildRoom(k: Kit): Room {
 
   // The round table on its carpet, under a pendant; its rim lights for a meeting and warms when it is someone's turn.
   const C = [TABLE.x, TABLE.z] as const;
-  put(s, rb(5.2, 0.03, 4.6, 0.02), M(P.carpet, { roughness: 1 }), C[0], 0.04, C[1]);
-  put(s, new THREE.CylinderGeometry(TABLE.r, TABLE.r, 0.08, 48), M(P.desk, { roughness: 0.35 }), C[0], 0.92, C[1]);
+  put(s, slab(5.2, 4.6, 0.05, 0.7), M(P.carpet, { roughness: 1 }), C[0], 0.03, C[1], -Math.PI / 2);
+  put(s, lathe([[0, 0], [TABLE.r - 0.05, 0], [TABLE.r - 0.015, 0.015], [TABLE.r, 0.045], [TABLE.r - 0.015, 0.075], [TABLE.r - 0.05, 0.09], [0, 0.09]]), M(P.desk), C[0], 0.87, C[1]);
   const rim = E(0x3a3d46, 0);
-  put(s, new THREE.CylinderGeometry(TABLE.r + 0.02, TABLE.r + 0.02, 0.03, 48), rim, C[0], 0.87, C[1]);
-  put(s, new THREE.CylinderGeometry(0.08, 0.08, 0.84, 12), M(P.metal, { metalness: 0.6 }), C[0], 0.44, C[1]);
-  put(s, new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), M(P.metal, { metalness: 0.6 }), C[0], 0.02, C[1]);
+  put(s, new THREE.CylinderGeometry(TABLE.r + 0.02, TABLE.r + 0.02, 0.03, 48), rim, C[0], 0.865, C[1]);
+  put(s, new THREE.CylinderGeometry(0.12, 0.16, 0.84, 24), M(P.metal), C[0], 0.44, C[1]);
+  put(s, lathe([[0, 0], [0.5, 0], [0.54, 0.03], [0.5, 0.08], [0.2, 0.12], [0, 0.12]]), M(P.metal), C[0], 0.04, C[1]);
   mug(s, C[0] - 0.65, 0.96, C[1] + 0.25, 0x4a7fd4);
   // The tablet: its page fills with plain bars while the plan is written (§12.12.4, step 3), never invented words.
   const tablet = G(TABLET.x, 0.97, TABLET.z, TABLET.ry);
@@ -205,9 +214,9 @@ export function buildRoom(k: Kit): Room {
   const rack = makeScreen(512, 320);
   {
     const g = G(RACK.x, 0, RACK.z);
-    put(g, rb(0.8, 2.0, 0.8, 0.04), M(0x2a2c34, { roughness: 0.4, metalness: 0.3 }), 0, 1.0, 0);
+    put(g, rb(0.8, 2.0, 0.8, 0.05), M(0x363a47), 0, 1.0, 0);
     for (let i = 0; i < 6; i++) {
-      put(g, rb(0.7, 0.22, 0.02, 0.01), M(0x3a3d48), 0, 0.35 + i * 0.28, 0.41);
+      put(g, slab(0.7, 0.22, 0.03, 0.05), M(0x4b5061), 0, 0.35 + i * 0.28, 0.41);
       for (let j = 0; j < 3; j++) put(g, sphere(0.025, 8, 6), E([0x5fe08a, 0x5fe08a, 0xffd36b][(i + j) % 3]!, 3), -0.25 + j * 0.06, 0.35 + i * 0.28, 0.43);
     }
     const mt = M(0x3a3d48, { roughness: 0.4, metalness: 0.4 });
@@ -216,7 +225,7 @@ export function buildRoom(k: Kit): Room {
     for (const sd of [-1, 1]) put(g, rb(0.02, 0.03, 0.4, 0.005), mt, sd * 0.32, 1.04, 0.56);
     const lid = new THREE.Group();
     lid.position.set(0, 1.068, 0.5); lid.rotation.x = -0.12; g.add(lid);
-    put(lid, rb(0.62, 0.4, 0.025, 0.012), M(0x22232a, { roughness: 0.35 }), 0, 0.2, 0);
+    put(lid, slab(0.62, 0.41, 0.026, 0.03), M(0x2c2f3a), 0, 0.2, 0);
     const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), rack.mat);
     sc.position.set(0, 0.2, 0.014); lid.add(sc);
   }
@@ -244,11 +253,11 @@ export function buildRoom(k: Kit): Room {
   const shelfMat = E(0xff9b30, 1.8);
   // Two archive cabinets against the back wall, the waiting shelf in front, plants, and the idle corners.
   {
-    const g = G(CABINETS.x, 0, CABINETS.z), steel = M(0xb9bec8, { metalness: 0.3, roughness: 0.5 }), pull = M(0x555555);
+    const g = G(CABINETS.x, 0, CABINETS.z), steel = M(0xc3c9d6), pull = M(0x555555);
     for (let c = 0; c < 2; c++) {
       put(g, rb(0.6, 1.4, 0.6, 0.03), steel, -0.35 + c * 0.65, 0.7, 0);
       // The first cabinet's top drawer opens (carried.ts) and has its own.
-      for (let i = 0; i < (c ? 3 : 2); i++) put(g, rb(0.4, 0.03, 0.03, 0.01), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
+      for (let i = 0; i < (c ? 3 : 2); i++) put(g, rb(0.3, 0.045, 0.045, 0.02), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
     }
   }
   {
@@ -258,12 +267,12 @@ export function buildRoom(k: Kit): Room {
     stack(g, -0.4, 1.14, 0, 2);
   }
   for (const [x, z, kk] of [[-7.2, -4.1, 1.1], [-7.5, 2.75, 1], [-10.2, -0.3, 1], [2.2, 4.4, 1], [-1.4, 4.45, 1.1]] as const) plant(s, x, 0, z, kk);
-  const corners = buildCorners(k, { plant, mug });
+  const corners = buildCorners(kit, { plant, mug });
 
   // Pendant lamps over the back row.
   for (const x of [-4.5, 5.5]) {
     put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.0, 6), M(0x222222), x, 3.9, -3.6);
-    put(s, rb(1.6, 0.06, 0.25, 0.03), M(0x2a2a30), x, 3.4, -3.6);
+    put(s, rb(1.6, 0.09, 0.27, 0.04), M(0x3a3e4b), x, 3.415, -3.6);
     put(s, rb(1.5, 0.02, 0.2, 0.01), E(0xffe6b8, 2), x, 3.36, -3.6);
     lamp(x, 3.2, -3.4, 0xffd8a0, 2, 4);
   }

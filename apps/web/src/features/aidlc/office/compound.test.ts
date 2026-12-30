@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FLOOR, frontZ } from "../office-layout";
 import { ROAD, houses, streetTrees } from "./city";
 import { DRIVE, GARDEN, LOW, PALMS, PARKING, gardenTrees, offFront } from "./garden";
-import { NEIGHBOURS } from "./neighbours";
+import { LOWBLOCKS, NEIGHBOURS } from "./neighbours";
+import { onRoad } from "./road-plan";
 
 const PAVEMENT = ROAD.x0 - 4;
 const within = (x: number, z: number, [x0, x1, z0, z1]: readonly [number, number, number, number], m = 0) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m;
@@ -33,6 +34,15 @@ describe("the compound and its garden (PRD 12.12.7a)", () => {
     expect(trees.filter((t) => onTower(t.x, t.z, 1))).toEqual([]);
     expect(trees.filter((t) => within(t.x, t.z, DRIVE))).toEqual([]);
     expect(buildings.flatMap(([k, b]) => trees.filter((t) => within(t.x, t.z, b.at)).map((t) => `${k} ${t.x} ${t.z}`))).toEqual([]);
+  });
+
+  it("no building, house or tree stands on any road, ramp or deck", () => {
+    const edge = ([x0, x1, z0, z1]: readonly [number, number, number, number]) => Array.from({ length: 81 }, (_, i) => [x0 + ((x1 - x0) * (i % 9)) / 8, z0 + ((z1 - z0) * Math.floor(i / 9)) / 8] as const);
+    let s = 7;
+    const homes = houses(() => (s = (s * 16807) % 2147483647) / 2147483647);
+    expect([...buildings.map(([k, b]) => [k, b.at] as const), ...LOWBLOCKS.map(([r], i) => [`block ${i}`, r] as const)].filter(([, r]) => edge(r).some(([x, z]) => onRoad(x, z))).map(([k]) => k)).toEqual([]);
+    expect(homes.filter((h) => edge([h.x - h.w / 2, h.x + h.w / 2, h.z - h.d / 2, h.z + h.d / 2]).some(([x, z]) => onRoad(x, z)))).toEqual([]);
+    expect([...gardenTrees(), ...streetTrees().filter((t) => !t.y)].filter((t) => onRoad(t.x, t.z, 1))).toEqual([]);
   });
 
   it("the plants on the unfinished base stand on its top deck", () => {

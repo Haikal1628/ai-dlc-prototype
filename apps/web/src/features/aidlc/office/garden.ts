@@ -77,7 +77,7 @@ export function buildGarden(town: Town): void {
   const hedge = (x0: number, x1: number, z0: number, z1: number, h: number, y = 0) => slab([x0, x1, z0, z1], y, h, leaf, Math.min(x1 - x0, z1 - z0) * 0.48);
 
   // The compound's ground: asphalt where cars go, pale paving where people walk.
-  ground.floor(-68, 31.9, Y + 0.05, -61, 29.6, c(0xc3c8d2)).floor(DRIVE[0], DRIVE[1], Y + 0.09, DRIVE[2], DRIVE[3], road);
+  ground.floor(-68, 32.7, Y + 0.05, -61, 29.6, c(0xc3c8d2)).floor(DRIVE[0], DRIVE[1], Y + 0.09, DRIVE[2], DRIVE[3], road);
   for (const z of [DRIVE[2], DRIVE[3]]) body.box(DRIVE[0], 26, Y - 0.1, Y + 0.24, z - 0.16, z + 0.16, white);
   for (let i = 0; i < 9; i++) ground.floor(-46 + i * 8, -43 + i * 8, Y + 0.12, 24.36, 24.64, white);
   // The path: from the west end round the tower's curve, wide where the bed leaves room, to the driveway.

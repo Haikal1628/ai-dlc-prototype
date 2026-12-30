@@ -10,7 +10,7 @@ export { helpRole, opensHelp, type HelpRole } from "./help-open";
  * their own plan approval, final approval and release approval, a project's Product Owners and Admins can too
  * (kontrak-agent-0.79.md §1).
  */
-export type HelpPage = "home" | "decisions" | "decision" | "requests" | "request" | "plans" | "projects";
+export type HelpPage = "home" | "decisions" | "decision" | "requests" | "request" | "plans" | "security" | "projects";
 
 /**
  * The AI-DLC page a path is, for "On this page"; null where Help has no page questions. A request's page showing its
@@ -23,6 +23,7 @@ export function helpPage(path: string, on: { decision?: boolean } = {}): HelpPag
   if (p === "/aidlc/requests") return "requests";
   if (/^\/aidlc\/requests\/[^/]+$/.test(p)) return on.decision ? "decision" : "request";
   if (p === "/aidlc/plans") return "plans";
+  if (/^\/aidlc\/security(\/[^/]+)?$/.test(p)) return "security";
   if (p === "/aidlc/projects") return "projects";
   return null;
 }
@@ -38,6 +39,7 @@ const PAGE_QUESTIONS: Record<HelpPage, readonly { key: string; showMe?: readonly
   requests: [{ key: "often.change", showMe: ["new-request"] }, { key: "requests.states" }],
   request: [{ key: "request.now", showMe: ["see-work"] }, { key: "request.log", showMe: ["system-steps"] }, { key: "request.long" }],
   plans: [{ key: "plans.what" }, { key: "plans.after" }],
+  security: [{ key: "security.what" }, { key: "security.fix" }, { key: "security.clean" }],
   projects: [{ key: "projects.what" }, { key: "projects.who" }],
 };
 export const OFTEN_ASKED = ["change", "paused", "undo", "cost", "who"] as const;

@@ -56,17 +56,22 @@ export const CAPS = { glass: [0.1], banded: [0.9], grid: [] } as const;
 
 const TILE = 12.8, N = 256;
 /** One side of the tower, four bays by four floors: plain panes, one colour, a wide band under them. Some are lit at night. */
-const drawSkin = (name: keyof Skins, dark: boolean) => once(`tower ${name} ${dark}`, () => {
+const drawSkin = (name: keyof Skins, dark: boolean, lit = dark) => once(`tower ${name} ${dark} ${lit}`, () => {
   const [glass, wall] = dark ? [0x2f7f9c, name === "glass" ? 0x23607a : 0x7a88a6] : [0x43bfe0, name === "glass" ? 0x1f93bd : 0xf4f7f9], s = new Sheet(N, N, wall), light = new Sheet(N, N, 0), [w, y0, y1] = name === "glass" ? [60, 13, 62] : name === "banded" ? [60, 24, 62] : [36, 18, 50];
-  for (let f = 0; f < 4; f++) for (let b = 0; b < 4; b++) { const at = [b * 64 + (64 - w) / 2, f * 64 + y0, w, y1 - y0] as const; s.box(...at, glass, 5); if (dark && (b * 5 + f * 3) % 7 < 2) { s.box(...at, 0x120c04, 5); light.box(...at, (b + f) % 3 ? 0xffb03e : 0xffcd78, 5); } }
+  for (let f = 0; f < 4; f++) for (let b = 0; b < 4; b++) { const at = [b * 64 + (64 - w) / 2, f * 64 + y0, w, y1 - y0] as const; s.box(...at, glass, 5); if (lit && (b * 5 + f * 3) % 7 < 2) { s.box(...at, 0x120c04, 5); light.box(...at, (b + f) % 3 ? 0xffb03e : 0xffcd78, 5); } }
   return { map: s.map(), light: light.map() };
 });
+
+/** A picture of a side laid over it by the metre, its floors level with ours. */
+const laid = (t: THREE.Texture) => { t.repeat.set(1 / TILE, 1 / (TOWER.floor * 4)); t.offset.y = -TOWER.ours / (TOWER.floor * 4); return t; };
+/** The glass with nobody in, for behind the lettering. */
+export const emptyGlass = (dark: boolean): THREE.Texture => { const { map, light } = drawSkin("glass", dark, false); light.dispose(); return laid(map); };
 
 export function buildTower({ s, dark }: Pick<Kit, "s" | "dark">): Skins {
   const FLOOR_H = TOWER.floor, TOP = TOWER.ours;
   const wear = (name: keyof Skins) => {
     const { map, light } = drawSkin(name, dark);
-    for (const t of [map, light]) { t.repeat.set(1 / TILE, 1 / (FLOOR_H * 4)); t.offset.y = -TOP / (FLOOR_H * 4); }
+    laid(map); laid(light);
     if (!dark) light.dispose();
     return outdoor(new THREE.MeshStandardMaterial({ map, roughness: 0.8, side: THREE.DoubleSide, ...(dark ? { emissive: 0xffffff, emissiveMap: light, emissiveIntensity: 0.8 } : {}) }), dark);
   };

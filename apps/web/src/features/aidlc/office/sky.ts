@@ -51,7 +51,7 @@ const LAMPLIT = /* glsl */ `{ ${HERE}
   float road = at.x - 45.0, lamps = exp( - road * road / 420.0 ) * exp( - up / 9.0 );
   float gx = max( abs( at.x - 23.0 ) - 6.0, 0.0 ), gz = max( abs( at.z - 0.5 ) - 20.0, 0.0 ), garden = exp( - ( gx * gx + gz * gz ) / 90.0 ) * exp( - up / 7.0 );
   float yard = exp( - up / 6.0 ) * 0.16;
-  reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 1.0, 0.68, 0.36 ) * ( 0.5 * lamps + 0.7 * garden + yard ); }`;
+  reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 1.0, 0.68, 0.36 ) * ( 0.85 * lamps + 0.7 * garden + yard ); }`;
 /**
  * What stands outside: in the sun's still shadow as well as the room's, lit softly from all sides, and out of reach of the
  * room's lamps, which every point of the city would otherwise add up for nothing.

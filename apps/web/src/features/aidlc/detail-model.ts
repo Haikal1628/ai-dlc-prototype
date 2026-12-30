@@ -117,6 +117,10 @@ export function changedFiles(log: readonly RunEvent[]): ChangedFile[] {
   if (listed.length && !own.slice(at + 1).some(isEdit)) return listed.map((f) => ({ path: f.path, added: f.added, removed: f.removed }));
   return [...new Set(own.filter(isEdit).map((e) => e.file!))].map((path) => ({ path, added: null, removed: null }));
 }
+/** A changed file with its last change: the engine writes every one against the code as the request found it, so the last is the whole. */
+export type Change = ChangedFile & { patch: string | null };
+export const changesOf = (log: readonly RunEvent[]): Change[] =>
+  changedFiles(log).map((f) => ({ ...f, patch: log.findLast((e) => e.kind === "edit" && e.file === f.path && e.patch !== undefined)?.patch ?? null }));
 const DECISION_TONE: Record<DecisionResult, Tone> = { approved: "ok", changes: "warn", rejected: "bad" };
 
 function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: readonly RunEvent[]): Outcome | null {

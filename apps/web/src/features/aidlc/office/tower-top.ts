@@ -6,7 +6,7 @@ import { strip } from "./shell";
 import { LETTERING, MARK, solid, type Sign } from "./signs";
 import { STILL, outdoor } from "./sky";
 import { pad, softBox } from "./clay-city";
-import { CAPS, SHADES, SIDES, ledges, shadeY, type Skins } from "./tower";
+import { CAPS, SHADES, SIDES, emptyGlass, ledges, shadeY, type Skins } from "./tower";
 
 /**
  * The floors above ours and the outside of our own, only for the drone's way in (PRD §12.12.7a, the approved mockup tower7):
@@ -55,7 +55,7 @@ export function buildTowerTop({ s, dark }: Pick<Kit, "s" | "dark">, skins: Skins
   put(strip(west!.line, over, roof), above.banded);
   // No light is on behind a sign: at night the windows would break up its shape.
   const unlit = again(above.glass), storey = (n: number) => ours + n * TOWER.floor, square = [[x0, -r], [x1, -r], [x1, z1], [x0, z1], [x0, -r]] as const;
-  unlit.setValues({ ...clip, emissiveIntensity: 0 });
+  unlit.setValues({ ...clip, map: emptyGlass(dark), emissiveMap: null, emissiveIntensity: 0 });
   put(strip(front!.line, over, storey(12)), above.glass);
   put(strip(front!.line, storey(12), storey(13)), unlit);
   put(strip(front!.line, storey(13), roofY), above.glass);

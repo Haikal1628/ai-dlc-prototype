@@ -67,8 +67,11 @@ function inside(child: string, parent: string): boolean {
   return !rel || !(rel.startsWith("..") || path.isAbsolute(rel));
 }
 
-/** The folder checks alone, also run again by the setup job right before it copies (review I3). */
-export async function checkFolder(input: string, root: string, appRoot: string, deadline = Date.now() + CHECK_BUDGET_MS): Promise<Checked> {
+/**
+ * The folder checks alone, also run again by the setup job right before it copies (review I3). `anyBranch`: a security check
+ * reads the folder's own default branch, whatever it is called (PRD 19.9, K-12), so it needs no main.
+ */
+export async function checkFolder(input: string, root: string, appRoot: string, deadline = Date.now() + CHECK_BUDGET_MS, anyBranch = false): Promise<Checked> {
   let real: string;
   try {
     real = realpathSync(input);
@@ -95,15 +98,23 @@ export async function checkFolder(input: string, root: string, appRoot: string, 
   // The app may run from a linked worktree of its own repository: that repository's store is the app's (design, 23 Dec).
   const appStore = await git(appRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"], deadline);
   if (appStore.ok && same(common, appStore.out)) return bad(problemText("appRepo", { app: BRAND.name }));
-  if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"], deadline)).ok) return bad(problemText("noMain", { app: BRAND.name }));
+  if (!anyBranch && !(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"], deadline)).ok) return bad(problemText("noMain", { app: BRAND.name }));
   return { ok: true, source: { kind: "folder", path: slash(real) } };
 }
 
-async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote): Promise<Checked> {
+/** A repository's references, without this computer's GitHub sign-in first; `mayUseSignIn` false: never with it. Null: can't be read. */
+export async function readGithub(loc: Extract<Location, { kind: "github" }>, mayUseSignIn = true, ls: LsRemote = lsRemote): Promise<{ out: string; signIn: boolean } | null> {
   const deadline = Date.now() + CHECK_BUDGET_MS;
-  let read = await ls(loc.url, false, deadline).catch(() => ({ ok: false, out: "" }));
-  if (!read.ok && loc.owner === SIGN_IN_OWNER) read = await ls(loc.url, true, deadline).catch(() => ({ ok: false, out: "" }));
-  if (!read.ok) return bad(problemText("githubUnread", { owner: SIGN_IN_OWNER }));
+  const open = await ls(loc.url, false, deadline).catch(() => ({ ok: false, out: "" }));
+  if (open.ok) return { out: open.out, signIn: false };
+  if (!mayUseSignIn || loc.owner !== SIGN_IN_OWNER) return null;
+  const own = await ls(loc.url, true, deadline).catch(() => ({ ok: false, out: "" }));
+  return own.ok ? { out: own.out, signIn: true } : null;
+}
+
+async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote): Promise<Checked> {
+  const read = await readGithub(loc, true, ls);
+  if (!read) return bad(problemText("githubUnread", { owner: SIGN_IN_OWNER }));
   const refs = read.out.split("\n").map((l) => l.split("\t")[1]?.trim()).filter(Boolean);
   if (!refs.length) return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: true } };
   if (!refs.includes("refs/heads/main")) return bad(problemText("noMain", { app: BRAND.name }));

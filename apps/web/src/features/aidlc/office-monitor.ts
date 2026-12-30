@@ -14,7 +14,7 @@ import { titleWords } from "./title-words";
 import { stepStartedAt } from "./now-model";
 import type { OfficeScene, OfficeWho } from "./office-model";
 import { qaProgress, qaRound } from "./qa-progress-model";
-import { LEVELS, securityView } from "./security-model";
+import { LEVELS, securityView, securityWhy } from "./security-model";
 import { ciRounds, patchLines, plainHeadline, qaReview, workCommands, workFiles, workTasks, type PatchLine } from "./work-model";
 
 /**
@@ -204,7 +204,7 @@ function qaOf(t: T, w: MonitorWork, live: boolean): Monitor {
 function securityOf(t: T, w: MonitorWork, live: boolean): Monitor {
   const v = securityView(w.log), since = stepStartedAt(w.log), at = w.log.findLast((e) => e.actor === "Security" && e.security)?.at ?? 0;
   if (!v.reviewed || (live && at < since)) {
-    const why: Row = { size: "small", parts: [text(t(v.reason === "highRiskPath" ? "work.sec.why.highRiskPath" : "work.sec.why.other"), "mute")] };
+    const why: Row = { size: "small", parts: [text(t(securityWhy(v.reason)), "mute")] };
     const rows = live && w.blocks.length ? activityRows(t, w.blocks, () => false) : v.files.length ? v.files.map((f): Row => ({ dot: "open", parts: [text(f.file)] })) : [plain(t("work.sec.change.empty"))];
     return { look: "sec", id: "review", title: t("work.sec.change"), at: "end", live, typing: live, rows: [why, ...rows] };
   }

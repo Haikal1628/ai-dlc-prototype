@@ -42,11 +42,13 @@ export const QUEUES = {
   aidlcLive: "aidlc.live",
   /** After a merge: the project's oldest waiting design is drawn in Figma; one per project, since two would write one file. */
   aidlcFigma: "aidlc.figma",
+  /** A security check of a whole repository (PRD 19.9); one per check, and one at a time in a worker: its scanners are heavy. */
+  aidlcSecurity: "aidlc.security",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1, "aidlc.push": 1, "aidlc.live": 1, "aidlc.figma": 1 };
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1, "aidlc.push": 1, "aidlc.live": 1, "aidlc.figma": 1, "aidlc.security": 1 };
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -78,6 +80,7 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   "aidlc.live": { heartbeatSeconds: 30, expireInSeconds: 900 },
   // Agent calls, like aidlc.advance: no time limit.
   "aidlc.figma": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
+  "aidlc.security": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
 };
 
 /** The cron time zone of every schedule. */

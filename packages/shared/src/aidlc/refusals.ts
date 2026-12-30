@@ -94,6 +94,14 @@ export const REFUSALS = {
   "refusal.productRequestGone": "This request is not on the approved plan's list. Reload the page and try again.",
   "refusal.productRequestSent": "This request of the plan was already sent as #{n}.",
   "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
+  "refusal.checkProject": "You can check a project only when you may send requests to it. Ask its Product Owner or an Admin.",
+  "refusal.checkMembers": "You can check a repository once you are in an AI-DLC project. Ask an Admin to add you to one.",
+  "refusal.checkFolder": "Only someone who may create projects can check a folder on this computer. Enter a public GitHub address, or ask an Admin for access.",
+  "refusal.checkGoing": "This is already being checked. Wait for its report.",
+  "refusal.fixNotDone": "This check has no report yet. Wait for it, then choose what to fix.",
+  "refusal.fixUnknown": "A finding you chose is not in this report. Open the report again and choose once more.",
+  "refusal.fixElsewhere": "This report already has a project. Open the report again; if you don't see the project, ask an Admin to add you to it.",
+  "refusal.checkRemove": "Only the person who started this check, the project's Product Owner or an Admin can delete it.",
 } as const;
 export type RefusalKey = keyof typeof REFUSALS;
 type Holes<S extends string> = S extends `${string}{${infer V}}${infer R}` ? V | Holes<R> : never;

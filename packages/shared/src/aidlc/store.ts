@@ -5,6 +5,7 @@
  * is the reference store the contract is checked on.
  */
 import type { ProductFrom } from "./product";
+import type { SecurityFixes } from "./security-check";
 import { eventsSince, makeEvent, type RunEvent } from "./events";
 import { isAgentActor, newRun, type Agent, type ConditionalAgent, type Policy, type RunState, type Stage } from "./run";
 
@@ -106,7 +107,7 @@ export function withoutOpen({ open, lost }: Pick<RunRecord, "open" | "lost">): P
  * A new request as a record nothing has touched in git yet: its run branch is the first effect to apply (Option A), so the
  * engine adopts it through the store like one it opened itself. What the API writes for "submit a request".
  */
-export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string; roles?: readonly ConditionalAgent[]; designFirst?: boolean; product?: ProductFrom }): { record: RunRecord<never, never>; events: RunEvent[] } {
+export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string; roles?: readonly ConditionalAgent[]; designFirst?: boolean; product?: ProductFrom; fixes?: SecurityFixes }): { record: RunRecord<never, never>; events: RunEvent[] } {
   const run: RunState = { ...newRun(i), applying: { kind: "start" } };
   const blank: RunRecord<never, never> = {
     run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null,

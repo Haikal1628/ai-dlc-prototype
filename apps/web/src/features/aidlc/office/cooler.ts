@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CORNERS } from "../office-layout";
 import { PUDDLE, WET_SIGN, type SpillFrame } from "../office-lobby";
+import { clay } from "./clay";
 import type { Kit } from "./outside";
 import { CAST, makeRig, pose } from "./rig";
 
@@ -17,8 +18,8 @@ export interface Cooler {
   show(f: SpillFrame | null, since: number, t: number): void;
 }
 
-export function buildCooler(k: Kit): Cooler {
-  const { s, dark, M, E, rb, sphere, put, G } = k;
+export function buildCooler(kit: Kit): Cooler {
+  const k = clay(kit), { s, dark, M, E, rb, sphere, put, G } = k;
   const { x, z, ry } = CORNERS.water, cyl = (a: number, b: number, h: number, n: number) => new THREE.CylinderGeometry(a, b, h, n);
   // It tips over its west edge: the group turns there, the dispenser stands 0.22 m beside it.
   const root = G(x - 0.22, 0, z, ry), g = G(-0.22, 0, 0, 0, root);
@@ -66,7 +67,7 @@ export function buildCooler(k: Kit): Cooler {
     put(sign, new THREE.PlaneGeometry(0.3, 0.5), new THREE.MeshBasicMaterial({ map }), 0, 0.32, 0.124, -0.32).castShadow = false;
   }
 
-  const rig = makeRig(CAST.ob, k), mop = G(), bucket = G();
+  const rig = makeRig(CAST.ob, kit), mop = G(), bucket = G();
   s.add(rig.g);
   put(mop, cyl(0.018, 0.018, 1.35, 10), M(0x8a6a44, { roughness: 0.6 }), 0, -0.35, 0);
   put(mop, rb(0.36, 0.05, 0.12, 0.02), M(0x3d7fd0, { roughness: 0.9 }), 0, -1.02, 0);
