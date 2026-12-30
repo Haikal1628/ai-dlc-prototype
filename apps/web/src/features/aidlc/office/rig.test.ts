@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CAST, makeRig, pose, prepareRigs, type CastKey, type PoseState } from "./rig";
 import { makeShapes } from "./shapes";
 
-const STATES: PoseState[] = ["walk", "stand", "give", "console", "coffeeStand", "foos", "pong", "brew", "reach", "yawn", "shrug", "type", "mouse", "talk", "coffee", "eat", "game", "film", "book", "stretch", "listen", "read", "sit"];
+const STATES: PoseState[] = ["walk", "stand", "give", "console", "arcade", "coffeeStand", "foos", "pong", "brew", "reach", "yawn", "shrug", "type", "mouse", "talk", "coffee", "eat", "game", "film", "book", "stretch", "listen", "read", "sit"];
 
 /** One office's shapes for all of them, as in the office: the hands are the slow part to make. */
 const office = makeShapes();
@@ -40,6 +40,17 @@ describe("office rig (PRD §12.12.6)", () => {
     expect([rods(0), rods(1)]).toEqual([1, 3]);
     expect(pose("yawn", 1, 0, { since: 1.3 }).wr[1][1]).toBeGreaterThan(2);
     expect(pose("yawn", 1, 0, { since: 3 }).wr[1][1]).toBeCloseTo(pose("stand", 1, 0).wr[1][1]);
+  });
+
+  it("the hands stay on what they play with: the arcade's stick and buttons, the foosball handles outside the table", () => {
+    for (const t of [0.1, 0.7, 1.9]) {
+      const a = pose("arcade", t, 0, { typing: true }), f = pose("foos", t, 0, { swing: 1 });
+      // Above the arcade's panel, 1.035 high, and never as low as its edge.
+      for (const s of [-1, 1] as const) expect(a.wr[s][1]).toBeGreaterThan(1.13);
+      // The table's side is 0.54 in front of a player, a fist reaches 0.1 past the wrist.
+      for (const s of [-1, 1] as const) expect(f.wr[s][2]).toBeGreaterThan(-0.44);
+    }
+    expect(pose("arcade", 0.4, 0, { typing: true }).wr[-1]).not.toEqual(pose("arcade", 0.9, 0, { typing: true }).wr[-1]);
   });
 
   it("every member of the cast builds and takes every pose", () => {
