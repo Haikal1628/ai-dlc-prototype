@@ -232,7 +232,6 @@ function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile &
           </span>
         )}
         {atWork && <span data-slot="typing-now" className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-caption text-code-ink"><span aria-hidden="true" className="size-1.5 rounded-full bg-code-mint" />{t("work.editor.typing")}</span>}
-        {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
         : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines} live={{ typing: atWork }} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />

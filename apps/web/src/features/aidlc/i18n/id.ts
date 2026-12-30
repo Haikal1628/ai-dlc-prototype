@@ -1878,7 +1878,6 @@ export const id: Record<keyof typeof en, string> = {
   "work.change.changed": "Diubah",
   "work.locked": "Tes terkunci",
   "work.editor": "Perubahan",
-  "work.editor.anim": "Animasi dari suntingan nyata",
   "work.editor.typing": "Sedang diketik",
   "work.split": "Ukuran Perubahan dan Terminal",
   "work.split.hint": "Geser untuk mengubah ukuran. Klik dua kali untuk mengembalikannya.",

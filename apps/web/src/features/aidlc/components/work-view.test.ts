@@ -99,7 +99,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("&lt;b&gt;3&lt;/b&gt;"); // text, never HTML
     expect(en).not.toContain("<b>3</b>");
     expect(en).toMatch(/data-line="add"[^>]*>[\s\S]*?>2<[\s\S]*?const<\/span> b/);
-    expect(en).toContain("Animation of a real edit");
+    expect(en).not.toContain("Animation of a real edit"); // taken out, Alvien, 30 Dec 2026
     expect(en).toContain("bun test");
     expect(en).toContain("exit 1");
     expect(en).toContain("✗ keeps two decimals");
@@ -144,8 +144,8 @@ describe("See the work: the Software Engineer view", () => {
     // The result stands out: a pass line mint, other output quiet (design review of 60618cf).
     expect(en).toMatch(/<p class="[^"]*text-code-mint[^"]*">✓ 3 pass<\/p>/);
     expect(en).toMatch(/<p class="[^"]*text-code-mute[^"]*">1 problem<\/p>/);
-    // The caption sits in the editor's header beside the tabs, not under the code.
-    expect(en).toMatch(/data-slot="work-tab"[\s\S]*?Animation of a real edit[\s\S]*?data-line=/);
+    // The tabs sit over the code.
+    expect(en).toMatch(/data-slot="work-tab"[\s\S]*?data-line=/);
   });
 
   it("the role rail replaces the stage pills: every role in order with its icon and state (PRD 0.66, 0.69)", () => {

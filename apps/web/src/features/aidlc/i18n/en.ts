@@ -1054,7 +1054,6 @@ export const en = {
   "work.change.changed": "Changed",
   "work.locked": "Locked test",
   "work.editor": "Change",
-  "work.editor.anim": "Animation of a real edit",
   "work.editor.typing": "Being typed now",
   "work.split": "Size of the change and the Terminal",
   "work.split.hint": "Drag to resize. Double-click to reset.",
