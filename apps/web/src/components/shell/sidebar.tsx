@@ -93,7 +93,7 @@ export function useNavHref(): (href: string) => string {
 /**
  * Sidebar v4 (PRD 0.83, the product frame): `floating` draws it as a card on the grey ground, its group headings in small
  * spaced capitals and the current item as a card with a thin line; `top` (the project picker and search) takes the
- * logo's place and `extra` (NOW, the kill switch row, PROJECTS) follows the menu groups.
+ * logo's place and `extra` (NOW, the kill switch row) follows the menu groups.
  */
 export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top, extra }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode; floating?: boolean; top?: ReactNode; extra?: ReactNode }) {
   const path = usePathname();

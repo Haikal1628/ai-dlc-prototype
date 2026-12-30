@@ -23,7 +23,14 @@ const type = (n: "name" | "location", v: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(n), v);
   field(n).dispatchEvent(new Event("input", { bubbles: true }));
 });
-const existing = () => act(async () => document.querySelector<HTMLInputElement>('input[type="radio"][value="existing"]')!.click());
+const idea = () => document.querySelector<HTMLTextAreaElement>('textarea[id$="-idea"]')!;
+const tell = (v: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(idea(), v);
+  idea().dispatchEvent(new Event("input", { bubbles: true }));
+});
+/** The other kind of project: its code is there already. */
+const existing = () => act(async () => document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [role="radio"]')[1]!.click());
+const IDEA = "Patients queue from their phone.";
 const button = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 /** Create, and the frame in which the focus moves. */
 const create = () => act(async () => { button().click(); await new Promise((r) => setTimeout(r, 40)); });
@@ -32,29 +39,17 @@ const said = (n: "name" | "location") => (field(n).getAttribute("aria-describedb
 const refuse = (status: number, code: string, key: LocationProblem, vars = {}) => calls.api.mockRejectedValueOnce(new ApiError(status, code, problemText(key, vars)));
 const REPO = "https://github.com/new-order-aidlc/shop";
 
-it("New project says which agents will work and which stay off until somebody turns them on", async () => {
-  await open();
-  // A new app's screens are made from nothing, so its UI/UX Designer is on from the start (PRD 1.33).
-  expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests, and UI/UX Designer on larger ones with a screen.");
-  expect(text()).toContain("Solution Architect and Security Engineer stay off until you turn them on in the project's Settings.");
-  // Told, not asked (mockup pilihan-figma, way 2).
-  const figma = "The UI/UX Designer draws the design in Figma. You can turn that off in the project's Settings.";
-  expect(text()).toContain(figma);
-  await existing();
-  expect(text()).not.toContain(figma);
-  expect(text()).toContain("System Analyst, Software Engineer, and QA Engineer work on its requests. Solution Architect, UI/UX Designer, and Security Engineer stay off");
-});
-
 describe("Create project", () => {
-  it("sends the name and nothing else for Start empty, says it is being set up and opens the project's members", async () => {
+  it("a new app: sends its name and idea, says its plan is being made and opens Planning", async () => {
     await open();
+    expect(text()).toContain("Next, the AI writes its plan. No code is written until you approve it.");
     await type("name", "  Tasks  ");
-    expect(text()).toContain("D:/projects/tasks");
+    await tell(` ${IDEA} `);
     await create();
-    expect(calls.api.mock.calls).toEqual([["/api/aidlc/projects", { method: "POST", body: JSON.stringify({ name: "Tasks", location: null }) }]]);
-    expect(calls.ok).toHaveBeenCalledWith("Tasks is being set up. Add its members meanwhile.");
+    expect(calls.api.mock.calls).toEqual([["/api/aidlc/projects", { method: "POST", body: JSON.stringify({ name: "Tasks", location: null, idea: IDEA }) }]]);
+    expect(calls.ok).toHaveBeenCalledWith("Tasks is created. The AI is making its plan.");
     expect(calls.close).toHaveBeenCalledOnce();
-    expect(calls.push).toHaveBeenCalledWith("/aidlc/projects/p%201?tab=members");
+    expect(calls.push).toHaveBeenCalledWith("/aidlc/plans");
   });
 
   it("a second press while it is being made sends nothing more, and the dialog stays until the answer", async () => {
@@ -62,6 +57,7 @@ describe("Create project", () => {
     calls.api.mockReturnValueOnce(new Promise((r) => { answer = r; }));
     await open();
     await type("name", "Tasks");
+    await tell(IDEA);
     await create();
     expect(button().getAttribute("aria-busy")).toBe("true");
     await create();
@@ -72,12 +68,16 @@ describe("Create project", () => {
     expect(calls.close).toHaveBeenCalledOnce();
   });
 
-  it("without a name or a location it asks for them, with the focus there, and sends nothing", async () => {
+  it("without a name, an idea or a location it asks for them, with the focus there, and sends nothing", async () => {
     await open();
     await create();
     expect(said("name")).toContain("Enter the project's name.");
     expect(document.activeElement).toBe(field("name"));
     await type("name", "Tasks");
+    await tell("An app.");
+    await create();
+    expect(document.getElementById(idea().getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent).toContain("Write at least 20 characters");
+    expect(document.activeElement).toBe(idea());
     await existing();
     await create();
     expect(said("location")).toContain("Enter a folder on this computer or a GitHub address.");
@@ -90,7 +90,7 @@ describe("Create project", () => {
 });
 
 describe("a project from code that is there already", () => {
-  it("says what the location was read as, and sends it as typed", async () => {
+  it("says what the location was read as, sends it as typed and stays on the list", async () => {
     await open();
     await type("name", "Shop");
     await existing();
@@ -98,6 +98,8 @@ describe("a project from code that is there already", () => {
     expect(said("location")).toContain("Folder on this computer");
     await create();
     expect(JSON.parse((calls.api.mock.calls[0]![1] as { body: string }).body)).toEqual({ name: "Shop", location: "D:/work/my-app" });
+    expect(calls.ok).toHaveBeenCalledWith("Tasks is being set up. It takes requests as soon as it is ready.");
+    expect(calls.push).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -129,15 +131,16 @@ describe("a project from code that is there already", () => {
     expect(document.activeElement).toBe(field("location"));
     // Nothing was made: it can be sent again.
     await create();
-    expect(calls.push).toHaveBeenCalledOnce();
+    expect(calls.close).toHaveBeenCalledOnce();
   });
 
   it("a server that doesn't answer is said at the bottom of the dialog, which keeps what was typed", async () => {
     await open();
     await type("name", "Shop");
+    await tell(IDEA);
     calls.api.mockRejectedValueOnce(new Error("no answer"));
     await create();
     expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe("The server can't be reached. Check your connection, then try again.");
-    expect([field("name").value, calls.close.mock.calls.length]).toEqual(["Shop", 0]);
+    expect([field("name").value, idea().value, calls.close.mock.calls.length]).toEqual(["Shop", IDEA, 0]);
   });
 });

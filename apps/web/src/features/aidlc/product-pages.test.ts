@@ -26,12 +26,12 @@ async function show(el: React.ReactElement) {
   return at;
 }
 const one = (id: string, x: Partial<AidlcProductDto["requests"][number]> = {}) => ({ id, title: `Title ${id}`, text: `The words of ${id} as planned.`, priority: "Must" as const, wave: 1, sent: null, waitsFor: [], ...x });
-const base: AidlcProductDto = { on: true, from: null, why: null, agentsOff: [], plan: null, requests: [] };
-const project = () => show(h(ProjectProduct, { space: "s", projectId: "p", settingsHref: null }));
+const base: AidlcProductDto = { from: null, why: null, agentsOff: [], plan: null, requests: [] };
+const project = () => show(h(ProjectProduct, { space: "s", projectId: "p" }));
 
 describe("the product plan on the project page", () => {
-  it("shows nothing for a project that does not plan its product, so its page stays as it was", async () => {
-    product = { ...base, on: false, why: "off" };
+  it("shows nothing for a project without a plan: one is asked for in Planning (PRD 1.53)", async () => {
+    product = { ...base, from: "idea" };
     expect((await project()).textContent).toBe("");
   });
   it("sends a suggested request as itself, with its own words, only when pressed", async () => {
@@ -41,21 +41,6 @@ describe("the product plan on the project page", () => {
     expect(sent?.productRequest).toBeUndefined();
     await act(async () => at.querySelector<HTMLButtonElement>('[data-suggested="R-2"] button')!.click());
     expect([sent?.title, sent?.productRequest, sent?.text()]).toEqual(["Title R-2", "R-2", "The words of R-2 as planned."]);
-  });
-  it("keeps what a person writes on screen when someone else's request changes the panel under it", async () => {
-    product = { ...base, from: "idea" };
-    const at = await project();
-    expect(at.querySelector("button")!.textContent).toBe("Write the idea");
-    product = { ...base, why: "started" };
-    await act(async () => root!.render(inApp(h(ProjectProduct, { space: "s", projectId: "p", settingsHref: null }))));
-    expect([at.querySelector("button"), at.querySelector("[data-dialog]") !== null]).toEqual([null, true]);
-  });
-  it("keeps the approved list when the switch is turned off later, and says why no plan can start without its agents", async () => {
-    product = { ...base, on: false, why: "made", plan: { runId: "r1", number: 1, from: "idea", approved: true }, requests: [one("R-1")] };
-    expect((await project()).querySelector("[data-suggested]")).not.toBeNull();
-    await act(async () => root?.unmount());
-    product = { ...base, from: "code", agentsOff: ["Designer"] };
-    expect((await project()).textContent).toContain("UI/UX Designer");
   });
 });
 

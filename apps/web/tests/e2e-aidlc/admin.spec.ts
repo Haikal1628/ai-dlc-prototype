@@ -172,8 +172,9 @@ test("a new project is in the list", async ({ as }) => {
   await go(page, "/aidlc/projects");
   await button(page, t("projects.new")).click();
   await dialog(page).getByRole("textbox", { name: t("newProject.name") }).fill(name);
+  await dialog(page).getByRole("textbox", { name: t("newProject.idea") }).fill("A small list of what is left in the shop.");
   await dialog(page).getByRole("button", { name: t("newProject.create") }).click();
-  await expect(page.getByText(t("newProject.created", { name })).first()).toBeVisible({ timeout: 20_000 }); // it makes a real folder with git
+  await expect(page.getByText(t("newProject.createdApp", { name })).first()).toBeVisible({ timeout: 20_000 }); // it makes a real folder with git
   await go(page, "/aidlc/projects");
   await expect(main(page).getByText(name).first()).toBeVisible();
 });

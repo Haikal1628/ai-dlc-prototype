@@ -15,7 +15,8 @@ import { spaceMembers, spaces, withSpace } from "../../../spaces";
 import { setupProjectJob, setupSweep } from "../../new-project";
 import { reposRoot } from "../../service";
 import { aidlcProjects } from "../../schema";
-import { enqueue, QUEUES } from "../../../../kernel/jobs";
+import { advanceRun } from "../../worker";
+import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -137,6 +138,25 @@ describe("Create", () => {
     await job(out.spaceId, out.project.id);
     expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
     expect((await projectIn(out.spaceId))!.agentRoles).toEqual([]);
+  });
+
+  it("a new app with its idea (PRD 1.53): the plan is sent with it, waits for the folder and starts by itself; Remove takes both", async () => {
+    const send = (name: string, body: object) => { made.push(slugOf(name)); return call("POST", "/v1/aidlc/projects", { token: f.token.ana, body: { name, location: null, ...body } }); };
+    const idea = "Patients take a queue number from their phone.";
+    const out = (await (await send(unique(), { idea })).json()) as { spaceId: string; project: { id: string; agentRoles: string[] }; plan: { runId: string; number: number } };
+    expect([out.project.agentRoles, out.plan.number]).toEqual([["Architect", "Designer"], 1]);
+    const at = { spaceId: out.spaceId, runId: out.plan.runId };
+    const queued = () => boss().then(async (q) => (await q.findJobs(QUEUES.aidlcAdvance, { key: out.plan.runId })).length > 0);
+    expect(await advanceRun(db, at)).toMatchObject({ more: false });
+    expect(await queued()).toBe(false);
+    await job(out.spaceId, out.project.id);
+    expect(await projectIn(out.spaceId)).toMatchObject({ setup: "ready" });
+    expect(await queued()).toBe(true);
+    await withSpace({ spaceIds: [out.spaceId], userId: null }, (tx) => tx.update(aidlcProjects).set({ setup: "failed", setupError: "x" }).where(eq(aidlcProjects.id, out.project.id)));
+    expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(204);
+    expect(await projectIn(out.spaceId)).toBeUndefined();
+    // An idea is for a new app only, and long enough to plan from.
+    for (const body of [{ idea: "Too short" }, { idea, location: "D:/work/x" }]) expect((await send(unique(), body)).status).toBe(400);
   });
 
   // PRD 1.33 (4.2): a new app's screens are made from nothing, so its first request already meets the UI/UX Designer.

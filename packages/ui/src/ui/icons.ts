@@ -180,6 +180,15 @@ export const NavRequestsIcon: IconData = [
   ["path", { ...LINE, d: "M8.5 11.5h7", className: "nav-l1", key: "l1" }],
   ["path", { ...LINE, d: "M8.5 15.5h4.5", className: "nav-l2", key: "l2" }],
 ];
+const PAGE = "M6 3.5h8.2L19 8.3V18a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18V4.5a1 1 0 0 1 1-1z";
+/** Planning (PRD 1.53): a page with a folded corner whose lines are written in. */
+export const NavPlansIcon: IconData = [
+  ["path", { ...TINT, d: PAGE, key: "f" }],
+  ["path", { ...LINE, d: PAGE, key: "b" }],
+  ["path", { ...LINE, d: "M14 3.8V8.5h4.7", key: "c" }],
+  ["path", { ...LINE, d: "M8.5 13h7", className: "nav-l1", key: "l1" }],
+  ["path", { ...LINE, d: "M8.5 16.5h4.5", className: "nav-l2", key: "l2" }],
+];
 const FOLDER = "M3 8a2.5 2.5 0 0 1 2.5-2.5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z";
 /** Projects: a folder whose lid opens. */
 export const NavProjectsIcon: IconData = [

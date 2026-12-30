@@ -3,11 +3,10 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRef } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ChevronsUpDownIcon, NavOfficeIcon, NavPausedIcon, NavProjectsIcon, NavQueuedIcon, NavRunningIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { ChevronsUpDownIcon, NavOfficeIcon, NavPausedIcon, NavQueuedIcon, NavRunningIcon, SearchIcon } from "@starterkit/ui/ui/icons";
 import { NewOrderMark } from "@/components/brand";
 import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
@@ -26,8 +25,8 @@ const OfficeEntry = dynamic(() => import("./components/office-entry"), { ssr: fa
 /**
  * Sidebar v4 (PRD 0.83), the product's parts of the floating sidebar. Top: the project picker (the picked project or
  * "All projects", how many and the mode) and the search box with its shortcut. Below the menu: NOW (Running, Queued,
- * Paused with a dot and the live count, in the picker's scope) and PROJECTS (each project with its active runs, then its
- * parts (PRD 0.85), which open Home on that part). The Help panel is mounted here, since there is no top bar.
+ * Paused with a dot and the live count, in the picker's scope). The projects are the Projects page's and the picker's
+ * (PRD 1.53, mockup tiga-menu); a part is picked on Home. The Help panel is mounted here, since there is no top bar.
  */
 export function AidlcSideTop() {
   const t = useT();
@@ -116,14 +115,10 @@ function OfficeRow() {
 
 export function AidlcSideExtra() {
   const t = useT();
-  const path = usePathname();
   const wide = useWide();
-  const { projects, selected, pick } = useBar();
-  const search = useSearchParams();
-  const onHome = path === "/aidlc";
+  const { projects, selected } = useBar();
   // NOW in the picker's scope: one project's own summary, else everyone's (the bar's own query, shared).
   const now = nowCounts(useAidlcHomeData(selected ?? undefined).data);
-  const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   // While AI is stopped in the whole scope, Running reads Held with a grey dot (PRD 0.84), for everyone.
   const hold = held(projects, selected);
   const word = (k: "running" | "queued" | "paused") => t(k === "running" && hold ? "side.held" : `side.${k}`);
@@ -140,31 +135,6 @@ export function AidlcSideExtra() {
         <OfficeRow />
         <KillRow />
       </Group>
-      {projects.length > 0 && (
-        <Group id="projects" label={t("side.projects")}>
-          {projects.flatMap((p) => [
-            <Link key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} aria-current={p.id === page ? "page" : undefined}
-              aria-label={t("side.projectRuns", { name: p.name, n: p.running + p.waiting })}
-              className={cn(ROW, wide(ROW_WIDE), p.id === page && "bg-card text-fg shadow-xs ring-1 ring-line")}>
-              <Icon icon={NavProjectsIcon} strokeWidth={1.6} className={cn(GLYPH, "nav-projects")} />
-              <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{p.name}</span>
-              <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{p.running + p.waiting}</span>
-            </Link>,
-            // The project's parts (PRD 0.85), each opening Home on that project and part; shown only with the labels.
-            ...p.parts.map((x) => {
-              const here = onHome && selected === p.id && search.get("part") === x.id;
-              return (
-                <Link key={`${p.id}/${x.id}`} href={`/aidlc?part=${encodeURIComponent(x.id)}`} onClick={() => pick(p.id)} data-slot="side-part"
-                  aria-current={here ? "page" : undefined} aria-label={t("side.partRuns", { name: x.name, project: p.name, n: x.active })}
-                  className={cn(ROW, "hidden h-8 pr-3.5 pl-11.5 text-body-sm font-normal", wide("xl:flex"), here && "bg-card text-fg shadow-xs ring-1 ring-line")}>
-                  <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                  <span aria-hidden="true" className="text-fg-3 tabular-nums">{x.active}</span>
-                </Link>
-              );
-            }),
-          ])}
-        </Group>
-      )}
       <HelpPanel role={helpRole(projects, selected)} />
     </>
   );

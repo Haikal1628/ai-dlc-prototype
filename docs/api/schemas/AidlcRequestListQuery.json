@@ -132,6 +132,13 @@
           }
         }
       ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "plan",
+        "change"
+      ]
     }
   }
 }

@@ -70,9 +70,6 @@
         "on",
         "off"
       ]
-    },
-    "productPlan": {
-      "type": "boolean"
     }
   },
   "additionalProperties": false

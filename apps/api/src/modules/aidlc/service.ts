@@ -43,7 +43,7 @@ import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
 import { drawnSince, mergeOf, planDesign, projectFigma } from "./designs";
-import { planCheck, reopenCheck, suggestedCheck } from "./product";
+import { planCheck, planProgress, planRoles, reopenCheck, suggestedCheck } from "./product";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain, readSettings } from "./parts-git";
@@ -90,7 +90,6 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, reason: keptReason(x.setupError), source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
     figma: { ...(await projectFigma(tx, x)), beforePlan: await notBuiltYet(tx, x) },
-    productPlan: x.productPlan,
     archived: await isSpaceArchived(tx, x.spaceId),
     liveApp: await liveAppOf(tx, x),
     createdAt: iso(x.createdAt),
@@ -136,7 +135,7 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const x = await projectRow(tx, ctx.space!.id, true);
     const now: Record<keyof UpdateAidlcProjectBody, unknown> = {
       name: x.name, slaHours: x.slaHours, highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
-      agentRoles: projectAgents(conditionalAgents(x)), figma: x.figma, productPlan: x.productPlan,
+      agentRoles: projectAgents(conditionalAgents(x)), figma: x.figma,
     };
     if (b.agentRoles) b = { ...b, agentRoles: projectAgents(b.agentRoles) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
@@ -182,7 +181,8 @@ export async function orgKilled(tx: InTx): Promise<{ reason: string } | null> {
  * The runs sent while AI was stopped (Q4, PRD §4.3): each waits, not parked, until its project's switch and the
  * organisation's are both off; then it is woken, in the order requests came, and the turn rules (PRD 1.08) decide which
  * works. A run whose last step failed for good is left to `stuckSweep`. The worker runs this every minute and a switch
- * turned off runs it at once, so a crash in between loses none; waking twice sends one job (one queued per run).
+ * turned off runs it at once, so a crash in between loses none; waking twice sends one job (one queued per run). A plan sent
+ * with its new project waits the same way until that project's folder is made (`setupProjectJob`).
  */
 export async function wakeWaiting(on: typeof db = db, only?: { projectId: string }): Promise<string[]> {
   if (await on.transaction((tx) => orgKilled(tx))) return [];
@@ -190,7 +190,7 @@ export async function wakeWaiting(on: typeof db = db, only?: { projectId: string
   const ids = (await on.select({ id: spaceTable.id }).from(spaceTable).where(ne(spaceTable.status, "archived"))).map((x) => x.id);
   if (!ids.length) return [];
   const rows = await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, record: r.record }).from(r).innerJoin(p, eq(p.id, r.projectId))
-    .where(and(inArray(r.spaceId, ids), eq(r.stage, "intake"), ne(r.source, "recorded"), isNull(p.killedAt), only ? eq(p.id, only.projectId) : undefined)).orderBy(r.createdAt, r.number), on);
+    .where(and(inArray(r.spaceId, ids), eq(r.stage, "intake"), ne(r.source, "recorded"), isNull(p.killedAt), eq(p.setup, "ready"), only ? eq(p.id, only.projectId) : undefined)).orderBy(r.createdAt, r.number), on);
   const q = await boss();
   const woken: string[] = [];
   for (const x of rows) {
@@ -549,46 +549,56 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     // New project (F-A5): no request starts before its folder is made.
     if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPendingSend");
     if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
-    // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
-    const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
-    const { project, words } = await people(tx, ctx.space!.id);
-    const now = Date.now();
-    const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
-    if (typeof v === "string") throw new ApiError("forbidden", words(v));
-    if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
-    // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
-    // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
-    // A plan of the product (PRD 19.2) is about the whole app, whatever words its idea holds.
-    const org = await latestOrgPolicy(tx), roles = agentsFor(conditionalAgents(x), org);
-    if (b.product) await planCheck(tx, x, b.product);
-    if (b.productRequest) await suggestedCheck(tx, x, b.productRequest);
-    const area = b.product ? null : await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
-    // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
-    const waiting = await slotRuns(tx, x.id);
-    const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
-    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw refuse("invalid_state", lane === WHOLE_APP ? "refusal.queueFull" : "refusal.queueFullPart");
-    // After every run the project has here and every one its repository brought along (`lastRunOnMain`).
-    const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
-    const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
-    const number = Math.max(last?.n ?? 0, "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
-    // A new request works under the newest ground rules (Q12) to its end. A plan of the product has its own pictures.
-    const figma = !b.product && usesFigma(x, roles);
-    const designFirst = figma && (await notBuiltYet(tx, x));
-    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}) });
-    // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
-    const out = aiStopped ? (() => {
-      const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
-      return { record: q.record, events: [...asked.events, ...q.events] };
-    })() : asked;
-    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
-    const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
-    if (area || figma || b.product || b.productRequest) await tx.update(r).set({ area, figma, product: b.product ?? null, productRequest: b.productRequest ?? null }).where(eq(r.id, made!.id));
-    // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
-    await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
-    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
-    await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}) } });
-    return { ...(await detailFor(tx, ctx, made!)), aiStopped };
+    const { made, aiStopped } = await sendRun(tx, actor, x, b);
+    return { ...(await detailFor(tx, ctx, made)), aiStopped };
   });
+}
+
+/**
+ * Writes one request in the caller's transaction, under the project row's lock: who may send it, the turn's line, the run
+ * and its activity entry. A project whose folder is still being made takes only its own plan, sent with it (`newProject`);
+ * that run gets its job once the folder is there.
+ */
+export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRunBody): Promise<{ made: Run; aiStopped: "org" | "project" | null }> {
+  // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
+  const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
+  const { project, words } = await people(tx, x.spaceId);
+  const now = Date.now();
+  const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
+  if (typeof v === "string") throw new ApiError("forbidden", words(v));
+  if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
+  // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
+  // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
+  // A plan of the product (PRD 19.2) is about the whole app, whatever words its idea holds.
+  const org = await latestOrgPolicy(tx), roles = b.product ? planRoles(x, org) : agentsFor(conditionalAgents(x), org);
+  if (b.product) await planCheck(tx, x, b.product);
+  if (b.productRequest) await suggestedCheck(tx, x, b.productRequest);
+  const area = b.product ? null : await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
+  // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
+  const waiting = await slotRuns(tx, x.id);
+  const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
+  if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw refuse("invalid_state", lane === WHOLE_APP ? "refusal.queueFull" : "refusal.queueFullPart");
+  // After every run the project has here and every one its repository brought along (`lastRunOnMain`).
+  const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
+  const repo = x.setup === "ready" ? resolveRepo(x.repoPath, reposRoot(), APP_ROOT) : null;
+  const number = Math.max(last?.n ?? 0, !repo || "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
+  // A new request works under the newest ground rules (Q12) to its end. A plan of the product has its own pictures.
+  const figma = !b.product && usesFigma(x, roles);
+  const designFirst = figma && (await notBuiltYet(tx, x));
+  const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}) });
+  // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
+  const out = aiStopped ? (() => {
+    const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
+    return { record: q.record, events: [...asked.events, ...q.events] };
+  })() : asked;
+  await new PgRunStore({ spaceId: x.spaceId, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
+  const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
+  if (area || figma || b.product || b.productRequest) await tx.update(r).set({ area, figma, product: b.product ?? null, productRequest: b.productRequest ?? null }).where(eq(r.id, made!.id));
+  // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
+  await attachToRun(tx, x.spaceId, actor.user.id, made!.id, b.attachments ?? []);
+  if (x.setup === "ready") await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: made!.id }, { key: made!.id, tx });
+  await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}) } });
+  return { made: made!, aiStopped };
 }
 
 const ACT: Record<AidlcDecisionBody["gate"], Act> = { g1: "g1", g2: "g2", g3: "g3", rollback: "rollback", answer: "answer", parked: "parked" };
@@ -1071,7 +1081,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
   const spaceIds = await openAidlcSpaces(ctx.user);
   if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_REQUESTS };
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
-    const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
+    const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined, q.kind ? (q.kind === "plan" ? isNotNull(r.product) : isNull(r.product)) : undefined);
     const tab = q.tab === "mine" ? eq(r.requester, ctx.user.id) : undefined;
     const statuses = q.status?.length ? (q.status as RequestStatus[]) : null;
     const stages = q.stage?.length ? q.stage : null;
@@ -1092,6 +1102,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
     const { waitingFor, decidedBy } = await whoDecides(tx, ctx.user.id, page.items);
     const org = await orgPoliciesOf(tx, page.items.map((y) => versionOfRun(y.run)));
     const { partOf, turnOf } = await turnsOf(tx, page.items.map((y) => y.run));
+    const plans = await planProgress(tx, page.items.map((y) => y.run));
     const counts = { ...EMPTY_REQUESTS };
     for (const g of everyone) counts.all += g.n;
     for (const g of own) counts.mine += g.n;
@@ -1100,6 +1111,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       ...page,
       items: page.items.map(({ run: x, project: own }) => ({
         ...row(policyOf(own, org(versionOfRun(x))))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
+        ...(plans.has(x.id) ? { plan: plans.get(x.id)! } : {}),
         waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
         cost: costOf((x.record as RunRecord).run), part: partOf(x), turn: turnOf.get(x.id) ?? null,
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,

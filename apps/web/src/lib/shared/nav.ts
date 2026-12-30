@@ -9,8 +9,8 @@ export const APP_ADMIN_PAGE = "appAdmin" as const;
 export type NavPerm = PermissionName | typeof APP_ADMIN_PAGE;
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
-export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
+export type NavIcon = "insights" | "home" | "decisions" | "requests" | "plans" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
+export type NavGroup = "aidlc" | "ask" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
  * the sidebar while its section is open: views of its own page (same path, a filter in the query) or pages below it
@@ -56,12 +56,14 @@ export type NavChild = { href: string; label: string; icon?: NavIcon };
 export type NavSection = { id: NavGroup; label: string; items: NavItem[] };
 
 export const NAV: readonly NavItem[] = [
-  // AI-DLC (PRD 12.4, menu-lima): Home, Decisions, Requests, Projects and Help. A run (/aidlc/requests/…) is Requests'.
+  // AI-DLC (PRD 12.4 and 1.53, mockup tiga-menu): Work holds Home, Decisions, Projects and Help; Ask AI what a person asks
+  // the AI for, a product's plan or one change. A run (/aidlc/requests/…) is Requests'.
   { href: "/aidlc", label: "Home", icon: "home", shortcut: "G H", group: "aidlc", perm: null },
   { href: "/aidlc/decisions", label: "Decisions", icon: "decisions", shortcut: "G C", group: "aidlc", perm: null },
-  { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "aidlc", perm: null },
   { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
   { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null, opens: "help" },
+  { href: "/aidlc/plans", label: "Planning", keywords: ["Plans", "PRD"], icon: "plans", shortcut: "G G", group: "ask", perm: null },
+  { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "ask", perm: null },
   { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },
   { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", starter: true, actions: [{ href: "/projects/new", label: "Create project" }] },
   { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, starter: true, children: [
@@ -101,7 +103,7 @@ export const NAV: readonly NavItem[] = [
 ];
 
 /** Every group's heading, in sidebar order; a Record, so a NavGroup without a heading fails typecheck instead of hiding its items. */
-const GROUPS: Record<NavGroup, string> = { aidlc: "AI-DLC", main: "Main", space: "Space", access: "Access", configuration: "Configuration", audit: "Audit", personal: "Personal" };
+const GROUPS: Record<NavGroup, string> = { aidlc: "AI-DLC", ask: "Ask AI", main: "Main", space: "Space", access: "Access", configuration: "Configuration", audit: "Audit", personal: "Personal" };
 
 /**
  * Sidebar sections for these permissions: items the user cannot open are left out, then empty groups. `noSpace` (the
@@ -164,11 +166,12 @@ const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
 };
 
 /**
- * The product's pages speak the viewer's AI-DLC language (decision 18): there the WORK and Admin groups' headings and
+ * The product's pages speak the viewer's AI-DLC language (decision 18): there the WORK, Ask AI and Admin groups' headings and
  * items, and the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null
  * in English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
  */
-const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group === "access").map((n) => n.href));
+const PRODUCT_GROUPS: ReadonlySet<NavGroup> = new Set(["aidlc", "ask", "access"]);
+const AIDLC_HREFS = new Set(NAV.filter((n) => PRODUCT_GROUPS.has(n.group)).map((n) => n.href));
 /**
  * Whether the page at `path` is in the viewer's language: /aidlc and below, and in this product (`starter` false: the
  * deployment hides the starter modules) also People and access and the activity and sign-in logs, /users and /audit
@@ -182,7 +185,7 @@ export const pageLang = (path: string, starter: boolean, lang: "en" | "id") => (
 const TAB_LABELS = new Set(NAV.flatMap((n) => (n.tabOf ? [n.tabOf.label] : [])));
 export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string, starter: boolean): NavSection[] {
   if (!words || !inProductLanguage(path, starter)) return sections;
-  return sections.map((s) => s.id !== "aidlc" && s.id !== "access" ? s : {
+  return sections.map((s) => !PRODUCT_GROUPS.has(s.id) ? s : {
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
 }

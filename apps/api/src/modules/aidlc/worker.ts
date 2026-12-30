@@ -412,6 +412,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     }
     return skip(why);
   };
+  // A plan sent with its new project (PRD 1.53) waits for the project's folder; the setup job wakes it.
+  if (notStarted && project.setup !== "ready") return skip("The project's folder is not made yet.");
   const waitForAi = () => waitQueued(AI_STOPPED_QUEUED, WAITS_FOR_AI);
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
   // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
