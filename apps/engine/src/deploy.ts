@@ -32,7 +32,9 @@ export interface Slot {
 }
 /** One deploy command as the log keeps it: the command, how it ended (null: still running as the server), its last lines. */
 export interface DeployRun { step: DeployStep; command: string; exit: number | null; ms: number; tail: string }
-export interface Launched { health: Health; failed: string | null; pid: number | null; startedAt: number | null; run: DeployRun }
+export interface Launched { health: Health; failed: string | null; pid: number | null; startedAt: number | null; run: DeployRun;
+  /** Windows: the command's own process, under the starter whose PID is `pid` (tools/hidden-start.ts). */
+  commandPid?: number }
 export type Secrets = (name: string) => string | undefined;
 
 export const deployDir = (home: string) => path.join(home, "deploy");
@@ -254,6 +256,7 @@ export function listenEnv(url: string, target: HealthTarget): Record<string, str
   return { PORT: port, ...(local ? { HOST: "127.0.0.1" } : {}) };
 }
 
+const HIDDEN_START = path.resolve(import.meta.dir, "../tools/hidden-start.ts");
 /** How `launch` begins to say that another program has the address. */
 export const ADDRESS_TAKEN = "Something already answers at";
 const tailOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim().split(/\r?\n/).slice(-20).join("\n") : "");
@@ -301,7 +304,13 @@ export async function launch(o: {
   let exit: number | null = null, error: string | null = null;
   // `bun` is the engine's own runtime: started by its path, so a Windows `bun.cmd` shim never reads the arguments.
   const exe = o.command[0] === "bun" ? process.execPath : o.command[0]!;
-  const child = spawn(exe, o.command.slice(1), { cwd: o.cwd, env, detached: true, stdio: ["ignore", out, out], windowsHide: true });
+  // On Windows through the engine's own starter, or a program the command starts would open a window (tools/hidden-start.ts).
+  const pidFile = `${o.logFile}.pid`;
+  rmSync(pidFile, { force: true });
+  const [file, args, cwd] = process.platform === "win32" && existsSync(o.cwd) && Bun.which(exe, { cwd: o.cwd })
+    ? [process.execPath, [HIDDEN_START, o.cwd, pidFile, exe, ...o.command.slice(1)], path.dirname(HIDDEN_START)] as const
+    : [exe, o.command.slice(1), o.cwd] as const;
+  const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", out, out], windowsHide: true });
   const startedAt = Date.now();
   child.on("exit", (code, signal) => { exit = code ?? (signal ? 1 : 0); });
   child.on("error", (e) => { error = e.message; });
@@ -328,7 +337,9 @@ export async function launch(o: {
   const stuck = !healthy && running && !(await stopPid(child.pid!));
   if (stuck) failed = `${failed ?? "The health check did not pass."} Its process ${child.pid} did not stop.`;
   const pid = (healthy && running) || stuck ? child.pid! : null;
-  return done(failed, health(status, last, checks), pid, pid != null ? startedAt : null, pid != null ? null : exit);
+  const own = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : NaN;
+  rmSync(pidFile, { force: true });
+  return { ...done(failed, health(status, last, checks), pid, pid != null ? startedAt : null, pid != null ? null : exit), ...(own > 0 ? { commandPid: own } : {}) };
 }
 
 /**
@@ -358,7 +369,7 @@ export async function serveRun(o: {
   if (running) writePreviewSlot(o.home, o.id, { ...slot, pid: out.pid, startedAt: out.startedAt });
   else {
     const own = began as { pid: number; at: number } | null;
-    if (own && out.run.exit !== null) await stopRest(own.pid, own.at);
+    if (own && out.run.exit !== null) await stopRest(out.commandPid ?? own.pid, own.at);
     await stopRunPreview(o.repo, o.home, o.id);
   }
   const taken = !running && out.failed?.startsWith(ADDRESS_TAKEN) === true;
