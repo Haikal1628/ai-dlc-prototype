@@ -33,8 +33,8 @@ describe("codeTokens: one line of a script, coloured by kind", () => {
     expect(kinds("const returned = imports;")).toEqual(["keyword:const"]);
   });
   it("a block's opening word says what kind of work it is; any other is the answer being handed in (PRD 1.40)", () => {
-    expect(["Writing", "Editing", "Reading", "Listing", "Searching", "Thinking", "Says:", "Handing", "QA", "constructor"].map(workKind))
-      .toEqual(["write", "write", "look", "look", "look", "think", "think", "answer", "answer", "answer"]);
+    expect(["", "Writing", "Editing", "Reading", "Listing", "Searching", "Thinking", "Says:", "Handing", "QA", "constructor"].map(workKind))
+      .toEqual(["look", "write", "write", "look", "look", "look", "think", "think", "answer", "answer", "answer"]);
   });
   it("a tab's dot goes by the file's ending", () => {
     expect(["a/b.ts", "x.mjs", "index.HTML", "styles.css", "README.md", "data.json"].map(fileTint)).toEqual(["gold", "gold", "orange", "cyan", "pink", "mute"]);

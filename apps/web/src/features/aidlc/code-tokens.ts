@@ -52,9 +52,9 @@ export function codeTokens(line: string, lang: CodeLang): CodeToken[] {
   return out;
 }
 
-/** What an agent's block is about, by the word the engine opens it with: it writes, looks, thinks, or hands its answer in. */
+/** What an agent's block is about, by the word the engine opens it with: it writes, looks, thinks, or hands its answer in; "" is what a search or a read gave back ("  ⎿ 21 results"). */
 export type WorkKind = "write" | "look" | "think" | "answer";
-const KIND: Record<string, WorkKind> = { Writing: "write", Editing: "write", Reading: "look", Listing: "look", Searching: "look", Thinking: "think", "Thinking:": "think", "Says:": "think" };
+const KIND: Record<string, WorkKind> = { "": "look", Writing: "write", Editing: "write", Reading: "look", Listing: "look", Searching: "look", Thinking: "think", "Thinking:": "think", "Says:": "think" };
 export const workKind = (word: string): WorkKind => (Object.hasOwn(KIND, word) ? KIND[word]! : "answer");
 
 /** The colour a file's tab carries, by its ending, as editors do. */
