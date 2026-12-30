@@ -110,7 +110,7 @@ export function buildCooler(kit: Kit): Cooler {
       bucket.position.set(c.x - 0.55, 0, c.z + 0.1);
     } else {
       mop.position.copy(hand); mop.position.y += 0.05;
-      mop.rotation.set(0, face, 0); mop.rotateX(busy ? -0.55 : -0.12);
+      mop.rotation.set(0, face, 0); mop.rotateX(-0.12);
       rig.handL.getWorldPosition(bucket.position); bucket.position.y = Math.max(0, bucket.position.y - 0.3); bucket.rotation.y = face;
     }
   };

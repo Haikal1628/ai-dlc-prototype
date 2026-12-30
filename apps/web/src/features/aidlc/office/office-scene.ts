@@ -19,7 +19,7 @@ import { buildCarried } from "./carried";
 import { buildCooler } from "./cooler";
 import { createCrew, type Say } from "./crew";
 import { buildOutside, type Kit } from "./outside";
-import { makeGuard, pose } from "./rig";
+import { makeGuard, pose, prepareRigs } from "./rig";
 import { buildRings, type Drop } from "./rings";
 import { TABLET, buildRoom } from "./room";
 import { makeShapes } from "./shapes";
@@ -228,6 +228,9 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
   kit.put(s, kit.sphere(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
+
+  // Everybody ahead, one to a turn: together they take most of a second.
+  if (await prepareRigs(shapes, () => left(room.materials))) return null;
 
   // The guard by the lifts: not an agent, no card (§12.12.7a).
   const guard = makeGuard(kit);

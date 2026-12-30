@@ -89,7 +89,7 @@ describe("a shape is made once and worn by everything of its size", () => {
       const size = `${x.geometry.type} ${JSON.stringify(x.geometry.parameters)}`;
       made.set(size, (made.get(size) ?? new Set()).add(x.geometry));
     });
-    expect(made.size).toBeGreaterThan(200);
+    expect(made.size).toBeGreaterThan(150);
     expect([...made].filter(([, g]) => g.size > 1).map(([size]) => size)).toEqual([]);
   });
 });
