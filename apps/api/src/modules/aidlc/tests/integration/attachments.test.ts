@@ -93,7 +93,7 @@ describe("uploading a file", () => {
   it("no session is 401, a member who may not send requests or a member of another space is 403, and nothing is written", async () => {
     expect((await upload(null, PDF)).status).toBe(401);
     expect((await upload(f.token.obi, PDF)).status).toBe(403);
-    expect((await upload(f.superadmin, PDF, "Spec v2.pdf", { path: `/v1/spaces/${f.otherSpaceId}/aidlc/attachments` })).status).not.toBe(201);
+    expect((await upload(f.token.rina, PDF, "Spec v2.pdf", { path: `/v1/spaces/${f.otherSpaceId}/aidlc/attachments` })).status).toBe(403);
     expect(files()).toHaveLength(0);
     expect(await staged()).toHaveLength(0);
   });

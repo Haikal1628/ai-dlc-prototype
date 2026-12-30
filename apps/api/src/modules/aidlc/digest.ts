@@ -12,7 +12,7 @@ import { log } from "../../kernel/log";
 import { activity } from "../audit";
 import { eventSubject, firstTime, notificationDefinition, notificationEvents, notify } from "../notifications";
 import { isSpaceArchived, withSpace } from "../spaces";
-import { allProjectSpaces } from "./app-admin";
+import { adminRoleIds, allProjectSpaces } from "./app-admin";
 import { type Digest, DIGEST_PROJECTS_MAX, type DigestLine, NOTICES_FROM, stoppedIn } from "./notice-types";
 import { aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { people } from "./service";
@@ -66,7 +66,7 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
     const out = new Map<string, News>();
     const [own] = await tx.select({ id: p.id, name: p.name }).from(p).where(eq(p.spaceId, spaceId));
     if (!own || (await isSpaceArchived(tx, spaceId))) return out;
-    const { project } = await people(tx, spaceId);
+    const { project } = await people(tx, spaceId, adminRoleIds);
     const byRun = new Map<string, { event: RunEvent; key: EventTitleKey | undefined }[]>();
     const moved = await tx.select({ id: r.id }).from(r).where(and(eq(r.spaceId, spaceId), eq(r.source, "live"), gt(r.updatedAt, from)));
     for (const x of moved.length ? await newsOf(tx, moved.map((y) => y.id), from) : []) {
