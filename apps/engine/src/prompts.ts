@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { notesFor } from "./notes";
-import { designsFirst, directions, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { designsFirst, directions, LOOK_ROUNDS, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import { DESIGN_LIMITS } from "@starterkit/shared/aidlc/figma";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
@@ -180,7 +182,9 @@ not about what the screen shows), or a screen is a template that would
 fit any product (no focal point, equal cards for unequal content, the same numbers shown twice, no identity) although the request, DESIGN.md or the
 approved plan did not ask for that, or one of M-01 to M-09 of modern.md is there. Go through M-01 to M-09 one by one on the screenshots.
 A design.md that chose it is no excuse: only a person's words are. Name the rule (R-xx or M-xx), the screenshot or the file and line, and the fix. Taste is not a finding (M-01 to M-09 are rules, not taste), and
-what you cannot see or read here is not one either: name it in notChecked. A "Screen check" or "Design check" that is not met means
+what you cannot see or read here is not one either: name it in notChecked. When more than one place breaks one, give each place a finding of its
+own, all with the criterion "Design check", the worst first and at most 8, each short enough to read at a glance (300 characters). Name them all
+at once: work that comes back for its look alone goes back at most ${LOOK_ROUNDS} times, then a person decides with your findings in view. A "Screen check" or "Design check" that is not met means
 FAIL, never PASS.
 In notChecked, name each thing a person approving this change could expect you checked and you did not, one short sentence each, in
 plain words, with why: a part no test or screenshot shows, a browser or screen size nobody opened, behaviour you only read in the
@@ -372,6 +376,8 @@ export const DESIGN_DIR = "approved-design";
 export const RULES_TITLE = "Rule and skill files for this call";
 export const rulesBlock = (rules: readonly string[]): string => block(`${RULES_TITLE} (removed after your answer)`, rules.map((f) => `- ${f}`).join("\n"));
 
+/** Where a project keeps the approved documents of its product phase, from its root. */
+export const PRODUCT_DOCS = "docs/product/";
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
@@ -426,6 +432,15 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
         ? r.replanning ? `The plan is approved already, so this new one opens no other folder: keep every task inside the area, ${r.alsoAreas?.length ? `the other areas the approval covers (${r.alsoAreas.map((a) => `${a.name}: ${a.paths.join(", ")}`).join("; ")}) ` : ""}and the shared folders, or the change is refused.`
         : "In tasks.md, list every file outside the area the change needs, each by its full path in the task that changes it. When the request truly needs another area, also say so in plain words in plan.md: once the requester approves it, the Software Engineer may write there too. Only tasks.md opens another area, so never name a file there that is only read, reused or left alone; say that in plan.md. A file that no area and no shared folder holds (package.json at the root) needs that approval too: plan without it unless the request cannot do without, and then name it in tasks.md the same way, or it is refused."
         : "Write code only in the folders above and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
+    ].join("\n")));
+  }
+  // What a person approved for the whole product before its first request (product.ts), when the project keeps it.
+  if (role !== "planCheck" && role !== "security" && existsSync(path.join(i.dir, PRODUCT_DOCS, "product-prd.md"))) {
+    parts.push(block("The product this request belongs to", [
+      `${PRODUCT_DOCS} holds what a person approved for the whole product: product-prd.md (what it is and what its first version holds), technical-guide.md`,
+      "(how it is built), design.md and prototype/ (how it looks and is used). Read what your work touches and stay with it, so every request",
+      "adds to one product. This request and its approved plan win where they differ, and only this request is built: never more of the PRD.",
+      "Change nothing in that folder.",
     ].join("\n")));
   }
   if (role === "planCheck") {

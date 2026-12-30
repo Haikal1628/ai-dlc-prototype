@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  LOOK_CHECK, LOOK_ROUNDS, POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer, upgradeToFull
 } from "./run";
 import { answerOf } from "./admin-decisions";
+import { EVIDENCE_CRITERIA_MAX, type QaCriterion } from "./evidence";
+import { recommend } from "./recommend";
 
 const T = 1_800_000_000_000;
 const OWNER: Viewer = { person: "Rina", role: "Owner" };
@@ -69,6 +71,42 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
       let r: RunState = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
       for (let i = 0; i < 5; i++) r = fail(r);
       expect(r).toMatchObject({ stage: "building", reworks: 5, replans: 0 });
+    });
+    describe("only the look is left (owner, 30 Dec 2026): five rounds, then a person decides", () => {
+      const goal = { criterion: "AC-1 the list shows the tasks", met: true, evidence: "test" }, look = { criterion: LOOK_CHECK, met: false, evidence: "M-01 on screen-1.png" };
+      const judged = (r: RunState, criteria: QaCriterion[]) => qaResult(ciResult(buildReady(r, T, M), true, T, 500, OPEN), "FAIL", T, M, OPEN, undefined, undefined, criteria);
+      const spent = () => { let r = judged(atCiAgain(), [goal, look]); for (let i = 1; i <= LOOK_ROUNDS; i++) r = judged(r, [goal, look]); return r; };
+      it("goes back five times without a new plan, then waits at G2 with QA's FAIL as it is", () => {
+        let r = atCiAgain();
+        for (let i = 1; i <= LOOK_ROUNDS; i++) { r = judged(r, [goal, look]); expect(r).toMatchObject({ stage: "building", looks: i, reworks: i, replans: 0 }); }
+        expect(judged(r, [goal, look])).toMatchObject({ stage: "verified", verdict: "FAIL", looks: LOOK_ROUNDS, reworks: LOOK_ROUNDS });
+      });
+      it("nobody but a person takes it: approving works there, nothing is recommended, and QA's FAIL alone is still refused", () => {
+        const r = spent();
+        expect(decideG2(r, APPROVER, "approve", "Good enough.", T, OPEN)).toMatchObject({ applying: { kind: "merge" } });
+        expect(recommend({ gate: "g2", run: r, checks: { ci: true, qaAllMet: false, safety: true, lockedUnchanged: true, configUnchanged: true }, files: 1, policy: OPEN })?.choice).toBeNull();
+        expect(decideG2({ ...r, looks: LOOK_ROUNDS - 1 }, APPROVER, "approve", "", T, OPEN)).toBeNull();
+      });
+      it("something that does not work is never let through by it, however many rounds the look used", () => {
+        const broken = { ...goal, met: false }, screen = { criterion: "Screen check", met: false, evidence: "cut-off text" };
+        for (const open of [[broken, look], [broken], [screen, look], [goal, screen]]) {
+          const r = judged({ ...atCiAgain(), looks: LOOK_ROUNDS, lookReworks: LOOK_ROUNDS, reworks: LOOK_ROUNDS }, open);
+          expect(r.stage).toBe("building");
+          expect(r.looks).toBe(LOOK_ROUNDS);
+        }
+        const many = [...Array.from({ length: EVIDENCE_CRITERIA_MAX - 1 }, () => goal), look];
+        expect(judged({ ...atCiAgain(), looks: LOOK_ROUNDS, lookReworks: LOOK_ROUNDS, reworks: LOOK_ROUNDS }, many).stage).toBe("building");
+      });
+      it("the look's rounds do not use up the plan's send-backs, and a person who asks again gives them back", () => {
+        const broken = [{ ...goal, met: false }], r = judged({ ...atCiAgain(), looks: 3, lookReworks: 3, reworks: 3 }, broken);
+        expect(r).toMatchObject({ stage: "building", reworks: 4, looks: 3, replans: 0 });
+        const asked = decideG2(spent(), APPROVER, "rework", "Larger text.", T, OPEN)!;
+        expect(asked).toMatchObject({ stage: "building", looks: 0, lookReworks: LOOK_ROUNDS });
+        // The person's own rework counts as one, as it always did: one more goes to the code, then a new plan.
+        const next = judged(asked, broken);
+        expect(next).toMatchObject({ stage: "building", replans: 0 });
+        expect(judged(next, broken)).toMatchObject({ stage: "planning", replans: 1 });
+      });
     });
     it("a person may ask for a rework at the final approval as often as they like", () => {
       const r = { ...qaResult(ciResult(atCi(), true, T, 500, OPEN), "PASS", T, M, OPEN), reworks: 9 };
