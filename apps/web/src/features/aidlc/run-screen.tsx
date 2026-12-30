@@ -372,7 +372,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                     {g2.files.length > FILES_SHOWN && <li className="text-body-sm text-fg-3">{t("g2.moreFiles", { n: g2.files.length - FILES_SHOWN })}</li>}
                   </ul>
                 </span>
-              ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
+              ) : <span className="flex flex-wrap items-center gap-2">{!compared && t("g2.changedNotYet")}{seeCodeLink}{seeWorkLink}</span>,
             } : undefined}
             checks={g2?.checks ? CHECKS.map(([k, label]) => ({ label: t(label), ok: typeof g2.checks![k] === "boolean" ? g2.checks![k]! : null })) : undefined}
             notes={g2?.notes} notChecked={g2?.notChecked} said={g2?.said} whatToTry={g2?.whatToTry}

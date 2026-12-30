@@ -60,7 +60,8 @@ export function CodeBody({ changes, fixes, look }: { changes: readonly Change[];
           {!c.patch ? <p className="m-0 px-4 py-8 text-center text-body-sm text-code-mute">{t("code.none")}</p>
             : <div className="scroll-quiet max-h-160 overflow-auto font-mono text-body-sm">
               {look === "two" && !fresh ? (
-                <div className="grid grid-cols-2 divide-x divide-code-sep pb-2">
+                <div className="relative grid grid-cols-2 pb-2">
+                  <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px bg-code-sep" />
                   <p className={HEAD}>{t("code.before")}</p><p className={HEAD}>{t("code.after")}</p>
                   {rows.map((p, i) => "l" in p ? [<Line key={`${i}l`} s={p.l} file={c.path} />, <Line key={`${i}r`} s={p.r} file={c.path} />]
                     : <p key={i} className={cn(QUIET, "col-span-2")}>{"at" in p ? t("code.from", { n: p.at }) : note(p.note)}</p>)}
