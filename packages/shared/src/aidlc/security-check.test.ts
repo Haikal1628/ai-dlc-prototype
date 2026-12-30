@@ -3,7 +3,7 @@ import { FixFindingsBody, NewSecurityCheckBody, SecurityReportDto } from "../con
 import { countLevels, dangerous, nothingFound, preselected, type CheckFinding, type SecurityReport } from "./security-check";
 
 const finding = (over: Partial<CheckFinding> = {}): CheckFinding => ({
-  id: "F-1", key: "k1", level: "High", kind: "code", title: "Search words go straight into the database command", effect: "Anyone can read all data.", fix: "Pass the words as a value.",
+  id: "F-1", keys: ["k1"], level: "High", kind: "code", title: "Search words go straight into the database command", effect: "Anyone can read all data.", fix: "Pass the words as a value.",
   places: [{ file: "src/search.ts", line: 4, commit: null }], morePlaces: 0, source: "scanner", tool: "Semgrep", refs: ["CWE-89"], library: null, needs: null, exempted: false, reviewed: true, ...over,
 });
 const report = (over: Partial<SecurityReport> = {}): SecurityReport => ({

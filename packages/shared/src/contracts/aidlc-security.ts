@@ -15,11 +15,11 @@ import { filterSelection } from "./filter-selection";
 const levels = z.enum(SEVERITIES as [Severity, ...Severity[]]);
 const counts = z.record(levels, z.int());
 const findingId = z.string().regex(/^F-\d{1,4}$/);
-const scanned = z.enum(["code", "secrets", "libraries", "review"]);
+const scanned = z.enum(["secrets", "code", "libraries", "review"]);
 
 const Place = z.object({ file: z.string(), line: z.int().nullable(), commit: z.string().nullable() });
 const Seen = z.object({
-  id: z.string(), key: z.string(), level: levels, kind: z.enum(FINDING_KINDS), title: z.string(),
+  id: z.string(), keys: z.array(z.string()).max(CHECK_MAX.keys), level: levels, kind: z.enum(FINDING_KINDS), title: z.string(),
   places: z.array(Place).max(CHECK_MAX.places), morePlaces: z.int(), tool: z.string().nullable(), refs: z.array(z.string()).max(CHECK_MAX.refs), exempted: z.boolean(),
 });
 export const SecurityFindingDto = Seen.extend({

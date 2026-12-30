@@ -20,8 +20,8 @@ export const CHECK_WAITS = ["orgStopped", "projectStopped"] as const;
 export const CHECK_FAILURES = ["copy", "empty", "tooLarge", "interrupted", "failed"] as const;
 export type CheckFailure = (typeof CHECK_FAILURES)[number];
 
-/** The steps in the order they run and show: the copy, the three scanners, the Security Engineer. */
-export const CHECK_STEPS = ["copy", "code", "secrets", "libraries", "review"] as const;
+/** The steps in the order they run and show. Secrets first: their values are blanked in the copy before any other step reads it. */
+export const CHECK_STEPS = ["copy", "secrets", "code", "libraries", "review"] as const;
 export type CheckStep = (typeof CHECK_STEPS)[number];
 /** partly: it ran, and something it should have read is in `unchecked`. unchecked: it did not run at all. */
 export const STEP_STATES = ["waiting", "running", "done", "partly", "unchecked"] as const;
@@ -43,13 +43,13 @@ export interface CheckLibrary { name: string; version: string | null; fixedIn: s
 export interface CheckFinding {
   /** "F-1", in this report only. */
   id: string;
-  /** The same weakness in a later check of the same repository has the same key, also when its line moved. */
-  key: string;
+  /** What the scanners know it by: the same weakness has the same keys in a later check, also when its line moved. Empty for one only the agent saw. */
+  keys: string[];
   level: Severity;
   kind: FindingKind;
   /** What is wrong, in plain words, as one line. */
   title: string;
-  /** What somebody could do with it. */
+  /** What somebody could do with it. Empty, like `fix`, when only a scanner spoke and it does not say. */
   effect: string;
   fix: string;
   /** Every place it was seen, the first one first; the same weakness in several places is one finding. */
@@ -63,17 +63,20 @@ export interface CheckFinding {
   refs: string[];
   library: CheckLibrary | null;
   needs: PersonNeed | null;
-  /** The repository tells its own scanner to skip this place. It is shown all the same. */
+  /** A comment there tells the scanner to skip it. It is shown all the same. */
   exempted: boolean;
   /** The Security Engineer read it in the code. False: a scanner's word alone, which may be a false alarm. */
   reviewed: boolean;
 }
 
 /** What the Security Engineer set aside as a false alarm, kept in sight with why. */
-export interface DismissedFinding extends Pick<CheckFinding, "id" | "key" | "level" | "kind" | "title" | "places" | "morePlaces" | "tool" | "refs" | "exempted"> { reason: string }
+export interface DismissedFinding extends Pick<CheckFinding, "id" | "keys" | "level" | "kind" | "title" | "places" | "morePlaces" | "tool" | "refs" | "exempted"> { reason: string }
 
-/** Why a part was not looked at. `language`: no rules for it. `noLockfile`: which versions are used can't be told. */
-export const UNCHECKED_WHY = ["notInstalled", "failed", "timeout", "offline", "language", "noLockfile", "packageManager", "unreadable", "tooMany", "aiOff"] as const;
+/**
+ * Why a part was not looked at. `language`: no rules for it. `noLockfile`: which versions are used can't be told. `bundled`:
+ * other people's code copied into the repository. `secretsOpen`: the agent reads no code whose secrets could not be blanked first.
+ */
+export const UNCHECKED_WHY = ["notInstalled", "failed", "timeout", "offline", "language", "noLockfile", "packageManager", "unreadable", "tooMany", "bundled", "secretsOpen", "aiOff"] as const;
 export type UncheckedWhy = (typeof UNCHECKED_WHY)[number];
 /** `what`: the language, the file or the program it is about, as a name; null when the whole step is meant. */
 export interface UncheckedPart { step: Exclude<CheckStep, "copy">; why: UncheckedWhy; what: string | null; files: number | null }
@@ -102,7 +105,7 @@ export interface SecurityReport {
   scans: CheckScan[];
 }
 
-export const CHECK_MAX = { findings: 200, dismissed: 200, places: 20, title: 200, text: 1_000, refs: 10, unchecked: 100, exceptions: 100, selected: 50, name: 100 } as const;
+export const CHECK_MAX = { findings: 200, dismissed: 200, places: 20, title: 200, text: 1_000, refs: 10, keys: 100, unchecked: 100, exceptions: 100, selected: 50, name: 100 } as const;
 
 export const NO_COUNTS: Readonly<Record<Severity, number>> = { Low: 0, Medium: 0, High: 0, Critical: 0 };
 export function countLevels(list: readonly { level: Severity }[]): Record<Severity, number> {

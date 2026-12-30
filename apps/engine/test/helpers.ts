@@ -52,7 +52,7 @@ export async function cleanup(): Promise<void> {
   made.clear();
   remove(SCRATCH);
   // A run that was killed cleaned up nothing.
-  for (const d of readdirSync(ALL)) if (/^\d+$/.test(d) && !alive(Number(d))) known(() => rmSync(path.join(ALL, d), { recursive: true, force: true }), undefined);
+  for (const d of known(() => readdirSync(ALL), [])) if (/^\d+$/.test(d) && !alive(Number(d))) known(() => rmSync(path.join(ALL, d), { recursive: true, force: true }), undefined);
 }
 /** A fresh copy of the sample project in its own folder, with its own git history. */
 export async function freshProject(name: string): Promise<string> {
