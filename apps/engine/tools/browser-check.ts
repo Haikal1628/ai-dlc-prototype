@@ -105,7 +105,7 @@ const onDisk = (dir: string): Read => {
 const inCommit = (dir: string, sha: string): Read => {
   const seen = new Map<string, Promise<Buffer | null>>();
   const show = async (file: string) => {
-    const p = Bun.spawn(["git", "cat-file", "blob", `${sha}:${file}`], { cwd: dir, stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+    const p = Bun.spawn(["git", "cat-file", "blob", `${sha}:${file}`], { cwd: dir, windowsHide: true, stdout: "pipe", stderr: "ignore", stdin: "ignore" });
     const body = Buffer.from(await new Response(p.stdout).arrayBuffer());
     return (await p.exited) === 0 ? body : null;
   };
@@ -332,7 +332,7 @@ export async function browserCheck(dir: string, entry: string, out: string, more
 /** Whether git ignores the file a page asked for (`/dist/app.js`), looked up as `serve` does. */
 async function ignored(dir: string, file: string, entry: string): Promise<boolean> {
   const rel = decodeURIComponent(file).replace(/^\/+/, ""), names = [rel, path.posix.join(path.posix.dirname(entry), rel)];
-  const p = Bun.spawn(["git", "check-ignore", "--no-index", "--", ...names], { cwd: dir, stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+  const p = Bun.spawn(["git", "check-ignore", "--no-index", "--", ...names], { cwd: dir, windowsHide: true, stdout: "ignore", stderr: "ignore", stdin: "ignore" });
   return (await p.exited) === 0;
 }
 /**

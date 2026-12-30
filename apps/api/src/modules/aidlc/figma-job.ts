@@ -170,7 +170,7 @@ export function designAgain(ctx: Ctx, runId: string) {
 
 /** Git reading the project's folder; its words never reach a log. */
 async function git(dir: string, ...a: string[]): Promise<string | null> {
-  const c = Bun.spawn(["git", ...SAFE_GIT, ...a], { cwd: dir, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 60_000 });
+  const c = Bun.spawn(["git", ...SAFE_GIT, ...a], { cwd: dir, windowsHide: true, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 60_000 });
   const [out, exit] = await Promise.all([new Response(c.stdout).text(), c.exited]);
   return exit === 0 ? out : null;
 }

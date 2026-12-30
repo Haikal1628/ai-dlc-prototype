@@ -1,4 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { launch } from "../src/deploy";
@@ -35,5 +36,19 @@ describe.skipIf(process.platform !== "win32")("starting a server on Windows", ()
     } finally { if (out.pid) expect(await stopPid(out.pid)).toBe(true); }
     // The server itself is gone with its starter.
     expect(await fetch(url).catch(() => null)).toBeNull();
+  });
+
+  test("a worker without a terminal opens no window for the programs it runs, nor for what those start", async () => {
+    const dir = path.join(SCRATCH, "hidden sh"), said = path.join(dir, "said.txt");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "program.ts"), SERVER.replace(/Bun\.serve.*$/, "console.log(shown);"));
+    writeFileSync(path.join(dir, "worker.ts"), [
+      `import { sh } from ${JSON.stringify(path.resolve(import.meta.dir, "../src/proc.ts"))};`,
+      `const r = await sh([process.execPath, "program.ts"], ${JSON.stringify(dir)}, 40_000, process.env, { group: true });`,
+      `await Bun.write(${JSON.stringify(said)}, r.out.trim());`,
+    ].join("\n"));
+    const worker = spawn(process.execPath, ["worker.ts"], { cwd: dir, detached: true, stdio: "ignore", windowsHide: true });
+    await new Promise((done) => worker.on("exit", done));
+    expect(readFileSync(said, "utf8")).toBe("False");
   });
 });

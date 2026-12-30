@@ -82,7 +82,7 @@ function gitUntil(until: number): Git {
     // The machine's GitHub sign-in only for the one owner it may use (PRD 0.74); an empty helper clears every other one.
     const helper = t && signedIn(t) ? [] : ["-c", "credential.helper="];
     const proto: Record<string, string> = t ? { GIT_ALLOW_PROTOCOL: t.kind === "folder" ? "file" : "https" } : {};
-    const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...helper, ...args], { cwd, env: gitEnv({ ...proto, ...env }), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: left });
+    const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...helper, ...args], { cwd, windowsHide: true, env: gitEnv({ ...proto, ...env }), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: left });
     const done = Promise.all([new Response(p.stdout).text(), p.exited]).then(([out, exit]) => ({ ok: exit === 0, out: out.trim() }));
     return Promise.race([done, Bun.sleep(left + 1_000).then(() => { p.kill(); return { ok: false, out: "" }; })]);
   };

@@ -101,7 +101,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 /** One file as a commit holds it, byte for byte; null when it has none, or one that is too big. */
 async function fileAt(dir: string, commit: string, file: string): Promise<Uint8Array | null> {
   const run = async (args: string[]) => {
-    const p = Bun.spawn(["git", ...SAFE_GIT, ...args], { cwd: dir, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 30_000 });
+    const p = Bun.spawn(["git", ...SAFE_GIT, ...args], { cwd: dir, windowsHide: true, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 30_000 });
     const [out, exit] = await Promise.all([new Response(p.stdout).bytes(), p.exited]);
     return exit === 0 ? out : null;
   };

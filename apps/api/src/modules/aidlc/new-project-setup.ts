@@ -26,7 +26,7 @@ let jobSignal: AbortSignal | undefined;
 
 async function git(cwd: string, args: string[], extra: string[] = [], env: Record<string, string> = {}) {
   // A job pg-boss gave up on (expired) is aborted, so it never runs beside the next try (review I4).
-  const p = Bun.spawn(["git", ...SAFE_GIT, "-c", "init.templateDir=", ...IDENTITY, ...extra, ...args], { cwd, env: gitEnv(env), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: COPY_TIMEOUT_MS, signal: jobSignal });
+  const p = Bun.spawn(["git", ...SAFE_GIT, "-c", "init.templateDir=", ...IDENTITY, ...extra, ...args], { cwd, windowsHide: true, env: gitEnv(env), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: COPY_TIMEOUT_MS, signal: jobSignal });
   const [out, err, exit] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { ok: exit === 0, out: out.trim(), err: err.trim().split("\n").filter((l) => l.trim()).at(-1) ?? "" };
 }

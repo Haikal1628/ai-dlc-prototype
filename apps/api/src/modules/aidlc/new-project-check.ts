@@ -50,7 +50,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function git(cwd: string, args: string[], deadline = Date.now() + CHECK_BUDGET_MS) {
   const left = deadline - Date.now();
   if (left <= 0) return { ok: false, out: "" };
-  const p = Bun.spawn(["git", ...SAFE_GIT, ...args], { cwd, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: left });
+  const p = Bun.spawn(["git", ...SAFE_GIT, ...args], { cwd, windowsHide: true, env: gitEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: left });
   const done = Promise.all([new Response(p.stdout).text(), p.exited]).then(([out, exit]) => ({ ok: exit === 0, out: out.trim() }));
   return Promise.race([done, sleep(left + 250).then(() => { p.kill(); return { ok: false, out: "" }; })]);
 }

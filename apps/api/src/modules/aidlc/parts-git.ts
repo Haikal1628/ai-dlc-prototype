@@ -16,7 +16,7 @@ const FILE = ".aidlc/project.json";
 
 async function git(dir: string, args: string[], o: { stdin?: string; env?: Record<string, string> } = {}) {
   const env = { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "", HOME: process.env.HOME ?? process.env.USERPROFILE ?? "", GIT_TERMINAL_PROMPT: "0", ...o.env };
-  const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...args], { cwd: dir, env, stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]), stdout: "pipe", stderr: "pipe", timeout: 30_000 });
+  const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...args], { cwd: dir, windowsHide: true, env, stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]), stdout: "pipe", stderr: "pipe", timeout: 30_000 });
   const [out, err, exit] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { exit, out: out.trim(), err: err.trim() };
 }

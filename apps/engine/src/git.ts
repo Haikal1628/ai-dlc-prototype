@@ -41,7 +41,7 @@ export async function lineCounts(dir: string, ...args: string[]): Promise<{ path
  * none. Never of the file on disk: git may write that one with other line ends.
  */
 export async function blobHash(dir: string, at: string): Promise<string | null> {
-  const p = Bun.spawn(["git", ...OWN, "cat-file", "blob", at], { cwd: dir, env: scrubbedEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 120_000 });
+  const p = Bun.spawn(["git", ...OWN, "cat-file", "blob", at], { cwd: dir, windowsHide: true, env: scrubbedEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 120_000 });
   const [bytes, exit] = await Promise.all([new Response(p.stdout).bytes(), p.exited]);
   return exit === 0 ? createHash("sha256").update(bytes).digest("hex") : null;
 }

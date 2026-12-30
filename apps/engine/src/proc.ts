@@ -48,13 +48,14 @@ process.on("exit", () => { for (const g of groups) signal(-g, "SIGKILL"); });
 /**
  * Runs `cmd` in `cwd` with the scrubbed environment; stopped with everything it started after `timeoutMs` (0: never) or on
  * the caller's signal. A server a test leaves behind never keeps the caller waiting: the result comes once the program
- * itself has ended, and what still holds its output is stopped.
+ * itself has ended, and what still holds its output is stopped. `windowsHide`: from a worker without a terminal, Windows would
+ * open a window for it and for each program it starts.
  */
 export async function sh(cmd: string[], cwd: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv(), o: ShOptions = {}): Promise<Ran> {
   if (o.signal?.aborted) return { exit: 1, out: "", stdout: "", ms: 1, stopped: "asked" };
   const t0 = performance.now(), began = Date.now();
   const group = !!o.group && !WINDOWS;
-  const p = Bun.spawn(cmd, { cwd, env, stdout: "pipe", stderr: "pipe", stdin: o.input === undefined ? "ignore" : Buffer.from(o.input), ...(group ? { detached: true } : {}) });
+  const p = Bun.spawn(cmd, { cwd, env, windowsHide: true, stdout: "pipe", stderr: "pipe", stdin: o.input === undefined ? "ignore" : Buffer.from(o.input), ...(group ? { detached: true } : {}) });
   if (group) groups.add(p.pid);
   const out = reading(p.stdout, o.onLine), err = reading(p.stderr), read = Promise.all([out.end, err.end]);
   let why: Ran["stopped"], cut = () => {}, code = 1;
@@ -159,7 +160,7 @@ export async function stopPid(pid: number): Promise<boolean> {
     return end((sig) => { signal(-pid, sig); for (const id of all) signal(id, sig); }, () => !all.some(alive));
   }
   // Not through `sh`, which stops its own programs with this.
-  await Bun.spawn(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore", stdin: "ignore", timeout: 30_000 }).exited;
+  await Bun.spawn(["taskkill", "/PID", String(pid), "/T", "/F"], { windowsHide: true, stdout: "ignore", stderr: "ignore", stdin: "ignore", timeout: 30_000 }).exited;
   for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(100);
   return !alive(pid);
 }
@@ -169,7 +170,7 @@ export async function stopPid(pid: number): Promise<boolean> {
  */
 async function stopLeft(pid: number, began: number, ended: number): Promise<boolean> {
   const ask = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToUniversalTime().ToString('o'))" }`;
-  const p = Bun.spawn(["powershell", "-NoProfile", "-NonInteractive", "-Command", ask], { stdout: "pipe", stderr: "ignore", stdin: "ignore", timeout: 60_000 });
+  const p = Bun.spawn(["powershell", "-NoProfile", "-NonInteractive", "-Command", ask], { windowsHide: true, stdout: "pipe", stderr: "ignore", stdin: "ignore", timeout: 60_000 });
   const found = (await new Response(p.stdout).text()).trim().split(/\r?\n/).map((l) => l.split(" ") as [string, string])
     .filter(([id, at]) => Number(id) > 0 && Date.parse(at) >= began - 1_000 && Date.parse(at) <= ended + 1_000);
   const gone = await Promise.all(found.map(([id]) => stopPid(Number(id))));

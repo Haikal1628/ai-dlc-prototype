@@ -29,7 +29,7 @@ export type RunAttachment = { file: string; name: string; kind: AttachmentKind; 
 
 /** The shared repository's own folder (a worktree's `.git` is a file that points at it). */
 function commonDir(wd: string): string {
-  const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: wd, stdin: "ignore", stderr: "ignore" });
+  const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: wd, windowsHide: true, stdin: "ignore", stderr: "ignore" });
   if (r.exitCode !== 0) throw new Error("The run's folder is not a git working folder.");
   return path.resolve(wd, r.stdout.toString().trim());
 }
