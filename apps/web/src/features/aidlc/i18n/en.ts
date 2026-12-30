@@ -1668,7 +1668,7 @@ export const en = {
   "bar.bellEmpty": "Nothing is waiting for you. A decision appears here when a request needs you.",
   "bar.bellFailed": "Couldn't load your decisions. They are on Home once it loads.",
   "bar.bellMore": "{n} more on Home",
-  "bar.noRole": "No role",
+  "bar.noRole": "Not in a project yet",
   "bar.new": "New request",
   "home.new": "New",
   "home.newRequestHint": "Ask for a change in a project",
