@@ -135,6 +135,12 @@ describe("the line between the change and the Terminal", () => {
     wait(400);
     expect(saved()).toBe(65);
   });
+  it("a side never grows past the panel, so only the tabs scroll, with the thin bar (Alvien, 30 Dec 2026)", () => {
+    show(split());
+    const sides = [...box.querySelectorAll('[data-slot="work-split"] .ui-rsz__panel')];
+    expect(sides).toHaveLength(2);
+    for (const side of sides) expect(side.classList.contains("grid-cols-[minmax(0,1fr)]")).toBe(true);
+  });
   it("neither side goes away: 20 to 80 percent", () => {
     show(split());
     key("Home"); expect(bar().getAttribute("aria-valuenow")).toBe("20");

@@ -14,6 +14,9 @@ const INK = {
   "--ui-rsz-grip-edge": "var(--code-mute)", "--ui-rsz-focus": "var(--code-cyan)",
 } as CSSProperties;
 
+/** A side is as wide as the panel, never as its longest row of tabs: a wider one would scroll as a whole, with the browser's own thick bar. */
+const SIDE = "grid grid-cols-[minmax(0,1fr)]";
+
 /**
  * The change over the Terminal in one dark panel (PRD 0.68), with a line between them to drag (Alvien, 29 Dec 2026): either
  * gets the larger share, neither goes away. Arrow keys move it, a double-click puts it back, and the choice stays.
@@ -32,9 +35,9 @@ export function WorkSplit({ change, terminal }: { change: ReactNode; terminal: R
   return (
     <div data-slot="work-split" className="min-h-0 overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
       <ResizablePanelGroup direction="vertical" style={INK} onLayout={(sizes) => keep(Math.round(sizes[0]!))}>
-        <ResizablePanel className="grid" defaultSize={start} minSize={WORK_SPLIT.min} maxSize={WORK_SPLIT.max}>{change}</ResizablePanel>
+        <ResizablePanel className={SIDE} defaultSize={start} minSize={WORK_SPLIT.min} maxSize={WORK_SPLIT.max}>{change}</ResizablePanel>
         <ResizableHandle withHandle aria-label={t("work.split")} title={t("work.split.hint")} onFocus={() => setStart(WORK_SPLIT.start)} />
-        <ResizablePanel className="grid" defaultSize={100 - start} minSize={100 - WORK_SPLIT.max} maxSize={100 - WORK_SPLIT.min}>{terminal}</ResizablePanel>
+        <ResizablePanel className={SIDE} defaultSize={100 - start} minSize={100 - WORK_SPLIT.max} maxSize={100 - WORK_SPLIT.min}>{terminal}</ResizablePanel>
       </ResizablePanelGroup>
     </div>
   );
