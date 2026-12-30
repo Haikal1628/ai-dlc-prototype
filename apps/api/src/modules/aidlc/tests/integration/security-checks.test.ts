@@ -174,9 +174,14 @@ describe("Fix selected (K-4, K-11)", () => {
   it("is refused to who may not send the project a request, and to who can't see the report as if there were none", async () => {
     const x = await started(f.token.rina, { projectId });
     await work(x, tools());
-    expect((await fix(f.token.owen, x.id, { findings: ["F-1"] })).status).toBe(404);
-    expect((await fix(f.token.owen, Bun.randomUUIDv7(), { findings: ["F-1"] })).status).toBe(404);
+    // Obi reads the report but may not send requests; Mira is in the space without an AI-DLC role.
+    const status = async (token: string, id: string) => (await fix(token, id, { findings: ["F-1"] })).status;
+    expect([await status(f.token.obi, x.id), await status(f.token.mira, x.id), await status(f.token.rina, Bun.randomUUIDv7())]).toEqual([403, 404, 404]);
+    expect((await read(f.token.obi, x.id)).can).toMatchObject({ fix: false, fixBlock: "requestNotAllowed" });
     expect(await runs(f.spaceId)).toHaveLength(0);
+    expect(await kept(f.spaceId)).toHaveLength(0);
+    // The Product Owner may, though somebody else started the check.
+    expect(await status(f.token.owen, x.id)).toBe(201);
   });
   it("of a place without a project: the project is made then, once, and the next request goes to it", async () => {
     const source = path.join(base, "till");
