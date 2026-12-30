@@ -82,7 +82,7 @@ Keep named imports: `Elysia`, your contract, `notFound` from `../../kernel/error
 export in [apps/api/src/modules/index.ts](../apps/api/src/modules/index.ts) and add one `.use(yourController())`.
 No new BFF route: the existing catch-all maps `/api/projects` to `/v1/projects` (likewise Notes).
 
-With your own development `DATABASE_URL` configured as in [README Quick start](../README.md#quick-start), run from root:
+With your own development `DATABASE_URL` configured as in [Quick start](platform.md#quick-start), run from root:
 
 ```sh
 (cd apps/api && bun run db:generate -- --name=notes)
