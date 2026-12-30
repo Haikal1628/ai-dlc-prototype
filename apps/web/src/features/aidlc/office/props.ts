@@ -57,7 +57,7 @@ export function makeProps(k: Kit, rig: Rig, bat: number): Props {
         for (const m of [book, pages]) { rig.hand.getWorldPosition(m.position); m.position.y += 0.04; m.quaternion.copy(Q); m.rotateX(0.35); m.visible = true; }
         pages.translateY(0.012);
       } else if (act === "pong") {
-        rig.hand.getWorldPosition(paddle.position); paddle.quaternion.copy(Q); paddle.rotateY(-Math.PI / 2); paddle.rotateZ(-0.5); paddle.visible = true;
+        rig.hand.getWorldPosition(paddle.position); paddle.quaternion.copy(Q); paddle.rotateY(-Math.PI / 2); paddle.rotateZ(0.9); paddle.translateY(0.035); paddle.visible = true;
       } else if (act === "eat") {
         rig.g.localToWorld(bowl.position.set(-0.02, 0.99, -0.46));
         food.position.copy(bowl.position); food.position.y += 0.025;
