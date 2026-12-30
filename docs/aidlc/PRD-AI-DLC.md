@@ -2493,6 +2493,17 @@ lalu QA dan G2 seperti biasa. Tidak ada gate baru.
 | K-7 | Pemindai yang sama berjalan di setiap request, hanya pada perubahannya, sesudah CI hijau dan sebelum QA. Tidak memakai token | Temuan baru Medium ke atas memanggil Security Engineer walau path-nya tidak berisiko tinggi; temuan lama tidak menahan request orang |
 | K-8 | VA, tahap terakhir: menguji aplikasi yang menyala dari luar, misalnya OWASP ZAP | Hanya ke server uji yang dinyalakan mesin di `127.0.0.1` untuk run itu, tidak pernah ke aplikasi live atau alamat lain |
 
+**Project yang dimasukkan hanya untuk diperiksa.** Alvien, 30 Des 2026: "jadi misalnya ada satu project baru yang dimana dia cuman mau cek
+securitynya doang, bukan untuk revamp dan bikin project baru". Sekarang repo itu bisa dimasukkan lewat "Pakai repository yang sudah ada", tetapi
+New Order langsung menyiapkannya untuk pengembangan dan meng-commit `.aidlc/project.json` di salinannya. Usulannya:
+
+| # | Yang diminta | Dianggap selesai bila |
+| --- | --- | --- |
+| K-9 | Saat membuat project dari repository yang sudah ada, orang memilih tujuannya: **kembangkan** (seperti sekarang, bawaan) atau **periksa keamanannya saja** | Pilihan kedua langsung memulai pemeriksaan (K-2 dan K-3) begitu salinannya siap, tanpa menulis request |
+| K-10 | Pemeriksaan hanya membaca. Tidak butuh setelan CI, tes, rilis, atau Figma, dan tidak memanggil agent selain Security Engineer | Repo yang build atau tesnya gagal tetap selesai diperiksa; tidak ada commit baru di salinan, folder asal, atau GitHub |
+| K-11 | Hasilnya laporan, lalu selesai. Tidak ada G1, G2, atau pertanyaan Push. Dari laporan orang bisa memilih "Perbaiki temuan ini" (K-6), memeriksa lagi, atau berhenti | Setelan project baru dibuat saat perbaikan pertama dipilih, sesudah itu project berjalan seperti project lain |
+| K-12 | Berlaku untuk repo dengan bahasa apa pun dan memakai branch bawaannya, tidak harus `main` | Laporan menyebut bagian yang tidak bisa diperiksa untuk bahasa itu; tidak ditulis bersih |
+
 **Yang tetap perlu orang:**
 
 - **Secret yang bocor** harus dicabut dan diganti oleh pemiliknya. Agent hanya memindahkannya ke tempat rahasia dan menulis langkah menggantinya. Menghapus
@@ -2513,5 +2524,5 @@ lalu QA dan G2 seperti biasa. Tidak ada gate baru.
 **Yang perlu dibuktikan dulu:** lama dan memori tiap pemindai di laptop yang dipakai sekarang, serta jumlah alarm palsunya. ZAP diperkirakan paling berat.
 Uji dengan agent tiruan dulu; percobaan dengan Claude sungguhan memakai kuota dan menunggu izin Alvien.
 
-**Pembagian kerja:** mesin oleh Haikal; pilihan temuan di G1 (K-4), halaman laporan, dan tombol di K-6 oleh tim web, dengan mockup yang disetujui Alvien
+**Pembagian kerja:** mesin oleh Haikal; pilihan temuan di G1 (K-4), halaman laporan, tombol di K-6, dan pilihan tujuan di K-9 oleh tim web, dengan mockup yang disetujui Alvien
 lebih dulu.
