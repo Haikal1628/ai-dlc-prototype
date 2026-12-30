@@ -13,7 +13,7 @@ import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_CHECKS, type AidlcCheckFilters } from "@/lib/shared/queries";
-import { checkHref, going, outcomeOf, TONE_DOT, whereOf } from "./checks-model";
+import { checkHref, going, outcomeOf, TONE_DOT, whereOf } from "./checks-list";
 import { ClearFilters } from "./components/clear-filters";
 import { StaleNotice } from "./components/stale-notice";
 import { stateArt } from "./components/state-art";

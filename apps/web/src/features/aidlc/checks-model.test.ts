@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import type { SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
 import { checkMonitors, checkScene } from "./check-office-model";
-import { beganOf, firstOf, markedOf, nowOf, outcomeOf, resultOf, sourcesOf, stepsOf, targetOf, tookOf, type CheckEvent } from "./checks-model";
+import { outcomeOf } from "./checks-list";
+import { beganOf, firstOf, markedOf, nowOf, resultOf, sourcesOf, stepsOf, targetOf, tookOf, type CheckEvent } from "./checks-model";
 import { getT } from "./i18n";
 
 const t = getT("en");

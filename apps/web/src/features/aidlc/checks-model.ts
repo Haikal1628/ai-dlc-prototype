@@ -1,8 +1,8 @@
 import {
-  CHECK_STEPS, KIND_STEP, dangerous, type CheckActivity, type CheckStep, type FindingKind, type StepState,
+  CHECK_STEPS, KIND_STEP, type CheckActivity, type CheckStep, type FindingKind, type StepState,
 } from "@starterkit/shared/aidlc/security-check";
 import { BRAND } from "@starterkit/shared/brand";
-import type { SecurityActivityDto, SecurityCheckDto, SecurityCheckRowDto } from "@starterkit/shared/contracts/aidlc-security";
+import type { SecurityActivityDto, SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
 import type { MessageKey } from "./i18n/core";
 import type { T } from "./i18n";
 import { stepTime } from "./components/run-kpis";
@@ -10,23 +10,6 @@ import { stepTime } from "./components/run-kpis";
 /** The Security menu's reading of a check (PRD 19.9). Pure: every word comes from the catalog, nothing is made up here. */
 
 export type CheckEvent = SecurityActivityDto;
-export type Tone = "done" | "warn" | "bad" | "busy" | "off";
-export const TONE_DOT: Record<Tone, string> = { done: "bg-healthy-mark", warn: "bg-degraded-mark", bad: "bg-down-mark", busy: "bg-progress-mark", off: "bg-fg-3" };
-
-export const checkHref = (id: string) => `/aidlc/security/${encodeURIComponent(id)}`;
-export const going = (c: Pick<SecurityCheckRowDto, "state">) => c.state === "pending" || c.state === "running";
-export const whereOf = (t: T, c: Pick<SecurityCheckRowDto, "target">) => (c.target.kind === "project" ? t("checks.where.project") : c.target.location);
-
-/** One line of the list: how it went. A part that was not checked keeps "no findings" from reading as clean. */
-export function outcomeOf(t: T, c: SecurityCheckRowDto): { text: string; tone: Tone } {
-  if (c.state === "failed") return { text: t(`checks.fail.${c.failure ?? "failed"}`), tone: "bad" };
-  if (c.state === "pending") return { text: t(c.waits ? "checks.out.stopped" : "checks.out.pending"), tone: "warn" };
-  if (c.state === "running") return { text: t("checks.out.running"), tone: "busy" };
-  const n = c.counts ? Object.values(c.counts).reduce((a, b) => a + b, 0) : 0, bad = c.counts ? dangerous(c.counts) : 0, lost = c.unchecked ?? 0;
-  const text = [n ? t("checks.out.found", { n }) : t("checks.out.none"), ...(bad ? [t("checks.out.bad", { n: bad })] : []), ...(lost ? [t("checks.out.unchecked", { n: lost })] : [])].join(", ");
-  return { text, tone: bad ? "bad" : n || lost ? "warn" : "done" };
-}
-
 /** A step as the page draws it: the server's state, or "off" for a kind nobody chose. */
 export type Shown = StepState | "off";
 type Steps = Pick<SecurityCheckDto, "steps" | "kinds" | "state">;

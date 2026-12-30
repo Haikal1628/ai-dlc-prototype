@@ -5,7 +5,7 @@ import type { SecurityActivityDto, SecurityCheckDto } from "@starterkit/shared/c
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import { aidlcCheck, aidlcCheckActivity, aidlcCheckActivityUrl, AIDLC_KEY } from "@/lib/shared/queries";
-import { going } from "./checks-model";
+import { going } from "./checks-list";
 
 /** A check has no stream of its own: while it goes its page asks for what is new this often, and less while it waits. */
 const GOING_MS = 1_500, WAITING_MS = 10_000;

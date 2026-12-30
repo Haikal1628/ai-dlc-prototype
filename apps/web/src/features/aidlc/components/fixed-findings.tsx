@@ -5,7 +5,7 @@ import { Panel } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { WarningIcon } from "@starterkit/ui/ui/icons";
-import { checkHref } from "../checks-model";
+import { checkHref } from "../checks-list";
 import { useT } from "../i18n/lang";
 import { LEVEL_DOT } from "./check-level";
 
