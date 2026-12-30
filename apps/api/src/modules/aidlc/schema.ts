@@ -580,6 +580,8 @@ export const aidlcSecurityChecks = pgTable(
     signIn: boolean("sign_in").notNull().default(false),
     name: text("name").notNull(),
     language: text("language").notNull(),
+    /** What was chosen to look for (`FINDING_KINDS`). */
+    kinds: text("kinds").array().notNull(),
     startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
     state: text("state").notNull().default("pending"),
     failure: text("failure"),
@@ -606,6 +608,7 @@ export const aidlcSecurityChecks = pgTable(
     check("aidlc_security_checks_target", sql`(${t.spaceId} is null) = (${t.projectId} is null) and (${t.projectId} is null) = (${t.location} is not null) and ${t.kind} in ('project', 'github', 'folder') and (${t.kind} = 'project') = (${t.projectId} is not null)`),
     check("aidlc_security_checks_state", sql`${t.state} in ('pending', 'running', 'done', 'failed')`),
     check("aidlc_security_checks_end", sql`(${t.failure} is not null) = (${t.state} = 'failed') and (${t.report} is not null) = (${t.state} = 'done') and (${t.finishedAt} is not null) = (${t.state} in ('done', 'failed')) and (${t.counts} is null) = (${t.report} is null) and (${t.unchecked} is null) = (${t.report} is null)`),
+    check("aidlc_security_checks_kinds", sql`${t.kinds} <@ array['code', 'secret', 'library']::text[] and cardinality(${t.kinds}) between 1 and 3`),
     check("aidlc_security_checks_language", sql`${t.language} in ('id', 'en')`),
     check("aidlc_security_checks_spent", sql`${t.costUsd} >= 0 and ${t.ms} >= 0`),
   ],

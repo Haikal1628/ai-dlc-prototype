@@ -18,6 +18,7 @@ CREATE TABLE "aidlc_security_checks" (
 	"sign_in" boolean DEFAULT false NOT NULL,
 	"name" text NOT NULL,
 	"language" text NOT NULL,
+	"kinds" text[] NOT NULL,
 	"started_by" uuid,
 	"state" text DEFAULT 'pending' NOT NULL,
 	"failure" text,
@@ -34,6 +35,7 @@ CREATE TABLE "aidlc_security_checks" (
 	CONSTRAINT "aidlc_security_checks_target" CHECK (("aidlc_security_checks"."space_id" is null) = ("aidlc_security_checks"."project_id" is null) and ("aidlc_security_checks"."project_id" is null) = ("aidlc_security_checks"."location" is not null) and "aidlc_security_checks"."kind" in ('project', 'github', 'folder') and ("aidlc_security_checks"."kind" = 'project') = ("aidlc_security_checks"."project_id" is not null)),
 	CONSTRAINT "aidlc_security_checks_state" CHECK ("aidlc_security_checks"."state" in ('pending', 'running', 'done', 'failed')),
 	CONSTRAINT "aidlc_security_checks_end" CHECK (("aidlc_security_checks"."failure" is not null) = ("aidlc_security_checks"."state" = 'failed') and ("aidlc_security_checks"."report" is not null) = ("aidlc_security_checks"."state" = 'done') and ("aidlc_security_checks"."finished_at" is not null) = ("aidlc_security_checks"."state" in ('done', 'failed')) and ("aidlc_security_checks"."counts" is null) = ("aidlc_security_checks"."report" is null) and ("aidlc_security_checks"."unchecked" is null) = ("aidlc_security_checks"."report" is null)),
+	CONSTRAINT "aidlc_security_checks_kinds" CHECK ("aidlc_security_checks"."kinds" <@ array['code', 'secret', 'library']::text[] and cardinality("aidlc_security_checks"."kinds") between 1 and 3),
 	CONSTRAINT "aidlc_security_checks_language" CHECK ("aidlc_security_checks"."language" in ('id', 'en')),
 	CONSTRAINT "aidlc_security_checks_spent" CHECK ("aidlc_security_checks"."cost_usd" >= 0 and "aidlc_security_checks"."ms" >= 0)
 );

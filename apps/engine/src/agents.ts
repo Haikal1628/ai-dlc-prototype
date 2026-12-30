@@ -1,6 +1,7 @@
 import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
+import type { ChangeFound } from "./security-change";
 import type { CiRun } from "./ci";
 import type { PortsFolder } from "./ports";
 import type { ProductResult } from "./product";
@@ -39,6 +40,8 @@ export interface AgentInput {
   design?: DesignFile[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
+  /** For the Security Engineer: what the scanners see in the change (`security-change.ts`), when they ran. */
+  security?: ChangeFound;
   /** Where this computer keeps each project's two ports, for the deploy guide (`deploy-guide.ts`); without it no guide. */
   ports?: PortsFolder;
   /**

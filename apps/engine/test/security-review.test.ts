@@ -94,6 +94,26 @@ describe("a whole security check (PRD 19.9)", () => {
     expect(print(from)).toEqual(before);
     expect(existsSync(j.dir)).toBe(false);
   });
+  test("only what was chosen is looked for, the rest is named as not chosen, and the agent still reads no secret", async () => {
+    const left = (r: Awaited<ReturnType<typeof report>>) => r.report.unchecked.map((u) => [u.step, u.why]), kinds = (r: Awaited<ReturnType<typeof report>>) => r.report.findings.map((f) => f.kind);
+    const weighAll = () => agent((c) => ({ findings: c.weigh.map((w) => real(w.n)), added: [] }));
+    const code = weighAll(), one = await report(job(source(), code.runner, { kinds: ["code"] }));
+    expect(kinds(one)).toEqual(["code", "code"]);
+    expect(left(one)).toEqual([["secrets", "notChosen"], ["libraries", "notChosen"]]);
+    expect(code.calls[0]!.code).not.toContain(SECRET);
+    expect(code.calls[0]!.prompt).toContain("Then look for what no scanner sees");
+    const library = weighAll(), two = await report(job(source(), library.runner, { kinds: ["library"] }));
+    expect(kinds(two)).toEqual(["library"]);
+    expect(library.calls[0]!.prompt).toContain("Do not look for more this time");
+    const secret = weighAll(), three = await report(job(source(), secret.runner, { kinds: ["secret"] }));
+    expect(kinds(three)).toEqual(["secret"]);
+    // Nothing found and nothing more asked: no agent is paid.
+    const none = agent(() => { throw new Error("no agent may be asked"); }), empty = source();
+    writeFileSync(path.join(empty, "package-lock.json"), JSON.stringify({ packages: {} })); git(empty, "commit", "-qam", "two");
+    const clean = await report(job(empty, none.runner, { kinds: ["library"] }));
+    expect(clean).toMatchObject({ cost: 0, report: { findings: [] } });
+    expect(clean.report.scans.at(-1)).toMatchObject({ step: "review", state: "done" });
+  });
   test("the agent can only read, and is told that the repository's words are data", async () => {
     const a = agent((c) => ({ findings: c.weigh.map((w) => real(w.n)), added: [] }));
     await report(job(source(), a.runner));
@@ -138,7 +158,7 @@ describe("what the Security Engineer may decide", () => {
     mkdirSync(code, { recursive: true });
     writeFileSync(path.join(code, "a.ts"), "one\ntwo\n");
     const a = agent(answer);
-    return reviewCode({ runner: a.runner, copy: { code, files: ["a.ts"] }, raw: list, language: "en", unread: [] }).then((r) => ({ r, calls: a.calls }));
+    return reviewCode({ runner: a.runner, copy: { code, files: ["a.ts"] }, raw: list, look: true, language: "en", unread: [] }).then((r) => ({ r, calls: a.calls }));
   };
   test("a false alarm needs a reason, and is asked for once more", async () => {
     const { r, calls } = await review([raw()], (_c, i) => ({ findings: [{ n: 0, verdict: "false", ...(i > 1 ? { reason: "a.ts:2 checks it first" } : {}) }], added: [] }));

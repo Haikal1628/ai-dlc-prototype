@@ -12,7 +12,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import type { CheckActivity, CheckFailure, CheckLanguage, CheckStep, SecurityReport, StepState } from "@starterkit/shared/aidlc/security-check";
+import type { CheckActivity, CheckFailure, CheckLanguage, CheckStep, FindingKind, SecurityReport, StepState } from "@starterkit/shared/aidlc/security-check";
 import { aidlcLive } from "../../kernel/config";
 import type { db, InTx, Tx } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
@@ -30,7 +30,7 @@ import { APP_ROOT, orgKilled, reposRoot } from "./service";
 /** The engine's side, handed over by the worker (the only file that imports it); tests pass one that runs nothing. */
 export interface SecurityTools {
   check: (j: {
-    source: { kind: "folder" | "github"; from: string; branch?: string; signIn?: boolean }; dir: string; language: CheckLanguage;
+    source: { kind: "folder" | "github"; from: string; branch?: string; signIn?: boolean }; dir: string; language: CheckLanguage; kinds: readonly FindingKind[];
     /** false: the report holds the scanners' word alone. */
     agent: boolean;
     onStep: (step: CheckStep, state: StepState) => Promise<void>; onActivity: (step: CheckStep, a: CheckActivity) => void; signal: AbortSignal; aiOff: AbortSignal;
@@ -120,7 +120,7 @@ async function run(on: typeof db, x: Check, deps: SecurityDeps): Promise<"done" 
     const source = await sourceOf(on, x);
     if (!source) return await end("failed", { failure: "copy" });
     const out = await deps.tools.check({
-      source, dir: path.join(copiesRoot(), x.id), language: x.language as CheckLanguage, agent: (deps.live ?? aidlcLive()) && !off, signal, aiOff: aiOff.signal,
+      source, dir: path.join(copiesRoot(), x.id), language: x.language as CheckLanguage, kinds: x.kinds as FindingKind[], agent: (deps.live ?? aidlcLive()) && !off, signal, aiOff: aiOff.signal,
       onStep: async (step, state) => { steps[step] = state; if (!(await save({ steps }))) gone.abort(); }, onActivity: (step, a) => lines.push(step, a),
     });
     const spent = { costUsd: out.cost, ms: Math.round(out.ms), costLowerBound: out.costLowerBound };

@@ -2614,6 +2614,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kinds": {
+          "name": "kinds",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
         "started_by": {
           "name": "started_by",
           "type": "uuid",
@@ -2839,6 +2845,10 @@
         "aidlc_security_checks_end": {
           "name": "aidlc_security_checks_end",
           "value": "(\"aidlc_security_checks\".\"failure\" is not null) = (\"aidlc_security_checks\".\"state\" = 'failed') and (\"aidlc_security_checks\".\"report\" is not null) = (\"aidlc_security_checks\".\"state\" = 'done') and (\"aidlc_security_checks\".\"finished_at\" is not null) = (\"aidlc_security_checks\".\"state\" in ('done', 'failed')) and (\"aidlc_security_checks\".\"counts\" is null) = (\"aidlc_security_checks\".\"report\" is null) and (\"aidlc_security_checks\".\"unchecked\" is null) = (\"aidlc_security_checks\".\"report\" is null)"
+        },
+        "aidlc_security_checks_kinds": {
+          "name": "aidlc_security_checks_kinds",
+          "value": "\"aidlc_security_checks\".\"kinds\" <@ array['code', 'secret', 'library']::text[] and cardinality(\"aidlc_security_checks\".\"kinds\") between 1 and 3"
         },
         "aidlc_security_checks_language": {
           "name": "aidlc_security_checks_language",

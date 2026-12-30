@@ -1253,6 +1253,9 @@ export const id: Record<keyof typeof en, string> = {
   "refusal.checkMembers": "Anda bisa memeriksa repository setelah masuk ke salah satu project AI-DLC. Minta Admin menambahkan Anda.",
   "refusal.checkFolder": "Folder di komputer ini hanya bisa diperiksa oleh yang boleh membuat project. Isi alamat GitHub yang publik, atau minta akses ke Admin.",
   "refusal.checkGoing": "Ini sedang diperiksa. Tunggu laporannya.",
+  "refusal.fixNotDone": "Pengecekan ini belum punya laporan. Tunggu laporannya, lalu pilih yang mau diperbaiki.",
+  "refusal.fixUnknown": "Ada temuan pilihan Anda yang tidak ada di laporan ini. Buka lagi laporannya, lalu pilih ulang.",
+  "refusal.fixElsewhere": "Laporan ini sudah punya project. Buka lagi laporannya; kalau project-nya tidak terlihat, minta Admin menambahkan Anda ke sana.",
   "refusal.checkRemove": "Yang bisa menghapus pengecekan ini hanya yang memulainya, Product Owner project-nya, atau Admin.",
   // Why a project's folder or its parts failed (packages/shared/src/aidlc/kept-problems.ts).
   "kept.noRoot": "Server ini belum disiapkan untuk project: AIDLC_REPOS_ROOT belum diisi. Yang mengelola server bisa mengisinya.",

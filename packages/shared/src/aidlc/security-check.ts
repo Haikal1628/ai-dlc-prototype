@@ -27,9 +27,11 @@ export type CheckStep = (typeof CHECK_STEPS)[number];
 export const STEP_STATES = ["waiting", "running", "done", "partly", "unchecked"] as const;
 export type StepState = (typeof STEP_STATES)[number];
 
-/** What a finding is about, which is also the scanner that would see it again. */
+/** What a finding is about, which is also the scanner that would see it again, and what a person chooses when a check starts (one or more). */
 export const FINDING_KINDS = ["code", "secret", "library"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
+/** The step that looks for each kind. */
+export const KIND_STEP = { code: "code", secret: "secrets", library: "libraries" } as const satisfies Record<FindingKind, CheckStep>;
 /** Who saw it first. A scanner's finding the Security Engineer explained keeps "scanner". */
 export const FINDING_SOURCES = ["scanner", "agent"] as const;
 /** What an agent can't finish alone: the owner replaces the secret, no fixed version exists, or the fix is a new major version. */
@@ -74,9 +76,9 @@ export interface DismissedFinding extends Pick<CheckFinding, "id" | "keys" | "le
 
 /**
  * Why a part was not looked at. `language`: no rules for it. `noLockfile`: which versions are used can't be told. `bundled`:
- * other people's code copied into the repository. `secretsOpen`: the agent reads no code whose secrets could not be blanked first.
+ * other people's code copied into the repository. `notChosen`: whoever started the check left this kind out. `secretsOpen`: the agent reads no code whose secrets could not be blanked first.
  */
-export const UNCHECKED_WHY = ["notInstalled", "failed", "timeout", "offline", "language", "noLockfile", "packageManager", "unreadable", "tooMany", "bundled", "secretsOpen", "aiOff"] as const;
+export const UNCHECKED_WHY = ["notInstalled", "failed", "timeout", "offline", "language", "noLockfile", "packageManager", "unreadable", "tooMany", "bundled", "notChosen", "secretsOpen", "aiOff"] as const;
 export type UncheckedWhy = (typeof UNCHECKED_WHY)[number];
 /** `what`: the language, the file or the program it is about, as a name; null when the whole step is meant. */
 export interface UncheckedPart { step: Exclude<CheckStep, "copy">; why: UncheckedWhy; what: string | null; files: number | null }
@@ -121,6 +123,11 @@ export interface SecurityReport {
   exceptions: CheckException[];
   scans: CheckScan[];
 }
+
+/** A finding a request was made for ("Fix selected"), as the report had it. `gone`: the code went on since, and a scanner no longer sees it. */
+export type FixFinding = Pick<CheckFinding, "id" | "keys" | "level" | "kind" | "title" | "effect" | "fix" | "places" | "morePlaces" | "tool" | "refs" | "library" | "needs"> & { gone?: true };
+/** What a request made from a report carries (K-4 to K-6). `commit`: what the report read. `looked`: compared with the code as the request found it. */
+export interface SecurityFixes { check: string; commit: string; findings: FixFinding[]; looked?: true }
 
 export const CHECK_MAX = { findings: 200, dismissed: 200, places: 20, title: 200, text: 1_000, refs: 10, keys: 100, unchecked: 100, exceptions: 100, selected: 50, name: 100 } as const;
 

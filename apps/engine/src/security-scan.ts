@@ -66,10 +66,10 @@ export interface SecretsOut extends ScanOut { blanked: boolean }
 /** A rule the scanner guesses with, instead of a form only one kind of key has. */
 const GUESSED = /generic|curl-auth|high-entropy/;
 /**
- * Secrets in the files and in the history (`log`: the commits to read, all without it). It then blanks them in the copy, so
+ * Secrets in the files and in the history (`git` null: not in it; `log`: the commits to read, all without it). It then blanks them in the copy, so
  * this runs before anything else reads it.
  */
-export async function scanSecrets(s: Scanners, c: { git: string; code: string; files: readonly string[]; log?: string }, signal?: AbortSignal): Promise<SecretsOut> {
+export async function scanSecrets(s: Scanners, c: { git: string | null; code: string; files: readonly string[]; log?: string }, signal?: AbortSignal): Promise<SecretsOut> {
   const bin = s.which("gitleaks"), t0 = performance.now(), TOOL = "Gitleaks";
   if (!bin) return { ...missing("secrets", TOOL), blanked: false };
   const o = { signal }, env = scrubbedEnv(), unchecked: UncheckedPart[] = [];
@@ -77,11 +77,11 @@ export async function scanSecrets(s: Scanners, c: { git: string; code: string; f
   const at = `${c.code}.scan`;
   mkdirSync(at, { recursive: true });
   try {
-    const [version, here, past] = await Promise.all([versionOf(s, bin, "version", signal), s.run(leakArgs(bin, "dir", c.code), at, SECRETS_MS, env, o), s.run(leakArgs(bin, "git", c.git, c.log ? ["--log-opts", c.log] : []), at, SECRETS_MS, env, o)]);
+    const [version, here, past] = await Promise.all([versionOf(s, bin, "version", signal), s.run(leakArgs(bin, "dir", c.code), at, SECRETS_MS, env, o), c.git === null ? null : s.run(leakArgs(bin, "git", c.git, c.log ? ["--log-opts", c.log] : []), at, SECRETS_MS, env, o)]);
     signal?.throwIfAborted();
-    const now = leaksOf(here, c.code), then = leaksOf(past, c.git);
+    const now = leaksOf(here, c.code), then = past && c.git ? leaksOf(past, c.git) : [];
     if (!now) return { raw: [], blanked: false, unchecked: [{ step: "secrets", why: here.stopped ? "timeout" : "failed", what: TOOL, files: null }], scan: { step: "secrets", state: "unchecked", tool: TOOL, version, ms: Math.round(performance.now() - t0) } };
-    if (!then) unchecked.push({ step: "secrets", why: past.stopped ? "timeout" : "failed", what: "git history", files: null });
+    if (!then) unchecked.push({ step: "secrets", why: past!.stopped ? "timeout" : "failed", what: "git history", files: null });
     const found = new Map<string, Raw>(), allowed = (l: Leak) => /gitleaks:allow/.test(readFileSync(path.join(c.code, l.spot.file), "utf8").split("\n")[l.spot.line - 1] ?? "");
     const add = (l: Leak, place: CheckPlace, exempted: boolean) => {
       const key = keyOf("secret", l.rule, l.spot.file), was = found.get(key);

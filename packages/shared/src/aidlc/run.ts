@@ -15,6 +15,7 @@ import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import { EVIDENCE_CRITERIA_MAX, type Evidence, type QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import type { ProductFrom, ProductPiece, ProductQuestion, ProductProposal, ProductRun } from "./product";
+import type { SecurityFixes } from "./security-check";
 import { STAGES, type Stage } from "./stages";
 import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
@@ -122,10 +123,10 @@ export interface Clash { run: number; files: string[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
- * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `highRisk` (triage's own word), `off` (the role is not enabled for runs).
+ * `noHighRiskPath` (the diff read after green CI), `newFinding` (the scanners see a new weakness in it), `securityFix` (the request fixes a security report's findings), `awaitsDiff` (no green CI yet), `highRisk` (triage's own word), `off` (the role is not enabled for runs).
  */
-export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off" | "productPlan" | "documentsOnly";
-export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "highRisk", "off", "productPlan", "documentsOnly"];
+export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "newFinding" | "securityFix" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off" | "productPlan" | "documentsOnly";
+export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "newFinding", "securityFix", "noHighRiskPath", "awaitsDiff", "highRisk", "off", "productPlan", "documentsOnly"];
 export interface RosterEntry { agent: Agent; assigned: boolean; reason: RosterReason }
 /** Security Engineer findings by level (PRD §4.5.1). Medium and up send the work back to the Software Engineer. */
 export type Severity = "Low" | "Medium" | "High" | "Critical";
@@ -243,6 +244,8 @@ export interface RunState {
   designRound?: number;
   /** It writes the product's plan (documents only), approved once and merged without code, checks or deploy. Absent: an ordinary request. */
   product?: ProductRun;
+  /** Made from a security report ("Fix selected", PRD 19.9): the findings it fixes. Fixed when the request is sent, but for `gone`. */
+  fixes?: SecurityFixes;
   /** The area the request names (contract 0.79 section 3.2), by its id. Absent: the whole app. */
   areaId?: string;
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
@@ -284,8 +287,9 @@ export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not rec
 /** The area id of a request for the whole app (contract 0.79 section 3.2; the web's `WHOLE_APP`). */
 export const WHOLE_APP_AREA = "app";
 /** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom }): RunState {
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom; fixes?: SecurityFixes }): RunState {
   return {
+    ...(i.fixes ? { fixes: i.fixes } : {}),
     ...(i.product ? { product: { from: i.product, answers: [] } } : {}),
     ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
     ...(i.designFirst ? { designFirst: true as const } : {}),
@@ -383,7 +387,7 @@ function security(r: RunState, was?: RosterEntry): RosterEntry {
 /** What the log says of each reason; a screen reads it back (apps/web stored-text.ts). */
 export const ROSTER_REASON_TEXT: Record<RosterReason, string> = {
   fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
-  awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
+  awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", newFinding: "the scanners see a new weakness in the diff", securityFix: "the request fixes findings of a security check", noHighRiskPath: "no high-risk path in the diff",
   awaitsDiff: "decided after green CI", highRisk: "the request is high risk", off: "role not enabled",
   productPlan: "writes the product's plan", documentsOnly: "documents only, no code",
 };
@@ -402,14 +406,14 @@ function rostered<R extends RunState>(r: R, list: RosterEntry[], at: number, tit
 }
 /**
  * A trigger read by the Orchestrator after a step: tasks.md after the System Analyst (`Designer`: a screen task) or the diff
- * after green CI (`Security`: a high-risk path; a High-risk request keeps it either way: its files may be called anything).
+ * after green CI (`Security`: a high-risk path, or `because`; a High-risk request keeps it either way: its files may be called anything).
  * Rewrites the list, with its event, only when it changes.
  */
-export function rosterUpdate<R extends RunState>(r: R, agent: "Designer" | "Security", yes: boolean, at: number): R {
+export function rosterUpdate<R extends RunState>(r: R, agent: "Designer" | "Security", yes: boolean, at: number, because: "highRiskPath" | "newFinding" | "securityFix" = "highRiskPath"): R {
   if (!r.roster || !enabled(r, agent)) return r;
   if (agent === "Designer" && r.triage?.path !== "full") return r;
   const high = agent === "Security" && r.triage?.risk === "High";
-  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : high ? "highRisk" : "noHighRiskPath";
+  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? because : high ? "highRisk" : "noHighRiskPath";
   return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes || high, reason } : e)), at, "Agents for this run changed");
 }
 /**

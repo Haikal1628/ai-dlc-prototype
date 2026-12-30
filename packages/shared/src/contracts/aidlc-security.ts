@@ -53,6 +53,8 @@ export const SecurityCheckRowDto = z.object({
   /** The project's name, or the repository's or folder's own. */
   name: z.string(),
   target: SecurityTargetDto,
+  /** What it looks for: the kinds chosen when it started. The others are in the report's `unchecked` as `notChosen`. */
+  kinds: z.array(z.enum(FINDING_KINDS)).min(1),
   state: z.enum(CHECK_STATES),
   /** On a pending check: AI is stopped, so it does not start yet. Null: it is in line. */
   waits: z.enum(CHECK_WAITS).nullable(),
@@ -60,6 +62,7 @@ export const SecurityCheckRowDto = z.object({
   /** Findings by level; null until the report is there. */
   counts: counts.nullable(),
   /** Parts not looked at. Above 0, "no findings" is never shown as clean. */
+  /** Parts that could not be checked; a kind nobody chose is not one of them (`kinds`). */
   unchecked: z.int().nullable(),
   startedByName: z.string().nullable(),
   createdAt: z.string(), finishedAt: z.string().nullable(),
@@ -110,13 +113,16 @@ export type SecurityActivityDto = z.infer<typeof SecurityActivityDto>;
 export const SecurityActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional() });
 export type SecurityActivityListQuery = z.infer<typeof SecurityActivityListQuery>;
 
+/** What to look for: code (SQL injection, XSS and the like), secrets, libraries (CVE), one or more. Left out: all of them, or on "again" the earlier check's. */
+const kinds = z.array(z.enum(FINDING_KINDS)).min(1, "Choose at least one thing to check.").max(FINDING_KINDS.length).refine((k) => new Set(k).size === k.length, "Choose each kind once.").optional();
 /** Check a project, or a GitHub address or folder without one. `language`: what the report is written in (the page's). */
 export const NewSecurityCheckBody = z.strictObject({
+  kinds,
   projectId: z.uuid().optional(), location: z.string().trim().min(1).max(500).optional(), language: z.enum(CHECK_LANGUAGES),
 }).refine((b) => (b.projectId === undefined) !== (b.location === undefined), { message: "Choose a project, or enter a GitHub address or a folder.", path: ["location"] });
 export type NewSecurityCheckBody = z.infer<typeof NewSecurityCheckBody>;
 /** Check the same project, address or folder again; the earlier report stays. */
-export const SecurityCheckAgainBody = z.strictObject({ language: z.enum(CHECK_LANGUAGES) });
+export const SecurityCheckAgainBody = z.strictObject({ kinds, language: z.enum(CHECK_LANGUAGES) });
 export type SecurityCheckAgainBody = z.infer<typeof SecurityCheckAgainBody>;
 /** "Fix selected": the ticked findings become one ordinary request. `projectName`: only for a check without a project, which gets one now. */
 export const FixFindingsBody = z.strictObject({

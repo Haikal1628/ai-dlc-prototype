@@ -1,7 +1,8 @@
 // Security checks (PRD 19.9, K-1 and K-9 to K-11): who may start, read and delete one, what the worker's job keeps of it, and
 // what stops it, with an engine that runs nothing. No secret, address or finding here is real.
 import { NO_COUNTS, type CheckFinding, type SecurityReport } from "@starterkit/shared/aidlc/security-check";
-import type { SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
+import type { RunRecord } from "@starterkit/shared/aidlc/store";
+import type { FixFindingsDto, SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { eq } from "drizzle-orm";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +14,8 @@ import { db } from "../../../../kernel/db";
 import { trySessionLock } from "../../../../kernel/locks";
 import { activity } from "../../../audit";
 import { withSpace } from "../../../spaces";
-import { aidlcOrg, aidlcProjects, aidlcRuns, aidlcSecurityActivity, aidlcSecurityChecks as checks } from "../../schema";
+import { aidlcOrg, aidlcProjects, aidlcRuns, aidlcSecurityActivity, aidlcSecurityChecks as checks, aidlcSecurityFixes as fixes } from "../../schema";
+import { setupProjectJob } from "../../new-project";
 import { checkNext, copiesRoot, KEPT_MAX, purgeSecurityActivity, securitySweep, type SecurityTools } from "../../security-job";
 import { reposRoot } from "../../service";
 import { aidlcFixture, placeProject } from "./fixture";
@@ -126,11 +128,82 @@ describe("a check without a project", () => {
   });
 });
 
+describe("what it looks for", () => {
+  it("only the kinds chosen, in one order; \"again\" keeps them unless others are named", async () => {
+    const x = await started(f.token.rina, { projectId, kinds: ["library", "code"] }), seen: Job[] = [];
+    expect(x.kinds).toEqual(["code", "library"]);
+    const left = { step: "secrets", why: "notChosen", what: null, files: null } as const;
+    expect(await work(x, tools({ unchecked: [left] }, seen))).toBe("done");
+    expect(seen[0]!.kinds).toEqual(["code", "library"]);
+    // Left out on purpose is not a part that could not be checked, and the report still names it.
+    expect(await read(f.token.rina, x.id)).toMatchObject({ unchecked: 0, report: { unchecked: [left] } });
+    const again = async (id: string, b: object) => (await (await call("POST", `${URL}/${id}/again`, { token: f.token.rina, body: { language: "id", ...b } })).json()) as SecurityCheckDto;
+    const y = await again(x.id, {});
+    expect(y.kinds).toEqual(["code", "library"]);
+    await work(y, tools());
+    expect((await again(y.id, { kinds: ["secret"] })).kinds).toEqual(["secret"]);
+    for (const kinds of [[], ["code", "code"], ["xss"]]) expect((await start(f.token.rina, { projectId, kinds })).status).toBe(400);
+  });
+});
+
+describe("Fix selected (K-4, K-11)", () => {
+  const second: CheckFinding = { ...finding, id: "F-2", keys: ["k2"], level: "Low", title: "An old library" };
+  const fix = (token: string, id: string, b: object) => call("POST", `${URL}/${id}/fix`, { token, body: b });
+  const runs = (spaceId: string) => withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select().from(aidlcRuns));
+  const kept = (spaceId: string) => withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select().from(fixes));
+
+  it("the ticked findings become one ordinary request that carries them; the report keeps them all", async () => {
+    const x = await started(f.token.rina, { projectId });
+    expect(await codeOf(await fix(f.token.rina, x.id, { findings: ["F-1"] }))).toMatchObject({ code: "invalid_state", reason: { key: "refusal.fixNotDone" } });
+    await work(x, tools({ findings: [finding, second] }));
+    expect((await fix(f.token.rina, x.id, { findings: [] })).status).toBe(400);
+    expect(await codeOf(await fix(f.token.rina, x.id, { findings: ["F-1", "F-9"] }))).toMatchObject({ code: "bad_request", reason: { key: "refusal.fixUnknown" } });
+    expect(await runs(f.spaceId)).toHaveLength(0);
+    const r = await fix(f.token.rina, x.id, { findings: ["F-1"] });
+    expect(r.status).toBe(201);
+    const made = (await r.json()) as FixFindingsDto;
+    expect(made).toMatchObject({ spaceId: f.spaceId, projectId, number: 1 });
+    const [run] = await runs(f.spaceId);
+    expect(run!.id).toBe(made.runId);
+    expect((run!.record as RunRecord).run.fixes).toMatchObject({ check: x.id, commit: head, findings: [{ id: "F-1", keys: ["k1"] }] });
+    expect(await kept(f.spaceId)).toMatchObject([{ checkId: x.id, runId: made.runId, findings: ["F-1"] }]);
+    const after = await read(f.token.rina, x.id);
+    expect(after.report!.findings.map((y) => y.id)).toEqual(["F-1", "F-2"]);
+    expect(after.fixes).toMatchObject([{ runId: made.runId, findings: ["F-1"] }]);
+  });
+  it("is refused to who may not send the project a request, and to who can't see the report as if there were none", async () => {
+    const x = await started(f.token.rina, { projectId });
+    await work(x, tools());
+    expect((await fix(f.token.owen, x.id, { findings: ["F-1"] })).status).toBe(404);
+    expect((await fix(f.token.owen, Bun.randomUUIDv7(), { findings: ["F-1"] })).status).toBe(404);
+    expect(await runs(f.spaceId)).toHaveLength(0);
+  });
+  it("of a place without a project: the project is made then, once, and the next request goes to it", async () => {
+    const source = path.join(base, "till");
+    makeRepo(source, "main");
+    const x = await started(f.token.ana, { location: source.replaceAll("\\", "/") }), name = `Fix ${process.pid}`;
+    await work(x, tools({ findings: [finding, second] }));
+    // Two presses at once: one project, one request.
+    const both = await Promise.all([1, 2].map(() => fix(f.token.ana, x.id, { findings: ["F-1"], projectName: name })));
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const made = (await both.find((r) => r.status === 201)!.json()) as FixFindingsDto;
+    try {
+      expect(await runs(made.spaceId)).toHaveLength(1);
+      // Its folder is not there yet: the request waits, and a second one is not taken.
+      expect((await codeOf(await fix(f.token.ana, x.id, { findings: ["F-2"] }))).reason?.key).toBe("refusal.setupPendingSend");
+      await setupProjectJob(db, { spaceId: made.spaceId, projectId: made.projectId, by: f.ids.ana });
+      const next = (await (await fix(f.token.ana, x.id, { findings: ["F-2"] })).json()) as FixFindingsDto;
+      expect(next).toMatchObject({ spaceId: made.spaceId, projectId: made.projectId, number: 2 });
+      expect(await kept(made.spaceId)).toHaveLength(2);
+    } finally { rmSync(path.join(reposRoot()!, `fix-${process.pid}`), { recursive: true, force: true }); }
+  });
+});
+
 describe("the job", () => {
   it("keeps the steps, the terminal and the report, with what it cost; a second run of the same job does nothing", async () => {
     const x = await started(f.token.rina, { projectId }), jobs: Job[] = [];
     expect(await work(x, tools({}, jobs))).toBe("done");
-    expect(jobs[0]).toMatchObject({ source: { kind: "folder", branch: "main" }, language: "id", agent: true });
+    expect(jobs[0]).toMatchObject({ source: { kind: "folder", branch: "main" }, language: "id", kinds: ["code", "secret", "library"], agent: true });
     expect(path.dirname(jobs[0]!.dir)).toBe(copiesRoot());
     const y = await read(f.token.obi, x.id);
     expect(y).toMatchObject({ state: "done", failure: null, counts: { Low: 2, Medium: 0, High: 1, Critical: 0 }, unchecked: 1, codeMoved: false, cost: { usd: 0.25, lowerBound: false }, can: { fix: false, fixBlock: "requestNotAllowed", again: false, remove: false } });

@@ -3,6 +3,19 @@
   "title": "NewSecurityCheckBody",
   "type": "object",
   "properties": {
+    "kinds": {
+      "minItems": 1,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "code",
+          "secret",
+          "library"
+        ]
+      }
+    },
     "projectId": {
       "type": "string",
       "format": "uuid",

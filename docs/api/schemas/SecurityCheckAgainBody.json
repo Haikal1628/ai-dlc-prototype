@@ -3,6 +3,19 @@
   "title": "SecurityCheckAgainBody",
   "type": "object",
   "properties": {
+    "kinds": {
+      "minItems": 1,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "code",
+          "secret",
+          "library"
+        ]
+      }
+    },
     "language": {
       "type": "string",
       "enum": [

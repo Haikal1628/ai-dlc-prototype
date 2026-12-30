@@ -74,6 +74,18 @@
         }
       ]
     },
+    "kinds": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "code",
+          "secret",
+          "library"
+        ]
+      }
+    },
     "state": {
       "type": "string",
       "enum": [
@@ -176,6 +188,7 @@
     "id",
     "name",
     "target",
+    "kinds",
     "state",
     "waits",
     "failure",

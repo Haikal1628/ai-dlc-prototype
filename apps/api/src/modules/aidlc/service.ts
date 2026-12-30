@@ -10,6 +10,7 @@ import {
   blockCode, blockText, type BlockCode,
   APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
+import type { SecurityFixes } from "@starterkit/shared/aidlc/security-check";
 import { noDeadline } from "@starterkit/shared/aidlc/due";
 import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
@@ -71,7 +72,7 @@ export function ensureReposRoot(): void {
  */
 export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
 type Project = typeof p.$inferSelect;
-type Run = typeof r.$inferSelect;
+export type Run = typeof r.$inferSelect;
 
 export const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 export const iso = (d: Date) => d.toISOString();
@@ -557,9 +558,9 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
 /**
  * Writes one request in the caller's transaction, under the project row's lock: who may send it, the turn's line, the run
  * and its activity entry. A project whose folder is still being made takes only its own plan, sent with it (`newProject`);
- * that run gets its job once the folder is there.
+ * that run gets its job once the folder is there. `fixes`: made from a security report, with the findings it fixes (security-fix.ts).
  */
-export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRunBody): Promise<{ made: Run; aiStopped: "org" | "project" | null }> {
+export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRunBody, fixes?: SecurityFixes): Promise<{ made: Run; aiStopped: "org" | "project" | null }> {
   // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
   const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
   const { project, words } = await people(tx, x.spaceId);
@@ -585,7 +586,7 @@ export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRu
   // A new request works under the newest ground rules (Q12) to its end. A plan of the product has its own pictures.
   const figma = !b.product && usesFigma(x, roles);
   const designFirst = figma && (await notBuiltYet(tx, x));
-  const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}) });
+  const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}), ...(fixes ? { fixes } : {}) });
   // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
   const out = aiStopped ? (() => {
     const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
@@ -597,7 +598,7 @@ export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRu
   // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
   await attachToRun(tx, x.spaceId, actor.user.id, made!.id, b.attachments ?? []);
   if (x.setup === "ready") await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: made!.id }, { key: made!.id, tx });
-  await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}) } });
+  await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}), ...(fixes ? { securityCheck: fixes.check } : {}) } });
   return { made: made!, aiStopped };
 }
 

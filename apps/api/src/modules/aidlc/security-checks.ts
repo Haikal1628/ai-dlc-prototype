@@ -13,7 +13,7 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { maySendRequest } from "@starterkit/shared/aidlc/members";
 import { problemText, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { isEnded, type RunState } from "@starterkit/shared/aidlc/run";
-import { CHECK_STEPS, type CheckActivity, type CheckLanguage, type CheckStep, countLevels, NO_COUNTS, type SecurityReport, type StepState } from "@starterkit/shared/aidlc/security-check";
+import { CHECK_STEPS, type CheckActivity, type CheckLanguage, type CheckStep, countLevels, FINDING_KINDS, type FindingKind, NO_COUNTS, type SecurityReport, type StepState } from "@starterkit/shared/aidlc/security-check";
 import type { NewSecurityCheckBody, SecurityActivityDto, SecurityActivityListQuery, SecurityCheckAgainBody, SecurityCheckDto, SecurityCheckListQuery, SecurityCheckRowDto } from "@starterkit/shared/contracts/aidlc-security";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
@@ -36,14 +36,14 @@ import { aidlcSpaces, APP_ROOT, iso, orgKilled, people, projectRow, reposRoot } 
 
 type Check = typeof c.$inferSelect;
 type Shown = { check: Check; project: { name: string; killedAt: Date | null } | null; by: string | null };
-type Reader = { id: string; roles: string[]; spaceIds: string[] };
+export type Reader = { id: string; roles: string[]; spaceIds: string[] };
 
 const target = (x: Pick<Check, "id" | "name">) => ({ type: "aidlc_security_check", id: x.id, label: x.name });
 const place = (x: Pick<Check, "kind" | "location">) => ({ kind: x.kind, ...(x.location ? { location: x.location } : {}) });
 
-const readerOf = async (ctx: Ctx): Promise<Reader> => ({ id: ctx.user.id, roles: ctx.user.roles, spaceIds: await aidlcSpaces(ctx.user) });
+export const readerOf = async (ctx: Ctx): Promise<Reader> => ({ id: ctx.user.id, roles: ctx.user.roles, spaceIds: await aidlcSpaces(ctx.user) });
 /** Reads as this person: row level security bounds the projects' checks, `mine` the ones without a project. */
-const reading = <T>(who: Reader, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: who.spaceIds, userId: who.id }, f);
+export const reading = <T>(who: Reader, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: who.spaceIds, userId: who.id }, f);
 const mine = (who: Reader) => or(
   who.spaceIds.length ? inArray(c.spaceId, who.spaceIds) : undefined,
   and(isNull(c.spaceId), isAppAdmin(who.roles) ? undefined : eq(c.startedBy, who.id)),
@@ -53,7 +53,7 @@ const shownIn = (tx: InTx) => tx.select({ check: c, project: { name: p.name, kil
 const rowDto = (x: Shown, allStopped: boolean): SecurityCheckRowDto => ({
   id: x.check.id, name: x.project?.name ?? x.check.name,
   target: x.check.projectId ? { kind: "project", projectId: x.check.projectId, spaceId: x.check.spaceId! } : { kind: x.check.kind as "github" | "folder", location: x.check.location! },
-  state: x.check.state as SecurityCheckRowDto["state"], failure: x.check.failure as SecurityCheckRowDto["failure"],
+  kinds: x.check.kinds as FindingKind[], state: x.check.state as SecurityCheckRowDto["state"], failure: x.check.failure as SecurityCheckRowDto["failure"],
   waits: x.check.state !== "pending" ? null : allStopped ? "orgStopped" : x.project?.killedAt ? "projectStopped" : null,
   counts: x.check.counts as SecurityCheckRowDto["counts"], unchecked: x.check.unchecked,
   startedByName: x.by, createdAt: iso(x.check.createdAt), finishedAt: x.check.finishedAt ? iso(x.check.finishedAt) : null,
@@ -62,7 +62,7 @@ const rowDto = (x: Shown, allStopped: boolean): SecurityCheckRowDto => ({
 export const summaryOf = (x: SecurityReport) => {
   const counts = countLevels(x.findings);
   for (const k of Object.keys(NO_COUNTS) as (keyof typeof counts)[]) counts[k] += x.leftOut[k];
-  return { counts, unchecked: x.unchecked.length };
+  return { counts, unchecked: x.unchecked.filter((u) => u.why !== "notChosen").length };
 };
 
 export async function checkPage(ctx: Ctx, q: SecurityCheckListQuery): Promise<Page<SecurityCheckRowDto>> {
@@ -80,7 +80,7 @@ export async function checkPage(ctx: Ctx, q: SecurityCheckListQuery): Promise<Pa
   });
 }
 
-async function checkRow(tx: InTx, who: Reader, id: string): Promise<Shown> {
+export async function checkRow(tx: InTx, who: Reader, id: string): Promise<Shown> {
   const [x] = await shownIn(tx).where(and(eq(c.id, id), mine(who)));
   if (!x) throw notFound("security check");
   return x as Shown;
@@ -172,17 +172,21 @@ export async function checkActivity(ctx: Ctx, id: string, q: SecurityActivityLis
 }
 
 /** The row, its activity entry and its job, in the caller's transaction. */
-async function start(tx: InTx, actor: Ctx, x: Pick<typeof c.$inferInsert, "spaceId" | "projectId" | "kind" | "location" | "signIn" | "name"> & { language: CheckLanguage }): Promise<string> {
+async function start(tx: InTx, actor: Ctx, x: Pick<typeof c.$inferInsert, "spaceId" | "projectId" | "kind" | "location" | "signIn" | "name"> & { language: CheckLanguage; kinds: FindingKind[] }): Promise<string> {
   const id = Bun.randomUUIDv7();
   const [made] = await tx.insert(c).values({ id, startedBy: actor.user.id, ...x }).returning();
-  await recordActivity(tx, actor, { action: "aidlc.security_check", target: target(made!), after: place(made!) });
+  await recordActivity(tx, actor, { action: "aidlc.security_check", target: target(made!), after: { ...place(made!), kinds: made!.kinds } });
   await enqueue(QUEUES.aidlcSecurity, { checkId: id, spaceId: made!.spaceId }, { key: id, tx });
   return id;
 }
 /** The database lets one check of a project, and of one person's address or folder, go at a time. */
 const once = (e: unknown): never => { throw isUniqueViolation(e) ? refuse("invalid_state", "refusal.checkGoing") : e; };
 
-async function ofProject(ctx: Ctx, who: Reader, projectId: string, language: CheckLanguage): Promise<string> {
+type How = { language: CheckLanguage; kinds: FindingKind[] };
+/** The kinds chosen, always in one order; none named: `was`, or all of them. */
+const how = (b: SecurityCheckAgainBody, was: readonly string[] = FINDING_KINDS): How => ({ language: b.language, kinds: FINDING_KINDS.filter((k) => (b.kinds ?? was).includes(k)) });
+
+async function ofProject(ctx: Ctx, who: Reader, projectId: string, how: How): Promise<string> {
   const [at] = await reading(who, (tx) => tx.select({ spaceId: p.spaceId }).from(p).where(and(eq(p.id, projectId), inArray(p.spaceId, who.spaceIds))));
   if (!at) throw notFound("AI-DLC project");
   return withSpace({ spaceIds: [at.spaceId], userId: who.id }, async (tx) => {
@@ -191,11 +195,11 @@ async function ofProject(ctx: Ctx, who: Reader, projectId: string, language: Che
     if (await isSpaceArchived(tx, at.spaceId)) throw new ApiError("space_archived");
     if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPending");
     if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
-    return start(tx, actor, { spaceId: at.spaceId, projectId, kind: "project", name: x.name, language });
+    return start(tx, actor, { spaceId: at.spaceId, projectId, kind: "project", name: x.name, ...how });
   }).catch(once);
 }
 
-async function ofLocation(ctx: Ctx, who: Reader, input: string, language: CheckLanguage): Promise<string> {
+async function ofLocation(ctx: Ctx, who: Reader, input: string, how: How): Promise<string> {
   const [creates, member] = await reading(who, async (tx) => [await mayCreateProject(tx, ctx), await inProject(tx, who)] as const);
   if (!creates && !member) throw refuse("forbidden", "refusal.checkMembers");
   const loc = readLocation(input);
@@ -216,18 +220,18 @@ async function ofLocation(ctx: Ctx, who: Reader, input: string, language: CheckL
   return db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
     if ((found.kind === "folder" || found.signIn) && !(await mayCreateProject(tx, actor))) throw refuse("forbidden", "refusal.checkFolder");
-    return start(tx, actor, { ...found, language });
+    return start(tx, actor, { ...found, ...how });
   }).catch(once);
 }
 
 export async function newCheck(ctx: Ctx, b: NewSecurityCheckBody): Promise<SecurityCheckDto> {
   const who = await readerOf(ctx);
-  return securityCheck(ctx, b.projectId ? await ofProject(ctx, who, b.projectId, b.language) : await ofLocation(ctx, who, b.location!, b.language));
+  return securityCheck(ctx, b.projectId ? await ofProject(ctx, who, b.projectId, how(b)) : await ofLocation(ctx, who, b.location!, how(b)));
 }
 /** The same project, address or folder once more, by the rules of a new check; the earlier report stays as it is. */
 export async function checkAgain(ctx: Ctx, id: string, b: SecurityCheckAgainBody): Promise<SecurityCheckDto> {
   const who = await readerOf(ctx), { check: x } = await reading(who, (tx) => checkRow(tx, who, id));
-  return securityCheck(ctx, x.projectId ? await ofProject(ctx, who, x.projectId, b.language) : await ofLocation(ctx, who, x.location!, b.language));
+  return securityCheck(ctx, x.projectId ? await ofProject(ctx, who, x.projectId, how(b, x.kinds)) : await ofLocation(ctx, who, x.location!, how(b, x.kinds)));
 }
 /** Deleting one that is still going stops it: its job finds the row gone and removes its copy. */
 export async function removeCheck(ctx: Ctx, id: string): Promise<void> {

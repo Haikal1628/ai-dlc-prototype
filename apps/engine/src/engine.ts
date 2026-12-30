@@ -19,8 +19,9 @@ import type { AgentInput, Agents, BuilderOut, DesignFile, PlannerOut, QaOut, Sec
 import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { ciPlan, failedBefore, runCi, TEST_FILE } from "./ci";
+import { ciPlan, failedBefore, isBunTest, provenBy, runCi, TEST_FILE } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
+import { heavy, lookAgain, scanChange, type ChangeScanners } from "./security-change";
 import type { PortsFolder } from "./ports";
 import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, proofGiven, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
@@ -117,6 +118,8 @@ export interface EngineOptions {
    * A caller with several projects gives them one folder, so no two write the same port into their deploy settings.
    */
   ports?: PortsFolder;
+  /** The scanners each change goes through after green CI, and a security report's findings with it (PRD 19.9, K-5 to K-7). Not given: none run. */
+  scanners?: ChangeScanners;
   /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person; the worker puts the ones kept on the project's Settings before it. */
   secrets?: Secrets;
   /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
@@ -193,7 +196,7 @@ const scriptsOf = (dir: string): Record<string, unknown> => {
 };
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal" | "scanners">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal" | "scanners">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -351,7 +354,7 @@ export class Engine {
   // ------------------------------------------------------------ opening and moving a run
 
   /** `o.area`: the area the request names (contract 0.79 section 3.2), an id in the project's settings; absent or "app": the whole app. */
-  async submit(v: Viewer, title: string, text: string, o: { area?: string; designFirst?: boolean; product?: ProductFrom } = {}): Promise<RunState> {
+  async submit(v: Viewer, title: string, text: string, o: { area?: string; designFirst?: boolean; product?: ProductFrom; fixes?: RunState["fixes"] } = {}): Promise<RunState> {
     if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
     if (this.o.project) {
       const problem = projectProblem(this.o.project);
@@ -363,7 +366,7 @@ export class Engine {
     if (asked && !(await readProject(this.o.dir)).areas.some((a) => a.id === asked)) throw new Error(`The area ${asked} is not in this project's settings.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(await lastRunOnMain(this.o.dir), ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
-    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}), ...(o.product ? { product: o.product } : {}) }), applying: { kind: "start" as const } };
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}), ...(o.fixes ? { fixes: o.fixes } : {}), ...(o.product ? { product: o.product } : {}) }), applying: { kind: "start" as const } };
     const s: State = {
       run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: {}, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
@@ -422,7 +425,13 @@ export class Engine {
       }
       return { run: s.run, more: !done };
     }
-    if (r.stage === "intake") s.run = intakeDone(r, now);
+    if (r.stage === "intake") {
+      if (r.fixes && !r.fixes.looked && this.o.scanners) {
+        await this.lookAtFixes(s, r.fixes, this.o.scanners);
+        if (this.stopped) return { run: r, more: true };
+      }
+      s.run = intakeDone(s.run, this.o.now());
+    }
     else if (r.stage === "triage") s.run = triaged(r, now);
     else if (r.stage === "ci") await this.ci(s);
     else if (r.stage === "planning" && r.product) {
@@ -496,8 +505,9 @@ export class Engine {
       if (!ci.pass) return { ci, stopped: null };
       // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
       // the Software Engineer. Both in one round, so one try can repair what both found.
-      const stopped = await this.openPages(s, ci, base, cfg.browser?.entry);
-      return { ci, stopped: stopped ?? (await this.tryDeploy(s, ci, base)) };
+      const stopped = (await this.openPages(s, ci, base, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, base));
+      if (!stopped && ci.pass && this.o.scanners && !this.stopped) await this.scanned(s, ci, base, this.o.scanners, cfg.ci.some(isBunTest));
+      return { ci, stopped };
     });
     // What the checks left in the folder is no part of the change: it passed no gate.
     await afterChecks(this.wd(s.run.id), s.base, base, ci.pass && !this.stopped);
@@ -516,7 +526,9 @@ export class Engine {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
       const changed = (await names(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).filter((f) => !isRunFile(f));
-      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
+      // So do a new weakness the scanners see, and a request that fixes a security report's findings (PRD 19.9, K-5 and K-7).
+      const risky = changed.some((f) => touchesHighRisk(f, list)), fresh = Boolean(ci.security?.found.some(heavy)), fixes = Boolean(s.run.fixes);
+      s.run = rosterUpdate(s.run, "Security", risky || fresh || fixes, done, fixes ? "securityFix" : fresh ? "newFinding" : "highRiskPath");
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
   }
@@ -595,6 +607,43 @@ export class Engine {
     if (tried.broken !== undefined) return deployStopped(tried.broken);
     if (tried.command.exit !== 0) ci.pass = false;
     return null;
+  }
+
+  /** The scanners on this change (`security-change.ts`), as a line of the round. For a request that fixes findings, its own tests on the code before it too. */
+  private async scanned(s: State, ci: CiRun, sha: string, use: ChangeScanners, bun: boolean): Promise<void> {
+    const wd = this.wd(s.run.id), fixes = s.run.fixes;
+    const cut = (e: unknown) => { if (!this.stopped) throw e; return null; };
+    const x = await scanChange({ repo: this.o.dir, dir: this.scanDir(s.run.id), base: s.base, head: sha, use, judge: Boolean(s.run.roles?.includes("Security")), signal: this.o.signal, ...(fixes ? { fixes } : {}) }).catch(cut);
+    if (!x) return;
+    const tests = fixes && bun ? (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).filter((f) => TEST_FILE.test(f) && !isRunFile(f)) : [];
+    if (tests.length) {
+      const failed = await provenBy(wd, s.base, sha, tests, this.o.signal);
+      x.command.tail += failed?.length ? `\nTests of this change that fail on the code before it and pass now: ${failed.slice(0, 20).join("; ")}.`
+        : failed ? "\nNOTE Every test this change adds or changes also passes on the code before it, so none of them proves that a finding is fixed." : "\nNOTE The tests of this change could not be run on the code before it, so whether they prove a fix is for you to read.";
+    } else if (fixes) x.command.tail += "\nNOTE This change adds no test that shows a finding is fixed.";
+    ci.commands.push(x.command);
+    ci.ms += x.command.ms;
+    ci.security = x.security;
+    if (x.command.exit !== 0) ci.pass = false;
+  }
+  private scanDir(id: number) { return path.join(this.o.home, "scan", `run-${id}`); }
+  /**
+   * Before a request that fixes a report's findings begins (K-6): where the code went on since the report, they are looked at
+   * once more, and one a scanner no longer sees is not fixed again. When none is left a person hears that instead of a plan.
+   */
+  private async lookAtFixes(s: State, fixes: NonNullable<RunState["fixes"]>, use: ChangeScanners): Promise<void> {
+    if (fixes.commit === s.base) { s.run = { ...s.run, fixes: { ...fixes, looked: true } }; return; }
+    const x = await lookAgain({ repo: this.o.dir, dir: this.scanDir(s.run.id), at: s.base, use, fixes, signal: this.o.signal }).catch((e: unknown) => { if (!this.stopped) throw e; return null; });
+    if (this.stopped) return;
+    s.run = { ...s.run, fixes: { ...(x?.fixes ?? fixes), looked: true } };
+    const named = (l: readonly { id: string; title: string }[]) => l.slice(0, 20).map((f) => `${f.id} ${f.title}`).join("; ");
+    this.sync(s);
+    this.push(s, "Orchestrator", "step", "Findings looked at again", [
+      "The code changed since the report was made.", x?.gone.length ? `Gone already, so not part of this request any more: ${named(x.gone)}.` : "",
+      !x ? "The scanners could not look again, so every finding stays part of this request." : x.untold.length ? `No scanner can tell for: ${named(x.untold)}. The agents read the code first.` : "",
+      x && !x.gone.length && !x.untold.length ? "Every finding is still there." : "",
+    ].filter(Boolean).join(" "));
+    if (x && s.run.fixes!.findings.every((f) => f.gone)) s.run = systemStop(s.run, "stepFailed", "Every finding this request was made for is already gone from the code, so there is nothing left to fix. Close the request.", this.o.now());
   }
 
   /** One agent's call, by its role. */
@@ -714,6 +763,7 @@ export class Engine {
     if ((actor === "Builder" || actor === "QA") && designsFirst(r) && this.o.approvedDesign) { const d = await this.o.approvedDesign(r.id); if (d.length) input.design = d; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
+    if (actor === "Security" && s.lastCi?.security) input.security = s.lastCi.security;
     // An answer from an earlier round is not this one's.
     if (cause) rmSync(this.file(r.id, ARTIFACTS.rootCause), { force: true });
     // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's

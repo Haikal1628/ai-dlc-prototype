@@ -34,6 +34,10 @@ describe("what a person sends", () => {
     expect(NewSecurityCheckBody.safeParse({ language: "id" }).success).toBe(false);
     expect(NewSecurityCheckBody.safeParse({ projectId, location: "D:/x", language: "id" }).success).toBe(false);
   });
+  it("chooses one or more kinds, each once; none named is all of them", () => {
+    for (const kinds of [["code"], ["code", "secret", "library"]]) expect(NewSecurityCheckBody.safeParse({ projectId, language: "id", kinds }).success).toBe(true);
+    for (const kinds of [[], ["code", "code"], ["xss"]]) expect(NewSecurityCheckBody.safeParse({ projectId, language: "id", kinds }).success).toBe(false);
+  });
   it("chooses findings once each, by their id", () => {
     expect(FixFindingsBody.safeParse({ findings: ["F-1", "F-2"] }).success).toBe(true);
     for (const findings of [[], ["F-1", "F-1"], ["D-1"], ["x"]]) expect(FixFindingsBody.safeParse({ findings }).success).toBe(false);

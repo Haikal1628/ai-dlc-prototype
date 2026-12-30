@@ -125,6 +125,7 @@
                 "unreadable",
                 "tooMany",
                 "bundled",
+                "notChosen",
                 "secretsOpen",
                 "aiOff"
               ]
