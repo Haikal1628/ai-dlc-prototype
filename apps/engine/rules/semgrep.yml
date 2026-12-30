@@ -1,0 +1,84 @@
+# The security check's own rules (PRD 19.9), beside Semgrep's public list: they work without the internet, and they catch what that
+# list asks a known library for, like SQL glued together for any object's query(). The Security Engineer weighs each finding.
+rules:
+  - id: own-sql-glued
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A database command is glued together from text, so what somebody types can change the command.
+    metadata: { category: security, impact: HIGH, likelihood: HIGH, cwe: ["CWE-89: SQL Injection"] }
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$RUN($SQL + $X, ...)
+          - pattern: $DB.$RUN(`...${$X}...`, ...)
+      - metavariable-regex: { metavariable: $RUN, regex: ^(query|execute|exec|raw|run|all|get|prepare|unsafe|queryRawUnsafe|executeRawUnsafe)$ }
+      - pattern-regex: (?i)\b(select\s|insert\s+into\s|update\s+\S+\s+set\s|delete\s+from\s)
+  - id: own-html-glued
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text is put into a page as HTML without being cleaned, so it can run code in the reader's browser.
+    metadata: { category: security, impact: MEDIUM, likelihood: HIGH, cwe: ["CWE-79: Cross-site Scripting"] }
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $X
+              - pattern: $EL.outerHTML = $X
+              - pattern: $EL.insertAdjacentHTML($W, $X)
+              - pattern: document.write($X)
+          - metavariable-pattern:
+              metavariable: $X
+              patterns: [{ pattern: $ANY }, { pattern-not: "\"...\"" }]
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($A + $X)
+              - pattern: $RES.send(`...${$X}...`)
+              - pattern: $RES.send($A + $X + $B)
+          - pattern-regex: <[a-zA-Z]
+  - id: own-code-from-text
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text is run as code.
+    metadata: { category: security, impact: HIGH, likelihood: MEDIUM, cwe: ["CWE-95: Eval Injection"] }
+    patterns:
+      - pattern-either: [{ pattern: "eval($X)" }, { pattern: "new Function(..., $X)" }]
+      - metavariable-pattern: { metavariable: $X, patterns: [{ pattern: $ANY }, { pattern-not: "\"...\"" }] }
+  - id: own-command-glued
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A command for the server's shell is glued together from text.
+    metadata: { category: security, impact: HIGH, likelihood: MEDIUM, cwe: ["CWE-78: OS Command Injection"] }
+    pattern-either:
+      - pattern: exec($A + $X, ...)
+      - pattern: execSync($A + $X, ...)
+      - pattern: exec(`...${$X}...`, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+  - id: own-python-sql-glued
+    languages: [python]
+    severity: ERROR
+    message: A database command is glued together from text, so what somebody types can change the command.
+    metadata: { category: security, impact: HIGH, likelihood: HIGH, cwe: ["CWE-89: SQL Injection"] }
+    pattern-either:
+      - pattern: $DB.execute($SQL + $X, ...)
+      - pattern: $DB.execute($SQL % $X, ...)
+      - pattern: $DB.execute(f"...{$X}...", ...)
+      - pattern: $DB.execute($SQL.format(...), ...)
+  - id: own-python-shell
+    languages: [python]
+    severity: ERROR
+    message: A command for the server's shell is glued together from text.
+    metadata: { category: security, impact: HIGH, likelihood: MEDIUM, cwe: ["CWE-78: OS Command Injection"] }
+    pattern-either:
+      - pattern: os.system($A + $X)
+      - pattern: os.system(f"...{$X}...")
+      - pattern: subprocess.$F(f"...{$X}...", ..., shell=True, ...)
+      - pattern: subprocess.$F($A + $X, ..., shell=True, ...)
+  - id: own-php-glued
+    languages: [php]
+    severity: ERROR
+    message: What a visitor sends goes into a database command or a page as it is.
+    metadata: { category: security, impact: HIGH, likelihood: HIGH, cwe: ["CWE-89: SQL Injection", "CWE-79: Cross-site Scripting"] }
+    pattern-either:
+      - pattern: mysqli_query($DB, $A . $X, ...)
+      - pattern: $DB->query($A . $X, ...)
+      - pattern: echo $_GET[$K];
+      - pattern: echo $_POST[$K];
+      - pattern: echo $_REQUEST[$K];

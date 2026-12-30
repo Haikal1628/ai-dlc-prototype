@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FixFindingsBody",
+  "type": "object",
+  "properties": {
+    "findings": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^F-\\d{1,4}$"
+      }
+    },
+    "projectName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    }
+  },
+  "required": [
+    "findings"
+  ],
+  "additionalProperties": false
+}

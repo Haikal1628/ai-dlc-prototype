@@ -390,6 +390,8 @@ export const ROSTER_WORDS: Readonly<Record<RosterReason | "none", Readonly<Recor
   noUiTasks: { en: "the plan has no screen to build", id: "tidak ada layar yang dibuat di rencana" },
   awaitsTasks: { en: "decided once the plan is written", id: "diputuskan setelah rencana ditulis" },
   highRiskPath: { en: "the change touches a sensitive part of the code", id: "perubahannya menyentuh bagian kode yang sensitif" },
+  newFinding: { en: "the automatic checks saw a new security weakness in the change", id: "pengecekan otomatis melihat celah keamanan baru di perubahannya" },
+  securityFix: { en: "the request fixes findings of a security check", id: "request ini memperbaiki temuan pengecekan keamanan" },
   noHighRiskPath: { en: "no sensitive part of the code is touched", id: "tidak ada bagian kode sensitif yang disentuh" },
   productPlan: { en: "writes the product's plan", id: "menulis rencana produk" },
   documentsOnly: { en: "documents only, no code", id: "hanya dokumen, tanpa kode" },
