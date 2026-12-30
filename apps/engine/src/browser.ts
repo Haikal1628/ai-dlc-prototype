@@ -18,6 +18,8 @@ export interface BrowserRun {
   broken?: string;
   /** The problems: `said` as the report words them, `what` without the pages and sizes they showed on. */
   found?: { what: string; said: string }[];
+  /** With `only`: the screens, counted from 0, no picture was taken of, and why. */
+  unseen?: { screen: number; why: string }[];
 }
 export type BrowserCheck = (dir: string, entry: string, out: string, more?: With, signal?: AbortSignal) => Promise<BrowserRun>;
 
@@ -57,7 +59,7 @@ export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {},
   return {
     command: { command, exit: broken === undefined ? r.exit : r.exit || 3, ms: r.ms, tail: text.split("\n").slice(-30).join("\n") },
     pass: broken === undefined && r.exit === 0, shots: pictures(out),
-    ...(report?.faults?.length === report?.problems.length && report?.faults?.length ? { found: report.faults.map((what, n) => ({ what, said: report.problems[n]! })) } : {}), ...(broken === undefined ? {} : { broken }),
+    ...(report?.faults?.length === report?.problems.length && report?.faults?.length ? { found: report.faults.map((what, n) => ({ what, said: report.problems[n]! })) } : {}), ...(report?.unseen ? { unseen: report.unseen } : {}), ...(broken === undefined ? {} : { broken }),
   };
 };
 

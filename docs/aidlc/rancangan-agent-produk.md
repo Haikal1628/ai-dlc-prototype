@@ -66,6 +66,21 @@ Membuat project tidak menjalankan agent. PRD ditulis sesudahnya, saat ada yang b
 Di project yang sudah ada, langkah ini boleh dilewati: request tetap berjalan seperti sekarang, tanpa jaminan seragam. Untuk revamp
 (skenario Next.js), PRD mencatat dulu apa yang dilakukan aplikasi sekarang, lalu apa yang dipertahankan, diubah, dan dibuang.
 
+### Rombak tampilan project yang sudah ada (PRD 19.8, mesin 31 Des 2026)
+
+System Analyst membaca tulisan orangnya dan memutuskan. Bawaannya tampilan dipertahankan: tidak ada referensi yang dicari dan tidak ada
+layar yang digambar. Rombak hanya bila ia bisa mengutip kata orangnya yang meminta itu; program mencari kutipannya di tulisan aslinya.
+
+| Bagian | Cara kerjanya | Yang memeriksa |
+|---|---|---|
+| Identitas | Nama, logo, warna, dan font diambil dari kode, masing-masing dengan berkas dan barisnya. Yang tidak ada ditanyakan sebelum apa pun digambar | Program mencari nilainya di baris itu (`restyleProblems`); bagian "Identity, never changed" di `DESIGN.md` ditulis program, bukan agent |
+| Sebelum dan sesudah | Layar yang ada difoto dari server aplikasinya, atau dari berkasnya bila halaman biasa | Layar yang tidak bisa difoto disebut dengan alasannya: butuh masuk dulu, alamatnya tidak ada, atau terbuka kosong (`screens-now.ts`) |
+| Fungsi | Request hanya boleh membuang fungsi bila orangnya sendiri bilang fungsi itu boleh hilang. Usul tambah atau buang ditulis di daftar terpisah | Program menolak `removes` tanpa kata orangnya di bagian F PRD |
+| Daftar request | Setiap layar yang digambar ulang punya request yang membawanya masuk | Program |
+
+Hasilnya ada di `ProductProposal.restyle`; tanpa itu tampilannya dipertahankan. Bahwa layar baru tidak kehilangan fungsi dinilai QA dari
+gambar sebelum dan sesudah: itu penilaian, bukan jaminan program.
+
 ## Tambahan tiap agent
 
 | Agent | Tambahan |

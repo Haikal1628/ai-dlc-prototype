@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betterLook, LOOK_ASPECTS, parseLook, toImprove, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, waves, type ProductPlan } from "./product";
+import { betterLook, LOOK_ASPECTS, parseLook, toImprove, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, restyleProblems, waves, type ProductPlan, type Restyle } from "./product";
 
 const PRD = `# Product PRD
 ## A. Product
@@ -146,5 +146,55 @@ describe("QA's scores for the look", () => {
     expect(betterLook(v(0, { colour: 5 }), v(0))).toBe(true);
     expect(betterLook(v(0), v(0))).toBe(false);
     expect(betterLook(v(1, { colour: 5 }), v(0))).toBe(false);
+  });
+});
+
+describe("a new look for an app that exists (PRD 19.8)", () => {
+  const files: Record<string, string[]> = { "src/app.css": [":root {", "  --brand: #C2410C;", "  font-family: \"Inter\", sans-serif;", "}"], "src/page.html": ["<h1>Toko Rina</h1>"], "public/logo.svg": ["<svg/>"] };
+  const code = (f: string) => files[f] ?? null, said = ["Shop\n\nTolong rombak  tampilannya, biar modern.", "Belum ada, pakai nama saja"];
+  const look = (over: Partial<Restyle> = {}): Restyle => ({
+    asked: "rombak tampilannya", decide: [],
+    identity: [{ part: "name", value: "Toko Rina", source: "file src/page.html:1" }, { part: "logo", value: "The mark", source: "file public/logo.svg" }, { part: "colour", value: "#c2410c", source: "file src/app.css:2" }, { part: "font", value: "Inter", source: "file src/app.css:1-3" }], ...over,
+  });
+  const problems = (over: Partial<Restyle> = {}, p: Partial<ProductPlan> = {}) => restyleProblems(plan({ restyle: look(over), ...p }), said, code).join("\n");
+  it("holds when the person asked for it and every part of the identity stands where it says", () => {
+    expect(problems()).toBe("");
+    expect(restyleProblems(plan(), said, code)).toEqual([]);
+  });
+  it("is never the agent's own idea: the wish is quoted from the person", () => {
+    expect(problems({ asked: "make it look better" })).toContain("not in the person's own words");
+    expect(parsePlan({ ...plan(), restyle: { asked: " ", identity: [], decide: [] } })).toEqual(plan());
+    expect(parsePlan({ ...plan(), restyle: look() })?.restyle).toEqual(look());
+    expect(parsePlan({ ...plan(), restyle: { asked: "x" } })).toBeNull();
+  });
+  it("nothing of the identity is made up: not a value, a line, a file or an answer", () => {
+    const one = (part: "name" | "colour", value: string, source: string) => problems({ identity: look().identity.map((i) => (i.part === part ? { part, value, source } : i)) });
+    expect(one("colour", "#0000ff", "file src/app.css:2")).toContain("that is not in src/app.css:2");
+    expect(one("colour", "#c2410c", "file src/app.css:9")).toContain("has 4 lines, not 9");
+    expect(one("colour", "#c2410c", "file src/no.css:1")).toContain("no file src/no.css");
+    expect(one("name", "Toko Rina", "file src/page.html")).toContain("name the line");
+    expect(one("name", "Toko Rina", "README")).toContain("is no source");
+    expect(one("name", "Toko Baru", "brief")).toContain("does not say that");
+    expect(one("name", "pakai nama saja", "Q&A §1")).toBe("");
+    expect(one("name", "x", "Q&A §7")).toContain("there is no Q&A §7");
+  });
+  it("what the code does not show is asked, and only a question that is answered first counts", () => {
+    const identity = look().identity.filter((i) => i.part !== "logo"), q = { about: "logo" as const, text: "Which logo?", options: ["None", "I'll send it"], blocking: true };
+    expect(problems({ identity })).toContain("The logo is neither");
+    expect(problems({ identity }, { questions: [{ ...q, blocking: false }] })).toContain("The logo is neither");
+    expect(problems({ identity }, { questions: [q], requests: [] })).toBe("");
+    expect(parsePlan(plan({ questions: [q] }))?.questions[0]).toEqual(q);
+  });
+  it("a screen that is drawn anew has a request that brings it in", () => {
+    expect(problems({}, { requests: [] })).toContain('No request brings the new look to the screen "stock"');
+    expect(problems({}, { screens: [] })).toContain("needs the screens");
+  });
+  it("a request takes a function away only when the person said it may go", () => {
+    const [one, two] = plan().requests as [ProductPlan["requests"][0], ProductPlan["requests"][0]], p = plan({ requests: [one, { ...two, removes: ["E-2"] }] });
+    expect(planProblems(PRD, p, 1).join()).toContain("R-2 removes E-2, and no line of section F");
+    expect(planProblems(PRD.replace("- Selling online. (brief)", "- E-2 goes. (unspecified)"), p, 1).join()).toContain("R-2 removes E-2");
+    expect(planProblems(PRD.replace("- Selling online. (brief)", "- E-2 goes. (Q&A §1)"), p, 1)).toEqual([]);
+    expect(planProblems(PRD, plan({ requests: [one, { ...two, removes: ["E-9"] }] }), 1).join()).toContain("removes E-9, which section E does not have");
+    expect(parsePlan(p)?.requests[1]!.removes).toEqual(["E-2"]);
   });
 });

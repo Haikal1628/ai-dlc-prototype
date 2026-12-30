@@ -21,7 +21,7 @@ const write = (dir: string, files: Record<string, string>) => {
 };
 let n = 0;
 const site = (files: Record<string, string>) => { const dir = track(path.join(SCRATCH, `browser-screens-${process.pid}-${n++}`)); write(dir, files); return dir; };
-interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string; notes?: string[] }
+interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string; notes?: string[]; only?: true }
 async function check(dir: string, more: More = {}, entry = "index.html") {
   const out = track(`${dir}-shots`), file = track(`${dir}-with.json`);
   writeFileSync(file, JSON.stringify({ ...more, ...(more.screens ? { screens: more.screens.map((s) => ({ name: "Layar", steps: [], see: [], ...s })) } : {}) }));
@@ -108,6 +108,16 @@ describe.skipIf(!hasChromium)("the browser check brings a page into the states o
     expect([picked.exit, picked.lines("PROBLEM")]).toEqual([0, []]);
     expect(picked.lines("NOTE").some((l) => l.includes("index.html asks for /api/menu, which this browser has not got") && l.includes("answered 404"))).toBe(true);
     expect((await check(site(page))).exit).toBe(1);
+  });
+
+  test("pictures of an app as it is: only the screens asked for, in every size and theme; one that does not open is named with why, without a picture", async () => {
+    const files = { "index.html": doc(`<h1>Toko</h1><a href="#/lain">Lain</a>`), "stok.html": doc("<h1>Stok</h1>"), "kosong.html": doc("<div id='app'></div>"), "keluar.html": doc("<script>location.replace('/masuk.html')</script>"), "masuk.html": doc(`<label>Sandi <input type="password"></label>`) };
+    const r = await check(site(files), { only: true, screens: ["stok.html", "tidak-ada.html", "kosong.html", "keluar.html", "masuk.html"].map((page) => ({ name: page.split(".")[0]!, page })) });
+    const looks = ["desktop-dark", "desktop-light", "phone-dark", "phone-light"];
+    expect(r.shots).toEqual([...looks.map((l) => `screen-1-stok-${l}.png`), ...looks.map((l) => `screen-5-masuk-${l}.png`)]);
+    const unseen = (JSON.parse(r.out.trim().split(/\r?\n/).at(-1)!) as { unseen: { screen: number; why: string }[] }).unseen;
+    expect(unseen.map((u) => u.screen)).toEqual([1, 2, 3]);
+    expect(unseen.map((u) => u.why).join("\n")).toMatch(/has no page \/tidak-ada\.html\nit opened empty[^\n]*\nthe app asks to sign in first \(it went on to \/masuk\.html\)/);
   });
 
   test("a picked page that something else fills in or builds first is left alone, without pictures", async () => {

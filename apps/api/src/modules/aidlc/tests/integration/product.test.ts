@@ -90,6 +90,9 @@ describe("the product planned first", () => {
     const shot = await get(`runs/${run.id}/product/pictures/${names[1]}`, "obi");
     expect([shot.status, shot.headers.get("content-type"), shot.headers.get("x-content-type-options")]).toEqual([200, "image/png", "nosniff"]);
     expect(Buffer.from(await shot.arrayBuffer()).equals(PNG)).toBe(true);
+    // As the web asks: its path to the API lets no dot through. A plan that keeps the look has no pictures from before.
+    expect((await get(`runs/${run.id}/product/pictures/${names[1]!.replace(".png", "")}`, "obi")).status).toBe(200);
+    expect((await get(`runs/${run.id}/product/before/stock-desktop-light`, "obi")).status).toBe(404);
     expect((await decide(run.id, "approve", "0".repeat(64))).status).toBe(409);
     expect((await decide(run.id, "approve", run.run.baselineVersion)).status).toBe(200);
     await drain(run.id);

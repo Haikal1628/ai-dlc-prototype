@@ -39,6 +39,7 @@ import { PRODUCT_PRD } from "./product-files";
 import { exportCode, placeProduct, productIdea, productMoved, takeCurrent } from "./product-step";
 import { rootCauseOf } from "./root-cause";
 import { planScreens, SCREENS_FILE } from "./screens";
+import { opened, takeScreens, type ScreensNow } from "./screens-now";
 import { openOnServer, serverSettings } from "./server-pages";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
@@ -595,6 +596,17 @@ export class Engine {
     return b.broken === undefined ? b.shots : [];
   }
 
+  /** Pictures of an app's screens as they are now, beside which its new look is shown (PRD 19.8, D-4): on its own server when it has one, else from its files. */
+  private screensNow(id: number): ScreensNow {
+    const wd = this.wd(id), { signal, browserCheck: check } = this.o;
+    return (screens, out) => takeScreens(screens, out, async (list, to) => {
+      const sha = await head(wd), server = await serverSettings(this.o.dir, MAIN, sha);
+      if (server) return opened(await openOnServer({ repo: this.o.dir, home: this.deployHome, id, dir: wd, out: to, pollMs: this.o.deployPollMs, signal, check, sha, settings: server, before: null, also: [], screens: list, only: true, notes: [], guessed: true }));
+      const page = await pagesToOpen(wd, "HEAD", (await readProject(wd)).browser?.entry, list.map((s) => s.page!.replace(/[?#].*$/, "")));
+      return page?.entry ? check(wd, page.entry, to, { screens: list, only: true, guessed: page.guessed }, signal) : "its pages do not open by themselves, and the project does not say how its app starts";
+    });
+  }
+
   /**
    * New deploy settings, tried before QA and a person read them (`deploy-check.ts`). Adds its line to the round. Not null: why
    * the run stops, when they could not be tried here.
@@ -689,7 +701,7 @@ export class Engine {
     try {
       if (!this.o.agents.product) throw new Error("This engine has no agents for a product plan.");
       r = await this.o.agents.product({
-        idea: productIdea(s.run, PRODUCT_MAX.idea), answers: asked.answers, outDir: next, keep: parts, browser: this.o.browserCheck,
+        idea: productIdea(s.run, PRODUCT_MAX.idea), answers: asked.answers, outDir: next, keep: parts, browser: this.o.browserCheck, screensNow: this.screensNow(id),
         ...(existsSync(last) ? { before: last } : {}), ...(asked.from === "code" ? { code } : {}), ...(existsSync(sent) ? { attachments: sent } : {}), ...(this.o.signal ? { signal: this.o.signal } : {}),
         ...(tell ? { onActivity: (piece: ProductPiece, line: string) => { try { tell(id, pieceAgent(piece), redactActivity(line)); } catch { /* a listener never fails a step */ } } } : {}),
         // Saved before each call, as every agent's: a process that dies during it leaves the mark that its cost is unknown.

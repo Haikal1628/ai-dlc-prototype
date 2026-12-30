@@ -23,13 +23,15 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { play, screenText, type Screen } from "./screen-steps";
 
 /** `faults`: the problems, in their order, without where they were seen, so the engine can tell which of them the version before had too. */
-export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[] }
+export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[]; /** With `only`: the screens (counted from 0) no picture was taken of, and why. */ unseen?: { screen: number; why: string }[] }
 /** What the engine knows besides the page, as the `--with` file. A plan's own `screens.json` is such a file too. */
 export interface With {
   /** Pages the change wrote, opened beside the entry. The engine picked them. */
   also?: string[];
   /** States to bring a page into, in its own fresh browser each, desktop light and phone dark. */
   screens?: Screen[];
+  /** Those screens and nothing else, each in every size and theme: pictures of an app as it is, to compare a new look with (PRD 19.8). */
+  only?: true;
   /** Nobody named the entry: the engine took the plain page the change is tried on, which may need what is not here. */
   guessed?: boolean;
   /** The commit before the change: a fault its pages already had is not the change's. */
@@ -87,6 +89,8 @@ const APP_LINKS = `[...document.querySelectorAll("a[href]:not([download])")].fla
 const SCREEN_TEXT = `document.body ? document.body.innerText : ""`;
 const TOO_WIDE = `document.documentElement.scrollWidth - document.documentElement.clientWidth`;
 const SHOWS_OR_RUNS = `!!document.body && (document.body.innerText.trim() !== "" || document.scripts.length > 0 || !!document.querySelector("img,svg,canvas,video,iframe,input,button,select,textarea"))`;
+/** How a page that was asked for ended: its status, where the browser is now, and whether it asks for a password or shows nothing at all. */
+const LANDED = `JSON.stringify({ status: performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0, at: location.pathname, asks: [...document.querySelectorAll("input[type=password]")].some((e) => e.checkVisibility()), empty: !document.body || (document.body.innerText.trim() === "" && !document.querySelector("img,svg,canvas,video,iframe,input")) })`;
 const slug = (s: string) => (s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "home").slice(0, 40);
 const short = (s: string, n = 160) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 
@@ -280,26 +284,32 @@ export async function browserCheck(dir: string, entry: string, out: string, more
     }
   };
   try {
-    const { pages, shells } = server ? { pages: await pagesOn(browser, server, entry, more, now), shells: new Set<string>() } : await toOpen(browser, disk, entry, more, now);
+    const { pages, shells } = more.only ? { pages: [], shells: new Set<string>() } : server ? { pages: await pagesOn(browser, server, entry, more, now), shells: new Set<string>() } : await toOpen(browser, disk, entry, more, now);
     const shot = (name: string, l: Look) => { const f = path.join(out, `${name}-${l.view.name}-${l.scheme}.png`); if (!shots.includes(f)) shots.push(f); return f; };
     await open(pages, LOOKS, disk, now, (p, l) => shot(p === entry ? "home" : slug(p.replace(/^[#/]+/, "")), l));
     /** The page each state was tried on. */
-    const tried = new Map<string, string>();
+    const tried = new Map<string, string>(), unseen: { screen: number; why: string }[] = [];
     for (const [n, s] of (more.screens ?? []).entries()) {
       const name = `screen ${n + 1} "${s.name}"`, line = `Screen ${n + 1} "${s.name}"`;
       const page = !s.page ? entry : s.page.startsWith("#") ? entry + s.page : server ? await onServer(browser, server, s.page)
         : (await disk(fileOf(s.page))) ? s.page : path.posix.join(path.posix.dirname(entry), s.page);
-      if (page === null) { now.notes.add(`${line} was not tried: the app's server has no page for ${s.page}`); continue; }
+      if (page === null) { now.notes.add(`${line} was not tried: the app's server has no page for ${s.page}`); unseen.push({ screen: n, why: `the app's server has no page for ${s.page}` }); continue; }
       if (shells.has(fileOf(page))) { now.notes.add(`${line} was not tried: ${fileOf(page)} does not open by itself`); continue; }
       if (isPicked(fileOf(page))) for (const x of [name, page]) picked.add(x);
       tried.set(name, page);
       screens.push(`${line} on ${page}: ${screenText(s)}.`);
-      for (const l of USED) {
-        const ctx = await context(l, disk);
-        let stopped: string | null = null, loaded = true;
+      for (const l of more.only ? LOOKS : USED) {
+        const ctx = await context(l, disk), to = `screen-${n + 1}-${slug(s.name)}`;
+        let stopped: string | null = null, loaded = true, missed: string | null = null;
         try {
-          loaded = await look(ctx, { origin, server: !!server, url: url(page), name, l, to: now, shot: shot(`screen-${n + 1}-${slug(s.name)}`, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); } });
+          loaded = await look(ctx, { origin, server: !!server, url: url(page), name, l, to: now, shot: shot(to, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); if (more.only) missed = await notIt(p, new URL(url(page)).pathname, server); } });
         } finally { await ctx.close(); }
+        if (more.only && (!loaded || missed)) {
+          // A picture of something else would pass for this screen.
+          for (const x of LOOKS) rmSync(shot(to, x), { force: true });
+          unseen.push({ screen: n, why: missed ?? "it did not open" });
+          break;
+        }
         if (!loaded) break;
         if (!stopped) continue;
         // What works on a desktop and not on a phone may sit behind a menu there: for a person to look at.
@@ -323,12 +333,19 @@ export async function browserCheck(dir: string, entry: string, out: string, more
       else if (missing) notes.push(`${missing}, which this browser has not got, so this may be no fault: ${said(what, f)}`);
       else { problems.push(said(what, f)); faults.push(what); }
     }
-    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)) };
+    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)), ...(more.only ? { unseen } : {}) };
   } finally {
     await browser.close();
   }
 }
 
+/** Why the page that opened is not the screen that was asked for; null when it is. */
+async function notIt(page: Page, asked: string, server?: string): Promise<string | null> {
+  const r = JSON.parse(await page.evaluate<string>(LANDED)) as { status: number; at: string; asks: boolean; empty: boolean }, plain = (p: string) => p.replace(/\/+$/, "") || "/";
+  if (r.status >= 400) return server ? `the app answered ${r.status} for ${asked}` : `the project has no page ${asked}`;
+  if (r.empty) return "it opened empty: something has to build it or fill it first";
+  return r.asks && plain(r.at) !== plain(asked) ? `the app asks to sign in first (it went on to ${r.at})` : null;
+}
 /** Whether git ignores the file a page asked for (`/dist/app.js`), looked up as `serve` does. */
 async function ignored(dir: string, file: string, entry: string): Promise<boolean> {
   const rel = decodeURIComponent(file).replace(/^\/+/, ""), names = [rel, path.posix.join(path.posix.dirname(entry), rel)];

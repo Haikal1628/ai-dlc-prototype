@@ -213,6 +213,11 @@ export const aidlcController = () =>
       (c) => productPicture(c.ctx, idParam(c.params.id, "run"), c.params.name),
       { guard: { space: "aidlc.view" } },
     )
+    .get(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/product/before/:name",
+      (c) => productPicture(c.ctx, idParam(c.params.id, "run"), c.params.name, "before"),
+      { guard: { space: "aidlc.view" } },
+    )
     .post(
       "/v1/spaces/:spaceId/aidlc/runs",
       async (c) => {

@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import path from "node:path";
 import { blobHash, git, gitRun, names, ORCHESTRATOR } from "./git";
 import type { ProductJob, ProductResult, Reference } from "./product";
-import { PAGES, PICTURES, PLACES, PRODUCT_DOCS, productMay, REFERENCES_FILE, REQUESTS, SHOWN } from "./product-files";
+import { BEFORE, PAGES, PICTURES, PLACES, PRODUCT_DOCS, productMay, REFERENCES_FILE, REQUESTS, SHOWN } from "./product-files";
 
 /**
  * A run that writes the product's plan (PRD 19.2, docs/aidlc/rancangan-agent-produk.md), on the project's side: which of
@@ -40,6 +40,7 @@ function proposalOf(r: ProductResult & { ok: true; state: "ready" }, dir: string
     references: r.references.map(({ title, url, field }) => ({ title, url, field })), ...(r.fewReferences ? { fewReferences: r.fewReferences } : {}),
     look: { passed: l.passed, rounds: l.rounds, scores: l.scores.map(({ aspect, score }) => ({ aspect, score })), open: l.open.map(({ screen, what }) => ({ screen, what })), ...(l.unseen ? { unseen: l.unseen } : {}), ...(l.cutShort ? { cutShort: l.cutShort } : {}) },
     pictures: Object.keys(mainPictures(filesUnder(path.join(dir, PICTURES)), drawn)).sort(),
+    ...(r.plan.restyle ? { restyle: { ...r.plan.restyle, before: filesUnder(path.join(dir, BEFORE)), unseen: r.unseen ?? [] } } : {}),
   };
 }
 
@@ -58,6 +59,7 @@ export async function placeProduct(from: string, r: ProductResult & { ok: true; 
   for (const f of filesUnder(path.join(from, PAGES))) place(path.join(from, PAGES, f), `${runDir}${SHOWN}/${PAGES}/${f}`);
   const pictures = mainPictures(filesUnder(path.join(from, PICTURES)), proposal.screens.filter((s) => s.drawn));
   for (const f of proposal.pictures) place(path.join(from, PICTURES, pictures[f]!), `${runDir}${SHOWN}/${PICTURES}/${f}`);
+  for (const f of proposal.restyle?.before ?? []) place(path.join(from, BEFORE, f), `${runDir}${SHOWN}/${BEFORE}/${f}`);
   /** Staged by name, also one the project's .gitignore would keep out: it is asked for, and an approval must find it. */
   const staged = async (files: string[]) => {
     for (let i = 0; i < files.length; i += 50) await git(wd, "add", "-f", "--", ...files.slice(i, i + 50).map((f) => `:(literal)${f}`));
