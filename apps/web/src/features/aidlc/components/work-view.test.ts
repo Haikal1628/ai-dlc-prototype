@@ -303,6 +303,13 @@ describe("live coding shows in the change, not in the Terminal (Alvien, 23 Dec 2
   it("once the step is over the editor shows the change itself, never old typing", () => {
     expect(of("Builder", typing, false)).not.toContain('data-slot="typing-now"');
   });
+  it("a long answer handed in stays folded with its text one press away; short ones and other work show at once (PRD 1.40)", () => {
+    const long = ["one", "two", "three", "four"];
+    const out = of("Builder", [{ seq: 1, head: "Searching for x", lines: long }, { seq: 2, head: "Handing in the answer", lines: long }, { seq: 3, head: "Handing in the answer", lines: ["short"] }], false);
+    expect(out.match(/<details data-slot="term-answer"/g)).toHaveLength(1);
+    expect(out).not.toMatch(/<details data-slot="term-answer"[^>]* open/);
+    expect(out).toMatch(/<summary[^>]*>[\s\S]*?Show the answer[\s\S]*?<\/summary>[\s\S]*?>three</);
+  });
   it("a document grows in its own place while it is written", () => {
     const out = of("Planner", [{ seq: 1, head: "Writing .aidlc/runs/5/plan.md", lines: ["+ # Plan", "+ Enam gambar"] }]);
     expect(slot(out, "<article")).toMatch(/Enam gambar/);

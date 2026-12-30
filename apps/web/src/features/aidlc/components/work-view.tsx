@@ -243,10 +243,26 @@ function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile &
 }
 
 /** A block's first line: its opening word in the colour of that kind of work, the rest plain; what follows an earlier block ("⎿ …") stays quiet. */
-function BlockHead({ head }: { head: string }) {
+function BlockHead({ head, turns }: { head: string; turns?: boolean }) {
   if (/^\s/.test(head)) return <p className="text-code-mute">{head.trim()}</p>;
   const [word = ""] = head.split(" ", 1), ink = KIND_INK[workKind(word)];
-  return <p className="text-code-ink"><span aria-hidden="true" className={cn("-ml-5 inline-block w-5", ink)}>❯</span><span className={cn("font-medium", ink)}>{word}</span>{head.slice(word.length)}</p>;
+  return <p className="text-code-ink"><span aria-hidden="true" className={cn("-ml-5 inline-block w-5", turns && "origin-left transition-transform duration-(--dur-fast) group-open:translate-x-1 group-open:rotate-90", ink)}>❯</span><span className={cn("font-medium", ink)}>{word}</span>{head.slice(word.length)}</p>;
+}
+
+/** An answer of this many lines or more, as the agent hands it in, stays folded: a wall of raw text over what it did (PRD 1.40). */
+const FOLD = 4;
+function Block({ b }: { b: TermBlock }) {
+  const t = useT();
+  const lines = b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>);
+  if (b.lines.length < FOLD || workKind(b.head.split(" ", 1)[0]!) !== "answer") return <><BlockHead head={b.head} />{lines}</>;
+  return (
+    <details data-slot="term-answer" className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+        <BlockHead head={b.head} turns /><span className="text-code-mute underline underline-offset-4 group-open:hidden">{t("work.terminal.answer")}</span>
+      </summary>
+      <div className="mt-1 grid gap-1">{lines}</div>
+    </details>
+  );
 }
 
 function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[]; onRetry?: () => void }) {
@@ -274,8 +290,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
         <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
           {activity.map((b) => (
             <div key={b.seq} data-slot="live-row" className="grid gap-1 border-b border-code-sep py-2 pr-5 pl-10 last:border-b-0">
-              <BlockHead head={b.head} />
-              {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>)}
+              <Block b={b} />
             </div>
           ))}
         </div>

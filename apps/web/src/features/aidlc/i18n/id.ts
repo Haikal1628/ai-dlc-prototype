@@ -1885,7 +1885,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.editor.none": "Perubahan ini tidak punya tampilan baris.",
   "work.editor.empty": "Perubahan tampil di sini begitu agent menyunting file.",
   "work.terminal": "Terminal",
-  "work.terminal.hint": "Perintah yang dijalankan sistem pada perubahan ini",
+  "work.terminal.answer": "Lihat jawabannya", "work.terminal.hint": "Perintah yang dijalankan sistem pada perubahan ini",
   "work.terminal.liveHint": "Yang dikerjakan agent, saat itu juga",
   "work.terminal.liveFailed": "Aktivitas langsung gagal dimuat, jadi yang tampil di sini berasal dari log request. Coba lagi untuk melihat yang dikerjakan agent sekarang.",
   "work.terminal.empty": "Perintah tampil di sini begitu pengecekan otomatis berjalan pada perubahan ini.",
