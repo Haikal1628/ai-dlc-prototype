@@ -213,9 +213,9 @@ function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile &
   useEffect(() => { if (name) seen.add(name); }, [name, seen]);
   const whole = name !== null && (before?.includes(name) || seen.has(name));
   return (
-    <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+    <section aria-label={t("work.editor")} className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
-        <Icon icon={CodeIcon} size={16} className="size-4 text-code-mute" />
+        <Icon icon={CodeIcon} size={16} className="size-4 shrink-0 text-code-mute" />
         {tabs.length === 0 ? <span className="truncate text-code-ink">{file?.file ?? t("work.editor")}</span> : (
           <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
             {tabs.map((f) => (
@@ -242,7 +242,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
   const last = activity.length ? `a${activity.at(-1)!.seq}` : commands.at(-1)?.seq;
   const { ref: scroller, onScroll } = useStick<HTMLDivElement>(last);
   return (
-    <section aria-label={t("work.terminal")} className={cn("grid min-h-0", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
+    <section aria-label={t("work.terminal")} className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)]", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />

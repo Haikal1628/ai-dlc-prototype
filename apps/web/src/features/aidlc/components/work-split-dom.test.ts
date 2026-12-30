@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +142,10 @@ describe("the line between the change and the Terminal", () => {
     const sides = [...box.querySelectorAll('[data-slot="work-split"] .ui-rsz__panel')];
     expect(sides).toHaveLength(2);
     for (const side of sides) expect(side.classList.contains("grid-cols-[minmax(0,1fr)]")).toBe(true);
+  });
+  it("neither do the change and the Terminal inside them", () => {
+    const src = readFileSync(join(import.meta.dirname, "work-view.tsx"), "utf8");
+    for (const name of ["work.editor", "work.terminal"]) expect(src.split("\n").find((l) => l.includes(`<section aria-label={t("${name}")}`))).toContain("grid-cols-[minmax(0,1fr)]");
   });
   it("neither side goes away: 20 to 80 percent", () => {
     show(split());
