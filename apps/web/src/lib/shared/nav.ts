@@ -9,7 +9,7 @@ export const APP_ADMIN_PAGE = "appAdmin" as const;
 export type NavPerm = PermissionName | typeof APP_ADMIN_PAGE;
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "insights" | "home" | "decisions" | "requests" | "plans" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
+export type NavIcon = "insights" | "home" | "decisions" | "requests" | "plans" | "security" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
 export type NavGroup = "aidlc" | "ask" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
@@ -57,13 +57,14 @@ export type NavSection = { id: NavGroup; label: string; items: NavItem[] };
 
 export const NAV: readonly NavItem[] = [
   // AI-DLC (PRD 12.4 and 1.53, mockup tiga-menu): Work holds Home, Decisions, Projects and Help; Ask AI what a person asks
-  // the AI for, a product's plan or one change. A run (/aidlc/requests/…) is Requests'.
+  // the AI for: a product's plan, one change, or a security check. A run (/aidlc/requests/…) is Requests'.
   { href: "/aidlc", label: "Home", icon: "home", shortcut: "G H", group: "aidlc", perm: null },
   { href: "/aidlc/decisions", label: "Decisions", icon: "decisions", shortcut: "G C", group: "aidlc", perm: null },
   { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
   { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null, opens: "help" },
   { href: "/aidlc/plans", label: "Planning", keywords: ["Plans", "PRD"], icon: "plans", shortcut: "G G", group: "ask", perm: null },
   { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "ask", perm: null },
+  { href: "/aidlc/security", label: "Security", keywords: ["CVE", "Scan", "Secrets"], icon: "security", shortcut: "G Y", group: "ask", perm: null },
   { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },
   { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", starter: true, actions: [{ href: "/projects/new", label: "Create project" }] },
   { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, starter: true, children: [

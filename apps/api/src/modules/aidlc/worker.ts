@@ -16,6 +16,10 @@ import { Engine } from "@starterkit/engine/src/engine";
 import { checkLive } from "@starterkit/engine/src/live-watch";
 import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
+import type { ChangeScanners } from "@starterkit/engine/src/security-change";
+import { checkRepository } from "@starterkit/engine/src/security-check";
+import { osvDev } from "@starterkit/engine/src/security-libraries";
+import { realScanners } from "@starterkit/engine/src/security-scan";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { aidlcLive } from "../../kernel/config";
@@ -42,6 +46,7 @@ import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
 import { approvedPictures } from "./designs";
 import { designAfterMerge, designBeforePlan, designSweep, figmaHandlers, type FigmaTools } from "./figma-job";
+import { securityHandlers, securitySweep, type SecurityTools } from "./security-job";
 import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
@@ -59,6 +64,8 @@ type Deps = {
   live?: boolean;
   /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
   liveAgents?: (dir: string) => Promise<Agents>;
+  /** The scanners each change goes through after its automatic checks (PRD 19.9, K-7); none when not given. */
+  scanners?: ChangeScanners;
   /** The Admins' step_failed notice (Q65); tests pass one that fails. */
   notifyFailed?: typeof notifyStepFailed;
 };
@@ -102,12 +109,17 @@ const FIGMA_TOOLS: FigmaTools = {
   screens: (j) => changedScreens({ runner: claudeCli, ...j }), draw: (j) => drawDesign({ runner: claudeCli, download, ...j }),
 };
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive | typeof QUEUES.aidlcFigma, JobHandler> => ({
-  [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
+/** The scanners on this computer, for a whole repository and for one request's change. */
+const SCANNERS: ChangeScanners = { scanners: realScanners, osv: osvDev };
+/** What a security check asks of the engine: the scanners on this computer, and the Security Engineer when it may be called. */
+const SECURITY_TOOLS: SecurityTools = { check: ({ agent, ...j }) => checkRepository({ ...j, ...SCANNERS, runner: agent ? claudeCli : null }) };
+
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive | typeof QUEUES.aidlcFigma | typeof QUEUES.aidlcSecurity, JobHandler> => ({
+  [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, { scanners: SCANNERS }, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
   [QUEUES.aidlcStart]: async () => {
-    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on), designSweep(on)]);
+    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on), designSweep(on), securitySweep(on)]);
     const failed = out.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   },
@@ -120,6 +132,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   ...pushHandlers(on),
   ...liveHandlers(on, look),
   ...figmaHandlers(on, FIGMA_TOOLS),
+  ...securityHandlers(on, SECURITY_TOOLS),
 });
 
 /**
@@ -482,7 +495,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const keys = isDeployEffect(applying) ? await withSpace(at, (tx) => deployKeyValues(tx, project.id), on) : new Map<string, string>();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(), ...(deps.scanners ? { scanners: deps.scanners } : {}),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,

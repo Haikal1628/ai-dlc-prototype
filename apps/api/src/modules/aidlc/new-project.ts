@@ -30,7 +30,7 @@ import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } fr
 import { latestOrgPolicy } from "./org-policy";
 import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
-import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot, sendRun, wakeWaiting } from "./service";
+import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot, type Run, sendRun, wakeWaiting } from "./service";
 
 /**
  * Who may create a project (PRD 0.74 "Siapa"): the app's Admin, read again inside the transaction. The one place this
@@ -62,6 +62,12 @@ async function repoPathTaken(tx: InTx, slug: string): Promise<boolean> {
 }
 
 export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<AidlcNewProjectDto> {
+  // The idea is planned at once (PRD 1.53): refused, nothing is made; sent, it waits for the folder (`setupProjectJob`).
+  const { first: plan, ...made } = await makeProject(ctx, b, b.idea ? { send: async (s, x) => (await sendRun(s, ctx, x, { title: x.name, text: b.idea!, product: "idea" })).made } : {});
+  return { ...made, plan: plan && { runId: plan.id, number: plan.number } };
+}
+/** `check`: runs in the transaction before anything is made, and throws to refuse. `send`: the request sent with the project, which waits for its folder. */
+export async function makeProject(ctx: Ctx, b: NewAidlcProjectBody, o: { check?: (tx: InTx) => Promise<void>; send?: (tx: InTx, x: typeof p.$inferSelect) => Promise<Run> }) {
   if (!(await db.transaction((tx) => mayCreateProject(tx, ctx)))) throw refuse("forbidden", "refusal.createNotAllowed");
   const root = reposRoot();
   if (!root) throw refuse("bad_request", "refusal.createNoRoot");
@@ -73,6 +79,7 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
   const source = checked.source;
   return db.transaction(async (tx) => {
     if (!(await mayCreateProject(tx, ctx))) throw refuse("forbidden", "refusal.createNotAllowed");
+    await o.check?.(tx);
     // An older project may already work in root/<slug>, its folder gone meanwhile (review I7).
     if (await repoPathTaken(tx, slug)) throw refuseLocation("duplicate", problemText("nameTaken"));
     const space = await createSpaceFor(tx, ctx, { code: slug, name: b.name.trim() }, ["aidlc_owner"]);
@@ -85,9 +92,7 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
       const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source), ...(b.idea ? { agentRoles: [...PLANNED_APP_AGENTS] } : {}) }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
       await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
-      // The idea is planned at once (PRD 1.53): refused, nothing is made; sent, it waits for the folder (`setupProjectJob`).
-      const plan = b.idea ? (await sendRun(s, ctx, row!, { title: row!.name, text: b.idea, product: "idea" })).made : null;
-      return { project: await projectDto(s, row!), plan: plan && { runId: plan.id, number: plan.number } };
+      return { project: await projectDto(s, row!), first: o.send ? await o.send(s, row!) : null };
     }, tx);
     return { spaceId: space.id, ...x };
   });

@@ -442,6 +442,13 @@
       "when": 1798608998035,
       "tag": "0063_aidlc_product_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798642708409,
+      "tag": "0064_aidlc_security_checks",
+      "breakpoints": true
     }
   ]
 }

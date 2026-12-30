@@ -4,10 +4,11 @@ import path from "node:path";
 import { git, names } from "./git";
 import { projectEnv, sh, type Ran } from "./proc";
 import type { ProjectConfig } from "./project";
+import type { ChangeFound } from "./security-change";
 
 export interface CiCommand { command: string; exit: number; ms: number; tail: string }
-/** `failed`: the tests that failed in the last command, by file and name, when it is a `bun test` that says so. `unseen`: of the files asked about, those no output names. */
-export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[] }
+/** `failed`: the tests that failed in the last command, by file and name, when it is a `bun test` that says so. `unseen`: of the files asked about, those no output names. `security`: what the scanners see in the change, when they ran. */
+export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[]; security?: ChangeFound }
 
 /** A test file as `bun test` finds one. A browser's own end-to-end tests and files kept for a test to read are none for it. */
 export const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
@@ -29,7 +30,7 @@ function wordsOf(c: readonly string[]): { files: string[]; flags: string[]; byNa
   }
   return { files, flags, byName };
 }
-const isBunTest = (c: readonly string[]) => c[0] === "bun" && c[1] === "test";
+export const isBunTest = (c: readonly string[]) => c[0] === "bun" && c[1] === "test";
 /** A script of package.json that is one plain `bun test`, in its place: what it leaves out can be seen then. */
 function opened(c: string[], scripts: Readonly<Record<string, unknown>>): string[] {
   const name = ["bun", "npm", "pnpm", "yarn"].includes(c[0]!) ? (c[1] === "run" && c.length === 3 ? c[2] : c[0] !== "bun" && c[1] === "test" && c.length === 2 ? "test" : undefined) : undefined;
@@ -88,6 +89,23 @@ export async function failedBefore(dir: string, base: string, head: string, cmd:
     await git(dir, "read-tree", "-u", "--reset", base);
     const r = await sh([process.execPath, ...there.slice(1)], dir, LIMIT_MS, projectEnv(home), { group: true, signal });
     return r.stopped ? [] : failedTests(r.out) ?? [];
+  } finally {
+    await git(dir, "reset", "-q", "--hard", head);
+    try { rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the system's own temp folder */ }
+  }
+}
+
+/**
+ * The change's own tests on the code before it (PRD 19.9, K-5): which of them fail there, so passing now proves something. Null:
+ * they could not be run that way (a test that needs a file only the change has).
+ */
+export async function provenBy(dir: string, base: string, head: string, tests: readonly string[], signal?: AbortSignal): Promise<string[] | null> {
+  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
+  try {
+    await git(dir, "read-tree", "-u", "--reset", base);
+    await git(dir, "checkout", "-q", head, "--", ...tests);
+    const r = await sh([process.execPath, "test", ...tests.map((f) => `./${f}`)], dir, LIMIT_MS, projectEnv(home), { group: true, signal });
+    return r.stopped ? null : r.exit === 0 ? [] : failedTests(r.out);
   } finally {
     await git(dir, "reset", "-q", "--hard", head);
     try { rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the system's own temp folder */ }

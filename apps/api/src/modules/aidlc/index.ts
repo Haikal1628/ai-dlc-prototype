@@ -3,6 +3,7 @@ export { aidlcController } from "./controller";
 export { aidlcArtifacts, aidlcDecisions, aidlcMemberFlags, aidlcProjects, aidlcQuestions, aidlcRunEvents, aidlcRuns } from "./schema";
 export { PgRunStore } from "./store";
 export { purgeActivity } from "./activity";
+export { purgeSecurityActivity } from "./security-job";
 export { purgeAttachments } from "./attachments";
 export { purgeDesigns } from "./designs";
 export { recordDecision } from "./decisions";

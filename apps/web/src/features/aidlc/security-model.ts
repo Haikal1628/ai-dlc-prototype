@@ -22,6 +22,10 @@ export type SecurityView = {
   files: WorkFile[];
 };
 
+const WHYS = ["highRiskPath", "highRisk", "newFinding", "securityFix"] as const;
+/** Why the review runs, as a text of the catalog. */
+export const securityWhy = (reason: SecurityView["reason"]) => { const known = WHYS.find((x) => x === reason); return known ? `work.sec.why.${known}` as const : "work.sec.why.other"; };
+
 /**
  * See the work for the Security Engineer (PRD 12.11, 0.62): the Software Engineer's diff it reviews and its latest
  * review's findings in words, worst first. Read from the run's events only.

@@ -24,7 +24,7 @@ import { isNotFound } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
+import { builderFields, changesOf, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
@@ -105,6 +105,9 @@ export function AidlcRunScreen({ id }: { id: string }) {
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
 /** Loaded only for a merge that did not reach its source: most runs never show it. */
 const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
+/** Where the final approval is asked for and after it: the code before and after, and what a security request fixes. */
+const CodeCompare = dynamic(() => import("./components/code-compare"), { ssr: false, loading: () => <LazyShape h={420} /> });
+const FixedFindings = dynamic(() => import("./components/fixed-findings"), { ssr: false });
 /** Only a released run has it: its panel keeps its place while it loads. */
 const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
 /** Only a rolled back run has these two: why it went back, and its fix request. */
@@ -282,6 +285,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
+  // The code before and after (K-3): where the final approval is asked for, and from then on.
+  const changed = events && !run.product && (gate === "g2" || g2By) ? changesOf(log) : [], compared = changed.some((c) => c.patch);
+  const seeCodeLink = compared && (
+    <button type="button" onClick={() => document.getElementById("code")?.scrollIntoView({ block: "start" })} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("code.see")}</button>
+  );
+
   return (
     <div className="grid gap-section">
       <PageHeader title={run.title} crumb={`#${d.number}`} back={back}
@@ -355,7 +364,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
               text: g2?.files ? (
                 <span className="grid gap-1">
-                  <span className="flex flex-wrap items-center gap-2">{t(g2.files.length === 1 ? "g2.filesOne" : "g2.files", { n: g2.files.length })}{seeWorkLink}</span>
+                  <span className="flex flex-wrap items-center gap-2">{t(g2.files.length === 1 ? "g2.filesOne" : "g2.files", { n: g2.files.length })}{seeCodeLink}{seeWorkLink}</span>
                   <ul className="m-0 grid list-none gap-0.5 p-0">
                     {g2.files.slice(0, FILES_SHOWN).map((f) => (
                       <li key={f.path} className="flex items-baseline gap-2 text-body-sm"><span className="truncate font-mono text-fg">{f.path}</span><span className="tabular shrink-0 text-fg-3">+{f.added} −{f.removed}</span></li>
@@ -363,7 +372,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                     {g2.files.length > FILES_SHOWN && <li className="text-body-sm text-fg-3">{t("g2.moreFiles", { n: g2.files.length - FILES_SHOWN })}</li>}
                   </ul>
                 </span>
-              ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
+              ) : <span className="flex flex-wrap items-center gap-2">{!compared && t("g2.changedNotYet")}{seeCodeLink}{seeWorkLink}</span>,
             } : undefined}
             checks={g2?.checks ? CHECKS.map(([k, label]) => ({ label: t(label), ok: typeof g2.checks![k] === "boolean" ? g2.checks![k]! : null })) : undefined}
             notes={g2?.notes} notChecked={g2?.notChecked} said={g2?.said} whatToTry={g2?.whatToTry}
@@ -389,6 +398,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         </div>
       )}
+      {run.fixes && <ChunkBoundary><FixedFindings fixes={run.fixes} /></ChunkBoundary>}
+      {compared && <div id="code" className="scroll-mt-24"><ChunkBoundary><CodeCompare changes={changed} fixes={run.fixes} /></ChunkBoundary></div>}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
         <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} keysHref={keysHref} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}

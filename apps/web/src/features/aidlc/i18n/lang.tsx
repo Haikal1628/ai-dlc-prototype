@@ -15,6 +15,12 @@ export function LangProvider({ value, messages, children }: { value: Lang; messa
   const v = useMemo(() => ({ lang: value, messages }), [value, messages]);
   return <LangContext.Provider value={v}>{children}</LangContext.Provider>;
 }
+/** The same language with a few texts said otherwise below here: the 3D office at a security check, which is no request. */
+export function LangWords({ words, children }: { words: Partial<Messages>; children: ReactNode }) {
+  const v = useContext(LangContext);
+  if (!v) throw new Error("LangWords needs a LangProvider");
+  return <LangProvider value={v.lang} messages={useMemo(() => ({ ...v.messages, ...words }), [v, words])}>{children}</LangProvider>;
+}
 export function useT(): T {
   const v = useContext(LangContext);
   if (!v) throw new Error("useT needs a LangProvider (the signed-in layout sets it)");

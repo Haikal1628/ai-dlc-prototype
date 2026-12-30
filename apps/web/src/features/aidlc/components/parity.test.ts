@@ -22,8 +22,8 @@ import { KEPT } from "../i18n/glossary";
  * name or "G1" is the same in both), matched as whole words, placeholders cut out. A word the Indonesian catalog itself
  * keeps on purpose (KEPT) is a term of both, not English left behind.
  */
-/** "Detail" is an Indonesian word too ("Detail teknis"): the English "Detail: {detail}" can't be told from it. */
-const SAME_WORD = new Set(["Detail"]);
+/** "Detail" is an Indonesian word too ("Detail teknis"): the English "Detail: {detail}" can't be told from it. A commit is a commit in both ("commit {v}"). */
+const SAME_WORD = new Set(["Detail", "commit"]);
 const fragments = [
   ...(Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] !== id[k]).flatMap((k) => en[k].split(/\{\w+\}/)),
   ...Object.values(ACTOR_NAMES).filter((n) => n.en !== n.id).map((n) => n.en),
