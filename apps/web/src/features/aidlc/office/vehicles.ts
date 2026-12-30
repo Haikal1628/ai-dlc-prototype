@@ -19,7 +19,7 @@ const blank = (dark: boolean): Model => { const clay = new Solid(); return { pai
 /** Its shade on the ground, and at night the light its lamps throw ahead of it. */
 function ground(m: Model, l: number, w: number, reach: number): void {
   m.shade.spot(0, 0.03, 0, w * 0.62, l * 0.56, tint(0x1c2036, 0.3), 22);
-  m.beam.spot(0, 0.05, l / 2 + reach / 2 - 0.1, w * 0.6, reach / 2, tint(0xffd890, 0.2));
+  m.beam.light(0, 0.05, l / 2 + reach / 2 - 0.1, w * 0.75, reach * 0.55, tint(0xffd890, 0.5));
 }
 /** A fat round tyre with a pale cap. `side`: the way its cap looks. */
 function wheel(out: Solid, x: number, z: number, r: number, w: number, side: 1 | -1, around = 11): void {

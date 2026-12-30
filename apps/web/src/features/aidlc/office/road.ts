@@ -187,7 +187,7 @@ export function buildRoad(city: THREE.Object3D, dark: boolean): (t: number) => v
   };
   const single = lamp(9.4, [2.6]), double = lamp(8, [-2.1, 2.1]);
   /** Light on the ground under a lamp, on nights only. */
-  const spot = (x: number, y: number, v: number, r: number) => { if (dark) glow.spot(x, y, v, r, r * 1.3, tint(0xffbe6a, 0.15), 28); };
+  const spot = (x: number, y: number, v: number, r: number) => { if (dark) glow.light(x, y, v, r * 1.15, r * 1.5, tint(0xffbe6a, 0.42), 28); };
   for (let i = 0; i < 22; i++) { const v = -300 + i * 28; if (GAPS.some(([a, b]) => v > a - 1 && v < b + 1)) continue; single(34.4, GROUND + 0.2, v); spot(37.4, GROUND + 0.32, v, 6.5); }
   for (let s = 40; s < WESTBOUND.len; s += 36) { WESTBOUND.at(s, p, WIDTH.ramp / 2 - 0.18); double(p.x, top + p.y + 0.8, p.z); if (p.x < 45) spot(p.x + 5.6, GROUND + 0.32, p.z, 6); }
 

@@ -95,10 +95,21 @@ export class Solid {
     this.size += o.size;
     return this;
   }
-  /** A flat round spot on the ground: shade, or light. */
+  /** A flat round spot of shade on the ground. */
   spot(x: number, y: number, z: number, rx: number, rz: number, color: Tint, around = 18): this {
     const at = (i: number): V => { const a = (i / around) * Math.PI * 2; return [x + Math.cos(a) * rx, y, z - Math.sin(a) * rz]; };
     for (let i = 1; i < around - 1; i += 2) this.quad(at(0), at(i), at(i + 1), at(i + 2), color);
+    return this;
+  }
+  /** Light on the ground: brightest in the middle, gone at its edge. */
+  light(x: number, y: number, z: number, rx: number, rz: number, color: Tint, around = 20, rings = 5): this {
+    const at = (r: number, i: number): V => { const a = (i / around) * Math.PI * 2; return [x + Math.cos(a) * rx * r, y, z - Math.sin(a) * rz * r]; };
+    const show = (r: number): Tint => [color[0], color[1], color[2], color[3] * (1 - r) ** 1.5];
+    this.room(6 * around * rings);
+    for (let k = 0; k < rings; k++) for (let i = 0; i < around; i++) {
+      const r = k / rings, q = (k + 1) / rings, near = show(r), far = show(q), up: V = [0, 1, 0], a = at(r, i), b = at(q, i), c = at(q, i + 1), d = at(r, i + 1);
+      this.put(a, up, near); this.put(b, up, far); this.put(c, up, far); this.put(a, up, near); this.put(c, up, far); this.put(d, up, near);
+    }
     return this;
   }
   get empty(): boolean { return this.size === 0; }
