@@ -11,7 +11,7 @@ import { autoDraw, drawOf, type Quality } from "../office-nav";
 import { buildDash } from "./dash";
 import { buildPile } from "./pile";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
-import { INTRO_SECONDS, introAt, introShot, introStart } from "../office-intro";
+import { INTRO_SECONDS, cutAt, introAt, introShot, introStart } from "../office-intro";
 import type { Screens } from "../office-monitor";
 import type { FolderTag, Story } from "../office-story";
 import type { Pt } from "../office-walk";
@@ -23,6 +23,7 @@ import { makeGuard, pose, prepareRigs } from "./rig";
 import { buildRings, type Drop } from "./rings";
 import { TABLET, buildRoom } from "./room";
 import { makeShapes } from "./shapes";
+import { STILL, buildSky, type Sky } from "./sky";
 import { buildTowerTop, type TowerTop } from "./tower-top";
 
 /**
@@ -145,7 +146,6 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   host.appendChild(renderer.domElement);
 
   const s = new THREE.Scene();
-  s.background = new THREE.Color(dark ? 0x15161b : 0xc4def0);
   const pmrem = new THREE.PMREMGenerator(renderer);
   s.environmentIntensity = dark ? 0.15 : 0.35;
   // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas"); aim() moves it (office-camera.ts).
@@ -157,6 +157,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     if (cam.fov !== sh.fov || cam.near !== near) { cam.fov = sh.fov; cam.near = near; cam.updateProjectionMatrix(); }
   };
   put(OVERVIEW);
+  cam.layers.enable(STILL);
 
   s.add(new THREE.HemisphereLight(dark ? 0x6a5aa0 : 0xffe8cc, dark ? 0x1a1022 : 0x7a4a3a, dark ? 0.3 : 0.6));
   const key = new THREE.DirectionalLight(dark ? 0x9db0ff : 0xffe0b8, dark ? 0.45 : 2.4);
@@ -166,6 +167,8 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   key.shadow.radius = 4;
   key.shadow.bias = -0.0004;
   Object.assign(key.shadow.camera, { left: -19, right: 19, top: 16, bottom: -16, near: 1, far: 60 });
+  // Its own mask, so it leaves out what the still shadow holds.
+  key.shadow.camera.layers.enable(5);
   s.add(key, key.target);
 
   const shapes = makeShapes();
@@ -182,6 +185,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     },
     G: (x = 0, y = 0, z = 0, ry = 0, p = s) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g); return g; },
   };
+  let sky: Sky | null = null;
   /** Gives back everything in the scene and the graphics card's context; `kept` are materials that may be on nothing just now. */
   const free = (kept: Iterable<THREE.Material> = []) => {
     const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(kept);
@@ -197,6 +201,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     }
     for (const t of textures) t.dispose();
     s.environment?.dispose();
+    for (const l of [key, sky?.shade]) l?.shadow.dispose();
     pmrem.dispose();
     renderer.dispose();
     // Given back at once, not when the browser gets to it: it keeps only so many of them.
@@ -216,6 +221,10 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   pmrem.fromScene(new THREE.Scene(), 0).dispose();
   if (await left()) return null;
   s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  if (await left()) return null;
+  sky = buildSky(kit);
+  const { shade } = sky;
+  shade.castShadow = key.castShadow;
   if (await left()) return null;
   const outside = buildOutside(kit, o.intro);
   if (await left()) return null;
@@ -348,17 +357,20 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     move = { from: shot, to, t0: real };
   };
   // The drone's way in: by the time of the frames drawn, so a slow start or a hidden tab never skips a part of it.
-  let start: Shot = OVERVIEW, flown: number | null = null;
+  let start: Shot = OVERVIEW, flown: number | null = null, shadeAt: number = cutAt(0);
   const drone = (dt: number) => {
     if (flown !== null) flown += dt;
     const p = introAt(flown ?? 0);
     top?.show(p);
+    // The tower's shadow over the streets gets shorter with it, a few floors at a time: drawing it costs a frame.
+    const high = cutAt(p);
+    if (shadeAt - high > 12) { shadeAt = high; shade.shadow.needsUpdate = true; }
     put(shot = introShot(start, p));
     if ((flown ?? 0) >= INTRO_SECONDS) { turnTo(home); aimAt(target()); o.onFollowEnd?.(); }
   };
   /** Point somewhere else; the drone's way in ends where it would have, over the office. */
   const turnTo = (f: Focus) => {
-    if (focus.kind === "intro") { top?.dispose(); top = null; put(shot = OVERVIEW); move = null; renderer.shadowMap.needsUpdate = true; }
+    if (focus.kind === "intro") { top?.dispose(); top = null; put(shot = OVERVIEW); move = null; renderer.shadowMap.needsUpdate = shade.shadow.needsUpdate = true; }
     focus = f;
     if (rests(f)) home = f;
   };
@@ -586,7 +598,8 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       level = q; drawn = drawOf(q, window.devicePixelRatio || 1);
       renderer.setPixelRatio(drawn.ratio);
       // The light alone: three compiles the materials it falls on anew by itself.
-      key.castShadow = drawn.shadowEvery > 0;
+      key.castShadow = shade.castShadow = drawn.shadowEvery > 0;
+      shade.shadow.needsUpdate = true;
       size();
     },
     places: (w) => (scene && crew.free(w) ? (Object.fromEntries(PLACES.map((at) => [at, crew.place(w, at)])) as Record<Corner, PlaceState>) : null),

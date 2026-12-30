@@ -49,18 +49,19 @@ export function buildRoad(city: THREE.Object3D, dark: boolean): (t: number) => v
   { const s = LINK.toZ(98.5); for (let o = -2.1; o < 2.5; o += 1.1) bar(LINK, s, 3.2, o, 0.62); }
 
   // ---- Kerbs as thick as a rolled edge, black and white along the garden and the median; pavements in one colour.
-  const GAPS: readonly [number, number][] = [[-33, -26], [28.5, 36.5]], ROLL = [[0, 0], [0, 0.17], [0.07, 0.29], [0.2, 0.34], [0.34, 0.29], [0.42, 0.18]] as const;
+  // The way in lies between the garden and the office beside it, where the compound has its gate (garden.ts).
+  const GAPS: readonly [number, number][] = [[20, 29.4]], ROLL = [[0, 0], [0, 0.17], [0.07, 0.29], [0.2, 0.34], [0.34, 0.29], [0.42, 0.18]] as const;
   /** A kerb whose road side is at `off`; `back`: which way the pavement lies. */
   const kerb = (way: Path, off: number, s0: number, s1: number, back: 1 | -1, color = CEMENT, every = 60) => { const e = ROLL.map(([d, y]) => [off + back * d, y] as const), edges = outline(back < 0 ? e : e.reverse(), color); sweep(clay, way, s0, s1, every, () => edges, GROUND); };
   const painted = (off: number, a: number, b: number, back: 1 | -1) => { for (let v = a, i = 0; v < b; v += 2, i++) kerb(MAIN, off, z(v), z(v + 2), back, i % 2 ? INK : CEMENT); };
   let from = -900;
   for (const [a, b] of [...GAPS, [300, 300]] as const) {
     flat(MAIN, z(from), z(a), KERB.s0 - 0.3, 32.6, 0.22, PAVE);
-    if (from !== GAPS[0]![1]) kerb(MAIN, KERB.s0, z(from), z(a), -1);
+    kerb(MAIN, KERB.s0, z(from), z(from < -14 ? -14 : a), -1);
     if (b > a) flat(MAIN, z(a), z(b), KERB.s0, 32.4, TOP - 0.002, ASPHALT);
     from = b;
   }
-  kerb(MAIN, KERB.s0, z(GAPS[0]![1]), z(-14), -1); painted(KERB.s0, -14, 28, -1);
+  painted(KERB.s0, -14, GAPS[0]![0], -1);
   // The median under the busway, then the strip under the ramp's outer side and the pavement north of it.
   flat(MAIN, 0, z(12), KERB.n0, KERB.s1, 0.2, PAVE); kerb(MAIN, KERB.s1, 0, z(12), 1); kerb(MAIN, KERB.s1, z(122), z(300), 1); kerb(MAIN, KERB.n0, 0, z(-290), -1); painted(KERB.n0, -290, 44, -1);
   flat(MAIN, 0, z(-34), 63, KERB.n1, 0.2, PAVE); kerb(MAIN, KERB.n1, 0, z(-36), 1); flat(MAIN, z(-34), z(20), 63, 60.4, 0.2, PAVE);

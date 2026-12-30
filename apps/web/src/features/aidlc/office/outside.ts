@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildCity } from "./city";
 import type { Shapes } from "./shapes";
+import { STILL, isOutdoor, outdoor } from "./sky";
 import { buildTower, type Skins } from "./tower";
 
 /**
@@ -18,9 +19,20 @@ export interface Kit extends Shapes {
 }
 
 /** `far`: with the houses only the drone sees. */
-export function buildOutside({ s, M, G, sphere, dark }: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
-  const skins = buildTower({ s, dark });
-  const city = buildCity({ s, dark }, far);
+export function buildOutside(kit: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
+  const { s, M, G, sphere, dark } = kit, had = new Set(s.children);
+  const skins = buildTower(kit);
+  const city = buildCity(kit, far);
+  // All of it lies in the sun's still shadow; what throws one leaves the room's shadow alone (sky.ts).
+  for (const x of s.children) if (!had.has(x)) x.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.receiveShadow = true;
+    if (o.castShadow) o.layers.set(STILL);
+    for (const m of [o.material].flat() as THREE.Material[]) {
+      if (!(m instanceof THREE.MeshStandardMaterial) || isOutdoor(m)) continue;
+      outdoor(m, dark);
+    }
+  });
   // A few pigeons: body, head, beak, a fanned tail and two-part wings that flap and glide.
   const bm = (c: number) => M(c, { roughness: 0.85, side: THREE.DoubleSide });
   const shapeGeo = (pts: [number, number][]) => {

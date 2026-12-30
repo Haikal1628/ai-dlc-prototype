@@ -1,0 +1,73 @@
+import * as THREE from "three";
+import { TOWER } from "../office-layout";
+import { blob } from "./clay-city";
+
+/**
+ * The light and the air outside (PRD §12.12.7a): one flat sky colour the far houses melt into, a few fat clouds, the soft
+ * light that comes from the whole sky and back up from the ground, and the sun's second shadow. The key light's own shadow
+ * follows the room, sharp and moving; this one covers the compound and the streets, is drawn once and stays (`needsUpdate`
+ * draws it again: the tower's shadow gets shorter with the tower in the intro).
+ */
+export const SUN = new THREE.Vector3(10, 16, 12).normalize();
+/** What stands still outside and throws a shadow is on this layer alone, so the room's shadow never draws it again. */
+export const STILL = 2;
+
+export interface Sky {
+  /** The sun's still shadow outside; lights nothing itself. */
+  shade: THREE.DirectionalLight;
+}
+
+export function buildSky({ s, dark }: { s: THREE.Scene; dark: boolean }): Sky {
+  const air = dark ? 0x2b3158 : 0xa9def5;
+  s.background = new THREE.Color(air);
+  s.fog = new THREE.FogExp2(air, dark ? 0.00095 : 0.00085);
+  // Clouds low over the horizon, where the drone looks past the tower; they stand still like everything that isn't the run.
+  const puff = blob([[-1.1, -0.1, 0, 1.15], [0, 0.35, 0.1, 1.2], [1.05, 0, -0.1, 1.1], [0.3, -0.1, 0.5, 0.95]], 5), cloud = new THREE.InstancedMesh(puff, outdoor(new THREE.MeshStandardMaterial({ color: dark ? 0x7d86bd : 0xffffff, roughness: 1, emissive: dark ? 0x3a4378 : 0xdff1fb, emissiveIntensity: dark ? 0.4 : 0.55 }), dark), 12), o = new THREE.Object3D();
+  for (let i = 0; i < 12; i++) {
+    const a = -2.7 + i * 0.52, far = 620 + ((i * 7) % 5) * 60, k = 24 + ((i * 5) % 4) * 9;
+    o.position.set(Math.cos(a) * far, 120 + ((i * 3) % 5) * 26, Math.sin(a) * far); o.rotation.y = -a + Math.PI / 2; o.scale.set(k * 1.25, k * 0.95, k); o.updateMatrix(); cloud.setMatrixAt(i, o.matrix);
+  }
+  cloud.computeBoundingSphere();
+  s.add(cloud);
+
+  const shade = new THREE.DirectionalLight(0x000000, 0), r = 300;
+  shade.position.set(-20, TOWER.street, 20).addScaledVector(SUN, 340); shade.target.position.set(-20, TOWER.street, 20);
+  shade.shadow.mapSize.set(4096, 4096); shade.shadow.radius = 2.5; shade.shadow.bias = -0.0006; shade.shadow.normalBias = 0.15;
+  shade.shadow.autoUpdate = false; shade.shadow.needsUpdate = true;
+  shade.shadow.camera.layers.set(STILL);
+  Object.assign(shade.shadow.camera, { left: -r, right: r, top: r * 0.8, bottom: -r * 0.8, near: 20, far: 760 });
+  s.add(shade, shade.target);
+  return { shade };
+}
+
+const POINTS = "#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )", SUNLIT = "getDirectionalLightInfo( directionalLight, directLight );", HERE = "vec3 at = cameraPosition - vViewPosition * mat3( viewMatrix ); float up = max( at.y - ".concat(TOWER.street.toFixed(1), ", 0.0 );");
+/** Light from everywhere: from the sky on what looks up, back from the ground on what looks down. */
+const around = (above: string, below: string) => `reflectedLight.indirectDiffuse += material.diffuseColor * mix( vec3( ${below} ), vec3( ${above} ), inverseTransformDirection( normal, viewMatrix ).y * 0.5 + 0.5 );`;
+/**
+ * The lamps of the road and of the garden at night, by how near them and how low a point lies: real ones would cost every
+ * point of the city once each. The garden's stand along its path (garden.ts).
+ */
+const LAMPLIT = /* glsl */ `{ ${HERE}
+  float road = at.x - 45.0, lamps = exp( - road * road / 420.0 ) * exp( - up / 9.0 );
+  float gx = max( abs( at.x - 23.0 ) - 6.0, 0.0 ), gz = max( abs( at.z - 0.5 ) - 20.0, 0.0 ), garden = exp( - ( gx * gx + gz * gz ) / 90.0 ) * exp( - up / 7.0 );
+  float yard = exp( - up / 6.0 ) * 0.16;
+  reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 1.0, 0.68, 0.36 ) * ( 0.85 * lamps + 0.7 * garden + yard ); }`;
+/**
+ * What stands outside: in the sun's still shadow as well as the room's, lit softly from all sides, and out of reach of the
+ * room's lamps, which every point of the city would otherwise add up for nothing.
+ */
+export function outdoor<T extends THREE.Material>(m: T, dark: boolean): T {
+  m.onBeforeCompile = (x) => {
+    x.fragmentShader = x.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(POINTS, "#if 0").replace(SUNLIT, `${SUNLIT}
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+        #if UNROLLED_LOOP_INDEX == 0
+          if ( receiveShadow ) directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+        #else
+          directLight.color = vec3( 0.0 );
+        #endif
+      #endif`) + "\n" + (dark ? around("0.13, 0.155, 0.28", "0.09, 0.085, 0.14") + LAMPLIT : around("0.13, 0.17, 0.22", "0.16, 0.13, 0.1")));
+  };
+  m.customProgramCacheKey = () => (dark ? "outdoor-night" : "outdoor");
+  return m;
+}
+export const isOutdoor = (m: THREE.Material): boolean => m.customProgramCacheKey().startsWith("outdoor");
