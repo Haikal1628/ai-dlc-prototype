@@ -8,6 +8,7 @@ import { placeSlopRules, removeSlopRules } from "./antislop";
 import type { Runner } from "./claude";
 import { readToolLog } from "./figma-log";
 import { CODE, type RepoCopy } from "./security-copy";
+import type { Excerpts } from "./security-excerpt";
 import { CHECK_HOME, CHECK_SYSTEM, checkPrompt, FINDINGS_FILE } from "./security-prompts";
 import type { Raw } from "./security-scan";
 
@@ -56,10 +57,10 @@ export const mayDismiss = (r: Raw): boolean => r.kind === "code" || (r.kind === 
 /** Long words that mix digits, small and capital letters: what a key looks like, whatever kind it is. */
 const KEYLIKE = /(?<![\w/+-])(?=[\w+=-]*\d)(?=[\w+=-]*[a-z])(?=[\w+=-]*[A-Z])[\w+=-]{24,}/g;
 export const cleanText = (s: unknown, max: number, hide: readonly string[] = []): string => {
-  let t = typeof s === "string" ? maskText(s) : "";
+  let t = typeof s === "string" ? maskText(s).replaceAll("\u0000", "").toWellFormed() : "";
   for (const h of hide) t = t.replaceAll(h, "[redacted]");
   t = t.replace(KEYLIKE, "[redacted]").trim();
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+  return t.length > max ? `${t.slice(0, max - 1).toWellFormed()}…` : t;
 };
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The values written on these lines, so that a password the agent found can't be quoted in what it says of it. */
@@ -71,10 +72,11 @@ function valuesAt(code: string, places: readonly CheckPlace[]): string[] {
 }
 
 /**
- * What the agent does, for the terminal of the check: which file it reads, what it looks for, what it says. The code a search
+ * What the agent does, for the terminal of the check: which lines of which file it reads (`excerpt` gives what may be shown of them), what
+ * it looks for, what it says. The code a search
  * found and the answer it hands in stay out: a password no scanner knows may stand in them. Its own rule files are not shown.
  */
-export function watchCheck(cwd: string, show: (a: CheckActivity) => void): (line: string) => void {
+export function watchCheck(cwd: string, show: (a: CheckActivity) => void, excerpt: Excerpts["read"] = () => null): (line: string) => void {
   const asked = new Map<string, string>(), said = (x: unknown) => cleanText(x, CHECK_MAX.text);
   const parts = (line: string): { type?: string; content: Record<string, unknown>[] } => {
     try {
@@ -90,7 +92,9 @@ export function watchCheck(cwd: string, show: (a: CheckActivity) => void): (line
         asked.set(String(c.id), name);
         if (name === "Read") {
           const file = path.relative(cwd, path.resolve(cwd, String(x.file_path ?? ""))).replaceAll("\\", "/");
-          if (file.startsWith(`${CODE}/`)) show({ kind: "reading", file: said(file.slice(CODE.length + 1)), from: null, to: null, code: null });
+          const own = file.slice(CODE.length + 1), num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? v as number : null), offset = num(x.offset), limit = num(x.limit);
+          const from = offset ?? (limit ? 1 : null), to = limit ? from! + limit - 1 : null;
+          if (file.startsWith(`${CODE}/`)) show({ kind: "reading", file: said(own), from, to, code: excerpt(own, from, to) });
         } else if (name === "Glob" || name === "Grep") show({ kind: name === "Glob" ? "listing" : "searching", pattern: said(x.pattern) });
         else if (name === "StructuredOutput") show({ kind: "answering" });
       } else if (type === "assistant" && (c.type === "text" || c.type === "thinking")) {
@@ -170,6 +174,8 @@ export interface ReviewJob {
   /** Parts no scanner could read, by name. */
   unread: readonly string[];
   onActivity?: (a: CheckActivity) => void;
+  /** The lines people may see of what it reads; none when not given. */
+  excerpt?: Excerpts["read"];
   /** AI was switched off, or the check is not wanted any more: the call ends within seconds. */
   signal?: AbortSignal;
 }
@@ -203,7 +209,7 @@ export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
           "-p", prompt, "--append-system-prompt", CHECK_SYSTEM, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(REVIEW_SCHEMA),
           "--model", AGENT_MODEL, "--effort", "high", "--tools", TOOLS, "--allowedTools", TOOLS,
           "--permission-mode", "dontAsk", "--permission-prompts", "none", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
-        ], cwd, 0, j.onActivity ? watchCheck(cwd, j.onActivity) : undefined, j.signal);
+        ], cwd, 0, j.onActivity ? watchCheck(cwd, j.onActivity, j.excerpt) : undefined, j.signal);
         const log = readToolLog(r.stdout);
         out.cost += log?.cost ?? 0; out.ms += log?.ms || r.ms;
         if (!log) out.costLowerBound = true;

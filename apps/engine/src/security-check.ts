@@ -3,6 +3,7 @@ import { SEVERITIES } from "@starterkit/shared/aidlc/run";
 import { CHECK_MAX, NO_COUNTS, type CheckActivity, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type FindingKind, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import type { Runner } from "./claude";
 import { copyRepo, type RepoSource } from "./security-copy";
+import { excerptsOf } from "./security-excerpt";
 import { scanLibraries, type Osv } from "./security-libraries";
 import { cleanText, reviewCode, type Reviewed } from "./security-review";
 import { scanCode, scanSecrets, type Raw, type ScanOut, type Scanners } from "./security-scan";
@@ -23,7 +24,7 @@ export interface CheckJob {
   /** null: AI is switched off, and the report holds the scanners' word alone. */
   runner: Runner | null;
   onStep?: (step: CheckStep, state: StepState) => void | Promise<void>;
-  /** What happens, for the terminal of the check; never a line of the code or a secret. */
+  /** What happens, for the terminal of the check: no secret, and of the code only what `excerptsOf` lets through. */
   onActivity?: (step: CheckStep, a: CheckActivity) => void;
   /** The check itself is not wanted any more: it throws the signal's reason. */
   signal?: AbortSignal;
@@ -81,6 +82,14 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     // Also when nobody asked for them: the agent reads no code whose secrets still stand in it.
     const all = await scanSecrets(j.scanners, wants("secret") ? c : { ...c, git: null }, j.signal), secrets = wants("secret") ? all : { ...left("secrets"), blanked: all.blanked };
     tell(secrets);
+    const excerpts = excerptsOf(c.code, c.files, secrets.blanked);
+    let flags: number = CHECK_MAX.flagged;
+    // The places themselves, the most severe first. What becomes of each only the report says.
+    const point = (step: "secrets" | "code" | "libraries", raw: readonly Raw[]) => {
+      if (j.onActivity) for (const r of [...raw].sort((a, b) => level(b) - level(a))) for (const p of r.places) if (flags-- > 0)
+        j.onActivity(step, { kind: "flagged", step, tool: r.tool, rule: r.rule || null, file: cleanText(p.file, CHECK_MAX.text), line: p.line, code: excerpts.flagged(p) });
+    };
+    point("secrets", secrets.raw);
     await step("secrets", secrets.scan.state);
     await step("code", "running");
     const code = wants("code") ? await scanCode(j.scanners, c.code, c.files, j.signal) : left("code");
@@ -88,17 +97,19 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     if (wants("code")) for (const s of c.submodules.slice(0, 20)) code.unchecked.push({ step: "code", why: "unreadable", what: s, files: null });
     if (code.scan.state === "done" && code.unchecked.length) code.scan.state = "partly";
     tell(code);
+    point("code", code.raw);
     await step("code", code.scan.state);
     await step("libraries", "running");
     const libraries = wants("library") ? await scanLibraries(c.code, c.files, j.osv, j.signal) : left("libraries");
     tell(libraries);
+    point("libraries", libraries.raw);
     await step("libraries", libraries.scan.state);
 
     const raw = [...secrets.raw, ...code.raw, ...libraries.raw], none = (why: UncheckedPart["why"]): Reviewed => ({ ...NOTHING, unchecked: [{ step: "review", why, what: null, files: null }] });
     await step("review", "running");
     const t0 = performance.now(), stops = [j.signal, j.aiOff].filter((s) => s !== undefined);
     const review = !j.runner || j.aiOff?.aborted ? none("aiOff") : !secrets.blanked ? none("secretsOpen")
-      : await reviewCode({ runner: j.runner, copy: c, raw, look: wants("code"), language: j.language, onActivity: (a) => j.onActivity?.("review", a), unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
+      : await reviewCode({ runner: j.runner, copy: c, raw, look: wants("code"), language: j.language, onActivity: (a) => j.onActivity?.("review", a), excerpt: excerpts.read, unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
     Object.assign(spent, { cost: review.cost, ms: review.ms, costLowerBound: review.costLowerBound });
     const did = review.weighed.size > 0 || review.added.length > 0 || !review.unchecked.length;
     const looked: CheckScan = { step: "review", state: !did ? "unchecked" : review.unchecked.length ? "partly" : "done", tool: null, version: null, ms: Math.round(performance.now() - t0) };
