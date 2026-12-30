@@ -10,7 +10,7 @@ import type { NotificationDefinition, NotificationSubject } from "./registry";
  * it reaches them, `spaces`), allowed by its `visible` and `eligible`, with the event as they may see it (`personal`). Fanout and email both ask it, each at its own time.
  */
 export async function recipientNow(tx: InTx, def: NotificationDefinition, eventId: string, subject: NotificationSubject, userId: string) {
-  const [user] = await tx.select({ id: users.id, email: users.email, roles: rolesOf(users.id), perms: permsOf(users.id) }).from(users).where(and(eq(users.id, userId), eq(users.isActive, true)));
+  const [user] = await tx.select({ id: users.id, name: users.name, email: users.email, roles: rolesOf(users.id), perms: permsOf(users.id) }).from(users).where(and(eq(users.id, userId), eq(users.isActive, true)));
   if (!user) return null;
   const { spaceId } = subject;
   if (spaceId && !(await memberships(tx, user)).has(spaceId) && !(await def.spaces?.(tx, user))?.includes(spaceId)) return null;

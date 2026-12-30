@@ -8,6 +8,7 @@ import { decryptSecret, hashToken, randomToken, totpAad } from "../../kernel/cry
 import { db, type Tx } from "../../kernel/db";
 import { ApiError, tooManyAttempts } from "../../kernel/errors";
 import { log } from "../../kernel/log";
+import { hello, writeLetter } from "../../kernel/letter";
 import { sendMail } from "../../kernel/mailer";
 import type { Client } from "../../kernel/plugins/context";
 import { recordAuth } from "../audit";
@@ -295,7 +296,7 @@ export async function forgot(email: string, client: Client): Promise<void> {
   // Every limiter counts every request (known email or not), so throttling reveals nothing either.
   const waits = await Promise.all([hitIp(forgotLimits.ip, client.ip), forgotLimits.email.hit(key), forgotLimits.breaker.hit("all")]);
   if (waits.some((w) => w !== null)) return;
-  const [u] = await db.select({ id: users.id, email: users.email }).from(users)
+  const [u] = await db.select({ id: users.id, name: users.name, email: users.email }).from(users)
     .where(and(eq(sql`lower(${users.email})`, key), users.isActive, not(users.isLdap), isNotNull(users.passwordHash)));
   if (!u) return;
   const token = randomToken();
@@ -311,8 +312,12 @@ export async function forgot(email: string, client: Client): Promise<void> {
   sendMail({
     to: u.email,
     subject: "Reset your password",
-    text: `Someone asked to reset the password of your account. Open this link within 30 minutes to choose a new one:\n\n`
-      + `${config().APP_URL}/reset-password?token=${token}\n\nIf it wasn't you, ignore this email; your password stays the same.`,
+    ...writeLetter(hello(u.name), {
+      picture: "gate", heading: "Lost your key? Here is a new one",
+      text: ["Someone asked to reset the password of your account. This link opens the door for 30 minutes: choose a new password there."],
+      button: { label: "Choose a new password", url: `${config().APP_URL}/reset-password?token=${token}` },
+      note: "If it wasn't you, ignore this email; your password stays the same.",
+    }),
   });
 }
 

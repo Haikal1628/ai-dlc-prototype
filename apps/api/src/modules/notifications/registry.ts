@@ -3,9 +3,11 @@ import type { z } from "zod";
 import type { NotificationCategory } from "@starterkit/shared/notifications";
 import { isSuperadmin, type PermissionName } from "@starterkit/shared/permissions";
 import { db, type InTx, type Tx } from "../../kernel/db";
+import type { Letter } from "../../kernel/letter";
 import { one } from "../../kernel/pagination";
 import type { Ctx } from "../auth";
 import { spaceMembers } from "../spaces";
+import { defuseLinks } from "./rules";
 import { notificationEvents } from "./schema";
 
 export type NotificationPrincipal = { user: { id: string; roles: readonly string[] }; perms: ReadonlySet<PermissionName> };
@@ -25,13 +27,28 @@ export type NotificationDefinition = {
   personal?: (tx: Tx, who: NotificationPrincipal) => Promise<(payload: unknown) => unknown>;
   eligible?: (tx: InTx, who: NotificationPrincipal, event: NotificationSubject) => Promise<boolean>;
   render: (event: NotificationSubject) => { title: string; body: string; href: string | null };
+  /** The email's own words, warmer than the inbox's line (`kernel/letter.ts`); without them it says what the inbox says. */
+  letter?: (event: NotificationSubject) => NoticeLetter;
 };
+/** `subject` is logged with the email: it never holds words a person wrote (a request's title, a name). */
+export type NoticeLetter = Pick<Letter, "picture" | "heading" | "text" | "about"> & { subject: string; button: string };
 /** People write titles and names: a line break or control character in one must not make a line of its own (an email's link). */
 const oneLine = (s: string) => s.replace(/[\s\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 /** What a notification says, the only way its text is made: one line for the title, one for the body. */
 export function renderNotice(def: NotificationDefinition, event: NotificationSubject) {
   const { title, body, href } = def.render(event);
   return { title: oneLine(title), body: oneLine(body), href };
+}
+/** What its email says: the type's own letter, else the inbox's words. Every line people may have written in loses its links. */
+export function noticeLetter(def: NotificationDefinition, event: NotificationSubject): NoticeLetter {
+  const clean = (s: string) => defuseLinks(oneLine(s));
+  if (!def.letter) {
+    const { title, body } = renderNotice(def, event);
+    return { subject: clean(title), picture: "team", heading: clean(title), text: [clean(body)], button: "Open it in the app" };
+  }
+  const l = def.letter(event);
+  return { ...l, subject: clean(l.subject), heading: clean(l.heading), text: l.text.map(clean),
+    ...(l.about ? { about: { title: clean(l.about.title), ...(l.about.where ? { where: clean(l.about.where) } : {}) } } : {}) };
 }
 /** What an email of this event says, or null: none goes out. */
 export const mailPayload = (def: NotificationDefinition, payload: unknown): unknown => (typeof def.email === "function" ? def.email(payload) : def.email ? payload : null);

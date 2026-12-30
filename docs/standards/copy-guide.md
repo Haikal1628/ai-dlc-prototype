@@ -39,6 +39,9 @@ destructive: short, explicit about impact, never dramatic.
 - **Contractions** allowed in body text ("can't", "isn't"); avoid them in labels and buttons.
 - **"You"** sparingly, never "we"/"our" for the system. The app is not a character. Prefer the object as the subject:
   "The session ended", not "We ended your session".
+- **Emails** are the exception (Alvien, 30 Dec 2026): friendly and playful, told from the New Order office, with a picture
+  ("A plan just landed on your desk"). The sentence after the heading still says plainly what happened and what is asked.
+  Built by `writeLetter` (`apps/api/src/kernel/letter.ts`); still no exclamation marks and no emoji.
 - **American spelling** (authorization, canceled, color, behavior).
 - **No exclamation marks, no emoji, no ALL CAPS** in source strings (except acronyms). The `eyebrow` overline style may render uppercase via CSS; its source text stays sentence case.
 - **Placeholders** show format, never act as labels: label "Search", placeholder "Name or email".

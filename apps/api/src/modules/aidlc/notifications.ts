@@ -70,6 +70,14 @@ aidlcNotifications.push({
       ? { title: `${what} is overdue`, body: `#${p.number} ${p.title} waited past its time. You may decide it now too.`, href: `/aidlc/requests/${p.runId}` }
       : { title: `${what} waited too long`, body: `#${p.number} ${p.title} is paused for you. Nothing goes on by itself.`, href: `/aidlc/requests/${p.runId}` };
   },
+  letter: (event) => {
+    const p = overdue.parse(event.payload), what = GATE_WORDS[p.gate], late = p.kind === "escalated";
+    return {
+      picture: late ? "team" : "gate", heading: late ? "The coffee is getting cold" : "This one fell asleep waiting", subject: `${what} ${late ? "is overdue" : "waited too long"} (#${p.number})`,
+      text: [late ? `${what} waited past its time. You may decide it now too.` : `${what} waited too long, so the request is paused for you. Nothing goes on by itself.`],
+      about: { title: `#${p.number} ${p.title}` }, button: "Open the request",
+    };
+  },
 });
 export const notifyGateOverdue = (tx: InTx, spaceId: string, at: number, p: z.infer<typeof overdue>) =>
   notify(tx, null, { type: "aidlc.gate_overdue", eventKey: `${p.runId}:${p.kind}:${at}`, subjectId: p.runId, spaceId, payload: p });

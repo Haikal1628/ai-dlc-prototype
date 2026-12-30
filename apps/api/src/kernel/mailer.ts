@@ -1,8 +1,12 @@
+import path from "node:path";
 import { createTransport, type Transporter } from "nodemailer";
 import { mailConfig } from "./config";
 import { log } from "./log";
 
-export type Mail = { to: string; subject: string; text: string };
+/** A picture inside the email, which its HTML names as `cid:<cid>`. */
+export type MailImage = { cid: string; path: string };
+/** `text` says everything `html` does: some people read only that. */
+export type Mail = { to: string; subject: string; text: string; html?: string; images?: MailImage[] };
 
 const outbox: Mail[] = [];
 
@@ -43,7 +47,8 @@ function logOnly(m: Mail): void {
   if (mailConfig().NODE_ENV === "test") outbox.push(m);
 }
 async function submit(m: Mail, via: Smtp): Promise<void> {
-  await via.transport.sendMail({ from: via.from, to: m.to, subject: m.subject, text: m.text });
+  await via.transport.sendMail({ from: via.from, to: m.to, subject: m.subject, text: m.text, html: m.html,
+    attachments: m.images?.map((x) => ({ ...x, filename: path.basename(x.path), contentDisposition: "inline" as const })) });
   log.info({ to: masked(m.to), subject: m.subject }, "mail");
 }
 /**

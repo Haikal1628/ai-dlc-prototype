@@ -266,7 +266,7 @@ describe("by email", () => {
   const mailAll = async (eventId: string) => {
     for (const d of await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.eventId, eventId))) await sendEmail(db, { deliveryId: d.id, spaceId: d.spaceId });
   };
-  it("a plain sentence and a link to the run, once each; none for who turned email off, who still has it in the app", async () => {
+  it("a letter with a link to the run, once each; none for who turned email off, who still has it in the app", async () => {
     const pref = (await (await call("GET", "/v1/notifications/preferences", { token: f.token.owen })).json()) as Record<string, unknown>;
     expect((await call("PUT", "/v1/notifications/preferences", { token: f.token.owen, body: { ...pref, email: false } })).status).toBe(200);
     const run = await request();
@@ -277,8 +277,8 @@ describe("by email", () => {
     await mailAll(e!.id);
     expect(sentMail().map((m) => m.to).sort()).toEqual(["ana@example.test", "rina@example.test"]);
     const m = sentMail()[0]!;
-    expect(m.subject).toBe("A plan waits for your approval");
-    expect(m.text).toMatch(new RegExp(`^#1 Add a due date, in Tasks app\\.\\n\\nOpen it in the app: https?://[^ ]+/aidlc/requests/${run.id}\\n$`));
+    expect(m.subject).toBe("A plan just landed on your desk: request #1");
+    expect(m.text).toMatch(new RegExp(`\\n\\n#1 Add a due date\\nIn Tasks app\\n\\nRead the plan: https?://[^ ]+/aidlc/requests/${run.id}\\n\\n`));
     expect(await got(e!.id)).toContain("owen");
   });
   it("a decision taken before the email went out: no email", async () => {
@@ -638,7 +638,7 @@ it("a simulated run never sends email, alone or in a group; the app shows it all
   const [d] = await db.select().from(notificationDeliveries);
   await sendEmail(db, { deliveryId: d!.id, spaceId: d!.spaceId });
   expect(sentMail()).toHaveLength(1);
-  expect(sentMail()[0]!.subject).toBe("A request waits for your decision");
+  expect(sentMail()[0]!.subject).toBe("A request is waiting for you");
   expect(sentMail()[0]!.text).toContain(`/aidlc/requests/${live.id}`);
 });
 
@@ -694,9 +694,14 @@ it("a title and a project name can't add a line to the email", async () => {
   const [e] = await sent("aidlc.decision_waiting");
   await fan(e!);
   for (const d of await db.select().from(notificationDeliveries)) await sendEmail(db, { deliveryId: d.id, spaceId: d.spaceId });
-  const { text } = sentMail()[0]!;
-  expect(text.split("\n")).toHaveLength(4);
-  expect(text.match(/^Open it in the app: (.*)$/m)![1]).not.toContain("evil");
+  const { text, html, subject } = sentMail()[0]!;
+  // Greeting, heading, sentence, title and project (one line each), link, small print.
+  expect(text.trim().split("\n").filter(Boolean)).toHaveLength(7);
+  expect(text).not.toMatch(/^Open it in the app/m);
+  expect(text.match(/^Read the plan: (.*)$/m)![1]).not.toContain("evil");
+  expect(subject).not.toContain("evil");
+  expect(html!.match(/https?:\/\//g)).toHaveLength(1);
+  expect(html).not.toContain("evil.test");
   expect(text).not.toMatch(/[\r\u2028\u202e]/);
   // Nothing in it but the app's own address can become a link; the app shows it as it was written.
   expect(text.match(/https?:\/\//g)).toHaveLength(1);

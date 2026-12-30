@@ -1,5 +1,6 @@
 import { afterEach, expect, it, spyOn } from "bun:test";
 import { log } from "../../log";
+import { writeLetter } from "../../letter";
 import { clearMail, deliver, sendMail, sentMail, smtpTransport } from "../../mailer";
 
 it("log transport writes one line without the address or the text, and keeps the mail for tests", () => {
@@ -100,4 +101,15 @@ it("a refused mail logs the masked address and the error's name and code, never 
   } finally {
     spy.mockRestore();
   }
+});
+
+it("a letter goes out as text, HTML and pictures shown inside it", async () => {
+  const smtp = fakeSmtp();
+  stop = smtp.stop;
+  const words = writeLetter("Hi Rina,", { picture: "gate", heading: "A break", text: ["It is paused."], note: "Bye." });
+  await deliver({ to: "rina@example.com", subject: "A break", ...words }, { transport: smtpTransport(smtp.url), from: "Starterkit <noreply@example.test>" });
+  const sent = smtp.got.data.join("\n");
+  for (const part of ["text/plain", "text/html", "Content-Id: <mark>", "Content-Id: <picture>"]) expect(sent.toLowerCase()).toContain(part.toLowerCase());
+  expect(sent.match(/Content-Disposition: inline/gi)).toHaveLength(2);
+  expect(sent).not.toContain("src/kernel/mail");
 });

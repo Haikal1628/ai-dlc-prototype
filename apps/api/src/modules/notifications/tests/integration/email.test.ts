@@ -39,7 +39,10 @@ it("two workers and a retry send one email", async () => {
   await sendEmail(db, job, undefined, ok);
   expect(mails).toHaveLength(1);
   expect(mails[0]).toMatchObject({ subject: "Something waits" });
-  expect(mails[0]!.text).toMatch(/^One plain sentence\.\n\nOpen it in the app: https?:\/\/\S+\/aidlc\n$/);
+  expect(mails[0]!.text).toMatch(/^Hi \S+,\n\nSomething waits\.\n\nOne plain sentence\.\n\nOpen it in the app: https?:\/\/\S+\/aidlc\n\nYou get this because /);
+  // One link, the app's own, and every picture it names is with it.
+  expect([...mails[0]!.html!.matchAll(/href="([^"]+)"/g)].map((x) => x[1])).toEqual([expect.stringMatching(/\/aidlc$/)]);
+  expect([...mails[0]!.html!.matchAll(/src="cid:([^"]+)"/g)].map((x) => x[1])).toEqual(mails[0]!.images!.map((x) => x.cid));
   expect(await row()).toMatchObject({ status: "accepted", attempts: 1, fence: null });
 });
 

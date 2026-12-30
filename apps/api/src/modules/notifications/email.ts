@@ -3,11 +3,12 @@ import { z } from "zod";
 import { mailConfig } from "../../kernel/config";
 import type { InTx, Tx } from "../../kernel/db";
 import { enqueue, QUEUES } from "../../kernel/jobs";
+import { hello, writeLetter } from "../../kernel/letter";
 import { type Mail, submitMail } from "../../kernel/mailer";
 import { spaces, withSpace } from "../spaces";
 import { recipientNow } from "./access";
 import { eventSubject } from "./publish";
-import { mailPayload, notificationDefinition, renderNotice } from "./registry";
+import { mailPayload, noticeLetter, notificationDefinition, renderNotice } from "./registry";
 import { defuseLinks, nextAllowedAt, retryAt, smtpFailure } from "./rules";
 import { notificationAttempts as attempts, notificationDeliveries as deliveries, notificationEvents as events } from "./schema";
 import { notificationPreference } from "./service";
@@ -19,6 +20,8 @@ const LEASE_MS = 90_000;
 
 /** An email that could not go out within this long says nothing useful any more: closed as not sent. */
 export const TOO_OLD_MS = 24 * 3_600_000;
+/** Why they got it and how to stop it. */
+const NOTE = "You get this because you work on projects here. To turn emails off, open the bell in the app and choose Notification settings.";
 /** Work due this long ago has lost its job: the sweep queues it again. */
 const LOST_MS = 5 * 60_000;
 const SWEEP_MAX = 500;
@@ -31,7 +34,7 @@ export async function queueEmail(tx: InTx, eventId: string, recipientId: string,
 }
 
 /**
- * Sends one email: a plain sentence and a link into the app, nothing to decide from the mail. Claimed under a lease in one
+ * Sends one email: a letter (`kernel/letter.ts`) with one link into the app, nothing to decide from the mail. Claimed under a lease in one
  * transaction, sent outside it, recorded in another, so a retried job never sends twice; when a worker died while sending,
  * nobody knows, and it is left at `unknown` rather than sent again. Their email preference, quiet hours and right to see it
  * are read at this moment.
@@ -66,10 +69,10 @@ export async function sendEmail(on: Tx, input: unknown, now: () => Date = () => 
     if (!to) { await end("suppressed", "not_eligible"); return null; }
     const payload = mailPayload(def, to.subject.payload);
     if (payload === null) { await end("suppressed", "no_email"); return null; }
-    const { title, body, href } = renderNotice(def, { ...to.subject, payload }), fence = crypto.randomUUID(), number = d.attempts + 1;
+    const told = { ...to.subject, payload }, { href } = renderNotice(def, told), { subject, button, ...letter } = noticeLetter(def, told), fence = crypto.randomUUID(), number = d.attempts + 1;
     await tx.update(deliveries).set({ status: "sending", attempts: number, fence, leaseUntil: new Date(now().getTime() + LEASE_MS) }).where(eq(deliveries.id, d.id));
-    const text = `${defuseLinks(body)}\n\n${href ? `Open it in the app: ${new URL(href, APP_URL).href}\n` : ""}`;
-    return { fence, number, mail: { to: to.user.email, subject: defuseLinks(title), text } };
+    const words = writeLetter(hello(defuseLinks(to.user.name)), { ...letter, ...(href ? { button: { label: button, url: new URL(href, APP_URL).href } } : {}), note: NOTE });
+    return { fence, number, mail: { to: to.user.email, subject, ...words } };
   }, on);
   if (!claimed) return;
   let outcome: "accepted" | "retry" | "unknown" | "failed" = "accepted", code: string | null = null;

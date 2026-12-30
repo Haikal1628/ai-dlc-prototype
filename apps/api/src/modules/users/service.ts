@@ -16,6 +16,7 @@ import { randomToken } from "../../kernel/crypto";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { ApiError, currentSession, isUniqueViolation, notFound } from "../../kernel/errors";
 import { xactLock } from "../../kernel/locks";
+import { hello, writeLetter } from "../../kernel/letter";
 import { sendMail } from "../../kernel/mailer";
 import { countN, facetOf, likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { isUuid } from "../../kernel/parse";
@@ -321,8 +322,12 @@ export async function createUser(ctx: Ctx, b: CreateUserBody): Promise<UserDto> 
     sendMail({
       to: dto.email,
       subject: "Your account is ready",
-      text: `An administrator created an account for you. Open this link within 72 hours to choose your password:\n\n`
-        + `${config().APP_URL}/reset-password?token=${token}\n\nIf you weren't expecting this, ignore this email.`,
+      ...writeLetter(hello(dto.name), {
+        picture: "office", heading: "Your desk is ready",
+        text: ["An administrator created an account for you, so there is a seat for you at the office.", "Choose your password within 72 hours and come on in."],
+        button: { label: "Choose your password", url: `${config().APP_URL}/reset-password?token=${token}` },
+        note: "If you weren't expecting this, ignore this email.",
+      }),
     });
   }
   return dto;

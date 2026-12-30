@@ -125,6 +125,15 @@ const ASKS = {
   g1: "A plan waits for your approval", g2: "A result waits for your final approval", g3: "A release waits for your approval",
   answer: "An AI agent has a question for you", parked: "A paused request waits for your decision",
 } as const;
+/** The same wait in an email's words (Alvien, 30 Dec 2026: friendly and playful): what happened, then what is asked. */
+const LETTERS = {
+  g1: { picture: "team", heading: "A plan just landed on your desk", text: ["The team worked out what to build and how. Nothing gets built until you have had a look."], button: "Read the plan" },
+  g2: { picture: "team", heading: "Fresh from the workshop", text: ["The change is built and checked. Give it a spin, then say whether it goes into the app."], button: "Try the result" },
+  g3: { picture: "office", heading: "Packed and ready to go live", text: ["The release is waiting at the door. It leaves the building when you say so."], button: "Review the release" },
+  answer: { picture: "team", heading: "Quick question from the team", text: ["An AI agent reached a point only a person can settle. Work on this request goes on after your answer."], button: "Answer the question" },
+  parked: { picture: "gate", heading: "This request is taking a nap", text: ["It is paused, and it wakes up only with your decision."], button: "Decide what happens next" },
+} as const;
+const about = (p: { number: number; title: string; project?: string }) => ({ title: `#${p.number} ${p.title}`, ...(p.project ? { where: p.project } : {}) });
 const n = (x: number, singular: string, plural: string) => (x ? [`${x} ${x === 1 ? singular : plural}`] : []);
 function lineText(p: DigestLine): string {
   const parts = [
@@ -180,6 +189,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const p = Waiting.parse(event.payload);
       return { title: ASKS[p.gate], body: `#${p.number} ${p.title}, in ${p.project}.`, href: `/aidlc/requests/${p.runId}` };
     },
+    letter: (event) => { const p = Waiting.parse(event.payload), l = LETTERS[p.gate]; return { ...l, text: [...l.text], subject: `${l.heading}: request #${p.number}`, about: about(p) }; },
   }, {
     ...base, type: "aidlc.runs_waiting", category: "action_required", schema: RunsWaiting, visible: inSpace,
     audience: async (_tx, _ctx, event) => [RunsWaiting.parse(event.payload).personId],
@@ -202,6 +212,12 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
         href,
       };
     },
+    letter: (event) => {
+      const p = RunsWaiting.parse(event.payload), one = p.runs === 1, what = one ? "1 request" : `${p.runs} requests`, late = !p.late ? [] : [one ? "It waited past its time." : `${p.late} of them waited past their time.`];
+      const heading = p.why === "lift" ? "Lights on, and your move" : one ? "A request is waiting for you" : "A small pile is waiting for you";
+      const text = p.why === "lift" ? [`AI is on again. ${what} it had paused ${one ? "waits" : "wait"} for your decision.`] : [`You may decide on ${what} now.`, ...late];
+      return { picture: p.why === "lift" ? "office" : "team", heading, subject: heading, text, about: { title: what, where: p.project }, button: one ? "Open the request" : "Open the decisions" };
+    },
   }, {
     ...base, type: "aidlc.ai_stopped", category: "system", schema: Stopped, visible: inSpace,
     audience: async (tx, _ctx, event) => but((await people(tx, event.spaceId!, adminRoleIds)).project.members.map((m) => m.person), byOf(Stopped.parse(event.payload))),
@@ -214,6 +230,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const p = Stopped.parse(event.payload);
       return { title: "AI stopped in your project", body: `${p.byName} stopped AI in ${p.project}. Runs pause where they are and finished work is kept.`, href: `/aidlc/projects/${p.projectId}` };
     },
+    letter: (event) => { const p = Stopped.parse(event.payload); return { picture: "gate", heading: "The office went quiet", subject: "The office went quiet: AI stopped in your project", text: [`${p.byName} stopped AI in this project. Runs pause where they are and finished work is kept.`], about: { title: p.project }, button: "Open the project" }; },
   }, {
     ...base, type: "aidlc.ai_stopped_everywhere", category: "system", schema: AllStopped, visible: anywhere,
     // One notice per person however many of their projects stopped.
@@ -228,6 +245,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       return x?.at?.getTime() === AllStopped.parse(event.payload).at;
     },
     render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and finished work is kept.`, href: "/aidlc" }),
+    letter: (event) => ({ picture: "gate", heading: "Lights out in the whole office", subject: "Lights out: AI stopped in every project", text: [`${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and finished work is kept.`], button: "Open New Order" }),
   }, {
     ...base, type: "aidlc.request_stopped", category: "activity", schema: RequestStopped, visible: inSpace,
     audience: async (tx, _ctx, event) => { const run = await runOf(tx, RequestStopped.parse(event.payload).runId); return run ? but([run.requester], [run.stoppedBy ?? ""]) : []; },
@@ -240,6 +258,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const p = RequestStopped.parse(event.payload);
       return { title: "Your request was stopped", body: `${p.byName} stopped #${p.number} ${p.title}, in ${p.project}. Finished work is kept. A Product Owner or an Admin can let it go on.`, href: `/aidlc/requests/${p.runId}` };
     },
+    letter: (event) => { const p = RequestStopped.parse(event.payload); return { picture: "gate", heading: "Your request is on a break", subject: `Your request was stopped (#${p.number})`, text: [`${p.byName} stopped it. Finished work is kept, and a Product Owner or an Admin can let it go on.`], about: about(p), button: "Open the request" }; },
   }, {
     ...base, type: "aidlc.live_down", category: "system", schema: LiveDown, visible: inSpace,
     // Whoever may roll it back or see to the computer: the project's Product Owners and the app's Admins.
@@ -254,6 +273,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const p = LiveDown.parse(event.payload);
       return { title: "The live app is down", body: DOWN_BODY[p.why](p), href: p.runId ? `/aidlc/requests/${p.runId}` : `/aidlc/projects/${p.projectId}` };
     },
+    letter: (event) => { const p = LiveDown.parse(event.payload); return { picture: "gate", heading: "The live app needs a hand", subject: "The live app is down", text: [DOWN_BODY[p.why](p)], about: { title: p.project }, button: "See what happened" }; },
   }, {
     ...base, type: "aidlc.daily_digest", category: "activity", schema: Digest, visible: anywhere,
     audience: async (_tx, _ctx, event) => [Digest.parse(event.payload).personId],
@@ -263,6 +283,10 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const many = p.rest.length === 1 ? "project" : "projects";
       const more = p.rest.length ? [p.projects.length ? `And news in ${p.rest.length} more ${many}.` : `News in ${p.rest.length} ${many}.`] : [];
       return { title: "Your daily AI-DLC summary", body: [...p.projects.map(lineText), ...more].join(" "), href: p.runId ? `/aidlc/requests/${p.runId}` : "/aidlc/requests" };
+    },
+    letter: (event) => {
+      const p = Digest.parse(event.payload), more = p.rest.length === 1 ? "1 more project has news." : `${p.rest.length} more projects have news.`;
+      return { picture: "office", heading: "Good morning from the office", subject: "Good morning: your daily summary", text: ["Here is what happened since the last summary.", ...p.projects.map(lineText), ...(p.rest.length ? [p.projects.length ? more : more.replace(" more", "")] : [])], button: "Open the requests" };
     },
   }];
 }
