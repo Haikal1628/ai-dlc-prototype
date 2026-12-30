@@ -90,7 +90,7 @@ export function watchCheck(cwd: string, show: (a: CheckActivity) => void): (line
         asked.set(String(c.id), name);
         if (name === "Read") {
           const file = path.relative(cwd, path.resolve(cwd, String(x.file_path ?? ""))).replaceAll("\\", "/");
-          if (file.startsWith(`${CODE}/`)) show({ kind: "reading", file: said(file.slice(CODE.length + 1)) });
+          if (file.startsWith(`${CODE}/`)) show({ kind: "reading", file: said(file.slice(CODE.length + 1)), from: null, to: null, code: null });
         } else if (name === "Glob" || name === "Grep") show({ kind: name === "Glob" ? "listing" : "searching", pattern: said(x.pattern) });
         else if (name === "StructuredOutput") show({ kind: "answering" });
       } else if (type === "assistant" && (c.type === "text" || c.type === "thinking")) {

@@ -87,15 +87,23 @@ export interface UncheckedPart { step: Exclude<CheckStep, "copy">; why: Unchecke
 export interface CheckScan { step: Exclude<CheckStep, "copy">; state: Extract<StepState, "done" | "partly" | "unchecked">; tool: string | null; version: string | null; ms: number }
 
 /**
+ * A few lines of the code beside what happened, from line `from` on. They come from the copy whose secrets are blanked, with whatever
+ * looks like a key or a password masked once more. Null: not to be shown (secrets could not be blanked, a file that keeps secrets, not
+ * in the files any more, or CHECK_MAX.excerpts reached), and the file's name is all there is.
+ */
+export type CheckCode = { from: number; lines: string[] } | null;
+/**
  * What happens during a check, for its terminal: codes and values the web puts in the page's language; only `says` and `thinks` are
- * the agent's own words. No line of the code and no secret is in any of them. `found`: how many places the last search gave.
+ * the agent's own words. `flagged`: one place a scanner points at, after its `scanned`; what became of it only the report says. `reading`:
+ * `from` and `to` are the lines the agent asked for, both null for the whole file. `found`: how many places the last search gave.
  * `shortened`: the last one; so much happened that the rest is not kept.
  */
 export type CheckActivity =
   | { kind: "copied"; files: number; branch: string; commit: string }
   | { kind: "scanned"; step: UncheckedPart["step"]; tool: string; version: string | null; count: number }
   | { kind: "notScanned"; step: UncheckedPart["step"]; tool: string | null; why: UncheckedWhy }
-  | { kind: "reading"; file: string }
+  | { kind: "flagged"; step: Exclude<UncheckedPart["step"], "review">; tool: string; rule: string | null; file: string; line: number | null; code: CheckCode }
+  | { kind: "reading"; file: string; from: number | null; to: number | null; code: CheckCode }
   | { kind: "listing" | "searching"; pattern: string }
   | { kind: "found"; count: number }
   | { kind: "refused" }
@@ -129,7 +137,7 @@ export type FixFinding = Pick<CheckFinding, "id" | "keys" | "level" | "kind" | "
 /** What a request made from a report carries (K-4 to K-6). `commit`: what the report read. `looked`: compared with the code as the request found it. */
 export interface SecurityFixes { check: string; commit: string; findings: FixFinding[]; looked?: true }
 
-export const CHECK_MAX = { findings: 200, dismissed: 200, places: 20, title: 200, text: 1_000, refs: 10, keys: 100, unchecked: 100, exceptions: 100, selected: 50, name: 100 } as const;
+export const CHECK_MAX = { findings: 200, dismissed: 200, places: 20, title: 200, text: 1_000, refs: 10, keys: 100, unchecked: 100, exceptions: 100, selected: 50, name: 100, codeLines: 24, codeLine: 200, excerpts: 300, flagged: 200 } as const;
 
 export const NO_COUNTS: Readonly<Record<Severity, number>> = { Low: 0, Medium: 0, High: 0, Critical: 0 };
 export function countLevels(list: readonly { level: Severity }[]): Record<Severity, number> {
