@@ -68,8 +68,8 @@ export const GATSU = new Path([[620, 0, -540], [290, 0, -60], [168, 0, 117], [85
 export const WIDTH = { ramp: 5, joined: 10, flyover: 6.8, link: 5.6, loop: 6.4, gatsu: 44 } as const;
 
 const near = (way: Path, half: number, every: number) => {
-  const pts = way.points(0, every), reach = half + every / 2;
-  return (x: number, z: number, m: number) => pts.some(([px, , pz]) => Math.hypot(x - px, z - pz) < reach + m);
+  const pts = way.points(0, every), reach = half + every / 2, xs = pts.map((p) => p[0]), zs = pts.map((p) => p[2]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  return (x: number, z: number, m: number) => { const r = reach + m; return x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r && pts.some(([px, , pz]) => Math.hypot(x - px, z - pz) < r); };
 };
 const WAYS = [near(GATSU, 26, 12), near(FLYOVER, WIDTH.flyover / 2, 4), near(LINK, WIDTH.link / 2, 4), near(LOOP, WIDTH.loop / 2, 4), near(EASTBOUND, WIDTH.ramp / 2, 4)];
 /** Whether a road, a ramp or a deck takes this place, with `m` metres to spare: nothing else may stand there. */
