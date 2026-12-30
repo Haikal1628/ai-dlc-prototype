@@ -8,7 +8,8 @@ import { secretLooking } from "./patch";
  * the secret field names) and wider, since this is file content, not a log object. It errs on the side of hiding: a value
  * that only looks like a secret is censored too.
  */
-const KEY = "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|cookie|csrf|credential|otpauth)";
+/** What a name that holds a secret has in it. */
+export const KEY = "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|cookie|csrf|credential|otpauth)";
 /**
  * What of a block is censored and shown: the rest is dropped first (the listener shows 4 KB of it). Every repeat in the rules
  * below that can start anywhere has an upper bound, so a minified file's one long line costs time in step with its length

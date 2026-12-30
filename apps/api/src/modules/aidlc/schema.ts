@@ -614,7 +614,7 @@ export const aidlcSecurityChecks = pgTable(
   ],
 );
 
-/** What happened during a check, for its terminal: codes and values (`CheckActivity`), kept 7 days like a run's. */
+/** What happened during a check, for its terminal: codes, values and a few censored lines of the code (`CheckActivity`), kept 7 days like a run's. */
 export const aidlcSecurityActivity = pgTable(
   "aidlc_security_activity",
   {

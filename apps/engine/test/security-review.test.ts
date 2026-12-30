@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { CheckActivity } from "@starterkit/shared/aidlc/security-check";
 import type { Runner } from "../src/claude";
 import { checkRepository, type CheckJob } from "../src/security-check";
 import type { Osv } from "../src/security-libraries";
@@ -10,6 +11,8 @@ import { CHECK_SYSTEM } from "../src/security-prompts";
 import { cleanText, reviewCode, watchCheck, WEIGH_AT_ONCE } from "../src/security-review";
 import type { Raw, Scanners } from "../src/security-scan";
 
+// Each check starts git several times, slow on a busy laptop.
+setDefaultTimeout(60_000);
 /** Fake scanners, a fake weakness list and a fake agent: nothing here starts a program but git, or reaches the network. */
 const root = mkdtempSync(path.join(tmpdir(), "security-review-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -64,7 +67,7 @@ const report = async (j: CheckJob) => { const r = await checkRepository(j); if (
 
 describe("a whole security check (PRD 19.9)", () => {
   test("one weakness of each kind and one only the agent sees are in the report, the source is untouched and the copy gone", async () => {
-    const from = source(), before = print(from), steps: string[] = [], shown: string[] = [];
+    const from = source(), before = print(from), steps: string[] = [], shown: string[] = [], events: CheckActivity[] = [];
     const a = agent((c) => ({
       findings: c.weigh.map((w) => (w.kind === "code" && w.places[0]!.line === 3 ? { n: w.n, verdict: "same", same: c.weigh.find((x) => x.kind === "code")!.n } : real(w.n))),
       added: [
@@ -72,7 +75,7 @@ describe("a whole security check (PRD 19.9)", () => {
         { kind: "secret", level: "High", title: `Kata sandi ${PASSWORD} tertulis di kode`, effect: `Yang punya kode tahu ${PASSWORD}.`, fix: "Pindahkan.", places: [{ file: "src/admin.ts", line: 2 }] },
       ],
     }));
-    const j = job(from, a.runner, { onStep: (s, x) => { steps.push(`${s} ${x}`); }, onActivity: (s, b) => { shown.push(`${s} ${JSON.stringify(b)}`); } }), r = await report(j);
+    const j = job(from, a.runner, { onStep: (s, x) => { steps.push(`${s} ${x}`); }, onActivity: (s, b) => { events.push(b); shown.push(`${s} ${JSON.stringify(b)}`); } }), r = await report(j);
     expect(r.report.findings.map((f) => [f.id, f.kind, f.source, f.level, f.reviewed, f.needs])).toEqual([
       ["F-1", "code", "agent", "Critical", true, null], ["F-2", "secret", "scanner", "High", true, "rotateSecret"], ["F-3", "code", "scanner", "High", true, null],
       ["F-4", "library", "scanner", "High", true, null], ["F-5", "secret", "agent", "High", true, "rotateSecret"],
@@ -85,6 +88,14 @@ describe("a whole security check (PRD 19.9)", () => {
     expect(r.cost).toBeCloseTo(0.2);
     expect(steps).toEqual(["copy", "secrets", "code", "libraries", "review"].flatMap((s) => [`${s} running`, `${s} done`]));
     expect(shown).toContain(`code ${JSON.stringify({ kind: "scanned", step: "code", tool: "Semgrep", version: "1.2.3", count: 2 })}`);
+    // Each place a scanner points at, after its count, with the lines around it as they may be seen; the agent's own reading too.
+    const flags = events.filter((e) => e.kind === "flagged");
+    expect(flags.map((e) => [e.step, e.tool, e.file, e.line, e.code?.from ?? null])).toEqual([
+      ["secrets", "Gitleaks", "src/mail.ts", 1, 1], ["code", "Semgrep", "src/find.ts", 1, 1], ["code", "Semgrep", "src/find.ts", 3, 1], ["libraries", "OSV", "package-lock.json", null, null],
+    ]);
+    expect(flags[0]!.code!.lines[0]).toBe('export const key = "[redacted]";');
+    expect(flags[1]!.code!.lines[0]).toBe('db.query("select * from a where b=" + q);');
+    expect(shown.findIndex((s) => s.includes('"flagged"') && s.startsWith("code"))).toBe(shown.findIndex((s) => s.includes('"scanned","step":"code"')) + 1);
     expect(shown.at(-1)).toBe(`review ${JSON.stringify({ kind: "says", text: "Membaca kode." })}`);
     // No secret in what the agent was given, in what is shown, or in the report; not the history either.
     const all = [a.calls[0]!.code, a.calls[0]!.prompt, JSON.stringify(r.report), shown.join("\n")];
@@ -198,6 +209,6 @@ describe("what the Security Engineer may decide", () => {
     see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Grep", input: { pattern: "password" } }] } }));
     see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "1", content: `src/a.ts:2: password = "${PASSWORD}"` }] } }));
     see("not json");
-    expect(shown).toEqual([{ kind: "reading", file: "src/a.ts" }, { kind: "searching", pattern: "password" }, { kind: "found", count: 1 }]);
+    expect(shown).toEqual([{ kind: "reading", file: "src/a.ts", from: null, to: null, code: null }, { kind: "searching", pattern: "password" }, { kind: "found", count: 1 }]);
   });
 });
