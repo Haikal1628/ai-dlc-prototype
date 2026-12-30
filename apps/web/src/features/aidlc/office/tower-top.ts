@@ -5,6 +5,7 @@ import type { Kit } from "./outside";
 import { strip } from "./shell";
 import { LETTERING, MARK, solid, type Sign } from "./signs";
 import { STILL, outdoor } from "./sky";
+import { pad, softBox } from "./clay-city";
 import { CAPS, SHADES, SIDES, ledges, shadeY, type Skins } from "./tower";
 
 /**
@@ -35,15 +36,15 @@ function ribbon(n: number, low: (i: number) => V3, high: (i: number) => V3): THR
   return g;
 }
 
-export function buildTowerTop({ s, dark, mirror }: Pick<Kit, "s" | "dark" | "mirror">, skins: Skins): TowerTop {
+export function buildTowerTop({ s, dark }: Pick<Kit, "s" | "dark">, skins: Skins): TowerTop {
   const { cx, cz, r, x0, x1, z1 } = FLOOR, { over, ours, roof, column } = TOWER;
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), clip = { clippingPlanes: [cut], side: THREE.DoubleSide as THREE.Side, clipShadows: true };
   const up = new THREE.Group(), own = new THREE.Group();
   s.add(up, own);
   const put = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; o.layers.set(STILL); up.add(o); return o; };
-  const mat = (light: number, night: number) => outdoor(new THREE.MeshStandardMaterial({ color: dark ? night : light, roughness: 0.5, metalness: 0.2, envMapIntensity: 0.7, ...clip }), mirror);
+  const mat = (light: number, night: number) => outdoor(new THREE.MeshStandardMaterial({ color: dark ? night : light, roughness: 0.92, ...clip }), dark);
   /** A copy leaves out what a material adds to its shader (sky.ts), so it is added again. */
-  const again = (m: THREE.MeshStandardMaterial) => outdoor(m.clone(), mirror);
+  const again = (m: THREE.MeshStandardMaterial) => outdoor(m.clone(), dark);
 
   // The sides go on up, to the roof and, round the column, to its top; the same again for our own floor, which fades.
   const above = { glass: again(skins.glass), banded: again(skins.banded), grid: again(skins.grid) }, around = { glass: again(skins.glass), banded: again(skins.banded), grid: again(skins.grid) };
@@ -60,66 +61,60 @@ export function buildTowerTop({ s, dark, mirror }: Pick<Kit, "s" | "dark" | "mir
   put(strip(front!.line, storey(13), roofY), above.glass);
   // The back: a hollow of five floors that curves inwards, silver bands over the top four.
   {
-    const [[x1b], [x0b]] = [back!.line[0]!, back!.line[1]!], a = x1b + 4.8, b = x1b + 14.4, deep = (x: number) => -r + 1.7 * Math.sin((Math.PI * (x - a)) / (b - a)) ** 0.7, bay = Array.from({ length: 13 }, (_, i) => { const x = a + ((b - a) * i) / 12; return [x, deep(Math.min(b - 1e-6, Math.max(a, x)))] as const; });
+    const [[x1b], [x0b]] = [back!.line[0]!, back!.line[1]!], a = x1b + 3.2, b = x1b + 16, deep = (x: number) => -r + 1.7 * Math.sin((Math.PI * (x - a)) / (b - a)) ** 0.7, bay = Array.from({ length: 13 }, (_, i) => { const x = a + ((b - a) * i) / 12; return [x, deep(Math.min(b - 1e-6, Math.max(a, x)))] as const; });
     for (const [u0, u1, y0, y1] of [[x1b, x0b, over, storey(2)], [x1b, a, storey(2), storey(7)], [b, x0b, storey(2), storey(7)], [x1b, x0b, storey(7), storey(9)]] as const) {
       const g = strip([[u0, -r], [u1, -r]], y0, y1), uv = g.getAttribute("uv");
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + u0 - x1b);
       put(g, above.grid);
     }
     put(strip(back!.line, storey(9), roof), above.banded);
-    put(strip(bay, storey(2), storey(7)), above.banded);
-    for (const y of [storey(2), storey(7)]) put(ribbon(12, (i) => [bay[i]![0], y, -r], (i) => [bay[i]![0], y, bay[i]![1]]), mat(0xc9d0d4, 0x3a4049));
+    const inner = strip(bay, storey(2), storey(7)), iu = inner.getAttribute("uv"), ip = inner.getAttribute("position");
+    for (let i = 0; i < iu.count; i++) iu.setX(i, ip.getX(i) - x1b);
+    put(inner, above.banded);
+    for (const y of [storey(2), storey(7)]) put(ribbon(12, (i) => [bay[i]![0], y, -r], (i) => [bay[i]![0], y, bay[i]![1]]), mat(0xffffff, 0x8f9cc0));
+    // A fat frame round it, so it reads as a hollow from afar.
+    const rail = mat(0xffffff, 0x9fa8c8), mid = (storey(2) + storey(7)) / 2, tall = storey(7) - storey(2);
+    for (const y of [storey(2), storey(7)]) put(softBox(b - a + 0.7, 0.7, 0.7, 0.2), rail, (a + b) / 2, y, -r); for (const x of [a, b]) put(softBox(0.7, tall, 0.7, 0.2), rail, x, mid, -r);
   }
   put(strip(square, over, storey(16)), above.glass);
   put(strip(square, storey(16), column), unlit);
-  // The sloping roof is glass as well, its panes laid by the metre; the column stands open at its top, a deck inside its glass.
-  const lean = ribbon(12, (i) => [along[i]!, roofY(along[i]!), -r], (i) => [along[i]!, roofY(along[i]!), frontZ(along[i]!)]), lp = lean.getAttribute("position"), lu = lean.getAttribute("uv");
-  for (let i = 0; i < lp.count; i++) lu.setXY(i, lp.getZ(i), lp.getX(i));
-  put(lean, unlit);
-  put(new THREE.PlaneGeometry(x1 - x0, z1 + r).rotateX(-Math.PI / 2), mat(0x7f8d96, 0x20262d), (x0 + x1) / 2, column - 1.1, (z1 - r) / 2);
-  for (const { line, skin } of SIDES) if (CAPS[skin].length) {
-    const square = skin === "glass" && line.length === 4, n = square ? 16 : 12;
-    put(ledges(line, Array.from({ length: n }, (_, i) => CAPS[skin].map((y) => storey(i + 1) + y)).flat()), mat(0xe6ebee, 0x6b7584));
-  }
-  put(ledges(square.slice(0, 5), [column - 0.12], 0.2, 0.1), mat(0xe6ebee, 0x6b7584));
+  // The sloping roof is glass as well; the column stands open at its top, a deck inside its glass.
+  put(ribbon(12, (i) => [along[i]!, roofY(along[i]!), -r], (i) => [along[i]!, roofY(along[i]!), frontZ(along[i]!)]), mat(0x5fcbe6, 0x3a88a6));
+  put(new THREE.PlaneGeometry(x1 - x0, z1 + r).rotateX(-Math.PI / 2), mat(0xb9cfdd, 0x4a587a), (x0 + x1) / 2, column - 1.1, (z1 - r) / 2);
+  const band = mat(0xffffff, 0x9fa8c8);
+  for (const { line, skin } of SIDES) if (CAPS[skin].length) put(ledges(line, Array.from({ length: skin === "glass" && line.length === 4 ? 16 : 12 }, (_, i) => CAPS[skin].map((y) => storey(i + 1) + y)).flat()), band);
+  put(ledges(square, [column - 0.5], 0.9, 0.4), band);
 
-  // The round end's roof and the helipad over it.
-  const grey = mat(0xcfd5db, 0x59606c), white = mat(0xf4f5f7, 0xf4f5f7);
-  put(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), mat(0xc9d2d9, 0x22303a), cx, roof, cz);
-  const hoop = new THREE.Shape().absarc(0, 0, r + 1.3, 0, Math.PI * 2, false);
-  hoop.holes.push(new THREE.Path().absarc(0, 0, r + 0.85, 0, Math.PI * 2, true));
-  put(new THREE.ExtrudeGeometry(hoop, { depth: 0.35, bevelEnabled: false, curveSegments: 36 }).rotateX(-Math.PI / 2), mat(0xdfe3e8, 0x59606c), cx, roof + 2.1, cz);
+  // The round end's roof and the helipad over it: a fat hoop on stout struts.
+  const grey = mat(0xd5dde4, 0x7a88a6), white = mat(0xffffff, 0xf4f5f7);
+  put(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), mat(0xb9cfdd, 0x5a6c8c), cx, roof, cz); put(new THREE.TorusGeometry(r - 0.1, 0.4, 8, 48).rotateX(Math.PI / 2), band, cx, roof, cz);
+  put(new THREE.TorusGeometry(r + 1.05, 0.34, 10, 56).rotateX(Math.PI / 2), band, cx, roof + 2.25, cz);
   const many = (g: THREE.BufferGeometry, m: THREE.Material, at: readonly V3[], to: THREE.Object3D = up) => {
     const o = new THREE.InstancedMesh(g, m, at.length), one = new THREE.Matrix4();
     at.forEach((p, i) => o.setMatrixAt(i, one.makeTranslation(...p)));
     to.add(o);
   };
   const round = (n: number, far: number, y: number) => Array.from({ length: n }, (_, i): V3 => [cx + Math.cos((i * 2 * Math.PI) / n) * far, y, cz + Math.sin((i * 2 * Math.PI) / n) * far]);
-  many(new THREE.CylinderGeometry(0.12, 0.12, 2.1, 6), grey, round(10, r + 0.4, roof + 1.1));
-  // Spokes carry the outer hoop, a net lies between them, and slanted struts hold the pad on the roof.
   const spread = (g: THREE.BufferGeometry, m: THREE.Material, n: number, set: (o: THREE.Object3D, t: number) => void) => { const o = new THREE.InstancedMesh(g, m, n), one = new THREE.Object3D(); for (let i = 0; i < n; i++) { one.rotation.set(0, 0, 0); set(one, (i * 2 * Math.PI) / n); one.updateMatrix(); o.setMatrixAt(i, one.matrix); } o.castShadow = o.receiveShadow = true; o.layers.set(STILL); up.add(o); };
-  spread(new THREE.BoxGeometry(1.7, 0.14, 0.12), grey, 28, (o, t) => { o.position.set(cx + Math.cos(t) * (r + 0.2), roof + 2.24, cz + Math.sin(t) * (r + 0.2)); o.rotation.y = -t; });
-  spread(new THREE.CylinderGeometry(0.09, 0.09, 2.9, 6), grey, 14, (o, t) => { o.position.set(cx + Math.cos(t) * (r - 0.3), roof + 1.05, cz + Math.sin(t) * (r - 0.3)); o.rotation.set(0, -t, -0.75, "YXZ"); });
-  for (const far of [r - 0.1, r + 0.4]) put(new THREE.TorusGeometry(far, 0.035, 4, 48).rotateX(Math.PI / 2), grey, cx, roof + 2.26, cz);
-  put(new THREE.CylinderGeometry(r - 1.6, r - 1.6, 2, 32), mat(0x6f7a82, 0x23282e), cx, roof + 1, cz);
-  put(new THREE.CylinderGeometry(r - 0.55, r - 0.55, 0.36, 40), mat(0x4a4f58, 0x2b2f36), cx, roof + 2.28, cz);
-  const ring = (a: number, b: number, m: THREE.Material) => put(new THREE.RingGeometry(a, b, 48).rotateX(-Math.PI / 2), m, cx, roof + 2.48, cz);
-  ring(r - 1, r - 0.8, white); ring(2.7, 3.15, mat(0xf2c230, 0xf2c230));
+  spread(softBox(1.9, 0.3, 0.42, 0.1), grey, 12, (o, t) => { o.position.set(cx + Math.cos(t) * (r + 0.1), roof + 2.24, cz + Math.sin(t) * (r + 0.1)); o.rotation.y = -t; });
+  spread(new THREE.CapsuleGeometry(0.2, 2.4, 3, 10), grey, 12, (o, t) => { o.position.set(cx + Math.cos(t) * (r - 0.3), roof + 1.05, cz + Math.sin(t) * (r - 0.3)); o.rotation.set(0, -t, -0.75, "YXZ"); });
+  put(new THREE.CylinderGeometry(r - 1.6, r - 1.6, 2, 32), mat(0x9fb2c4, 0x4a587a), cx, roof + 1, cz);
+  put(new THREE.CylinderGeometry(r - 0.55, r - 0.45, 0.4, 40), mat(0x5b6b85, 0x3d4868), cx, roof + 2.28, cz);
+  const ring = (a: number, b: number, m: THREE.Material) => put(new THREE.RingGeometry(a, b, 48).rotateX(-Math.PI / 2), m, cx, roof + 2.56, cz);
+  ring(r - 1, r - 0.8, white); ring(2.75, 3.2, mat(0xf2c230, 0xf2c230));
   for (const [w, d, x] of [[0.55, 3.4, -1], [0.55, 3.4, 1], [1.6, 0.5, 0]] as const) put(new THREE.BoxGeometry(w, 0.03, d), white, cx + x, roof + 2.49, cz);
-  many(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: dark ? 0xffd27a : 0xf0b429, toneMapped: !dark, clippingPlanes: [cut] }), round(16, r - 0.68, roof + 2.54));
-  // Masts along the ridge, two with cross arms, and small dishes between them.
-  for (const [x, h] of [[4.2, 7], [8.6, 8.5]] as const) for (let k = 0; k < 4; k++) put(new THREE.BoxGeometry(k % 2 ? 0.9 : 0.05, 0.05, k % 2 ? 0.05 : 0.9), grey, x, roofY(x) + h * (0.5 + k * 0.12), -4.6);
-  const dish = new THREE.SphereGeometry(0.55, 12, 5, 0, Math.PI * 2, 0, 0.9).rotateX(-1);
-  for (const x of [1.4, 6.4, 10.6]) put(dish, white, x, roofY(x) + 1.2, -4.4);
-  for (const [x, z, h] of [[4.2, -4.6, 7], [8.6, -4.6, 8.5], [2, -2.5, 6], [5, -1, 8], [7.5, -3, 5], [9.5, -1.5, 7], [-1, -2, 4]] as const) put(new THREE.CylinderGeometry(0.08, 0.12, h, 5), mat(0x9aa2ab, 0x8a919c), x, roofY(x) + h / 2, z);
+  many(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: dark ? 0xffd27a : 0xf0b429, toneMapped: !dark, clippingPlanes: [cut] }), round(16, r - 0.68, roof + 2.54));
+  // Stout masts along the ridge, a round knob on each.
+  const knob = new THREE.SphereGeometry(0.36, 14, 10), coral = mat(0xf26a5c, 0xc2564e);
+  for (const [x, z, h] of [[4.2, -4, 6.5], [8.6, -4, 8], [2, -1.6, 5], [6.2, -1, 6.5], [-1, -2, 4]] as const) { put(new THREE.CapsuleGeometry(0.2, h, 3, 10), white, x, roofY(x) + h / 2, z); put(knob, coral, x, roofY(x) + h + 0.3, z); }
 
   // The column's sun shades go on up; the one at our own floor goes with its outside.
-  const shade = mat(0xe3e9ee, 0x6b7684), ourShade = new THREE.MeshStandardMaterial({ color: dark ? 0x6b7684 : 0xe3e9ee, roughness: 0.4, metalness: 0.2, transparent: true });
+  const shade = band, ourShade = outdoor(new THREE.MeshStandardMaterial({ color: dark ? 0x9fa8c8 : 0xffffff, roughness: 0.92, transparent: true }), dark);
   for (const { line, skin } of SIDES) if (CAPS[skin].length) own.add(new THREE.Mesh(ledges(line, CAPS[skin].map((y) => ours + y)), ourShade));
   for (const [w, d, x, z] of SHADES) {
-    const g = new THREE.BoxGeometry(w, 0.14, d);
-    many(g, shade, Array.from({ length: 12 }, (_, i): V3 => [x, shadeY(i + 14), z]));
-    many(g.clone(), ourShade, [[x, shadeY(13), z]], own);
+    const g = pad(w, 0.42, d, 0.3);
+    many(g, shade, Array.from({ length: 12 }, (_, i): V3 => [x, shadeY(i + 14) - 0.2, z]));
+    many(g.clone(), ourShade, [[x, shadeY(13) - 0.2, z]], own);
   }
 
   // The bulge on the sail side, widest at the round end, right under the lettering.
@@ -131,16 +126,16 @@ export function buildTowerTop({ s, dark, mirror }: Pick<Kit, "s" | "dark" | "mir
   const bulge = again(above.glass);
   bulge.setValues(clip);
   // By day its glass is a shade lighter than the wall's.
-  if (!dark) bulge.setValues({ emissive: 0xffffff, emissiveMap: skins.glass.map, emissiveIntensity: 0.14 });
+  if (!dark) bulge.color.setScalar(1.12);
   const sail = ribbon(N, (i) => off(xAt(i), out(i), low(i)), (i) => off(xAt(i), out(i), high(i))), at = sail.getAttribute("position"), uv = sail.getAttribute("uv");
   // Its floors line up with the wall's: the same map, by the metre.
   for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i), at.getY(i));
   put(sail, bulge);
-  const edge = mat(0x1f5268, 0x0b1418);
+  const edge = mat(0x2f8fb0, 0x1c4c66);
   put(ribbon(N, (i) => off(xAt(i), out(i) + 0.02, low(i)), (i) => off(xAt(i), out(i) + 0.02, low(i) + 1.1)), edge);
   put(ribbon(N, (i) => off(xAt(i), 0, low(i)), (i) => off(xAt(i), out(i), low(i))), edge);
-  put(ribbon(N, (i) => off(xAt(i), 0, high(i)), (i) => off(xAt(i), out(i), high(i))), mat(0x9fd8e6, 0x2f6272));
-  put(ribbon(1, (i) => off(from, i * out(0), low(0)), (i) => off(from, i * out(0), high(0))), mat(0x1f5a70, 0x10262e));
+  put(ribbon(N, (i) => off(xAt(i), 0, high(i)), (i) => off(xAt(i), out(i), high(i))), mat(0x9fe2f4, 0x4a9ab4));
+  put(ribbon(1, (i) => off(from, i * out(0), low(0)), (i) => off(from, i * out(0), high(0))), mat(0x2f8fb0, 0x1c4c66));
 
   // The two signs, solid and a little off the glass, in their owners' colours whatever the light. `at` puts a point of the sign
   // (along it, up, and out from the wall) on the building.

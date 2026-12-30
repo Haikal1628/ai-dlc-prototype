@@ -222,8 +222,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   if (await left()) return null;
   s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   if (await left()) return null;
-  sky = buildSky(kit, pmrem);
-  kit.mirror = sky.mirror;
+  sky = buildSky(kit);
   const { shade } = sky;
   shade.castShadow = key.castShadow;
   if (await left()) return null;

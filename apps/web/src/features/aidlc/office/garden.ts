@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { frontZ } from "../office-layout";
+import { blob, pad, rim, round, soft, softBox, sweep } from "./clay-city";
 import { Heap } from "./heap";
 import { STREET, seeded, type Rect, type Town } from "./town";
 import type { Planted } from "./trees";
@@ -47,16 +48,13 @@ export function gardenTrees(): Planted[] {
 /** Palms the pictures show: by the white-roofed house and before the Trans building. */
 export const PALMS = [[21.2, -41.6, 7.5], [-20.4, -56.8, 6.5], [-20.4, -21.4, 6.5]] as const;
 
-const CAR_PAINT = [0xeceef0, 0x1b2f6b, 0x1d2026, 0xeceef0, 0xb9bec3, 0x1b2f6b, 0x7b1f22, 0x1d2026, 0x6a7077, 0x1b2f6b] as const;
-/** A parked car seen from outside: a body with a curved bonnet and roof, dark glass, wheels and lamps. */
-function parked(paint: Heap, glass: Heap, x: number, z: number, turn: number, c: number, night: boolean): void {
-  const long = 4.3, half = 0.86, tall = 1.52, at = { x, y: STREET + 0.08, z, ry: turn };
-  const slice = (pts: readonly (readonly [number, number])[], w: number) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))), { depth: w * 2 - 0.16, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -w + 0.08);
-  paint.add(slice([[-long / 2, 0.36], [long / 2, 0.36], [long / 2, 0.72], [long / 2 - 0.25, 0.84], [0.95, 0.93], [-1.75, 0.95], [-long / 2, 0.86]], half), { ...at, c });
-  paint.add(slice([[-1.62, tall - 0.12], [-1.3, tall], [0.05, tall], [0.3, tall - 0.08], [-0.2, tall - 0.14]], half - 0.14), { ...at, c });
-  glass.add(slice([[-1.86, 0.93], [1.02, 0.91], [0.24, tall - 0.08], [-1.52, tall - 0.06]], half - 0.1), { ...at, c: night ? 0x05070a : 0x141a20 });
-  for (const u of [-1.35, 1.35]) for (const sd of [-1, 1]) glass.add(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 10).rotateX(Math.PI / 2).translate(u, 0.33, sd * (half - 0.08)), { ...at, c: 0x15161a });
-  for (const sd of [-1, 1]) { paint.add(new THREE.BoxGeometry(0.08, 0.13, 0.34).translate(long / 2 + 0.03, 0.7, sd * 0.6), { ...at, c: night ? 0x4a4a48 : 0xf2f2ea }); paint.add(new THREE.BoxGeometry(0.08, 0.16, 0.3).translate(-long / 2 - 0.03, 0.76, sd * 0.64), { ...at, c: night ? 0x2a0808 : 0xa01c1c }); }
+const CAR_PAINT = [0xffffff, 0x5f8fe8, 0x4a5163, 0xffffff, 0xd3dce3, 0xf26a5c, 0xffc94f, 0x5f8fe8] as const;
+/** A parked car seen from outside: a plump body, a cabin of glass under a round roof, fat wheels. */
+function parked(paint: Heap, glass: Heap, x: number, z: number, turn: number, c: number, town: Town): void {
+  const at = { x, y: STREET + 0.1, z, ry: turn };
+  paint.add(pad(4.1, 0.72, 1.85, 0.6, 0.3).translate(0, 0.28, 0), { ...at, c }).add(pad(1.75, 0.2, 1.4, 0.4, 0.09).translate(-0.3, 1.42, 0), { ...at, c });
+  glass.add(softBox(2.3, 0.62, 1.55, 0.2, 0.78).translate(-0.3, 1.2, 0), { ...at, c: town.c(0x5b7286, 0x3c4a66) });
+  for (const u of [-1.25, 1.25]) for (const sd of [-1, 1]) paint.add(new THREE.CapsuleGeometry(0.27, 0.1, 3, 12).rotateX(Math.PI / 2).scale(1.3, 1.3, 1).translate(u, 0.35, sd * 0.78), { ...at, c: town.c(0x3a3f4c) });
 }
 /** Where cars stand: along the driveway, on the yard south of the tower and by the red-roofed house. */
 export const PARKING: readonly (readonly [x: number, z: number, turn: number])[] = [
@@ -66,155 +64,123 @@ export const PARKING: readonly (readonly [x: number, z: number, turn: number])[]
   [2, -53.6, 0.2], [-5.5, -53, 1.4], [11, -62, Math.PI / 2], [8, -62, Math.PI / 2],
 ];
 
-export function buildGarden(town: Town): void {
-  const { c, of, dark } = town, Y = STREET, rnd = seeded(5);
-  const slabs = new Heap(), drive = new Heap(), grass = new Heap(), soil = new Heap(), hedge = new Heap(), wall = new Heap(), plain = new Heap(), metal = new Heap(), zinc = new Heap(), glass = new Heap();
-  const pale = c(0xd6cfc0), grey = c(0xa9a8a4), brick = c(0xa9654f), dirt = c(0x6b5a45), green = c(0x7d9850), leaf = c(0xa7bd6e), white = c(0xf0efeb), stone = c(0xc9c6be), dim = c(0x55585e), steel = c(0xb5babf);
-  /** A flat piece of ground with this outline, `h` above the street. */
-  const patch = (to: Heap, line: readonly { x: number; z: number }[], h: number, col: number) => {
-    const g = new THREE.ShapeGeometry(new THREE.Shape(line.map((p) => new THREE.Vector2(p.x, -p.z)))).rotateX(-Math.PI / 2);
-    to.add(g, { y: Y + h, c: col });
-  };
-  const flat = (to: Heap, [x0, x1, z0, z1]: Rect, h: number, col: number) => to.box(x0, x1, Y - 0.2, Y + h, z0, z1, col);
+/** Where the garden's lamps stand: along its path, by the gate, on the yard. */
+export const LAMPS: readonly (readonly [x: number, z: number])[] = [...Array.from({ length: 7 }, (_, i) => [22.45, -13.6 + i * 5] as const), [18.6, -16.6], [30.9, 20.2], [12, 17], [-1.4, 17], [-15, 17], [-3, -30], [-17, -30]];
 
-  // The compound's ground: asphalt where cars go, slabs where people walk.
-  drive.field(-68, 31.9, Y + 0.05, -61, 29.6, c(0x8b8c8e), 0.12, 6);
-  flat(drive, DRIVE, 0.07, c(0x76787c));
-  for (const z of [DRIVE[2], DRIVE[3]]) plain.box(DRIVE[0], 26, Y, Y + 0.18, z - 0.1, z + 0.1, c(0xd8d6cf));
-  for (let i = 0; i < 9; i++) plain.box(-46 + i * 8, -43 + i * 8, Y + 0.07, Y + 0.085, 24.45, 24.55, c(0xe6e4dc));
-  // The path: pale paving from the west end round the tower's curve, wide where the bed leaves room, to the driveway.
-  const outer = [{ x: 31.6, z: -23 }, { x: 31.6, z: GARDEN.z0 }, { x: 24.4, z: GARDEN.z0 + 1.5 }, { x: 22.9, z: -9 }, { x: 22.7, z: 14 }, { x: 23.4, z: 20.1 }];
-  patch(slabs, [outer[0]!, outer[1]!, outer[2]!, outer[3]!, outer[4]!, outer[5]!, { x: 8, z: 20.1 }, ...Array.from({ length: 13 }, (_, i) => offFront(6 + i * 0.65, 0.1)), { x: 14, z: 1.4 }, { x: 20.6, z: 1.6 }, { x: 20.6, z: -5.5 }, { x: 16.2, z: -5.5 }, { x: 14.6, z: -23 }], 0.12, pale);
-  // The garden: earth and low planting, held by a kerb.
+export function buildGarden(town: Town): void {
+  const { c, clay, glaze, many, dark } = town, Y = STREET, ground = new Heap(), body = new Heap(), glass = new Heap();
+  const pale = c(0xf7e6cb), road = c(0xa9b0bf), brick = c(0xe58a6c), dirt = c(0xc99568), lawn = c(0xa5da72), leaf = c(0x7cc862), white = c(0xffffff), stone = c(0xeadfce), pane = c(0x7cc0dc, 0x8f7a58), steel = c(0xd5dde4), yellow = c(0xffc53d);
+  /** A flat piece of ground with this outline, `h` above the street. */
+  const patch = (line: readonly { x: number; z: number }[], h: number, col: number) => ground.add(new THREE.ShapeGeometry(new THREE.Shape(line.map((p) => new THREE.Vector2(p.x, -p.z)))).rotateX(-Math.PI / 2), { y: Y + h, c: col });
+  /** A slab with round corners standing `y` above the street. */
+  const slab = ([x0, x1, z0, z1]: Rect, y: number, h: number, col: number, r = 0.5) => body.add(pad(x1 - x0, h, z1 - z0, r), { x: (x0 + x1) / 2, y: Y + y, z: (z0 + z1) / 2, c: col });
+  const hedge = (x0: number, x1: number, z0: number, z1: number, h: number, y = 0) => slab([x0, x1, z0, z1], y, h, leaf, Math.min(x1 - x0, z1 - z0) * 0.48);
+
+  // The compound's ground: asphalt where cars go, pale paving where people walk.
+  ground.floor(-68, 31.9, Y + 0.05, -61, 29.6, c(0xc3c8d2)).floor(DRIVE[0], DRIVE[1], Y + 0.09, DRIVE[2], DRIVE[3], road);
+  for (const z of [DRIVE[2], DRIVE[3]]) body.box(DRIVE[0], 26, Y - 0.1, Y + 0.24, z - 0.16, z + 0.16, white);
+  for (let i = 0; i < 9; i++) ground.floor(-46 + i * 8, -43 + i * 8, Y + 0.12, 24.36, 24.64, white);
+  // The path: from the west end round the tower's curve, wide where the bed leaves room, to the driveway.
+  patch([{ x: 31.6, z: -23 }, { x: 31.6, z: GARDEN.z0 }, { x: 24.4, z: GARDEN.z0 + 1.5 }, { x: 22.9, z: -9 }, { x: 22.7, z: 14 }, { x: 23.4, z: 20.1 }, { x: 8, z: 20.1 }, ...Array.from({ length: 13 }, (_, i) => offFront(6 + i * 0.65, 0.1)), { x: 14, z: 1.4 }, { x: 20.6, z: 1.6 }, { x: 20.6, z: -5.5 }, { x: 16.2, z: -5.5 }, { x: 14.6, z: -23 }], 0.14, pale);
+  // The garden: earth and low planting inside a fat kerb, lawn along the road.
   const bed = [{ x: 31.4, z: GARDEN.z0 }, { x: 31.4, z: GARDEN.z1 }, { x: 23.7, z: GARDEN.z1 }, { x: 22.9, z: 14 }, { x: 23.1, z: -9 }, { x: 24.6, z: GARDEN.z0 + 1.5 }];
-  patch(soil, bed, 0.17, dirt);
-  for (let i = 0; i < bed.length; i++) { const a = bed[i]!, b = bed[(i + 1) % bed.length]!, l = Math.hypot(b.x - a.x, b.z - a.z); plain.add(new THREE.BoxGeometry(l + 0.1, 0.3, 0.16), { x: (a.x + b.x) / 2, y: Y + 0.12, z: (a.z + b.z) / 2, ry: Math.atan2(-(b.z - a.z), b.x - a.x), c: stone }); }
-  patch(grass, [{ x: 31.2, z: -16.6 }, { x: 31.2, z: 19 }, { x: 28.9, z: 19 }, { x: 28.9, z: -16.6 }], 0.19, green);
-  // Ground planting under the trees: tufts by the hundred, in drifts of a few greens.
-  const tuft = new THREE.BufferGeometry(), tp: number[] = [], tn: number[] = [];
-  for (let i = 0; i < 9; i++) { const a = i * 2.4, l = 0.3 + (i % 3) * 0.1, w = 0.05, x = Math.cos(a), z = Math.sin(a); tp.push(-z * w, 0, x * w, z * w, 0, -x * w, x * l, 0.38 + (i % 2) * 0.14, z * l); for (let k = 0; k < 3; k++) tn.push(x * 0.4, 0.9, z * 0.4); }
-  tuft.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3)); tuft.setAttribute("normal", new THREE.Float32BufferAttribute(tn, 3)); tuft.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(tp.length / 3 * 2), 2));
-  const blade = of("plain").clone(); blade.side = THREE.DoubleSide; blade.onBeforeCompile = of("plain").onBeforeCompile; blade.customProgramCacheKey = of("plain").customProgramCacheKey;
-  town.many(tuft, blade, 520, (o, i, k) => {
-    const x = 23.6 + rnd() * 5.6, z = -14 + rnd() * 32.4, s = 0.8 + rnd() * 0.9;
-    o.position.set(x, Y + 0.16, z); o.rotation.y = i; o.scale.set(s, s * (0.7 + rnd() * 0.5), s);
-    const drift = Math.sin(z * 0.55) + Math.sin(x * 1.3 + 2); k.setHex(c(drift > 0.7 ? 0x9bb15a : drift < -0.6 ? 0x5d7f45 : 0x77964c));
+  patch(bed, 0.17, dirt); patch([{ x: 31.2, z: -16.6 }, { x: 31.2, z: 19 }, { x: 28.6, z: 19 }, { x: 28.6, z: -16.6 }], 0.2, lawn);
+  for (let i = 0; i < bed.length; i++) { const a = bed[i]!, b = bed[(i + 1) % bed.length]!, l = Math.hypot(b.x - a.x, b.z - a.z); body.add(new THREE.CapsuleGeometry(0.2, l, 3, 10).rotateZ(Math.PI / 2), { x: (a.x + b.x) / 2, y: Y + 0.17, z: (a.z + b.z) / 2, ry: Math.atan2(-(b.z - a.z), b.x - a.x), c: stone }); }
+  // Ground planting under the trees: low cushions in drifts of three greens.
+  const rnd = seeded(5);
+  many(blob([[0, 0.1, 0, 0.7], [0.35, 0, 0.1, 0.55], [-0.3, 0.05, 0.25, 0.5]], 2).scale(0.55, 0.45, 0.55), clay, 110, (o, i, k) => {
+    const x = 23.8 + rnd() * 4.6, z = -13.8 + rnd() * 32, s = 0.9 + rnd() * 0.7, drift = Math.sin(z * 0.55) + Math.sin(x * 1.3 + 2);
+    o.position.set(x, Y + 0.2, z); o.rotation.y = i; o.scale.setScalar(s); k.setHex(c(drift > 0.7 ? 0xb9e36f : drift < -0.6 ? 0x57b068 : 0x86cf6a));
   }, false);
-  // The clipped bed along the tower's curve, and a smaller one across the path's bend.
-  for (const [from, to, near, far, h] of [[8.6, 12.6, 3.1, 4.5, 0.95], [3.4, 7.6, 1.3, 2.3, 0.8]] as const) for (let i = 0; i < 10; i++) {
-    const a = from + ((to - from) * i) / 10, b = from + ((to - from) * (i + 1)) / 10, m = offFront((a + b) / 2, (near + far) / 2), p = offFront(a, far), q = offFront(b, far);
-    hedge.add(new THREE.BoxGeometry(Math.hypot(q.x - p.x, q.z - p.z) + 0.05, h, far - near), { x: m.x, y: Y + 0.1 + h / 2, z: m.z, ry: Math.atan2(-(q.z - p.z), q.x - p.x), c: leaf });
+  // The clipped bed along the tower's curve, and a smaller one across the path's bend: one bent roll each.
+  for (const [from, to, near, far, h] of [[8.6, 12.6, 3.1, 4.5, 0.95], [3.4, 7.6, 1.3, 2.3, 0.8]] as const) for (let i = 0; i < 5; i++) {
+    const a = from + ((to - from) * i) / 5, b = from + ((to - from) * (i + 1)) / 5, m = offFront((a + b) / 2, (near + far) / 2), p = offFront(a, far), q = offFront(b, far), d = far - near;
+    body.add(pad(Math.hypot(q.x - p.x, q.z - p.z) + d * 0.7, h, d, d * 0.48), { x: m.x, y: Y + 0.1, z: m.z, ry: Math.atan2(-(q.z - p.z), q.x - p.x), c: leaf });
   }
-  for (const [x0, x1, z0, z1, h] of [[23.1, 23.7, -8, 13, 0.7], [30.9, 31.3, -16.8, 19, 0.65], [-22, -20.6, -59.6, -47, 0.9], [-22, -20.6, -31, -18.5, 0.9]] as const) hedge.box(x0, x1, Y, Y + h, z0, z1, leaf, 0.55);
-  // The round paved spot at the garden's west end: rings of stone round a drain.
-  for (const [r, h, col] of [[3.05, 0.17, stone], [2.7, 0.19, c(0xe3ddd0)], [1.5, 0.2, c(0xc4b8a4)], [0.5, 0.21, stone]] as const) slabs.add(new THREE.CylinderGeometry(r, r, 0.08, 40), { x: 18.6, y: Y + h, z: -20.4, c: col });
+  for (const [x0, x1, z0, z1, h] of [[23.1, 23.8, -8, 13, 0.7], [30.8, 31.35, -16.8, 19, 0.65], [-22, -20.6, -59.6, -47, 0.9], [-22, -20.6, -31, -18.5, 0.9]] as const) hedge(x0, x1, z0, z1, h);
+  // The round paved spot at the garden's west end: rings of stone.
+  for (const [r, h, col] of [[3.05, 0.18, stone], [2.6, 0.22, c(0xfff5e4)], [1.4, 0.26, brick]] as const) body.add(new THREE.CylinderGeometry(r, r, 0.12, 40), { x: 18.6, y: Y + h, z: -20.4, c: col });
   // The little white frame beside it, open over its planting.
-  for (const x of [26.2, 30.2]) for (const z of [-22.6, -18.6]) wall.box(x - 0.12, x + 0.12, Y, Y + 2.7, z - 0.12, z + 0.12, white);
-  wall.box(25.9, 30.5, Y + 2.7, Y + 2.95, -22.9, -22.4, white).box(25.9, 30.5, Y + 2.7, Y + 2.95, -18.8, -18.3, white).box(25.9, 26.4, Y + 2.7, Y + 2.95, -22.4, -18.8, white).box(30, 30.5, Y + 2.7, Y + 2.95, -22.4, -18.8, white);
-  for (let i = 0; i < 6; i++) wall.box(26.6 + i * 0.62, 26.68 + i * 0.62, Y + 2.76, Y + 2.92, -22.4, -18.8, white);
-  soil.box(26.9, 29.5, Y, Y + 0.35, -21.9, -19.3, dirt); hedge.box(27.1, 29.3, Y + 0.3, Y + 0.95, -21.7, -19.5, leaf, 0.6);
+  for (const x of [26.2, 30.2]) for (const z of [-22.6, -18.6]) body.add(new THREE.CapsuleGeometry(0.2, 2.5, 3, 10), { x, y: Y + 1.35, z, c: white });
+  body.add(sweep(round(25.9, 30.5, -22.9, -18.3, 0.5), rim(2.55, 0.5, 0.5)), { y: Y, c: white });
+  for (let i = 0; i < 3; i++) body.box(27.1 + i * 1.1 - 0.12, 27.1 + i * 1.1 + 0.12, Y + 2.65, Y + 2.95, -22.6, -18.6, white);
+  slab([26.9, 29.5, -21.9, -19.3], 0, 0.45, dirt); hedge(27.1, 29.3, -21.7, -19.5, 0.7, 0.35);
   // The strip of frames between the garden and the driveway, and the brick-red strip along the tower's side.
-  slabs.box(12.6, 23.4, Y, Y + 0.2, 13.2, 15.6, grey);
-  for (let i = 0; i < 6; i++) metal.box(13.4 + i * 1.9, 13.52 + i * 1.9, Y + 0.2, Y + 1.15, 13.3, 13.42, white).box(13.4 + i * 1.9, 13.52 + i * 1.9, Y + 0.2, Y + 1.15, 15.4, 15.52, white);
-  for (const z of [13.36, 15.46]) for (const y of [0.65, 1.1]) metal.box(13.4, 23, Y + y, Y + y + 0.07, z - 0.04, z + 0.04, white);
-  slabs.box(-9.5, 6.4, Y, Y + 0.42, 10.6, 15.4, brick);
-  for (const [x0, x1, z0, z1] of [[-9.7, 6.6, 15.3, 15.6], [-9.7, 6.6, 10.4, 10.7], [6.4, 6.7, 10.4, 15.6], [-9.8, -9.5, 10.4, 15.6]] as const) wall.box(x0, x1, Y, Y + 0.75, z0, z1, white, 0.75);
+  slab([12.6, 23.2, 13.2, 15.6], 0, 0.3, stone);
+  for (const z of [13.4, 15.4]) { for (let i = 0; i < 4; i++) body.add(new THREE.CapsuleGeometry(0.16, 0.8, 3, 10), { x: 13.5 + i * 3.1, y: Y + 0.75, z, c: white }); body.add(new THREE.CapsuleGeometry(0.17, 9.3, 3, 10).rotateZ(Math.PI / 2), { x: 18.15, y: Y + 1.2, z, c: white }); }
+  slab([-9.5, 6.4, 10.6, 15.4], 0, 0.5, brick); body.add(sweep(round(-9.8, 6.7, 10.3, 15.7, 0.7), rim(0, 0.8, 0.45)), { y: Y, c: white });
 
   // Along the road: striped bollards, and the wall that closes the lot west of the white-roofed house.
-  town.many(new THREE.CylinderGeometry(0.11, 0.13, 0.75, 8).translate(0, 0.37, 0), of("plain"), 26, (o, i, k) => { o.position.set(31.75, Y, -21.8 + i * 1.62); k.setHex(c(0xf1efe9)); });
-  town.many(new THREE.CylinderGeometry(0.118, 0.122, 0.2, 8, 1, true).translate(0, 0.46, 0), of("plain"), 26, (o, i, k) => { o.position.set(31.75, Y, -21.8 + i * 1.62); k.setHex(c(0x23252b)); }, false);
-  wall.box(31.4, 31.7, Y, Y + 1.7, -61, -40.6, c(0xdcd6c8), 0.6).box(-10, 31.4, Y, Y + 2.2, -61.2, -60.9, c(0xd9d3c6), 0.6);
-  for (let i = 0; i < 9; i++) wall.box(31.35, 31.75, Y, Y + 2, -60.8 + i * 2.5, -60.4 + i * 2.5, white, 0.7);
-  
-  // The white-roofed house west of the garden: two low roofs of metal sheet, walls, a dark shop front on the road side.
-  const shed = ([x0, x1, z0, z1]: Rect, h: number, roof: number, body = white) => {
-    const m = (x0 + x1) / 2, w = (x1 - x0) / 2 + 0.7, lean = 0.11;
-    wall.box(x0, x1, Y, Y + h, z0, z1, body, 0.72);
-    for (const sd of [-1, 1]) zinc.add(new THREE.BoxGeometry(w / Math.cos(lean), 0.09, z1 - z0 + 1.2), { x: m + (sd * w) / 2, y: Y + h + 0.1 + (w * Math.tan(lean)) / 2, z: (z0 + z1) / 2, rz: -sd * lean, c: roof });
-    for (const z of [z0, z1]) wall.add(new THREE.ConeGeometry(1, 1, 4).rotateY(Math.PI / 4), { x: m, y: Y + h + 0.3, z: z + (z === z0 ? 0.1 : -0.1), sx: (x1 - x0) / Math.SQRT2, sy: w * Math.tan(lean) + 0.1, sz: 0.05, c: body });
+  many(new THREE.CapsuleGeometry(0.17, 0.5, 4, 10), clay, 20, (o, i, k) => { o.position.set(31.75, Y + 0.42, -21.8 + i * 2.13); k.setHex(white); });
+  many(new THREE.CylinderGeometry(0.185, 0.185, 0.2, 10, 1, true), clay, 20, (o, i, k) => { o.position.set(31.75, Y + 0.48, -21.8 + i * 2.13); k.setHex(c(0xf26a5c)); }, false);
+  body.box(31.3, 31.75, Y, Y + 1.8, -61, -40.6, c(0xffe9c9), 0.2).box(-10, 31.4, Y, Y + 2.2, -61.3, -60.85, c(0xffe9c9), 0.2);
+  for (let i = 0; i < 5; i++) body.box(31.2, 31.85, Y, Y + 2.2, -60.9 + i * 5, -60.2 + i * 5, white, 0.2);
+
+  // The white-roofed house west of the garden: low plump walls under thick roofs in two slopes, a shop front on the road side.
+  const shed = ([x0, x1, z0, z1]: Rect, h: number, roof: number) => {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, a = (x1 - x0) / 2 + 0.7, b = (z1 - z0) / 2 + 0.7;
+    body.box(x0, x1, Y, Y + h, z0, z1, white, 0.3).add(soft([[-a, 0, b], [a, 0, b], [a, 0.35, b], [0, 1.3, b], [-a, 0.35, b], [-a, 0, -b], [a, 0, -b], [a, 0.35, -b], [0, 1.3, -b], [-a, 0.35, -b]], [[0, 1, 2, 3, 4], [6, 5, 9, 8, 7], [1, 6, 7, 2], [5, 0, 4, 9], [2, 7, 8, 3], [3, 8, 9, 4], [5, 6, 1, 0]], 0.13), { x, y: Y + h - 0.1, z, c: roof });
   };
   const { whiteHouse, westShed, redHouse, mosque, tent } = LOW;
-  shed([whiteHouse.at[0] + 3, whiteHouse.at[1], whiteHouse.at[2], whiteHouse.at[3]], whiteHouse.h, c(0xf1f2f2)); shed([whiteHouse.at[0] - 2.4, whiteHouse.at[0] + 3.4, whiteHouse.at[2], -30.4], 3.8, c(0xe9ebeb));
-  shed(westShed.at, westShed.h, c(0xc9cdce));
-  glass.box(whiteHouse.at[1], whiteHouse.at[1] + 0.05, Y + 0.5, Y + 2.7, -38.6, -25, dark ? 0x39424c : 0x4d5f6b); for (let i = 0; i < 6; i++) plain.box(whiteHouse.at[1], whiteHouse.at[1] + 0.1, Y + 0.3, Y + 2.8, -38.7 + i * 2.72, -38.55 + i * 2.72, white);
+  shed([whiteHouse.at[0] + 3, whiteHouse.at[1], whiteHouse.at[2], whiteHouse.at[3]], whiteHouse.h, c(0xeef5fa)); shed([whiteHouse.at[0] - 2.4, whiteHouse.at[0] + 3.4, whiteHouse.at[2], -30.4], 3.8, c(0xe2edf4)); shed(westShed.at, westShed.h, c(0xc9dbe6));
+  for (let i = 0; i < 4; i++) glass.box(whiteHouse.at[1] - 0.1, whiteHouse.at[1] + 0.12, Y + 0.5, Y + 2.9, -38.8 + i * 3.6, -35.8 + i * 3.6, pane, 0.1);
 
-  // The gate at the road: a white flat roof over both lanes, its posts, the guards' booth between them and the barriers.
-  wall.box(26.6, 30.4, Y + 4.7, Y + 5.25, 19.8, 29.4, white); plain.box(26.5, 30.5, Y + 5.25, Y + 5.36, 19.7, 29.5, c(0xd4d6d6));
-  for (const x of [27, 30]) for (const z of [20, 29.2]) metal.box(x - 0.14, x + 0.14, Y, Y + 4.7, z - 0.14, z + 0.14, steel);
-  wall.box(27.3, 29.7, Y, Y + 0.95, 23.6, 25.4, white, 0.8).box(27.2, 29.8, Y + 2.5, Y + 2.72, 23.4, 25.6, white); glass.box(27.35, 29.65, Y + 0.95, Y + 2.5, 23.65, 25.35, dark ? 0x4a4436 : 0x3b4c55);
-  for (const x of [27.35, 29.55]) for (const z of [23.6, 25.3]) metal.box(x, x + 0.1, Y + 0.95, Y + 2.5, z, z + 0.1, dim);
-  for (const [z, sd] of [[23.2, -1], [25.8, 1]] as const) { metal.box(28.3, 28.6, Y, Y + 1.1, z - 0.15, z + 0.15, c(0xd9a21f)); for (let i = 0; i < 6; i++) plain.box(28.42, 28.5, Y + 0.92, Y + 1.02, Math.min(z + sd * i * 0.5, z + sd * (i + 1) * 0.5), Math.max(z + sd * i * 0.5, z + sd * (i + 1) * 0.5), i % 2 ? c(0xc23b2e) : white); }
+  // The gate at the road: a white flat roof over both lanes on fat posts, the guards' booth between them and the barriers.
+  slab([26.5, 30.5, 19.7, 29.5], 4.6, 0.75, white, 0.8);
+  for (const x of [27.2, 29.8]) for (const z of [20.4, 28.8]) body.add(new THREE.CylinderGeometry(0.24, 0.28, 4.8, 12), { x, y: Y + 2.4, z, c: steel });
+  slab([27.3, 29.7, 23.6, 25.4], 0, 1, white, 0.4); slab([27.1, 29.9, 23.4, 25.6], 2.45, 0.4, yellow, 0.45); glass.add(pad(2.2, 1.6, 1.6, 0.35, 0.05), { x: 28.5, y: Y + 0.95, z: 24.5, c: pane });
+  for (const [z, sd] of [[23, -1], [26, 1]] as const) { body.box(28.15, 28.65, Y, Y + 1.15, z - 0.25, z + 0.25, yellow); for (let i = 0; i < 4; i++) body.box(28.32, 28.52, Y + 0.85, Y + 1.05, Math.min(z + sd * i * 0.65, z + sd * (i + 1) * 0.65), Math.max(z + sd * i * 0.65, z + sd * (i + 1) * 0.65), i % 2 ? white : c(0xf26a5c), 0.05); }
   // The second roof over the driveway's south end, and the white tent beside the Trans building.
-  wall.box(-61, -57.4, Y + 4.2, Y + 4.6, 19.8, 29.2, white); for (const x of [-60.6, -57.8]) for (const z of [20, 29]) metal.box(x - 0.12, x + 0.12, Y, Y + 4.2, z - 0.12, z + 0.12, steel);
-  wall.box(tent.at[0], tent.at[1], Y, Y + tent.h, tent.at[2], tent.at[3], white, 0.85); plain.box(tent.at[0] - 0.3, tent.at[1] + 0.3, Y + tent.h, Y + tent.h + 0.18, tent.at[2] - 0.3, tent.at[3] + 0.3, c(0xf6f6f3));
+  slab([-61, -57.4, 19.8, 29.2], 4.1, 0.65, white, 0.7); for (const x of [-60.4, -58]) for (const z of [20.5, 28.5]) body.add(new THREE.CylinderGeometry(0.22, 0.26, 4.2, 10), { x, y: Y + 2.1, z, c: steel });
+  { const [x0, x1, z0, z1] = tent.at; body.box(x0, x1, Y, Y + tent.h, z0, z1, white, 0.5).add(softBox(x1 - x0 + 0.8, 1.6, z1 - z0 + 0.8, 0.4, 0.55), { x: (x0 + x1) / 2, y: Y + tent.h + 0.6, z: (z0 + z1) / 2, c: c(0xf4fafd) }); }
 
   // The forecourt before the Trans building: red paving round a planter in the turning circle.
-  slabs.add(new THREE.CylinderGeometry(8.6, 8.6, 0.1, 48), { x: -10, y: Y + 0.05, z: -37.5, c: brick });
-  drive.add(new THREE.RingGeometry(3.6, 7.2, 48, 1).rotateX(-Math.PI / 2), { x: -10, y: Y + 0.115, z: -37.5, c: c(0x8b8c8e) });
-  wall.add(new THREE.CylinderGeometry(3.2, 3.3, 0.6, 40), { x: -10, y: Y + 0.3, z: -37.5, c: stone }); hedge.add(new THREE.SphereGeometry(2.9, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), { x: -10, y: Y + 0.5, z: -37.5, sy: 0.42, c: leaf });
+  for (const [r, h, col] of [[8.6, 0.09, brick], [7.2, 0.13, road], [3.6, 0.17, brick]] as const) ground.add(new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2), { x: -10, y: Y + h, z: -37.5, c: col });
+  body.add(sweep(round(-13.2, -6.8, -40.7, -34.3, 3.2, 10), rim(0, 0.75, 0.5)), { y: Y, c: stone }).add(blob([[0, 0, 0, 0.9], [0.3, 0.1, 0.1, 0.8], [-0.3, 0.05, -0.2, 0.75]], 5).scale(2.7, 1.5, 2.7), { x: -10, y: Y + 0.4, z: -37.5, c: leaf });
 
   // The red-tiled house: two hipped roofs across each other. The mosque: a cream block with arches, a terrace and a blue dome.
-  const tiles = new Heap(), red = c(0xb8473a, 0x2c1512);
   {
     const [x0, x1, z0, z1] = redHouse.at, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    for (const [a0, a1, b0, b1] of [[x0, x1, mz - 3.6, mz + 3.6], [mx - 3.4, mx + 3.4, z0, z1]] as const) { wall.box(a0, a1, Y, Y + redHouse.h, b0, b1, c(0xe9e0d2), 0.7); hipped(tiles, [a0 - 0.8, a1 + 0.8, b0 - 0.8, b1 + 0.8], Y + redHouse.h, 2.6, red); }
+    for (const [a0, a1, b0, b1] of [[x0, x1, mz - 3.6, mz + 3.6], [mx - 3.4, mx + 3.4, z0, z1]] as const) { body.box(a0, a1, Y, Y + redHouse.h, b0, b1, c(0xfff0d8), 0.3); hipped(body, [a0 - 0.9, a1 + 0.9, b0 - 0.9, b1 + 0.9], Y + redHouse.h - 0.3, 3, c(0xee6a52)); }
   }
   {
-    const [x0, x1, z0, z1] = mosque.at, h = mosque.h, cream = c(0xeae0ca), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    wall.box(x0, x1, Y, Y + h, z0, z1, cream, 0.75); slabs.box(x0 + 0.3, x1 - 0.3, Y + h, Y + h + 0.06, z0 + 0.3, z1 - 0.3, c(0xefe6d2));
-    for (const [a0, a1, b0, b1] of [[x0, x1, z0, z0 + 0.3], [x0, x1, z1 - 0.3, z1], [x0, x0 + 0.3, z0, z1], [x1 - 0.3, x1, z0, z1]] as const) wall.box(a0, a1, Y + h, Y + h + 0.85, b0, b1, cream);
-    const arch = new THREE.Shape(); arch.moveTo(-0.9, 0); arch.lineTo(-0.9, 2.2); arch.quadraticCurveTo(-0.85, 3, 0, 3.7); arch.quadraticCurveTo(0.85, 3, 0.9, 2.2); arch.lineTo(0.9, 0);
-    const pane = () => new THREE.ShapeGeometry(arch, 6), ink = dark ? 0x6a5630 : 0x39505a;
-    for (let i = 0; i < 7; i++) glass.add(pane(), { x: x0 + 1.8 + i * 2.73, y: Y + 0.3, z: z1 + 0.03, c: ink });
-    for (let i = 0; i < 8; i++) glass.add(pane(), { x: x1 + 0.03, y: Y + 0.3, z: z0 + 2 + i * 2.93, ry: Math.PI / 2, c: ink });
-    wall.add(new THREE.CylinderGeometry(4.9, 5.1, 1.7, 32), { x: mx, y: Y + h + 0.85, z: mz, c: cream });
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; glass.add(new THREE.BoxGeometry(0.7, 1, 0.1), { x: mx + Math.cos(a) * 5.02, y: Y + h + 0.95, z: mz + Math.sin(a) * 5.02, ry: Math.PI / 2 - a, c: ink }); }
+    const [x0, x1, z0, z1] = mosque.at, h = mosque.h, cream = c(0xfff0d0), blue = c(0x4f86e8), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    body.box(x0, x1, Y, Y + h, z0, z1, cream, 0.4).add(sweep(round(x0 - 0.1, x1 + 0.1, z0 - 0.1, z1 + 0.1, 0.9), rim(-0.4, 1.4, 0.7)), { y: Y + h, c: cream });
+    const arch = new THREE.Shape(); arch.moveTo(-0.95, 0); arch.lineTo(-0.95, 2); arch.quadraticCurveTo(-0.9, 2.9, 0, 3.6); arch.quadraticCurveTo(0.9, 2.9, 0.95, 2); arch.lineTo(0.95, 0);
+    const door = () => new THREE.ExtrudeGeometry(arch, { depth: 0.12, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.06, bevelSegments: 2, curveSegments: 6 });
+    for (let i = 0; i < 6; i++) glass.add(door(), { x: x0 + 2.3 + i * 3.08, y: Y + 0.4, z: z1, c: pane });
+    for (let i = 0; i < 7; i++) glass.add(door(), { x: x1, y: Y + 0.4, z: z0 + 2.3 + i * 3.3, ry: Math.PI / 2, c: pane });
+    body.add(new THREE.CylinderGeometry(4.9, 5.1, 1.7, 36), { x: mx, y: Y + h + 0.85, z: mz, c: cream }).add(new THREE.TorusGeometry(4.95, 0.35, 8, 40).rotateX(Math.PI / 2), { x: mx, y: Y + h + 1.75, z: mz, c: white });
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; glass.add(softBox(0.9, 0.95, 0.3, 0.1), { x: mx + Math.cos(a) * 4.98, y: Y + h + 0.85, z: mz + Math.sin(a) * 4.98, ry: Math.PI / 2 - a, c: pane }); }
+    body.add(new THREE.SphereGeometry(4.75, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), { x: mx, y: Y + h + 1.8, z: mz, sy: 1.14, c: blue }).add(new THREE.SphereGeometry(0.42, 14, 10), { x: mx, y: Y + h + 7.6, z: mz, c: yellow }).add(new THREE.CapsuleGeometry(0.16, 1, 3, 8), { x: mx, y: Y + h + 8.3, z: mz, c: yellow });
   }
-  tiles.into(town.root, of("tiles"));
-  const dome = town.mesh(new THREE.SphereGeometry(4.8, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), of("metal"), (mosque.at[0] + mosque.at[1]) / 2, Y + mosque.h + 1.7, (mosque.at[2] + mosque.at[3]) / 2);
-  { const p = dome.geometry.getAttribute("position"), k = dome.geometry.getAttribute("color"), col = new THREE.Color(); for (let i = 0; i < p.count; i++) { const rib = Math.abs(((Math.atan2(p.getZ(i), p.getX(i)) / Math.PI) * 10) % 1); col.setHex(c(0x2b57a8, 0x14264c)).multiplyScalar(rib < 0.12 ? 0.72 : 1); k.setXYZ(i, col.r, col.g, col.b); } }
-  dome.scale.y = 1.12;
-  metal.add(new THREE.CylinderGeometry(0.05, 0.12, 1.5, 6), { x: dome.position.x, y: Y + mosque.h + 7.7, z: dome.position.z, c: c(0xd8c27a) });
 
-  for (const [i, [x, z, turn]] of PARKING.entries()) parked(plain, glass, x, z, turn, dark ? ([0x3a3c40, 0x0b1228, 0x0c0d10] as const)[i % 3]! : CAR_PAINT[(i * 7 + 3) % CAR_PAINT.length]!, dark);
-  // The motorbikes' rows at the driveway's far side, by the dozen.
-  town.many(bike(), of("plain"), 96, (o, i, k) => { o.position.set(-30 - (i % 24) * 0.92, Y + 0.07, 24.6 + Math.floor(i / 24) * 1.2 - (i % 2) * 0.05); o.rotation.y = Math.PI / 2 + 0.12; k.setHex(c([0x24262c, 0x8c2f2f, 0x2f4f8a, 0x3a3d44, 0xc9ccd0][(i * 7) % 5]!)); });
+  for (const [i, [x, z, turn]] of PARKING.entries()) parked(body, glass, x, z, turn, c(CAR_PAINT[(i * 5 + 3) % CAR_PAINT.length]!), town);
+  // The motorbikes' rows at the driveway's far side.
+  many(bike(), clay, 52, (o, i, k) => { o.position.set(-30 - (i % 26) * 0.92, Y + 0.09, 24.9 + Math.floor(i / 26) * 1.9); o.rotation.y = Math.PI / 2 + 0.12; k.setHex(c([0x5f8fe8, 0xf26a5c, 0x63bd8f, 0xffc94f, 0xffffff][(i * 7) % 5]!)); });
 
-  for (const [h, m] of [[slabs, "slabs"], [drive, "drive"], [grass, "grass"], [soil, "soil"], [hedge, "hedge"], [wall, "plaster"], [plain, "plain"], [metal, "metal"], [zinc, "zinc"]] as const) h.into(town.root, of(m), m !== "slabs" && m !== "drive" && m !== "grass" && m !== "soil");
-  const panes = of("metal").clone(); panes.onBeforeCompile = of("metal").onBeforeCompile; panes.customProgramCacheKey = of("metal").customProgramCacheKey; panes.setValues({ roughness: 0.12, metalness: 0.3 });
-  glass.into(town.root, panes);
-  if (dark) {
-    // The compound at night: lamps on short posts along the path, and the light of the gate's roof.
-    const lamps = Array.from({ length: 9 }, (_, i) => [22.9, -14 + i * 3.8] as const);
-    town.many(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6).translate(0, 0.45, 0), of("metal"), lamps.length, (o, i, k) => { o.position.set(lamps[i]![0], Y, lamps[i]![1]); k.setHex(dim); });
-    town.many(new THREE.SphereGeometry(0.13, 10, 8), town.glow(0xffd9a0, 3), lamps.length, (o, i) => o.position.set(lamps[i]![0], Y + 0.98, lamps[i]![1]), false);
-    town.mesh(new THREE.BoxGeometry(2.6, 0.05, 9), town.glow(0xffe9c8, 2), 28.5, Y + 4.68, 24.5).castShadow = false;
-    pools(town, [...lamps.map(([x, z]) => [x, z, 2.6] as const), [28.5, 24.5, 7]]);
-  }
+  // Lamps on short posts: round heads, warm at night.
+  many(new THREE.CapsuleGeometry(0.13, 1.2, 3, 8), clay, LAMPS.length, (o, i, k) => { o.position.set(LAMPS[i]![0], Y + 0.75, LAMPS[i]![1]); k.setHex(c(0x5f6b80)); });
+  many(new THREE.SphereGeometry(0.3, 14, 10), town.glow(dark ? 0xffd28a : 0xfff3d6, 1.5), LAMPS.length, (o, i) => o.position.set(LAMPS[i]![0], Y + 1.65, LAMPS[i]![1]), false);
+  if (dark) pools(town, LAMPS.map(([x, z]) => [x, z, 4.2] as const));
+  ground.into(town.root, clay, false); body.into(town.root, clay); glass.into(town.root, glaze);
 }
 
-/** A hipped roof over a footprint: four slopes up to a ridge along its longer side, tiles laid across each slope. */
+/** A hipped roof over a footprint: four plump slopes up to a ridge along its longer side. */
 export function hipped(to: Heap, [x0, x1, z0, z1]: Rect, y: number, h: number, c: number): void {
-  const w = x1 - x0, d = z1 - z0, along = w >= d, run = Math.min(w, d) / 2, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, slope = Math.hypot(run, h);
-  const a = along ? [x0 + run, mz] as const : [mx, z0 + run] as const, b = along ? [x1 - run, mz] as const : [mx, z1 - run] as const;
-  const face = (p: readonly (readonly [number, number, number])[], out: readonly [number, number]) => {
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [], n = [out[0] * h, run, out[1] * h] as const, l = Math.hypot(...n);
-    for (const i of p.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { const q = p[i]!; pos.push(...q); nor.push(n[0] / l, n[1] / l, n[2] / l); uv.push(out[0] ? q[2] : q[0], ((q[1] - y) / h) * slope); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    to.add(g, { c });
-  };
-  const A = [a[0], y + h, a[1]] as const, B = [b[0], y + h, b[1]] as const, sw = [x0, y, z1] as const, se = [x1, y, z1] as const, ne = [x1, y, z0] as const, nw = [x0, y, z0] as const;
-  if (along) { face([sw, se, B, A], [0, 1]); face([ne, nw, A, B], [0, -1]); face([nw, sw, A], [-1, 0]); face([se, ne, B], [1, 0]); }
-  else { face([se, ne, A, B], [1, 0]); face([nw, sw, B, A], [-1, 0]); face([sw, se, B], [0, 1]); face([ne, nw, A], [0, -1]); }
+  const w = x1 - x0, d = z1 - z0, a = Math.max(w, d) / 2, b = Math.min(w, d) / 2, e = Math.max(0.3, a - b), k = 0.35;
+  to.add(soft([[-a, 0, b], [a, 0, b], [a, k, b], [-a, k, b], [-a, 0, -b], [a, 0, -b], [a, k, -b], [-a, k, -b], [-e, h, 0], [e, h, 0]], [[0, 1, 2, 3], [5, 4, 7, 6], [1, 5, 6, 2], [4, 0, 3, 7], [3, 2, 9, 8], [6, 7, 8, 9], [2, 6, 9], [7, 3, 8], [4, 5, 1, 0]], 0.14), { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2, ry: w >= d ? 0 : Math.PI / 2, c });
 }
 
-const bike = (): THREE.BufferGeometry => new Heap().add(new THREE.CylinderGeometry(0.27, 0.27, 0.1, 9).rotateX(Math.PI / 2), { x: -0.6, y: 0.27, c: 0x303030 }).add(new THREE.CylinderGeometry(0.27, 0.27, 0.1, 9).rotateX(Math.PI / 2), { x: 0.6, y: 0.27, c: 0x303030 })
-  .add(new THREE.BoxGeometry(0.8, 0.34, 0.2), { x: -0.1, y: 0.52 }).add(new THREE.BoxGeometry(0.7, 0.1, 0.24), { x: -0.28, y: 0.76, c: 0x303030 }).add(new THREE.BoxGeometry(0.16, 0.6, 0.12), { x: 0.48, y: 0.7, rz: 0.35 }).add(new THREE.BoxGeometry(0.05, 0.05, 0.6), { x: 0.38, y: 1, c: 0x404040 }).geometry();
+const bike = (): THREE.BufferGeometry => {
+  const h = new Heap();
+  for (const x of [-0.6, 0.6]) h.add(new THREE.TorusGeometry(0.22, 0.11, 6, 12), { x, y: 0.33, c: 0x4a4f5c });
+  return h.box(-0.65, 0.35, 0.4, 0.82, -0.17, 0.17, undefined, 0.12).box(-0.7, 0.05, 0.78, 0.95, -0.17, 0.17, 0x5a6070, 0.06).box(0.38, 0.62, 0.45, 1.1, -0.12, 0.12, undefined, 0.07).geometry();
+};
 
 /** Light on the ground under a lamp, painted: no lamp outside is a real one. */
-export function pools(town: Town, at: readonly (readonly [x: number, z: number, r: number])[], c = 0xffc27a): void {
-  const g = new THREE.RingGeometry(0, 1, 28, 7).rotateX(-Math.PI / 2), at0 = g.getAttribute("position"), k = Float32Array.from({ length: at0.count * 3 }, (_, i) => { const j = Math.floor(i / 3); return Math.max(0, 1 - Math.hypot(at0.getX(j), at0.getZ(j))) ** 2; });
+function pools(town: Town, at: readonly (readonly [x: number, z: number, r: number])[]): void {
+  const g = new THREE.RingGeometry(0, 1, 28, 7).rotateX(-Math.PI / 2), at0 = g.getAttribute("position"), k = Float32Array.from({ length: at0.count * 3 }, (_, i) => { const j = Math.floor(i / 3); return Math.max(0, 1 - Math.hypot(at0.getX(j), at0.getZ(j))) ** 1.6; });
   g.setAttribute("color", new THREE.BufferAttribute(k, 3));
-  town.many(g, new THREE.MeshBasicMaterial({ color: c, vertexColors: true, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), at.length, (o, i) => { const [x, z, r] = at[i]!; o.position.set(x, STREET + 0.26, z); o.scale.setScalar(r); }, false);
+  town.many(g, new THREE.MeshBasicMaterial({ color: 0xffb861, vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), at.length, (o, i) => { const [x, z, r] = at[i]!; o.position.set(x, STREET + 0.3, z); o.scale.setScalar(r); }, false);
 }

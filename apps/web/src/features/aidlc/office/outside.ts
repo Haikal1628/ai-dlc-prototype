@@ -16,13 +16,11 @@ export interface Kit extends Shapes {
   put: (p: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => THREE.Mesh;
   G: (x?: number, y?: number, z?: number, ry?: number, p?: THREE.Object3D) => THREE.Group;
   dark: boolean;
-  /** What glass outside reflects (sky.ts). */
-  mirror?: THREE.Texture;
 }
 
 /** `far`: with the houses only the drone sees. */
 export function buildOutside(kit: Kit, far = false): { tick: (t: number) => void; skins: Skins } {
-  const { s, M, G, sphere, dark, mirror } = kit, had = new Set(s.children);
+  const { s, M, G, sphere, dark } = kit, had = new Set(s.children);
   const skins = buildTower(kit);
   const city = buildCity(kit, far);
   // All of it lies in the sun's still shadow; what throws one leaves the room's shadow alone (sky.ts).
@@ -32,9 +30,7 @@ export function buildOutside(kit: Kit, far = false): { tick: (t: number) => void
     if (o.castShadow) o.layers.set(STILL);
     for (const m of [o.material].flat() as THREE.Material[]) {
       if (!(m instanceof THREE.MeshStandardMaterial) || isOutdoor(m)) continue;
-      // Rough things take little of the sky's blue, or the whole street turns blue with it.
-      if (m.envMapIntensity === 1 && m.roughness > 0.5) m.envMapIntensity = dark ? 1 : 0.55;
-      outdoor(m, mirror);
+      outdoor(m, dark);
     }
   });
   // A few pigeons: body, head, beak, a fanned tail and two-part wings that flap and glide.
