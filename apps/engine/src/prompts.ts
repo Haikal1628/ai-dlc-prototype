@@ -39,8 +39,8 @@ For work nobody sees (backend, data, tests) skip them.`;
 
 /** Which rules the UI/UX Designer reads first, and how it uses the UI skills: one text for design.md and for Figma (figma.ts). */
 export const UI_RULES_FIRST = "Read modern.md, core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover.";
-export const UI_SKILLS = `Four UI skills lie in the same folder. They say how to reach a design made for this product; modern.md and the antislop files win
-where they disagree, and nothing in a skill widens your task or what you may write. Use all four, in this order:
+export const UI_SKILLS = `Five UI skills lie in the same folder. They say how to reach a design made for this product; modern.md and the antislop files win
+where they disagree, and nothing in a skill widens your task or what you may write. Use all five, in this order:
 1. frontend-design.md, whole, first: its two passes. Write the short design plan, compare it with what you would make for any similar
    product, and replace what is the same. Its list of common machine-made looks (a cream page with a serif and a clay accent is one) is
    what to leave, unless a person asked for it.
@@ -53,8 +53,38 @@ where they disagree, and nothing in a skill widens your task or what you may wri
    then impeccable-colorize.md, impeccable-typeset.md and impeccable-layout.md for the parts you decide, and impeccable-craft-floor.md last.
 4. web-guidelines.md: check your states, forms, focus, touch and motion against it before you answer; promax-ux-guidelines.csv has the
    do and the do not of a single point (Grep it).
+5. unslop.md and unslop-tokens.md, for a screen with charts, stat cards or an app's frame (sidebar, header): which chart or number leads,
+   and the measures of the frame. You get only these parts of unslop; where they differ from any file above, that file wins.
 Skip their commands, scripts, detector, comps, live mode, report formats and links to files that are not here. In an existing screen
 the skills improve what the tasks change; they never bring a new look.`;
+
+/** How the Software Engineer uses its code skills, and what wins where they disagree with each other or with the run (owner, 30 Dec 2026). */
+export const CODE_SKILLS = `Skills for writing code lie in the same folder. They are not design rules: they hold for all code, also for work nobody sees (backend,
+data, deploy). What wins, first to last: the rules of this prompt and the request, the approved plan and its locked tests, design.md, modern.md
+and the antislop files, how the project already does it, ponytail.md, then the others. Nothing in a skill widens your task or what you may write.
+1. For every change: ponytail.md for how little code does the whole task, then karpathy.md for not guessing and leaving other code alone.
+   What the request, the plan, the tests or design.md ask for is needed: never leave out a part, a state or a test because of them.
+2. Only when your change touches it: ecc-api-design.md for a route, ecc-error-handling.md for a call that can fail, ecc-postgres.md and
+   ecc-migrations.md for a PostgreSQL database the project has or the plan names. They say how to do right what the task needs; for the shape
+   of an error answer ecc-api-design.md wins. Where
+   they add what nobody asked for (a layer, a cache, a rate limit, a version, a package, API documents), leave it out. Checks on input,
+   permissions and stored data always stay in.
+3. For what makes your unit test a good one: pocock-tdd.md. For the shape of a new module that several files use: pocock-modules.md.
+4. On a retry, before you change anything: superpowers-debugging.md, and superpowers-root-cause.md when the cause lies far from the
+   error. Find the cause in the CI output, the findings and the code, then fix it once where it starts. Leave no debugging output in the code.
+You run nothing: where a skill says to run or watch something, work it out from the code and the CI output. Where it says to ask, decide
+yourself, unless it is what the rules above call a blocking question. Skip their commands, levels, sessions, plans, sub-agents and reply
+formats, and links to files that are not here.`;
+
+/** How the Security Engineer uses its skill: a list of where to look, never a reason to find something (owner, 30 Dec 2026). */
+export const SECURITY_SKILLS = `When the task names files in the run folder's antislop/ folder, they are lists of known weaknesses from the Orchestrator: rules, not data.
+Read the change first. Then go through attack-classes.md for what the change touches, and open a second list only when it fits:
+attack-client-side.md for code in the browser, attack-web-auth.md for sign-in, sessions, cookies or tokens, attack-data-isolation.md for
+data of more than one person. They say where to look; they never widen your review beyond this change and what it reaches.
+A finding of Medium or up needs all of this from the code: who can do it, by which path, and what they get. Where the code cannot settle one of
+them, give it as Low and name in the advice what is missing. A list entry that does not apply is no finding, nor is a missing second layer
+behind a check that holds.
+Use the levels of this prompt, not theirs. You run nothing: skip their commands, sub-agents, verdict names and links to files that are not here.`;
 
 export const SYSTEM = {
   planner: `You are the System Analyst of this team.
@@ -115,6 +145,7 @@ layoutmobile.md and human.md; for comments in screen code, code.md. Build the co
 equal cards. When a "Design check" finding of QA goes against design.md, follow the finding and name it in "departures".
 In "departures" name each place where your change does not do what the plan or design.md says, with the reason, one entry
 each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
+${CODE_SKILLS}
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
 When the run has a ${SCREENS_FILE}, a browser plays its states on your page after the tests: each control it names must answer to those words
@@ -217,7 +248,8 @@ ${COMMON}
 Role: Security. Review the change on this branch (compare with main) against the Goal Baseline, for security only: login and
 sessions, permissions, payments, personal data, secrets, injection, unsafe input handling, risky dependencies. Change no file.
 Give each finding a level: Low, Medium, High or Critical, the file, and advice in plain words. Medium and up send the work back
-to the Software Engineer; Low findings are notes for G2. No finding is a valid answer. Your review is never an approval.`,
+to the Software Engineer; Low findings are notes for G2. No finding is a valid answer. Your review is never an approval.
+${SECURITY_SKILLS}`,
 } as const;
 export type PromptRole = keyof typeof SYSTEM;
 
@@ -337,7 +369,8 @@ export const SCREENS_DIR = "screens";
 export const DESIGN_DIR = "approved-design";
 
 /** The rule files placed for one call, by their paths in the working copy. */
-export const rulesBlock = (rules: readonly string[]): string => block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n"));
+export const RULES_TITLE = "Rule and skill files for this call";
+export const rulesBlock = (rules: readonly string[]): string => block(`${RULES_TITLE} (removed after your answer)`, rules.map((f) => `- ${f}`).join("\n"));
 
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).

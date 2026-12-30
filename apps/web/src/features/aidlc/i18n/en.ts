@@ -2731,7 +2731,7 @@ export const en = {
   "admin.tools.codingNone": "Not seen yet",
   "admin.tools.codingNoneText": "Shows the version once the AI has worked on a real request.",
   "admin.tools.checks": "Runs the checks",
-  "admin.tools.skills": "Skills it may use",
+  "admin.tools.skills": "Skills of the {agent}",
   "admin.tools.checksOn.server": "This server",
   "admin.tools.checksOn.serverText": "A project's own checks run directly on the server, with no sandbox around them.",
   "admin.tools.skillsText": "Given to the {agent} only. Skills and plugins installed on the server are not used.",

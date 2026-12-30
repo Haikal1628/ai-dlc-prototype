@@ -1,8 +1,8 @@
 "use client";
 
-import { AGENT_SKILLS, CHECKS_RUN_ON, SKILLS_AGENT } from "@starterkit/shared/aidlc/engine-tools";
+import { AGENT_SKILLS, CHECKS_RUN_ON } from "@starterkit/shared/aidlc/engine-tools";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { TEAM, type TeamAgent, TRIAL_AGENTS, type TrialAgent } from "@starterkit/shared/aidlc/org-policy";
 import { modelName } from "@starterkit/shared/aidlc/model";
 import type { AdminAgentsDto } from "@starterkit/shared/contracts/aidlc-admin";
@@ -113,7 +113,7 @@ function Tools({ d }: { d: AdminAgentsDto }) {
   const t = useT();
   const tool = d.codingTool;
   const card = (label: string, value: string, note: string) => (
-    <Panel key={label} size="roomy">
+    <Panel size="roomy">
       <div className="grid gap-1">
         <span className="text-caption text-fg-3">{label}</span>
         <span className="text-body font-medium text-fg">{value}</span>
@@ -127,12 +127,18 @@ function Tools({ d }: { d: AdminAgentsDto }) {
         <h2 id="ai-tools" className="m-0 text-title-3 text-fg">{t("admin.tools.title")}</h2>
         <p className="m-0 text-body-sm text-fg-2">{t("admin.tools.text")}</p>
       </div>
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-4 xl:grid-cols-2">
         {tool
           ? card(t("admin.tools.coding"), t("admin.tools.codingValue", { version: tool.version }), t("admin.tools.codingSeen", { date: t.dateTime(Date.parse(tool.seenAt)) }))
           : card(t("admin.tools.coding"), t("admin.tools.codingNone"), t("admin.tools.codingNoneText"))}
         {card(t("admin.tools.checks"), t(`admin.tools.checksOn.${CHECKS_RUN_ON}`), t(`admin.tools.checksOn.${CHECKS_RUN_ON}Text`))}
-        {card(t("admin.tools.skills"), AGENT_SKILLS.map((x) => x.name).join(", "), t("admin.tools.skillsText", { agent: t.actor(SKILLS_AGENT) }))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-3">
+        {AGENT_SKILLS.map((a) => (
+          <Fragment key={a.agent}>
+            {card(t("admin.tools.skills", { agent: t.actor(a.agent) }), a.skills.map((s) => s.name).join(", "), t("admin.tools.skillsText", { agent: t.actor(a.agent) }))}
+          </Fragment>
+        ))}
       </div>
     </section>
   );

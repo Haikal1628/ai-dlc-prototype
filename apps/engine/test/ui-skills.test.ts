@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { SKILL_FILES, SLOP_FILES, slopRules } from "../src/antislop";
-import { SYSTEM, type PromptRole } from "../src/prompts";
+import { PARTS, ROLE_SKILLS, slopRules } from "../src/antislop";
+import { SYSTEM } from "../src/prompts";
 
 const DIR = path.resolve(import.meta.dir, "../vendor/ui-skills");
 /** The commits are in vendor/ui-skills/README.md: a pinned copy changes only on purpose (PRD SEC-05). */
@@ -26,6 +26,9 @@ const PINNED: Record<string, string> = {
   "ui-ux-pro-max/typography.csv": "321fc446e89024488ebae96dda93efc4d2307bd8bddb240857ad51364f6782c8",
   "ui-ux-pro-max/ui-reasoning.csv": "60b8b1a0fc426d65c8d536fbd348e89e6c6484ab9cb54ddbcfe85b4339d960f9",
   "ui-ux-pro-max/ux-guidelines.csv": "03b89ae5e237ab2f23a2e9a7ecebd5d70e42776341d0d7eb7302393fbd79c26a",
+  "unslop/LICENSE": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+  "unslop/SKILL.md": "fba6d17aefcc4035d883821f02766e01063b46d40ac7e5a492c1d5e97c4e3daf",
+  "unslop/tokens.md": "97d932a6a8908cd820f6c56479e9dc12a05b2bf5e61c4db069a80cbb4adb30fc",
   "web-design-guidelines/command.md": "d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234",
 };
 
@@ -40,18 +43,17 @@ describe("the UI/UX Designer's skills", () => {
     expect(all.sort()).toEqual([...Object.keys(PINNED), "README.md"].sort());
   });
 
-  test("only the Designer gets them, whole", () => {
-    for (const role of Object.keys(SLOP_FILES) as PromptRole[])
-      for (const f of Object.keys(SKILL_FILES)) expect(SLOP_FILES[role].includes(f), `${role}: ${f}`).toBe(role === "designer");
-    for (const [f, from] of Object.entries(SKILL_FILES))
-      expect(slopRules(f), f).toBe(readFileSync(path.join(DIR, from), "utf8").replace(/\r\n/g, "\n"));
+  test("the Designer gets them whole, but for the parts of unslop another file already covers", () => {
+    for (const [f, from] of Object.entries(ROLE_SKILLS.designer).filter(([f]) => !(f in PARTS)))
+      expect(slopRules(f), f).toBe(readFileSync(path.join(DIR, "..", from), "utf8").replace(/\r\n/g, "\n"));
   });
 
   test("the prompt names every skill file, only files that exist, and ranks them below the owner's standard", () => {
-    const named = [...SYSTEM.designer.matchAll(/\b(?:frontend-design\.md|web-guidelines\.md|impeccable-[a-z-]+\.md|promax-[a-z-]+\.csv)/g)].map((m) => m[0]);
-    for (const f of named) expect(Object.keys(SKILL_FILES)).toContain(f);
-    for (const f of Object.keys(SKILL_FILES)) expect(named, f).toContain(f);
+    const named = [...SYSTEM.designer.matchAll(/\b(?:frontend-design\.md|web-guidelines\.md|impeccable-[a-z-]+\.md|unslop(?:-[a-z]+)?\.md|promax-[a-z-]+\.csv)/g)].map((m) => m[0]);
+    for (const f of named) expect(Object.keys(ROLE_SKILLS.designer)).toContain(f);
+    for (const f of Object.keys(ROLE_SKILLS.designer)) expect(named, f).toContain(f);
     expect(SYSTEM.designer).toMatch(/modern\.md and the antislop files win\s+where they disagree/);
     expect(SYSTEM.designer).toMatch(/never a link to\s+Google Fonts/);
+    expect(SYSTEM.designer).toMatch(/which chart or number leads[\s\S]*where they differ from any file above, that file wins/);
   });
 });
