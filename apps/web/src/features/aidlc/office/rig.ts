@@ -238,7 +238,7 @@ function build(o: Look, shapes: Shapes): Rig {
 }
 
 // Poses: forward is −z; t in seconds; k a per-character offset, so no two move in step.
-export type PoseState = "walk" | "stand" | "give" | "console" | "coffeeStand" | "foos" | "pong" | "brew" | "reach" | "yawn" | "shrug" | "type" | "mouse" | "talk" | "coffee" | "eat" | "game" | "film" | "book" | "stretch" | "listen" | "read" | "sit";
+export type PoseState = "walk" | "stand" | "give" | "console" | "arcade" | "coffeeStand" | "foos" | "pong" | "brew" | "reach" | "yawn" | "shrug" | "type" | "mouse" | "talk" | "coffee" | "eat" | "game" | "film" | "book" | "stretch" | "listen" | "read" | "sit";
 const TOP = 0.96; // the desk's and the round table's top
 /** From the hips up to a mug at the lips. */
 const LIPS = 0.985;
@@ -273,7 +273,7 @@ export interface PoseOpts { yaw?: number; carry?: boolean; /** What they carry i
 /** What the hands do in each pose, left and right: how far closed, how far turned (0 palm down, 1.57 thumb up, more is palm up); and the trunk's lean. */
 const HOLD: Partial<Record<PoseState, { grip?: [number, number]; turn?: [number, number]; lean?: number }>> = {
   walk: { grip: [0.42, 0.42], lean: 0.035 }, give: { grip: [0.35, 0.22], turn: [0, 2.7], lean: 0.04 }, console: { grip: [0.28, 0.28], lean: 0.1 },
-  coffeeStand: { grip: [0.38, 0.78], turn: [0, 1.5] }, foos: { grip: [0.9, 0.9], lean: 0.44 }, pong: { grip: [0.3, 0.95], turn: [0.6, 1.4], lean: 0.17 },
+  coffeeStand: { grip: [0.38, 0.78], turn: [0, 1.5] }, arcade: { grip: [0.8, 0.24], lean: 0.16 }, foos: { grip: [0.9, 0.9], lean: 0.3 }, pong: { grip: [0.3, 0.95], turn: [0.6, 1.4], lean: 0.17 },
   brew: { grip: [0.38, 0.5], turn: [0, 1.2], lean: 0.06 }, reach: { grip: [0.38, 0.6], turn: [0, 0.8], lean: 0.44 }, yawn: { grip: [0.5, 0.5] }, shrug: { grip: [0.2, 0.2], turn: [1.2, 1.2] },
   type: { grip: [0.24, 0.24], lean: 0.07 }, mouse: { grip: [0.24, 0.3], lean: 0.04 }, talk: { grip: [0.2, 0.18], turn: [0, 1.3], lean: 0.05 }, coffee: { grip: [0.3, 0.78], turn: [0, 1.5] },
   eat: { grip: [0.25, 0.75], turn: [0.5, 1.2], lean: 0.08 }, game: { grip: [0.6, 0.6], turn: [1.1, 1.1], lean: 0.06 }, film: { grip: [0.3, 0.3], lean: -0.05 }, book: { grip: [0.45, 0.45], turn: [1.5, 1.5], lean: 0.05 },
@@ -312,14 +312,22 @@ function pose0(state: PoseState, t: number, k: number, o: PoseOpts): Joints {
     return J;
   }
   if (state === "coffeeStand") { const J2 = pose("stand", t, k, o); sip(J2, ((t + k) % 6) / 6); return J2; }
-  if (state === "foos" || state === "pong" || state === "brew" || state === "reach" || state === "yawn" || state === "shrug") {
+  if (state === "arcade" || state === "foos" || state === "pong" || state === "brew" || state === "reach" || state === "yawn" || state === "shrug") {
     // Standing at a corner (the approved mockup's poses).
     const J2 = pose0("stand", t, k, {}), r = o.swing ?? 0;
-    if (state === "foos") {
-      const a = r * 0.04 * Math.sin(t * 11 + k);
+    if (state === "arcade") {
+      // One hand round the stick's ball, going where it goes, the other over the buttons (corners.ts).
+      const on = o.typing ? 1 : 0;
+      J2.el = both([-0.4, 1.34, -0.1], [0.38, 1.34, -0.1]);
+      J2.wr = both([-0.22 - on * 0.034 * Math.sin(t * 3.7), 1.166, -0.541 + on * 0.022 * Math.sin(t * 5.3)], [0.13, 1.17 + on * 0.014 * Math.max(0, Math.sin(t * 15 + k)) ** 3, -0.47]);
+      J2.pitch = 0.22;
+    } else if (state === "foos") {
+      const a = r * 0.025 * Math.sin(t * 11 + k);
       J2.hipY = 0.95;
-      for (const s of SIDES) { J2.knee[s] = [s * 0.14, 0.55, -0.12]; J2.el[s] = [s * 0.4, 1.18, -0.16]; J2.wr[s] = [s * 0.24 + a * s, 0.95, -0.5 + a]; }
-      J2.pitch = 0.6;
+      for (const s of SIDES) { J2.knee[s] = [s * 0.14, 0.55, -0.1]; J2.el[s] = [s * 0.46, 1.28, -0.05]; }
+      // On the handles of two of their own rods, the same two from either side of the table.
+      J2.wr = both([-0.407, 1.008, -0.335 - a], [0.244, 1.008, -0.335 + a]);
+      J2.pitch = 0.5;
     } else if (state === "pong") {
       J2.hipY = 0.93;
       for (const s of SIDES) { J2.knee[s] = [s * 0.16, 0.5, -0.09]; J2.ank[s] = [s * 0.19, 0.1, 0]; }

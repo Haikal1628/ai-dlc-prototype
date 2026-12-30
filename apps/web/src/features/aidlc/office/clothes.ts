@@ -75,7 +75,7 @@ export function legSeat(o: Look): (side: -1 | 1, a: number, high: number) => P3 
     // The same share of the trunk's width all the way up.
     const x = B(Math.PI / 2, y)[0] / B(Math.PI / 2, leaves)[0] * (HIP_X + (out > 0 ? 0.13 * out : -HIP_X * Math.sin(Math.min(1, -out / 0.72) * Math.PI / 2)));
     const wide = B(Math.PI / 2, y, 0.004)[0], lift = 0.006 + 0.002 * high, p = x >= wide * 0.995 ? B(Math.PI / 2, y, lift) : B(toward(B, x, y, ahead < 0), y, lift);
-    return [side * Math.min(x, wide), y, p[2] * (out < 0 ? Math.min(1, Math.abs(ahead) * 2.2) : 1)];
+    return [side * Math.min(x, wide), y, p[2] * (out < 0 ? smooth(-0.07, 0.12, y) : 1)];
   };
 }
 

@@ -51,9 +51,9 @@ const CAST_OF: Record<OfficeWho, CastKey> = {
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
 const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const IDLE: ReadonlySet<PoseState> = new Set(["coffee", "eat", "game", "book", "film", "stretch"]);
-/** What someone does at a corner, as a pose; the arcade's controls are held as the rack's console is. */
+/** What someone does at a corner, as a pose. */
 const AWAY: Record<AwayAct, PoseState> = {
-  arcade: "console", foos: "foos", pong: "pong", brew: "brew", sip: "coffeeStand", reach: "reach", book: "book", yawn: "yawn", shrug: "shrug", pass: "stand",
+  arcade: "arcade", foos: "foos", pong: "pong", brew: "brew", sip: "coffeeStand", reach: "reach", book: "book", yawn: "yawn", shrug: "shrug", pass: "stand",
 };
 /** How far apart, in seconds, the agents reach the table after the Owner sits. */
 const SPACING = 0.25;
