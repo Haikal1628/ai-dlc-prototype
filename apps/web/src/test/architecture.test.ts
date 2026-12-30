@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { NAV, type NavItem, pagePerm } from "@/lib/shared/nav";
+import { NAV, type NavItem, isStarterPath, pagePerm } from "@/lib/shared/nav";
 import { VIEW_PAGES } from "@/lib/shared/prefs";
 import { BRAND } from "@starterkit/shared/brand";
 import { SPACE_ROLES } from "@starterkit/shared/spaces";
@@ -148,6 +150,16 @@ function statusToneViolations(fs: F[]): string[] {
     .flatMap(({ r, src }) => src.split("\n").flatMap((l, i) => (/\btoStatusTone\b|\bas\s+(unknown\s+as\s+)?StatusTone\b|<StatusTone>/.test(l) ? [`${r}:${i + 1}`] : [])));
 }
 
+/**
+ * Tailwind 4 with a colour token named `inset` (`--color-inset`): `ring-inset` is the ring COLOUR --inset, not an inset
+ * ring, and it overrides the ring colour beside it (the queued dots went invisible). An inset ring is `inset-ring-*`.
+ * The vendored affect folder keeps upstream's classes.
+ */
+function ringInsetViolations(fs: F[]): string[] {
+  return fs.filter(({ r }) => /\.tsx?$/.test(r) && !r.includes("packages/ui/src/affect/")).flatMap(({ r, src }) =>
+    src.split("\n").flatMap((l, i) => (/(?<![\w-])ring-inset(?![\w-])/.test(l) ? [`${r}:${i + 1}`] : [])));
+}
+
 /** Tailwind 4: `outline-none` sets --tw-outline-style: none, which `focus-visible:outline-2` reads, so no ring shows unless `focus-visible:outline-solid` is also there (AGENTS.md §7). */
 function focusRingViolations(fs: F[]): string[] {
   return fs.filter(({ r }) => r.endsWith(".tsx")).flatMap(({ r, src }) =>
@@ -155,10 +167,10 @@ function focusRingViolations(fs: F[]): string[] {
 }
 
 /**
- * Heavy decoration loads on demand: three (the sign-in backdrop's WebGL field) is imported by one file only, and other
- * files reach that file only through import() (a type-only import is erased).
+ * Heavy decoration loads on demand: three (the AI-DLC 3D office, PRD §12.12) is imported only inside its one folder, and
+ * files outside that folder reach it only through import() (a type-only import is erased).
  */
-const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/auth/daybreak-field.ts`, file: "daybreak-field" }] as const;
+const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/aidlc/office/`, dir: "office" }] as const;
 function editorRuntimeViolations(fs: F[]) {
   const flow = `${UI}flow/`;
   const pointerAdapter = `${UI}ds/sortable-list-impl`;
@@ -181,12 +193,80 @@ function editorRuntimeViolations(fs: F[]) {
   }).map(file => file.r);
 }
 
+/**
+ * The signed-in layout renders on every page, so whatever it imports statically, and whatever that imports, is in every
+ * route's first load (bun run budget). These run-page modules must stay out of it: the run hooks and the words they bring
+ * (localize.ts pulls every event title), and the Help panel's content (help-body.tsx, loaded on the first open).
+ */
+const SHELL_ROOT = `${WEB}app/(main)/layout.tsx`;
+/**
+ * The starter modules' own route group (decision of the bundle budget, 19 Dec 2026): its layout is the same signed-in
+ * frame without the AI-DLC shell parts, which the product's pages need and the starter modules never show (they answer
+ * "Page not found" while the deployment hides them, STARTER_MODULES). So none of features/aidlc rides in their first load.
+ */
+const STARTER_ROOT = `${WEB}app/(starter)/layout.tsx`;
+/** The signed-in route groups whose page.tsx files the page checks read: the shell's own and the starter modules'. */
+const SIGNED_IN = /^apps\/web\/src\/app\/\((main|starter)\)(?=\/)/;
+/** A signed-in page.tsx and its route ("/users/[id]/edit"), or null for any other file. */
+const signedInRoute = (r: string): string | null => {
+  const m = SIGNED_IN.exec(r);
+  return m && r.endsWith("/page.tsx") ? r.slice(m[0].length, -"/page.tsx".length) || "/" : null;
+};
+/** Every route group's page.tsx by route, to see one route in one group only. */
+const groupRoute = (r: string): string | null => {
+  const m = /^apps\/web\/src\/app\/\([^)]+\)(?=\/)/.exec(r);
+  return m && r.endsWith("/page.tsx") ? r.slice(m[0].length, -"/page.tsx".length) || "/" : null;
+};
+function groupSplitViolations(fs: F[]): string[] {
+  const out: string[] = [], seen = new Map<string, string>();
+  for (const { r } of fs) {
+    const route = groupRoute(r);
+    if (route === null) continue;
+    if (seen.has(route)) out.push(`${r}: ${route} is also ${seen.get(route)}`);
+    seen.set(route, r);
+    const starter = r.startsWith(`${WEB}app/(starter)/`), main = r.startsWith(`${WEB}app/(main)/`);
+    if (starter && !isStarterPath(route)) out.push(`${r}: ${route} is no starter module; it belongs in (main)`);
+    if (main && route !== "/" && isStarterPath(route)) out.push(`${r}: ${route} is a starter module; it belongs in (starter)`);
+  }
+  return out;
+}
+const OFF_SHELL = [`${WEB}features/aidlc/localize.ts`, `${WEB}features/aidlc/use-aidlc.ts`, `${WEB}features/aidlc/components/help-body.tsx`, `${WEB}features/aidlc/office/`, `${SHARED}aidlc/event-titles.ts`];
+/** Value imports only: `import type`, `export type` and import() don't load a module with the page. */
+const staticImports = (src: string) =>
+  [...strip(src).matchAll(/(?:^|[;\n])\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?["']([^"']+)["']/g)].map((m) => m[1]!);
+function shellViolations(fs: F[], root = SHELL_ROOT, off = OFF_SHELL): string[] {
+  const byPath = new Map(fs.map((f) => [f.r, f]));
+  const find = (p: string) => ["", ".ts", ".tsx", "/index.ts", "/index.tsx"].map((x) => p + x).find((x) => byPath.has(x));
+  const seen = new Map<string, string>(), queue = [root];
+  seen.set(root, root);
+  while (queue.length) {
+    const r = queue.shift()!;
+    for (const spec of staticImports(byPath.get(r)?.src ?? "")) {
+      const to = resolveSpec(r, spec), hit = to && find(to);
+      if (hit && !seen.has(hit)) { seen.set(hit, r); queue.push(hit); }
+    }
+  }
+  return [...seen.keys()].filter((r) => off.some((o) => r === o || (o.endsWith("/") && r.startsWith(o)))).map((r) => `${r} (from ${seen.get(r)})`);
+}
+/** The lists of event titles and sentences: Activity and See the work load them when they open, never the request page itself. */
+const EVENT_LISTS = [`${SHARED}aidlc/event-titles.ts`, `${SHARED}aidlc/event-texts.ts`];
+const REQUEST_PAGE = `${WEB}features/aidlc/run-screen.tsx`;
+/** What may stand at the top of a file that does nothing when it loads. */
+const DECLARES = new Set([ts.SyntaxKind.VariableStatement, ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.EnumDeclaration, ts.SyntaxKind.ExportDeclaration, ts.SyntaxKind.ExportAssignment]);
+/** packages/shared says `sideEffects: false`, so a page leaves out each file it uses nothing from: none may do something on loading. */
+function loadEffectViolations(fs: F[]): string[] {
+  return fs.filter(({ r }) => r.startsWith(SHARED)).flatMap(({ r, src }) => {
+    const file = ts.createSourceFile(r, src, ts.ScriptTarget.Latest);
+    return file.statements.filter((s) => (ts.isImportDeclaration(s) ? !s.importClause : !DECLARES.has(s.kind))).map((s) => `${r}: ${src.slice(s.getStart(file), s.end)}`);
+  });
+}
 function lazyLibViolations(fs: F[]): string[] {
-  return LAZY_LIBS.flatMap(({ lib, home, file }) => {
-    const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${file}["']`);
-    return fs.flatMap(({ r, src, imp }) => [
-      ...(r !== home && imp.some((i) => i === lib || i.startsWith(`${lib}/`)) ? [`${r}: imports ${lib}`] : []),
-      ...(valueImport.test(src) ? [`${r}: imports ${file} statically`] : []),
+  return LAZY_LIBS.flatMap(({ lib, home, dir }) => {
+    const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${dir}/[^"']*["']`);
+    return fs.flatMap(({ r, src, imp }) => r.startsWith(home) ? [] : [
+      ...(imp.some((i) => i === lib || i.startsWith(`${lib}/`)) ? [`${r}: imports ${lib}`] : []),
+      ...(valueImport.test(src) ? [`${r}: imports ${dir}/ statically`] : []),
     ]);
   });
 }
@@ -371,8 +451,8 @@ function columnsMenuViolations(fs: F[], allowed: Record<string, string> = COLUMN
 function viewPageViolations(fs: F[], viewPages: readonly string[]): string[] {
   const byPath = new Map(fs.map((x) => [x.r, x]));
   const isList = (x: F | undefined) => !!x && LIST_CALL.test(strip(x.src));
-  return fs.filter(({ r }) => r.startsWith(`${WEB}app/(main)/`) && r.endsWith("/page.tsx")).flatMap(({ r, imp }) => {
-    const route = r.slice(`${WEB}app/(main)`.length, -"/page.tsx".length) || "/";
+  return fs.filter(({ r }) => signedInRoute(r) !== null).flatMap(({ r, imp }) => {
+    const route = signedInRoute(r)!;
     const screens = imp.filter((i) => i.startsWith("@/features/")).map((i) => `${WEB}${i.slice(2)}.tsx`);
     const reached = screens.flatMap((s) => {
       const dir = s.slice(0, s.lastIndexOf("/") + 1);
@@ -394,9 +474,9 @@ const spaceRoleLiteralViolations = (fs: F[]) => fs
   .flatMap(({ r, src }) => strip(src).split("\n").flatMap((l, i) => [...l.matchAll(SPACE_ROLE_LITERAL)].map((m) => `${r}:${i + 1} "${m[1]}": check the space can list`)));
 
 /** Each signed-in page.tsx: its route ("/users/x/edit" for /users/[id]/edit) and the permission it guards with. */
-const pageGuards = (fs: F[]) => fs.filter(({ r }) => r.startsWith(`${WEB}app/(main)/`) && r.endsWith("/page.tsx")).map(({ r, src }) => {
+const pageGuards = (fs: F[]) => fs.filter(({ r }) => signedInRoute(r) !== null).map(({ r, src }) => {
   const arg = strip(src).match(/requirePagePermission\(\s*(null|"[^"]+")?\s*\)/)?.[1];
-  return { r, route: r.slice(`${WEB}app/(main)`.length, -"/page.tsx".length).replace(/\[\w+\]/g, "x") || "/", own: arg && arg !== "null" ? arg.slice(1, -1) : null };
+  return { r, route: signedInRoute(r)!.replace(/\[\w+\]/g, "x"), own: arg && arg !== "null" ? arg.slice(1, -1) : null };
 });
 function pageGuardViolations(fs: F[]): string[] {
   return pageGuards(fs).flatMap(({ r, route, own }) =>
@@ -427,8 +507,13 @@ const PASSWORD_HOME = `${UI}ui/password-input.tsx`;
 const RAW_PASSWORD = /\btype=(?:"password"|'password'|\{[^}]*["']password["'][^}]*\})/;
 const passwordFieldViolations = (fs: F[]) => fs.filter(({ r, src }) => r !== PASSWORD_HOME && r.endsWith(".tsx") && RAW_PASSWORD.test(strip(src)))
   .map(({ r }) => `${r}: a raw password input; use PasswordInput`);
+/**
+ * Fields for a key another system gave, not a person's password: nothing here sets its requirements. They say "new-password"
+ * because a browser fills the person's own saved password into a password field that says "off".
+ */
+const KEY_FIELDS = new Set([`${WEB}features/aidlc/project-deploy-keys.tsx`]);
 /** A new-password field lists its requirements while the user types (PasswordChecks + passwordChecks()). */
-const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
+const newPasswordViolations = (fs: F[]) => fs.filter(({ r, src }) => r.startsWith(WEB) && !r.startsWith(`${WEB}features/ds/`) && !KEY_FIELDS.has(r) && /autoComplete=["']new-password["']/.test(src) && !/<PasswordChecks\b/.test(strip(src)))
   .map(({ r }) => `${r}: a new-password field without PasswordChecks`);
 
 /**
@@ -446,7 +531,10 @@ const scrollViolations = (fs: F[]) => fs.filter(({ r }) => r.endsWith(".tsx")).f
  * (below-the-fold content mounts through LazyMount, prefetched data renders from the cache). An exception names the
  * file and the module it imports, with the reason.
  */
-const SSR_DYNAMIC_ALLOWED: Record<string, string> = {};
+const SSR_DYNAMIC_ALLOWED: Record<string, string> = {
+  // The starter kit's half of /users: the product (STARTER_MODULES off, the default) never loads it; the starter kit renders it on the server.
+  [`${WEB}features/users/starter-users-page.tsx → ./users-page`]: "shown only with STARTER_MODULES",
+};
 /**
  * "file → module" of each `dynamic(` call without `ssr: false` (the module = the first import("…") in its arguments).
  * The call is found under the name the file imports it as (`import lazy from`, `import { default as lazy } from`), also
@@ -472,7 +560,40 @@ function dynamicSsrCalls(fs: F[]): string[] {
 const dynamicSsrViolations = (fs: F[], allowed: Record<string, string> = SSR_DYNAMIC_ALLOWED) =>
   dynamicSsrCalls(fs).filter((c) => !(c in allowed)).map((c) => `${c}: pass ssr: false (or allowlist it with a reason)`);
 
+/** The phone and tablet specs never visit a desktop-only page (DEC-066): no `/aidlc` literal, and a spec that walks `NAV` drops them through `desktopOnly`. */
+const RESPONSIVE_SPECS = ["tests/e2e/responsive.spec.ts", "tests/e2e/responsive-data.spec.ts"];
+const desktopOnlyViolations = (specs: { r: string; src: string }[]) => specs.flatMap(({ r, src }) => [
+  ...(/["'`]\/aidlc\b/.test(src) ? [`${r}: lists a desktop-only /aidlc page`] : []),
+  ...(/\bNAV\b/.test(src) && !/\bdesktopOnly\(/.test(src) ? [`${r}: walks NAV without dropping desktop-only pages (desktopOnly)`] : []),
+]);
+
+/** A browser test that starts `bun` or `bunx` by name: on Windows that is npm's wrapper, which node can't start (`BUN` in tests/e2e/helpers.ts). */
+const bunByName = (specs: { r: string; src: string }[]) =>
+  specs.flatMap(({ r, src }) => [...src.matchAll(/\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*["'`]bunx?["'`]/g)].map((m) => `${r}: ${m[0]}`));
+
 describe("architecture", () => {
+  it("no browser test starts bun by name", () => {
+    const specs = readdirSync(path.join(REPO, "apps/web/tests/e2e")).filter((r) => r.endsWith(".ts")).map((r) => ({ r, src: read(path.join(REPO, "apps/web/tests/e2e", r)) }));
+    expect(specs.length).toBeGreaterThan(20);
+    expect(bunByName(specs)).toEqual([]);
+  });
+
+  it("fixture: bun or bunx by name is caught; the bun that runs the tests and another program pass", () => {
+    expect(bunByName([{ r: "a.spec.ts", src: 'execFileSync("bun", ["-e", x]); spawn(\n  "bunx", []);' }])).toHaveLength(2);
+    expect(bunByName([{ r: "b.spec.ts", src: 'execFileSync(BUN, ["-e", x]); spawn("git", ["bun"]);' }])).toEqual([]);
+  });
+
+  it("the phone and tablet specs never visit a desktop-only page (/aidlc, DEC-066)", () => {
+    const specs = RESPONSIVE_SPECS.map((r) => ({ r, src: read(path.join(REPO, "apps/web", r)) }));
+    expect(desktopOnlyViolations(specs)).toEqual([]);
+  });
+
+  it("fixture: a desktop-only page listed, or NAV walked without desktopOnly, is caught", () => {
+    expect(desktopOnlyViolations([{ r: "a.spec.ts", src: 'const P = ["/users", "/aidlc/requests"];' }])).toHaveLength(1);
+    expect(desktopOnlyViolations([{ r: "b.spec.ts", src: "const P = NAV.map((n) => n.href);" }])).toHaveLength(1);
+    expect(desktopOnlyViolations([{ r: "c.spec.ts", src: "const P = NAV.map((n) => n.href).filter((p) => !desktopOnly(p));" }])).toEqual([]);
+  });
+
   it("inner scroll areas use the quiet scrollbar (scroll-quiet next to overflow-*-auto)", () => {
     expect(scrollViolations(files)).toEqual([]);
   });
@@ -480,6 +601,8 @@ describe("architecture", () => {
   it("password fields are PasswordInput; a new-password field shows PasswordChecks", () => {
     expect(passwordFieldViolations(files)).toEqual([]);
     expect(newPasswordViolations(files)).toEqual([]);
+    // An exception that no longer has such a field goes.
+    expect([...KEY_FIELDS].filter((r) => !files.some((x) => x.r === r && x.src.includes('autoComplete="new-password"')))).toEqual([]);
   });
 
   it("apps/web writes no UTC offset or zone label (APP_UTC_OFFSET_SEC, APP_TIME_ZONE_LABEL, formatDate…)", () => {
@@ -504,6 +627,10 @@ describe("architecture", () => {
 
   it("outline-none with a focus-visible outline width also sets focus-visible:outline-solid", () => {
     expect(focusRingViolations(files)).toEqual([]);
+  });
+
+  it("an inset ring is inset-ring-*, never ring-inset (read as the ring colour --inset)", () => {
+    expect(ringInsetViolations(files)).toEqual([]);
   });
 
   it("layers import downward only (ui/motion → ds → charts → components/shell → features)", () => {
@@ -607,15 +734,118 @@ describe("architecture", () => {
     expect(Object.keys(SSR_DYNAMIC_ALLOWED).filter((k) => !calls.includes(k))).toEqual([]);
   });
 
-  it("three stays out of first loads: one file imports it, and that file only through import()", () => {
+  it("three stays out of first loads: one folder imports it, and other files reach that folder only through import()", () => {
     expect(lazyLibViolations(files)).toEqual([]);
     expect(lazyLibViolations([
       { r: `${WEB}features/x/a.tsx`, src: `import { Scene } from "three";`, imp: ["three"] },
       { r: `${WEB}features/x/e.tsx`, src: `import { OrbitControls } from "three/addons/controls/OrbitControls.js";`, imp: ["three/addons/controls/OrbitControls.js"] },
-      { r: `${WEB}features/auth/b.tsx`, src: `import { createDaybreakField } from "./daybreak-field";`, imp: ["./daybreak-field"] },
-      { r: `${WEB}features/auth/d.tsx`, src: `import type { DaybreakField } from "./daybreak-field"; void import("./daybreak-field");`, imp: ["./daybreak-field"] },
-      { r: `${WEB}features/auth/daybreak-field.ts`, src: `import { Scene } from "three";`, imp: ["three"] },
-    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/auth/b.tsx: imports daybreak-field statically`]);
+      { r: `${WEB}features/aidlc/components/b.tsx`, src: `import { createOffice } from "../office/office-scene";`, imp: ["../office/office-scene"] },
+      { r: `${WEB}features/aidlc/components/d.tsx`, src: `import type { Office } from "../office/office-scene"; void import("../office/office-scene");`, imp: ["../office/office-scene"] },
+      { r: `${WEB}features/aidlc/office/office-scene.ts`, src: `import { Scene } from "three"; import { makeRig } from "./rig";`, imp: ["three", "./rig"] },
+      { r: `${WEB}features/aidlc/office/rig.ts`, src: `import * as THREE from "three";`, imp: ["three"] },
+    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/aidlc/components/b.tsx: imports office/ statically`]);
+  });
+
+  it("the signed-in layout's static imports never reach the run hooks, their words, Help's content or the 3D office", () => {
+    expect(shellViolations(files)).toEqual([]);
+    const L = `${WEB}app/(main)/layout.tsx`;
+    expect(shellViolations([
+      { r: L, src: `import { KillRow } from "@/features/aidlc/kill-row";\nimport type { X } from "@/features/aidlc/use-aidlc";`, imp: [] },
+      { r: `${WEB}features/aidlc/kill-row.tsx`, src: `import { useAidlcKill } from "./use-aidlc";\nconst P = dynamic(() => import("./components/help-body"));`, imp: [] },
+      { r: `${WEB}features/aidlc/use-aidlc.ts`, src: `export { words } from "./localize";`, imp: [] },
+      { r: `${WEB}features/aidlc/localize.ts`, src: `import { parseTitle } from "@starterkit/shared/aidlc/event-titles";`, imp: [] },
+      { r: `${SHARED}aidlc/event-titles.ts`, src: ``, imp: [] },
+      { r: `${WEB}features/aidlc/components/help-body.tsx`, src: ``, imp: [] },
+    ])).toEqual([
+      `${WEB}features/aidlc/use-aidlc.ts (from ${WEB}features/aidlc/kill-row.tsx)`,
+      `${WEB}features/aidlc/localize.ts (from ${WEB}features/aidlc/use-aidlc.ts)`,
+      `${SHARED}aidlc/event-titles.ts (from ${WEB}features/aidlc/localize.ts)`,
+    ]);
+  });
+
+  it("the request page's static imports never reach the lists of event titles and sentences: they load with the parts that word the log", () => {
+    expect(files.some((x) => x.r === REQUEST_PAGE)).toBe(true);
+    expect(shellViolations(files, REQUEST_PAGE, EVENT_LISTS)).toEqual([]);
+  });
+
+  it("no file of packages/shared does something when it loads, as its package.json says (sideEffects: false)", () => {
+    expect(JSON.parse(readFileSync(path.join(REPO, "packages/shared/package.json"), "utf8"))).toMatchObject({ sideEffects: false });
+    expect(loadEffectViolations(files)).toEqual([]);
+    expect(loadEffectViolations([
+      { r: `${SHARED}aidlc/a.ts`, src: `import { B } from "./b";\nimport "./patch";\nexport const A = [B];\nexport function f() { g(); }\nA.push(1);\nif (A) f();`, imp: [] },
+      { r: `${WEB}lib/a.ts`, src: `start();`, imp: [] },
+    ])).toEqual([`${SHARED}aidlc/a.ts: import "./patch";`, `${SHARED}aidlc/a.ts: A.push(1);`, `${SHARED}aidlc/a.ts: if (A) f();`]);
+  });
+
+  it("the starter modules' layout reaches nothing of features/aidlc; it exists and every starter page sits under it", () => {
+    expect(files.some((x) => x.r === STARTER_ROOT)).toBe(true);
+    expect(shellViolations(files, STARTER_ROOT, [`${WEB}features/aidlc/`])).toEqual([]);
+    expect(shellViolations([
+      { r: STARTER_ROOT, src: `import { SignedInFrame } from "@/components/shell/signed-in-frame";`, imp: [] },
+      { r: `${WEB}components/shell/signed-in-frame.tsx`, src: `import { StopLine } from "@/features/aidlc/kill-row";`, imp: [] },
+      { r: `${WEB}features/aidlc/kill-row.tsx`, src: ``, imp: [] },
+    ], STARTER_ROOT, [`${WEB}features/aidlc/`])).toEqual([`${WEB}features/aidlc/kill-row.tsx (from ${WEB}components/shell/signed-in-frame.tsx)`]);
+  });
+
+  it("the routes moved into (starter) keep their paths, and each page still guards with the permission pagePerm gives it", () => {
+    // The page routes that lived in (main) before the split (HEAD d10d36c), less /audit/auth, back in (main) as the
+    // Sign-ins segment of App activity (Q38); a route group adds no URL segment.
+    const MOVED = [
+    "/approvals",
+    "/approvals/[id]",
+    "/ds",
+    "/ds/components",
+    "/ds/data",
+    "/ds/feedback",
+    "/ds/forms",
+    "/ds/foundations",
+    "/ds/motion",
+    "/ds/visuals",
+    "/integrations",
+    "/integrations/[id]",
+    "/integrations/calls",
+    "/mappings",
+    "/permissions",
+    "/projects",
+    "/projects/[id]",
+    "/projects/[id]/edit",
+    "/projects/new",
+    "/reports",
+    "/spaces",
+    "/spaces/[spaceId]/mappings",
+    "/spaces/[spaceId]/mappings/[id]",
+    "/spaces/[spaceId]/mappings/[id]/executions/[execution]",
+    "/spaces/[spaceId]/mappings/[id]/versions/[versionId]",
+    "/spaces/[spaceId]/mappings/bindings",
+    "/spaces/[spaceId]/members",
+    "/spaces/[spaceId]/reports",
+    "/spaces/[spaceId]/reports/destinations",
+    "/spaces/[spaceId]/reports/files/[id]",
+    "/spaces/[spaceId]/reports/templates",
+    "/spaces/[spaceId]/reports/templates/[id]",
+    "/spaces/[spaceId]/reports/templates/[id]/versions/[version]",
+    "/spaces/[spaceId]/reports/templates/new",
+    "/workflows",
+    "/workflows/[id]",
+    "/workflows/rules",
+    ];
+    expect(files.map((x) => x.r.startsWith(`${WEB}app/(starter)/`) ? signedInRoute(x.r) : null).filter((x): x is string => x !== null).sort()).toEqual(MOVED);
+    expect(pageGuardViolations(files.filter((x) => x.r.startsWith(`${WEB}app/(starter)/`)))).toEqual([]);
+    expect(pageGuards(files.filter((x) => x.r.startsWith(`${WEB}app/(starter)/`))).length).toBe(MOVED.length);
+  });
+
+  it("one route lives in one route group; (starter) holds the starter modules and (main) none but /", () => {
+    const f = (r: string, src: string): F => ({ r, src, imp: importsIn(src) });
+    expect(groupSplitViolations(files)).toEqual([]);
+    expect(groupSplitViolations([
+      f(`${WEB}app/(starter)/users/page.tsx`, ``), f(`${WEB}app/(main)/integrations/page.tsx`, ``),
+      f(`${WEB}app/(main)/roles/page.tsx`, ``), f(`${WEB}app/(starter)/roles/page.tsx`, ``), f(`${WEB}app/(main)/page.tsx`, ``),
+    ])).toEqual([
+      `${WEB}app/(starter)/users/page.tsx: /users is no starter module; it belongs in (main)`,
+      `${WEB}app/(main)/integrations/page.tsx: /integrations is a starter module; it belongs in (starter)`,
+      `${WEB}app/(starter)/roles/page.tsx: /roles is also ${WEB}app/(main)/roles/page.tsx`,
+      `${WEB}app/(starter)/roles/page.tsx: /roles is no starter module; it belongs in (main)`,
+    ]);
   });
 
   it("sonner stays out of first loads: only ui/sonner.tsx and ui/toast.ts import it; ui/sonner only through import()", () => {
@@ -665,10 +895,23 @@ describe("architecture", () => {
     expect(legendViolations(files)).toEqual([]);
   });
 
-  it("app motion is wired once: (main)/layout.tsx wraps the page in MotionLayer + PageTransitionRoot, (main)/template.tsx renders PageTransition", () => {
+  // The signed-in frame moved out of (main)/layout.tsx into app/_frame/signed-in-frame.tsx when the starter modules got
+  // their own route group (bundle budget, 19 Dec 2026): both group layouts render that one frame, and (starter)'s
+  // template re-exports (main)'s, so the wiring still exists once.
+  it("app motion is wired once: the signed-in frame wraps the page in MotionLayer + PageTransitionRoot, (main)/template.tsx renders PageTransition; (main) and (starter) use both", () => {
     const src = (r: string) => strip(files.find((f) => f.r === r)?.src ?? "");
-    expect(src(`${WEB}app/(main)/layout.tsx`)).toMatch(/<MotionLayer>[\s\S]*<PageTransitionRoot>\{children\}<\/PageTransitionRoot>[\s\S]*<\/MotionLayer>/);
+    expect(src(`${WEB}app/_frame/signed-in-frame.tsx`)).toMatch(/<MotionLayer>[\s\S]*<PageTransitionRoot>\{children\}<\/PageTransitionRoot>[\s\S]*<\/MotionLayer>/);
     expect(src(`${WEB}app/(main)/template.tsx`)).toMatch(/<PageTransition>\{children\}<\/PageTransition>/);
+    for (const g of ["(main)", "(starter)"]) expect(src(`${WEB}app/${g}/layout.tsx`)).toMatch(/<SignedInFrame\b[\s\S]*\{children\}[\s\S]*<\/SignedInFrame>/);
+    expect(src(`${WEB}app/(starter)/template.tsx`)).toMatch(/export \{ default \} from "@\/app\/\(main\)\/template"/);
+    expect(files.filter((f) => /<MotionLayer>/.test(strip(f.src)) && f.r.startsWith(`${WEB}app/`)).map((f) => f.r)).toEqual([`${WEB}app/_frame/signed-in-frame.tsx`]);
+  });
+
+  // Without its own, a page that fails (or that the viewer may not open) falls to the root's, which takes the sidebar away.
+  it("every part of the signed-in site keeps the shell around an error, a page not found and a page still loading", () => {
+    for (const part of ["(main)", "(starter)", "(aidlc)/aidlc"]) {
+      for (const file of ["error", "loading", "not-found", "template"]) expect(files.map((f) => f.r), `${part}/${file}.tsx`).toContain(`${WEB}app/${part}/${file}.tsx`);
+    }
   });
 
   it("no literal colour or arbitrary pixel class in .tsx", () => {
@@ -750,6 +993,15 @@ describe("architecture checkers (fixtures)", () => {
       f(`${WEB}features/ds/pages/x.tsx`, `toStatusTone(h)`),
       f(`${WEB}features/x/d.test.ts`, `toStatusTone("down")`),
     ])).toEqual([`${WEB}features/x/a.tsx:1`, `${WEB}features/x/a.tsx:2`, `${WEB}lib/shared/b.ts:1`, `${WEB}lib/shared/b.ts:2`, `${WEB}lib/shared/b.ts:3`]);
+  });
+  it("ring-inset: a bare or variant ring-inset class fails; inset-ring-*, words around it and the affect folder pass", () => {
+    expect(ringInsetViolations([
+      f(`${UI}ui/a.tsx`, `<b className="ring-1 ring-inset ring-fg-3" />`),
+      f(`${WEB}features/x/b.ts`, `const q = "focus:ring-inset ring-line";`),
+      f(`${UI}ui/c.tsx`, `<b className="inset-ring-2 inset-ring-fg-3" />`),
+      f(`${UI}ui/d.tsx`, `const ringInsetDepth = 1; // my-ring-inset-x`),
+      f(`${UI}affect/e.tsx`, `<b className="ring-1 ring-inset" />`),
+    ])).toEqual([`${UI}ui/a.tsx:1`, `${WEB}features/x/b.ts:1`]);
   });
   it("focus ring: outline-none + focus-visible:outline-2 without outline-solid", () => {
     expect(focusRingViolations([

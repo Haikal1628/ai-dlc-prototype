@@ -1,0 +1,334 @@
+import * as THREE from "three";
+import { BRAND } from "@starterkit/shared/brand";
+import { CABINETS, DESKS, DESK_SCREENS, FLOOR, GLASS, RACK, TABLE, TABLE_ANGLE, WAIT_SHELF } from "../office-layout";
+import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import type { Screens } from "../office-monitor";
+import { buildCorners, type Play } from "./corners";
+import { makeScreen, type Screen } from "./monitor";
+import type { Kit } from "./outside";
+import { buildShell, type Shell } from "./shell";
+
+/**
+ * The room and its furniture on floor 14 (the approved mockup tower7): the shell (shell.ts), the wall cabinets, whiteboard
+ * and clock on the back wall, the round table on its carpet under a pendant, the workstations with their role-coloured
+ * dividers, the rack of the automatic checks with its console, the QA glass room, the waiting shelf, the archive cabinets,
+ * plants, and the idle corners (corners.ts). The screens show what the run's log and live activity say (`Monitor`,
+ * drawn by monitor.ts), never invented words (§12.12.8); an agent with no work has its role's wallpaper.
+ */
+type Agent = keyof typeof DESKS;
+/** The mockup's divider colours, one per role (the 2D --role-* tokens are the same hues). */
+const DIVIDER: Record<Agent, number> = {
+  planner: 0x8a7cf2, architect: 0x2fa3a3, designer: 0xe86fa8, builder: 0x3fae74, qa: 0x4a86e0, security: 0xd2483a,
+};
+export const TOP = 0.955;
+/** The tablet lying on the round table, where the mockup has it: dark at rest, lit while people gather. */
+export const TABLET = { x: TABLE.x + 0.1, z: TABLE.z - 0.7, ry: -0.3 } as const;
+
+export interface Room {
+  /** Per frame: what appears on the screens, the clock, the rack's lamp while the checks run. */
+  tick(t: number, play: Play): void;
+  show(scene: OfficeScene): void;
+  /** What each desk's screens and the rack's console say (office-monitor.ts); a desk without any keeps its wallpaper. */
+  screens(m: Screens): void;
+  /** The round table's chairs, by whose they are, and the ones at the desks: they roll as their sitter gets up (crew.ts). */
+  tableChair: Map<OfficeWho, THREE.Group>;
+  deskChair: Map<Agent, THREE.Group>;
+  /** The two lifts, the only way in and out (the scene opens them for a rider). */
+  lift: Shell["lift"];
+  /** Each agent's workstation (desk, screens, chair), for pointing at a desk to inspect it. */
+  deskGroup: Map<Agent, THREE.Group>;
+  /** An idle agent watching a film (PRD §12.12.7): their monitors show a moving picture instead of the wallpaper. */
+  film(who: Agent, on: boolean): void;
+  /** Screen materials not on a mesh at the moment (work or wallpaper), for dispose. */
+  materials: THREE.Material[];
+}
+
+export function buildRoom(k: Kit): Room {
+  const { s, M, E, rb, sphere, put, G, dark } = k;
+  const P = { desk: 0xf4efe8, metal: 0x4a4d57, wood: 0xc8763a, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
+  const zb = FLOOR.back - 0.15;
+  const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, dark ? i * 2.2 : i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
+
+  const shell = buildShell(k);
+
+  // Three pale wooden cabinets on the back wall, with folders (clear of the release lamp) and a trailing plant on top, and the whiteboard with notes.
+  {
+    const g = G(-1.22, 0, FLOOR.back), box = M(dark ? 0xb08a62 : 0xe2cfb0), front = M(dark ? 0xc49a6e : 0xecdcc0, { roughness: 0.75 }), pull = M(0x2a2c34, { roughness: 0.4 });
+    put(g, rb(2.46, 0.72, 0.36, 0.02), box, 0, 2.89, 0.18);
+    for (let i = 0; i < 3; i++) {
+      const x = -0.8 + i * 0.8;
+      put(g, rb(0.76, 0.66, 0.02, 0.01), front, x, 2.89, 0.37);
+      put(g, rb(0.016, 0.22, 0.02, 0.006), pull, x + (i === 0 ? 0.3 : -0.3), 2.8, 0.39);
+    }
+    [0x3f6fd8, 0xe0a23a, 0x3fae74, 0x8a5bd6].forEach((c, i) => put(g, rb(0.07, 0.3, 0.26, 0.01), M(c, { roughness: 0.7 }), -0.4 + i * 0.085, 3.4, 0.18));
+    put(g, rb(0.22, 0.16, 0.2, 0.03), M(0xf2ede6), 0.85, 3.33, 0.18);
+    for (let i = 0; i < 5; i++) put(g, new THREE.IcosahedronGeometry(0.09 - i * 0.008, 0), M(0x4f9a52, { flatShading: true }), 0.85 + (i % 2 ? 0.07 : -0.05), 3.42 - i * 0.13, 0.3 + (i ? 0.06 : 0));
+  }
+  put(s, rb(2.4, 1.3, 0.06, 0.02), M(0xfafafa, { roughness: 0.3 }), 1.5, 2.6, zb + 0.18);
+  for (let i = 0; i < 8; i++) put(s, new THREE.PlaneGeometry(0.26, 0.22), M([0xffd36b, 0xff9f80, 0xa3d977, 0xa9c4ff][i % 4]!), 0.6 + (i % 4) * 0.55, 2.9 - Math.floor(i / 4) * 0.4, zb + 0.22);
+
+  // The wall clock shows the viewer's own time.
+  const clock = G(5.5, 3.9, zb + 0.16);
+  const hands = (() => {
+    const ink = M(0x24262e, { roughness: 0.5 });
+    const cyl = (r0: number, d: number) => { const g = new THREE.CylinderGeometry(r0, r0, d, 48); g.rotateX(Math.PI / 2); return g; };
+    put(clock, cyl(0.37, 0.06), M(0x2a2c34, { roughness: 0.35, metalness: 0.4 }), 0, 0, 0);
+    put(clock, cyl(0.335, 0.02), M(0xfbfaf7, { roughness: 0.7 }), 0, 0, 0.025);
+    for (let i = 0; i < 60; i++) {
+      const a = i / 60 * Math.PI * 2, big = i % 5 === 0, q = i % 15 === 0, L = q ? 0.07 : big ? 0.05 : 0.018, w = q ? 0.02 : big ? 0.012 : 0.005;
+      put(clock, new THREE.BoxGeometry(w, L, 0.004), ink, Math.sin(a) * (0.3 - L / 2), Math.cos(a) * (0.3 - L / 2), 0.037, 0, 0, -a);
+    }
+    const hand = (len: number, w: number, back: number, mat: THREE.Material, z: number) => {
+      const g = new THREE.Group();
+      g.position.z = z; clock.add(g);
+      put(g, new THREE.BoxGeometry(w, len + back, 0.006), mat, 0, (len - back) / 2, 0);
+      return g;
+    };
+    const red = M(0xe0503a, { roughness: 0.5 });
+    const h = { h: hand(0.16, 0.024, 0.03, ink, 0.042), m: hand(0.24, 0.016, 0.035, ink, 0.049), s: hand(0.26, 0.006, 0.06, red, 0.056) };
+    put(clock, cyl(0.018, 0.02), red, 0, 0, 0.062);
+    return h;
+  })();
+  let clockAt = -1;
+  const tickClock = () => {
+    const d = new Date(), sec = d.getSeconds();
+    if (sec === clockAt) return;
+    clockAt = sec;
+    const min = d.getMinutes() + sec / 60, hr = (d.getHours() % 12) + min / 60;
+    hands.h.rotation.z = -hr / 12 * Math.PI * 2; hands.m.rotation.z = -min / 60 * Math.PI * 2; hands.s.rotation.z = -sec / 60 * Math.PI * 2;
+  };
+
+  // Small things on desks and shelves.
+  const plant = (p: THREE.Object3D, x: number, y: number, z: number, kk = 1) => {
+    const g = G(x, y, z, 0, p);
+    put(g, rb(0.42 * kk, 0.5 * kk, 0.42 * kk, 0.05), M(0xf2ede6), 0, 0.25 * kk, 0);
+    for (let i = 0; i < 8; i++) put(g, new THREE.IcosahedronGeometry(0.2 * kk, 0), M(i % 2 ? P.leaf : P.leaf2, { flatShading: true }), Math.sin(i * 1.7) * 0.17 * kk, (0.65 + (i % 3) * 0.17) * kk, Math.cos(i * 1.7) * 0.17 * kk);
+  };
+  const stack = (p: THREE.Object3D, x: number, y: number, z: number, n: number) => { const cs = [0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a]; for (let i = 0; i < n; i++) put(p, rb(0.42, 0.06, 0.3, 0.01), M(cs[i % 4]!), x, y + 0.03 + i * 0.065, z, 0, (i % 3) * 0.15); };
+  const mug = (p: THREE.Object3D, x: number, y: number, z: number, c = 0xfff1d8) => put(p, new THREE.CylinderGeometry(0.06, 0.055, 0.12, 16), M(c), x, y + 0.06, z);
+  // An office chair on casters; its seat and back share one material, so the lit one can glow.
+  const chair = (p: THREE.Object3D, x: number, z: number, ry: number) => {
+    const g = G(x, 0, z, ry, p), m = M(0x3a3d48, { roughness: 0.7 });
+    put(g, rb(0.56, 0.1, 0.54, 0.05), m, 0, 0.52, 0);
+    put(g, rb(0.54, 0.66, 0.09, 0.05), m, 0, 0.92, 0.25, -0.12);
+    const metal = M(P.metal, { metalness: 0.6, roughness: 0.35 });
+    put(g, new THREE.CylinderGeometry(0.035, 0.035, 0.36, 10), metal, 0, 0.3, 0);
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 2 / 5;
+      put(g, rb(0.34, 0.04, 0.06, 0.02), metal, Math.cos(a) * 0.17, 0.08, Math.sin(a) * 0.17, 0, -a);
+      put(g, sphere(0.04, 8, 6), M(0x222222), Math.cos(a) * 0.33, 0.04, Math.sin(a) * 0.33);
+    }
+    g.userData.seat = m;
+    return g;
+  };
+
+  // The wallpaper of a desk with no work: its role's colour, the mark and the name, nothing that looks like work.
+  const wallpaper = (colour: number) => {
+    const c = document.createElement("canvas"), hex = "#" + colour.toString(16).padStart(6, "0");
+    c.width = 512; c.height = 300;
+    const x = c.getContext("2d")!, kk = 2.3, ox = 256 - 24 * kk, oy = 120 - 24 * kk;
+    x.fillStyle = hex; x.fillRect(0, 0, 512, 300);
+    x.fillStyle = "rgba(255,255,255,0.9)"; x.beginPath(); x.roundRect(ox + 3 * kk, oy + 3 * kk, 42 * kk, 42 * kk, 13 * kk); x.fill();
+    x.strokeStyle = hex; x.fillStyle = hex; x.lineWidth = 6 * kk; x.lineCap = "round"; x.lineJoin = "round";
+    x.beginPath(); x.moveTo(ox + 15 * kk, oy + 34 * kk); x.lineTo(ox + 15 * kk, oy + 14 * kk); x.lineTo(ox + 31 * kk, oy + 32 * kk); x.stroke();
+    x.beginPath(); x.arc(ox + 33 * kk, oy + 15.5 * kk, 4.6 * kk, 0, Math.PI * 2); x.fill();
+    x.font = `600 22px ${getComputedStyle(document.body).fontFamily}`; x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,0.8)"; x.fillText(BRAND.name, 256, 222);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  const screenMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, toneMapped: false });
+
+  // Workstations: a white desk on metal legs, one or two monitors, the role's divider, a keyboard, a mug and a chair.
+  interface Desk { work: Screen[]; idle: THREE.MeshBasicMaterial; screens: THREE.Mesh[]; glow: THREE.PointLight; /** Something was put on them. */ full: boolean }
+  const desks = new Map<Agent, Desk>();
+  // A film on an idle agent's monitors: one flat picture whose colour changes scene by scene (the v2 mockup's FILM).
+  const FILM = [0x2c3e6b, 0x6b3c2c, 0x2c6b4a, 0x5a2c6b, 0x8a6a2c];
+  const filmMat = new THREE.MeshBasicMaterial({ color: FILM[0], toneMapped: false });
+  const filming = new Set<Agent>(), working = new Set<Agent>();
+  const deskGroup = new Map<Agent, THREE.Group>(), deskChair = new Map<Agent, THREE.Group>();
+  for (const who of Object.keys(DESKS) as Agent[]) {
+    const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), count = DESK_SCREENS[who];
+    put(g, rb(1.9, 0.07, 0.85, 0.02), M(P.desk, { roughness: 0.4 }), 0, 0.92, 0);
+    for (const a of [-0.88, 0.88]) {
+      put(g, rb(0.06, 0.88, 0.06, 0.02), M(P.metal, { metalness: 0.6, roughness: 0.4 }), a, 0.46, 0);
+      put(g, rb(0.06, 0.04, 0.75, 0.02), M(P.metal, { metalness: 0.6 }), a, 0.02, 0);
+    }
+    put(g, rb(1.9, 0.5, 0.05, 0.02), M(DIVIDER[who], { roughness: 1 }), 0, 1.2, -0.45);
+    const idle = screenMat(wallpaper(new THREE.Color(DIVIDER[who]).multiplyScalar(0.72).getHex())), work: Screen[] = [];
+    const screens: THREE.Mesh[] = [];
+    (count === 1 ? [0] : [-0.42, 0.42]).forEach((dx) => {
+      work.push(makeScreen(512, 300));
+      put(g, rb(0.78, 0.48, 0.04, 0.02), M(0x22232a, { roughness: 0.35 }), dx, 1.35, -0.22, 0, dx ? -dx * 0.35 : 0);
+      screens.push(put(g, new THREE.PlaneGeometry(0.72, 0.42), idle, dx, 1.35, -0.195, 0, dx ? -dx * 0.35 : 0));
+    });
+    put(g, rb(0.08, 0.3, 0.08, 0.02), M(0x22232a), 0, 1.07, -0.24);
+    put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
+    put(g, rb(0.08, 0.02, 0.12, 0.02), M(0x2a2b30), 0.42, 0.97, 0.14);
+    mug(g, 0.75, TOP, 0.2, 0xe8573f);
+    if (who === "designer") plant(g, -0.78, TOP, 0.2, 0.45); else stack(g, -0.74, TOP, 0.1, 2);
+    const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
+    glow.position.set(0, 1.4, 0.3); g.add(glow);
+    deskChair.set(who, chair(g, 0, 0.7, 0));
+    desks.set(who, { work, idle, screens, glow, full: false });
+    deskGroup.set(who, g);
+  }
+
+  // The round table on its carpet, under a pendant; its rim lights for a meeting and warms when it is someone's turn.
+  const C = [TABLE.x, TABLE.z] as const;
+  put(s, rb(5.2, 0.03, 4.6, 0.02), M(P.carpet, { roughness: 1 }), C[0], 0.04, C[1]);
+  put(s, new THREE.CylinderGeometry(TABLE.r, TABLE.r, 0.08, 48), M(P.desk, { roughness: 0.35 }), C[0], 0.92, C[1]);
+  const rim = E(0x3a3d46, 0);
+  put(s, new THREE.CylinderGeometry(TABLE.r + 0.02, TABLE.r + 0.02, 0.03, 48), rim, C[0], 0.87, C[1]);
+  put(s, new THREE.CylinderGeometry(0.08, 0.08, 0.84, 12), M(P.metal, { metalness: 0.6 }), C[0], 0.44, C[1]);
+  put(s, new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), M(P.metal, { metalness: 0.6 }), C[0], 0.02, C[1]);
+  mug(s, C[0] - 0.65, 0.96, C[1] + 0.25, 0x4a7fd4);
+  // The tablet: its page fills with plain bars while the plan is written (§12.12.4, step 3), never invented words.
+  const tablet = G(TABLET.x, 0.97, TABLET.z, TABLET.ry);
+  put(tablet, rb(0.34, 0.02, 0.24, 0.01), M(0x2a2b30), 0, 0, 0);
+  const page = put(tablet, new THREE.PlaneGeometry(0.31, 0.21), new THREE.MeshBasicMaterial({ color: 0xfbfaf7, toneMapped: false }), 0, 0.0115, 0, -Math.PI / 2);
+  const bars = [0.2, 0.26, 0.23, 0.26, 0.17].map((w, i) => put(tablet, new THREE.PlaneGeometry(w, i ? 0.011 : 0.02), new THREE.MeshBasicMaterial({ color: i ? 0x9aa3b5 : 0x4a5263 }), -0.135 + w / 2, 0.0125, -0.075 + i * 0.036, -Math.PI / 2));
+  let writing: number | null = null;
+  lamp(C[0], 2.4, C[1], 0xffd090, 3, 5);
+  put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.1, 6), M(0x222222), C[0], 3.9, C[1]);
+  put(s, new THREE.ConeGeometry(0.45, 0.3, 32, 1, true), M(0x2a2a30, { side: THREE.DoubleSide }), C[0], 3.25, C[1]);
+  put(s, sphere(0.1, 12, 8), E(0xffe0a0, 3), C[0], 3.15, C[1]);
+  const tableChair = new Map<OfficeWho, THREE.Group>();
+  for (const w of OFFICE_WHO) {
+    const a = TABLE_ANGLE[w], x = C[0] + Math.cos(a) * TABLE.seat, z = C[1] + Math.sin(a) * TABLE.seat;
+    tableChair.set(w, chair(s, x, z, Math.atan2(x - C[0], z - C[1])));
+  }
+  const chairGlow = new THREE.PointLight(0xffa030, 0, 3.5, 1.4);
+  s.add(chairGlow);
+
+  // The rack of the automatic checks with its console: a pulled-out keyboard tray and a screen showing the checks.
+  const rack = makeScreen(512, 320);
+  {
+    const g = G(RACK.x, 0, RACK.z);
+    put(g, rb(0.8, 2.0, 0.8, 0.04), M(0x2a2c34, { roughness: 0.4, metalness: 0.3 }), 0, 1.0, 0);
+    for (let i = 0; i < 6; i++) {
+      put(g, rb(0.7, 0.22, 0.02, 0.01), M(0x3a3d48), 0, 0.35 + i * 0.28, 0.41);
+      for (let j = 0; j < 3; j++) put(g, sphere(0.025, 8, 6), E([0x5fe08a, 0x5fe08a, 0xffd36b][(i + j) % 3]!, 3), -0.25 + j * 0.06, 0.35 + i * 0.28, 0.43);
+    }
+    const mt = M(0x3a3d48, { roughness: 0.4, metalness: 0.4 });
+    put(g, rb(0.66, 0.035, 0.36, 0.01), mt, 0, 1.05, 0.58);
+    put(g, rb(0.5, 0.012, 0.15, 0.005), M(0x1d1f26), 0, 1.075, 0.66);
+    for (const sd of [-1, 1]) put(g, rb(0.02, 0.03, 0.4, 0.005), mt, sd * 0.32, 1.04, 0.56);
+    const lid = new THREE.Group();
+    lid.position.set(0, 1.068, 0.5); lid.rotation.x = -0.12; g.add(lid);
+    put(lid, rb(0.62, 0.4, 0.025, 0.012), M(0x22232a, { roughness: 0.35 }), 0, 0.2, 0);
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.35), rack.mat);
+    sc.position.set(0, 0.2, 0.014); lid.add(sc);
+  }
+  const ciLamp = E(0x3a3d46, 0);
+  put(s, sphere(0.09, 16, 12), ciLamp, RACK.x, 2.16, RACK.z + 0.25);
+
+  // The QA glass room, right back, closed on the east: its one way in is the gap at the front left.
+  {
+    // Plain see-through glass: a transmission material would draw the whole scene twice a frame.
+    const gl = M(0xdff4ff, { roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false });
+    const x0 = GLASS.x0, z0 = GLASS.z1, len = GLASS.x1 - GLASS.x0 - 0.9, dep = GLASS.z1 - GLASS.z0;
+    put(s, rb(len, 2.6, 0.04, 0.01), gl, x0 + 0.9 + len / 2, 1.3, z0);
+    put(s, rb(0.04, 2.6, dep, 0.01), gl, x0, 1.3, z0 - dep / 2);
+    const fr = M(0x2a2c34);
+    put(s, rb(len + 0.9, 0.06, 0.07, 0.01), fr, x0 + (len + 0.9) / 2, 2.62, z0);
+    put(s, rb(0.07, 2.6, 0.07, 0.01), fr, x0 + 0.9, 1.3, z0);
+    put(s, rb(0.07, 0.06, dep, 0.01), fr, x0, 2.62, z0 - dep / 2);
+    put(s, rb(0.07, 2.6, 0.07, 0.01), fr, x0, 1.3, z0);
+    put(s, rb(0.04, 0.5, 1.6, 0.01), M(dark ? 0x5a8cff : 0x4a86e0, { roughness: 0.6 }), x0 + 0.03, 1.5, z0 - 2.5);
+    put(s, rb(0.04, 2.6, dep, 0.01), gl, GLASS.x1, 1.3, z0 - dep / 2);
+    put(s, rb(0.07, 0.06, dep, 0.01), fr, GLASS.x1, 2.62, z0 - dep / 2);
+    for (const z of [z0, GLASS.z0 + 0.03]) put(s, rb(0.07, 2.6, 0.07, 0.01), fr, GLASS.x1, 1.3, z);
+  }
+
+  const shelfMat = E(0xff9b30, 1.8);
+  // Two archive cabinets against the back wall, the waiting shelf in front, plants, and the idle corners.
+  {
+    const g = G(CABINETS.x, 0, CABINETS.z), steel = M(0xb9bec8, { metalness: 0.3, roughness: 0.5 }), pull = M(0x555555);
+    for (let c = 0; c < 2; c++) {
+      put(g, rb(0.6, 1.4, 0.6, 0.03), steel, -0.35 + c * 0.65, 0.7, 0);
+      // The first cabinet's top drawer opens (carried.ts) and has its own.
+      for (let i = 0; i < (c ? 3 : 2); i++) put(g, rb(0.4, 0.03, 0.03, 0.01), pull, -0.35 + c * 0.65, 0.35 + i * 0.42, 0.31);
+    }
+  }
+  {
+    const g = G(WAIT_SHELF.x, 0, WAIT_SHELF.z, WAIT_SHELF.ry);
+    put(g, rb(1.6, 1.1, 0.45, 0.03), M(P.wood), 0, 0.55, 0);
+    put(g, rb(1.5, 0.05, 0.4, 0.01), shelfMat, 0, 1.12, 0);
+    stack(g, -0.4, 1.14, 0, 2);
+  }
+  for (const [x, z, kk] of [[-7.2, -4.1, 1.1], [-7.5, 2.75, 1], [-10.2, -0.3, 1], [2.2, 4.4, 1], [-1.4, 4.45, 1.1]] as const) plant(s, x, 0, z, kk);
+  const corners = buildCorners(k, { plant, mug });
+
+  // Pendant lamps over the back row.
+  for (const x of [-4.5, 5.5]) {
+    put(s, new THREE.CylinderGeometry(0.01, 0.01, 1.0, 6), M(0x222222), x, 3.9, -3.6);
+    put(s, rb(1.6, 0.06, 0.25, 0.03), M(0x2a2a30), x, 3.4, -3.6);
+    put(s, rb(1.5, 0.02, 0.2, 0.01), E(0xffe6b8, 2), x, 3.36, -3.6);
+    lamp(x, 3.2, -3.4, 0xffd8a0, 2, 4);
+  }
+
+  const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
+  let ci: OfficeScene["ci"] = "off";
+  /** What a desk's screens show now: its work (darker while it waits), a film, or the wallpaper. */
+  const resting = new Set<Agent>(Object.keys(DESKS) as Agent[]);
+  const light = (who: Agent) => {
+    const d = desks.get(who)!, on = d.full && !resting.has(who);
+    d.work.forEach((w, i) => { w.dim(!working.has(who)); d.screens[i]!.material = on ? w.mat : filming.has(who) ? filmMat : d.idle; });
+  };
+  return {
+    tableChair, deskChair, lift: shell.lift, deskGroup,
+    materials: [...[...desks.values()].flatMap((d) => [...d.work.map((w) => w.mat), d.idle]), filmMat],
+    film(who, on) {
+      if (on === filming.has(who) || working.has(who)) return;
+      if (on) filming.add(who); else filming.delete(who);
+      light(who);
+    },
+    tick(t, play) {
+      for (const [who, d] of desks) if (d.full && !resting.has(who)) for (const w of d.work) w.tick(t);
+      rack.tick(t);
+      tickClock();
+      corners.tick(t, play);
+      if (writing !== null) { if (writing < 0) writing = t; bars.forEach((b, i) => { b.visible = page.visible && t - writing! > i * 1.6; }); }
+      // The rack's lamp blinks while the checks run (§12.12.4 "Pola serah terima").
+      ciLamp.emissiveIntensity = ci === "off" || (ci === "run" && Math.floor(t * 3) % 2) ? 0 : 0.7;
+      if (filming.size) filmMat.color.setHex(FILM[Math.floor(t / 2.5) % FILM.length]!);
+    },
+    show(scene) {
+      for (const [who, d] of desks) {
+        const it = scene.who[who], busy = it.place === "desk" && it.doing === "work";
+        if (busy) { working.add(who); filming.delete(who); } else working.delete(who);
+        // Waiting, paused, at the round table or at the console: the last work stays on, darker (§12.12.7a).
+        if (busy || it.doing !== "idle") resting.delete(who); else resting.add(who);
+        light(who);
+        d.glow.intensity = busy ? (dark ? 2.5 : 0.8) : 0;
+      }
+      for (const [w, g] of tableChair) {
+        const m = g.userData.seat as THREE.MeshStandardMaterial, lit = scene.chair === w;
+        m.emissive.set(lit ? 0xffb040 : 0x000000); m.emissiveIntensity = lit ? 2.4 : 0;
+        if (lit) { chairGlow.position.set(g.position.x, 1.4, g.position.z); chairGlow.intensity = dark ? 14 : 9; }
+      }
+      // Time ran out: the light goes from the chair to the waiting shelf (§12.12.4).
+      if (scene.shelved) { chairGlow.position.set(WAIT_SHELF.x, 1.7, WAIT_SHELF.z - 0.7); chairGlow.intensity = dark ? 14 : 9; }
+      else if (!scene.chair) chairGlow.intensity = 0;
+      shelfMat.emissiveIntensity = scene.shelved ? 3.2 : 1.8;
+      rim.color.set(scene.table === "dim" ? 0x3a3d46 : 0xffb040);
+      rim.emissive.set(scene.table === "dim" ? 0x000000 : 0xffb040);
+      rim.emissiveIntensity = scene.table === "turn" ? 1.6 : scene.table === "lit" ? 0.6 : 0;
+      page.visible = scene.table !== "dim";
+      if (scene.stage !== "planning") writing = null; else writing ??= -1;
+      if (writing === null) for (const b of bars) b.visible = page.visible;
+      ci = scene.ci;
+      ciLamp.color.set(LAMP[ci]); ciLamp.emissive.set(LAMP[ci]);
+    },
+    screens(m) {
+      for (const [who, d] of desks) {
+        const has = m.desks[who];
+        d.full = !!has?.length;
+        has?.forEach((x, i) => d.work[i]?.show(x));
+        light(who);
+      }
+      if (m.rack) rack.show(m.rack);
+    },
+  };
+}

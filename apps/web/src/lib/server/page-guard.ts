@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import type { SpaceRowDto } from "@starterkit/shared/contracts/spaces";
 import type { UserDto } from "@starterkit/shared/contracts/users";
-import { isShowcasePath, pagePerm } from "@/lib/shared/nav";
+import { APP_ADMIN_PAGE, isShowcasePath, isStarterPath, pagePerm, type NavPerm } from "@/lib/shared/nav";
+import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { spaceDetail } from "@/lib/shared/queries";
 import type { PermissionName } from "@starterkit/shared/permissions";
 import { backendJson, v1Path } from "./backend";
@@ -25,14 +26,26 @@ export const OWN_PASSWORD_PAGE = "/me/security";
  * `password_change_required`).
  */
 export async function requirePagePermission(
-  perm: PermissionName | null,
+  perm: NavPerm | null,
 ): Promise<{ user: UserDto; perms: PermissionName[]; grantablePermissions: string[]; csrf: string }> {
   const ctx = await authContext();
   if (!ctx) redirect(signInHref((await headers()).get("x-pathname")));
-  if (ctx.user.mustChangePassword && ((await headers()).get("x-pathname") ?? "/").split("?")[0] !== OWN_PASSWORD_PAGE) redirect(OWN_PASSWORD_PAGE);
-  if (perm && !ctx.perms.includes(perm)) notFound();
+  const asked = (await headers()).get("x-pathname"), path = (asked ?? "/").split(/[?#]/)[0]!;
+  if (ctx.user.mustChangePassword && path !== OWN_PASSWORD_PAGE) redirect(OWN_PASSWORD_PAGE);
+  // The starter kit's modules while the deployment hides them: / opens AI-DLC Home, every other one is "Page not found".
+  // proxy.ts names the path of every page request; without it (no page request) there is no page to send elsewhere.
+  if (asked !== null && !config().STARTER_MODULES && path === "/") redirect(AIDLC_HOME);
+  if (starterHidden(path)) notFound();
+  if (perm && !mayOpen(ctx, perm)) notFound();
   return { ...ctx, csrf: (await getSession()).csrf! };
 }
+
+/**
+ * Whether the viewer may open a page that needs `perm`: a permission they hold, or for the AI-DLC admin pages
+ * (`APP_ADMIN_PAGE`) the app's Admin role, read from this request's context (a removed role applies on the next load).
+ */
+export const mayOpen = (ctx: { user: { roles: readonly string[] }; perms: readonly string[] }, perm: NavPerm) =>
+  perm === APP_ADMIN_PAGE ? isAppAdmin(ctx.user.roles) : ctx.perms.includes(perm);
 
 /**
  * Metadata of a guarded page: its own title only for a viewer who may open it (pagePerm of the requested path, and not
@@ -41,10 +54,10 @@ export async function requirePagePermission(
  */
 export async function guardedTitle(title: string): Promise<Metadata> {
   const path = (await headers()).get("x-pathname") ?? "/";
-  if (catalogHidden(path)) return { title: "Page not found" };
+  if (catalogHidden(path) || starterHidden(path)) return { title: "Page not found" };
   const need = pagePerm(path);
   const ctx = need ? await authContext() : null;
-  return { title: !need || ctx?.perms.includes(need) ? title : "Page not found" };
+  return { title: !need || (ctx && mayOpen(ctx, need)) ? title : "Page not found" };
 }
 
 /**
@@ -54,6 +67,19 @@ export async function guardedTitle(title: string): Promise<Metadata> {
  * RSC request); each catalog page.tsx checks it through `requireCatalog`.
  */
 export const catalogHidden = (pathname: string): boolean => isShowcasePath(pathname) && !config().DESIGN_SYSTEM_PAGES;
+
+/** Where / goes while the deployment hides the starter modules (after sign-in too: the sign-in lands on /). */
+export const AIDLC_HOME = "/aidlc";
+/**
+ * True on a starter module's page (nav `starter`, and every page below it) while the deployment hides them (config
+ * STARTER_MODULES), but / itself, which goes to AI-DLC Home: the page answers "Page not found" like a page the viewer may
+ * not open. Checked by `requirePagePermission`, which every signed-in page and the (main) layout call first, so a client
+ * navigation is covered too.
+ */
+export const starterHidden = (pathname: string): boolean => {
+  const p = pathname.split(/[?#]/)[0] || "/";
+  return p !== "/" && isStarterPath(p) && !config().STARTER_MODULES;
+};
 
 /**
  * The page guard of every catalog page.tsx, called first like `requirePagePermission`: "Page not found" while the

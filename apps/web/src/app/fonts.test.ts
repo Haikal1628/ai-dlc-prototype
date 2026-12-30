@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const FILES = ["fonts.ts", "(auth)/brand-font.ts"].map((f) => path.join(import.meta.dirname, f));
+const FILES = ["fonts.ts"].map((f) => path.join(import.meta.dirname, f));
 const PKG = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8")) as { dependencies: Record<string, string> };
 
 describe("self-hosted fonts", () => {
@@ -14,7 +14,7 @@ describe("self-hosted fonts", () => {
   });
 
   it("each comes from a package this app pins itself (never a transitive or hoisted copy)", () => {
-    const pkgs = srcs.map((s) => /node_modules\/(@[^/]+\/[^/]+)\//.exec(s)?.[1]);
+    const pkgs = srcs.map((s) => /node_modules\/(@[^/]+\/[^/]+)\//.exec(s.replaceAll(path.sep, "/"))?.[1]);
     expect(pkgs.every((p) => !!p && /^\d+\.\d+\.\d+$/.test(PKG.dependencies[p!] ?? ""))).toBe(true);
   });
 });

@@ -13,6 +13,7 @@ import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { xactLock } from "../../kernel/locks";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { isUuid } from "../../kernel/parse";
+import { membershipChanged } from "../aidlc";
 import { enqueueApprovalRecipients } from "../approvals";
 import { recordActivity } from "../audit";
 import { actorPermissions, type Ctx, requireMutationSession } from "../auth";
@@ -157,6 +158,38 @@ export async function createSpace(ctx: Ctx, b: CreateSpaceBody): Promise<SpaceDt
   });
 }
 
+/**
+ * A space for an AI-DLC project (F-A5, PRD 0.74), inside the caller's transaction: the aidlc module has already decided
+ * who may make one (`mayCreateProject`), so no space permission is read here. The creator gets `roles` (the project's
+ * Product Owner), with the same activity entries as createSpace. A taken code is 409 duplicate.
+ */
+export async function createSpaceFor(tx: InTx, ctx: Ctx, b: { code: string; name: string }, roles: string[]): Promise<SpaceDto> {
+  const id = Bun.randomUUIDv7();
+  let row: Row;
+  try {
+    [row] = await tx.insert(spaces).values({ id, code: b.code, name: b.name }).returning() as [Row];
+  } catch (e) {
+    throw isUniqueViolation(e) ? DUPLICATE() : e;
+  }
+  const s = dto(row);
+  await recordActivity(tx, ctx, { action: "space.create", target: { type: "space", id: s.id, label: s.name }, after: s });
+  await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId: id, userId: ctx.user.id, role })));
+  const user = { id: ctx.user.id, name: ctx.user.name };
+  await recordActivity(tx, ctx, { action: "space.member_set", target: { type: "space", id, label: s.name },
+    before: { user, roles: [], roleNames: [] }, after: { user, ...roleFields(roles, await roleNames(tx, roles)) } });
+  return s;
+}
+
+/** Deletes a space and, through its foreign keys, what lives in it: only for the aidlc module's Remove of a project whose setup failed. */
+export async function removeSpaceFor(tx: InTx, spaceId: string): Promise<void> {
+  await tx.delete(spaces).where(eq(spaces.id, spaceId));
+}
+
+/** Archives or restores a space for another module, which has checked the caller and records the change as its own. */
+export async function setSpaceArchivedFor(tx: InTx, spaceId: string, archived: boolean): Promise<void> {
+  await tx.update(spaces).set({ status: archived ? "archived" : "active", updatedAt: NOW }).where(eq(spaces.id, spaceId));
+}
+
 /** Space `id`, row-locked when `forUpdate`; 404 when missing. */
 async function spaceRow(tx: Tx, id: string, forUpdate = false): Promise<Row> {
   const q = tx.select().from(spaces).where(eq(spaces.id, id));
@@ -277,7 +310,7 @@ async function memberChange(tx: InTx, ctx: Ctx, spaceId: string, userId: string)
 export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: SetSpaceMemberBody): Promise<SpaceMemberDto> {
   return db.transaction(async (tx) => {
     const { space, user, roles: before } = await memberChange(tx, ctx, spaceId, userId);
-    await assertMemberDelegation(tx, ctx, spaceId, before, b.roles);
+    await assertMemberDelegation(tx, ctx, spaceId, before, b.roles, userId);
     const names = await roleNames(tx, [...before, ...b.roles]);
     const fields = roleFields(b.roles, names);
     const { roles } = fields;
@@ -285,6 +318,7 @@ export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: Se
     if (roles.join() === before.join()) return member;
     await assertMemberManagersRemain(tx, spaceId, userId, user.active, before, roles);
     const of = and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId));
+    await membershipChanged(tx, spaceId, userId, before, roles);
     await tx.delete(spaceMembers).where(of);
     await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId, userId, role })));
     const who = { id: userId, name: user.name };
@@ -298,9 +332,10 @@ export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: Se
 export async function removeMember(ctx: Ctx, spaceId: string, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const { space, user, roles } = await memberChange(tx, ctx, spaceId, userId);
-    await assertMemberDelegation(tx, ctx, spaceId, roles, []);
+    await assertMemberDelegation(tx, ctx, spaceId, roles, [], userId);
     if (!roles.length) throw notFound("member");
     await assertMemberManagersRemain(tx, spaceId, userId, user.active, roles, []);
+    await membershipChanged(tx, spaceId, userId, roles, []);
     await tx.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)));
     await enqueueApprovalRecipients(tx, { spaceId, userIds: [userId] });
     await recordActivity(tx, ctx, { action: "space.member_remove", target: { type: "space", id: spaceId, label: space.name }, before: { user: { id: userId, name: user.name }, ...roleFields(roles, await roleNames(tx, roles)) } });

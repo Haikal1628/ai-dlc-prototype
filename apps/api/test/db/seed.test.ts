@@ -41,7 +41,7 @@ beforeEach(truncateAll);
 describe("seedSystem", () => {
   it("the role seeder adds Admin, Viewer, Maker and Approver; the user seeder adds the default maker and approver only with their password keys, once", async () => {
     await seedSystem(db, {});
-    expect((await db.select({ name: roles.name }).from(roles).orderBy(roles.name)).map((r) => r.name)).toEqual(["Admin", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"]);
+    expect((await db.select({ name: roles.name }).from(roles).orderBy(roles.name)).map((r) => r.name)).toEqual(["Admin", "AI-DLC member", "AI-DLC product owner", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"]);
     expect(await userCount()).toBe(0);
     const env = { SEED_MAKER_PASSWORD: "Maker-Password-1!", SEED_APPROVER_PASSWORD: "Approver-Password-1!" };
     await seedSystem(db, env);
@@ -89,7 +89,10 @@ describe("seedSystem", () => {
     const first = await snapshot();
     expect(first.permissions.map((p: { name: string }) => p.name)).toEqual([...PERMISSIONS]);
     expect(first.roles.map((r: { name: string; locked: boolean; perms: string[] }) => [r.name, r.locked, r.perms])).toEqual([
-      ["Admin", false, PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.")).sort()],
+      ["Admin", false, PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.") && !p.startsWith("aidlc.")).sort()],
+      // Q17 (0045): a project's two roles; the Product Owner manages the project and its members, a Member reads it
+      ["AI-DLC member", false, ["aidlc.view"]],
+      ["AI-DLC product owner", false, ["aidlc.kill", "aidlc.manage", "aidlc.parts", "aidlc.view", "member.manage"]],
       ["Approver", false, ["audit.view", "project.view", "user.view"]],
       ["Maker", false, ["audit.view", "user.view"]],
       ["Space admin", false, ["member.manage"]],
@@ -100,6 +103,7 @@ describe("seedSystem", () => {
       ["Viewer", false, ["audit.view", "user.view"]],
     ]);
     expect(first.roles.filter((r) => r.key !== r.id).map((r) => [r.name, r.key])).toEqual([
+      ["AI-DLC member", "aidlc_member"], ["AI-DLC product owner", "aidlc_owner"],
       ["Space admin", "space_admin"], ["Space checker", "checker"], ["Space maker", "maker"], ["Space viewer", "viewer"],
     ]);
     expect(first.users).toHaveLength(1);
@@ -181,7 +185,7 @@ describe("seedSystem", () => {
 
   it("db:seed runs in production with only the database URL and SEED_SUPERADMIN_*, without the server's secrets", async () => {
     // --no-env-file: nothing from apps/api/.env; the env below is all the process gets (compose's migrate service).
-    const r = Bun.spawnSync(["bun", "--no-env-file", "src/db/seed/cli.ts", "system"], {
+    const r = Bun.spawnSync([process.execPath, "--no-env-file", "src/db/seed/cli.ts", "system"], {
       cwd: path.join(import.meta.dir, "../.."),
       env: { PATH: process.env.PATH!, NODE_ENV: "production", DATABASE_URL: process.env.DATABASE_URL!, LOG_LEVEL: "silent", ...OWNER },
       stderr: "pipe",

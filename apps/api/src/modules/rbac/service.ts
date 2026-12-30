@@ -7,7 +7,7 @@ import {
   CATALOG_MAX, type CreatePermissionsResult, type CreateRoleBody, PERMISSION_ROLES_SHOWN, type PermissionDto, type PermissionListQuery, type RoleDetailDto, type RoleDto,
   type RoleImpactDto, type RoleListQuery, type RoleOption, type RoleOptionQuery, type UpdateRoleBody,
 } from "@starterkit/shared/contracts/rbac";
-import { withViews } from "@starterkit/shared/permissions";
+import { SUPERADMIN_ROLE, withViews } from "@starterkit/shared/permissions";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { xactLock } from "../../kernel/locks";
@@ -16,7 +16,7 @@ import { recordActivity } from "../audit";
 import { assertRoleUnreferenced, enqueueApprovalRecipients } from "../approvals";
 import { mutationPermissions, type Ctx } from "../auth";
 import { assertManagersRemain, spaceMembers } from "../spaces";
-import { checkPermissionGrant, checkRoleChange, inCatalogOrder, permissionDelta } from "./rules";
+import { checkAdminName, checkPermissionGrant, grantOnly, isAdminName, checkRoleChange, inCatalogOrder, permissionDelta } from "./rules";
 import { permissions, rolePermissions, roles, userRoles } from "./schema";
 
 const DUPLICATE = () => new ApiError("duplicate", "Another role already has this name. Use a different one.");
@@ -134,6 +134,8 @@ export async function createRole(ctx: Ctx, b: CreateRoleBody): Promise<RoleDto> 
     if (checkPermissionGrant(await mutationPermissions(tx, ctx, "role.create"), perms)) {
       throw new ApiError("forbidden", "Your role doesn't hold every permission you picked. Leave those out, or ask an administrator who has them.");
     }
+    if (grantOnly(perms)) throw new ApiError("bad_request", "Manage AI-DLC members comes only with the Admin role, in every space that holds an AI-DLC project. Leave it out.");
+    if (checkAdminName(null, b.name)) throw new ApiError("invalid_state", "The name Admin belongs to the app's Admin role, which keeps it: it gives AI-DLC access in every project. Pick another name.");
     const id = Bun.randomUUIDv7();
     try {
       await tx.insert(roles).values({ id, key: id, name: b.name });
@@ -163,6 +165,12 @@ async function roleEdit(tx: InTx, ctx: Ctx, id: string, b: UpdateRoleBody) {
   const current = (await tx.select({ p: rolePermissions.permission }).from(rolePermissions).where(eq(rolePermissions.roleId, id))).map((x) => x.p);
   // Read after the lock: a PATCH of the actor's own role that committed first is seen here.
   const { name = r.name, add = [], remove = [] } = b;
+  if (grantOnly(add)) throw new ApiError("bad_request", "Manage AI-DLC members comes only with the Admin role, in every space that holds an AI-DLC project. Leave it out.");
+  if (checkAdminName(r.name, name)) {
+    throw new ApiError("invalid_state", isAdminName(r.name)
+      ? "The Admin role keeps its name: it gives AI-DLC access in every project. Its permissions can still change."
+      : "The name Admin belongs to the app's Admin role, which keeps it: it gives AI-DLC access in every project. Pick another name.");
+  }
   await inCatalog(tx, add);
   const { toAdd, toRemove } = permissionDelta(current, add, remove);
   if (checkPermissionGrant(grants, [...add, ...remove, ...toAdd, ...toRemove])) {
@@ -305,4 +313,16 @@ export async function grantRoles(tx: Tx, userId: string, roleIds: string[]): Pro
 /** Takes the roles `roleIds` from user `userId`. */
 export async function revokeRoles(tx: Tx, userId: string, roleIds: string[]): Promise<void> {
   if (roleIds.length) await tx.delete(userRoles).where(and(eq(userRoles.userId, userId), inArray(userRoles.roleId, roleIds)));
+}
+
+/**
+ * Whether `actorId` may act on `targetId` as far as the Superadmin goes (Alvien, 30 Dec 2026): nobody but a Superadmin
+ * touches a Superadmin's account or place in a project, whatever permissions they hold. Read in the caller's transaction.
+ */
+export async function mayActOn(tx: InTx, actorId: string, targetId: string): Promise<boolean> {
+  const ids = [...new Set([actorId, targetId].map((id) => id.toLowerCase()))];
+  if (ids.length === 1) return true;
+  const supers = (await tx.select({ id: userRoles.userId }).from(userRoles).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(eq(roles.name, SUPERADMIN_ROLE), inArray(userRoles.userId, ids)))).map((x) => x.id);
+  return !supers.includes(ids[1]!) || supers.includes(ids[0]!);
 }

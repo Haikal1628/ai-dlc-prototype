@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { BRAND } from "../../../../packages/shared/src/brand";
-import { NAV } from "../../src/lib/shared/nav";
+import { desktopOnly } from "../../src/lib/shared/desktop-only";
+import { NAV as ALL_NAV } from "../../src/lib/shared/nav";
 import { AUTH_STATE } from "./global-setup";
-import { expectNoHorizontalScroll, pending2faState, settleAnimations, smallTouchTargets, withIds } from "./helpers";
+import { expectNoHorizontalScroll, hydrated, pending2faState, settleAnimations, smallTouchTargets, withIds } from "./helpers";
 
 /**
  * Responsive (design-system §0), on the desktop, tablet and mobile projects (playwright.config.ts): no page scrolls
@@ -12,9 +13,11 @@ import { expectNoHorizontalScroll, pending2faState, settleAnimations, smallTouch
  * shift on first paint.
  */
 
-/** Every page: the nav pages with the pages of their submenu (/ds/…), the sub-pages, the sign-in pages (`{name}` = a demo id, helpers.ts demoIds). */
+/** The menu with the starter kit on, as this suite runs: without the entries only the product has. */
+const NAV = ALL_NAV.filter((n) => !n.product);
+/** Every page but the desktop-only ones (DEC-066): the nav pages with the pages of their submenu (/ds/…), the sub-pages, the sign-in pages (`{name}` = a demo id, helpers.ts demoIds). */
 const DS = NAV.find((n) => n.href === "/ds")!;
-const SIGNED_IN = [...new Set(NAV.flatMap((n) => [n.href, ...(n.children ?? []).map((c) => c.href)])), "/users/new", "/users/{admin}", "/users/{admin}/edit", "/roles/{superadminRole}", "/projects/new", "/projects/{project}", "/projects/{project}/edit", "/me/security", "/me/sessions"];
+const SIGNED_IN = [...new Set(NAV.flatMap((n) => [n.href, ...(n.children ?? []).map((c) => c.href)]).filter((p) => !desktopOnly(p))), "/users/new", "/users/{admin}", "/users/{admin}/edit", "/roles/{superadminRole}", "/projects/new", "/projects/{project}", "/projects/{project}/edit", "/me/security", "/me/sessions"];
 const SIGNED_OUT = ["/login", "/forgot-password", "/reset-password"];
 /** The blocked "Deactivate user" button of /ds/components (features/ds/pages/components-body.tsx). */
 const BLOCKED_REASON = "This is the last active Superadmin. Make another user Superadmin first.";
@@ -23,6 +26,7 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
+  if (await page.locator("#content h1").count()) await hydrated(page); // the sign-in pages have no shell
 }
 
 /** At the project's width; a phone also at 360 px, the narrowest supported. */
@@ -32,6 +36,12 @@ async function checkWidths(page: Page, isMobile: boolean) {
   await page.setViewportSize({ width: 360, height: 740 });
   await expectNoHorizontalScroll(page);
 }
+
+/** An item's link by its name; AI-DLC and the starter kit each have a Projects, told apart by address. */
+const navLink = (menu: Locator, n: { href: string; label: string }) => {
+  const link = menu.getByRole("link", { name: n.label, exact: true });
+  return n.label === "Projects" ? link.and(menu.locator(`a[href="${n.href}"]`)) : link;
+};
 
 test.describe("no horizontal page scroll", () => {
   test.describe("signed in", () => {
@@ -175,7 +185,7 @@ test.describe("tablet with touch", () => {
     await page.getByRole("button", { name: "Open navigation" }).tap();
     const drawer = page.getByRole("dialog", { name: "Navigation" });
     await expect(drawer).toBeVisible();
-    for (const n of NAV) await expect(drawer.getByRole("link", { name: n.label, exact: true })).toBeVisible();
+    for (const n of NAV) await expect(navLink(drawer, n)).toBeVisible();
     await ctx.close();
   });
 });
@@ -270,7 +280,7 @@ test.describe("phone", () => {
     for (const n of NAV) {
       await menuButton(page).click();
       await expect(drawer(page)).toBeVisible();
-      const link = drawer(page).getByRole("link", { name: n.label, exact: true });
+      const link = navLink(drawer(page), n);
       const href = await link.getAttribute("href");
       expect(href, `${n.label} has a destination`).toBeTruthy();
       const destination = new URL(href!, page.url()).href;

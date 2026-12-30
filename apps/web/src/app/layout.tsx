@@ -5,9 +5,12 @@ import { Providers } from "@/components/providers";
 import { BRAND } from "@starterkit/shared/brand";
 import { config } from "@/lib/server/config";
 import { EARLY_PRESS_SCRIPT } from "@/lib/shared/early-press";
+import { pageLang } from "@/lib/shared/nav";
 import { PREFS_COOKIE, parsePrefs } from "@/lib/shared/prefs";
 import { PALETTE_COOKIE, parsePalette } from "@/lib/shared/palette";
 import { PaletteProvider } from "@/lib/client/palette-context";
+import { KitEnglishProvider } from "@starterkit/ui/ds/kit-words";
+import { KIT_WORDS } from "@starterkit/ui/lib/kit-words";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -30,9 +33,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   // Density from the viewer's cookie, so compact survives a reload (tokens.css keys on :root[data-density]).
   const palette = parsePalette((await cookies()).get(PALETTE_COOKIE)?.value);
-  const density = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value).density;
+  const { density, lang } = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  const path = ((await headers()).get("x-pathname") ?? "/").split(/[?#]/)[0]!;
   return (
-    <html lang="en" suppressHydrationWarning className={fontVariables} data-density={density} data-palette={palette}>
+    // A client navigation keeps this element: LangSwitch, in every signed-in shell, sets the language again then.
+    <html lang={pageLang(path, config().STARTER_MODULES, lang)} suppressHydrationWarning className={fontVariables} data-density={density} data-palette={palette}>
       {/* The page streams in after the shell as a Suspense segment (loading.tsx). If the browser paints a frame before
           React's reveal script runs, React holds the page back 300 ms past that frame ($RT throttle) and the region
           paints blank. No element has this id, so first paint waits for the end of the document and the page shows on
@@ -42,7 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* A press made before the JS arrives is pressed again once React handles that button (lib/shared/early-press.ts). */}
         <script nonce={nonce} suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
       </head>
-      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><Providers nonce={nonce}>{children}</Providers></PaletteProvider></body>
+      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><KitEnglishProvider words={KIT_WORDS}><Providers nonce={nonce}>{children}</Providers></KitEnglishProvider></PaletteProvider></body>
     </html>
   );
 }

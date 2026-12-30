@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_parts" ADD COLUMN "slot_run_id" uuid;

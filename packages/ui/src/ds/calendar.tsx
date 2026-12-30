@@ -9,20 +9,32 @@ import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { TimeRangeSelect } from "./time-range-parts";
+import { useKitT } from "./kit-words";
 
-const monthName = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
-const dateName = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const months = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1).padStart(2, "0"), label: new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, i, 1))) }));
+/** Month, day and weekday names in the page's language (the kit's words' `lang`, English without). */
+function names(lang = "en") {
+  const day = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" }), month = new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" });
+  return {
+    monthName: new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" }),
+    dateName: new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }),
+    // 1 Jan 2024 was a Monday: the week starts there.
+    week: Array.from({ length: 7 }, (_, i) => day.format(new Date(Date.UTC(2024, 0, 1 + i)))),
+    months: Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1).padStart(2, "0"), label: month.format(new Date(Date.UTC(2024, i, 1))) })),
+  };
+}
+const NAMES: Record<string, ReturnType<typeof names>> = {};
+const namesIn = (lang = "en") => (NAMES[lang] ??= names(lang));
 export function CalendarDay({ selected, today, outside, inRange, className, ...props }: ComponentProps<"button"> & { selected?: boolean; today?: boolean; outside?: boolean; inRange?: boolean }) {
   return <button data-slot="calendar-day" data-selected={selected || undefined} type="button" {...props} aria-current={today ? "date" : undefined} className={cn("press-feedback inline-grid h-8 w-full cursor-pointer place-items-center rounded-sm border border-transparent text-body-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:h-11",
     selected ? "bg-action text-action-fg" : inRange ? "bg-primary-soft text-fg" : "enabled:hover:bg-tray", today && "border-primary", outside && !selected && "text-fg-3", className)} />;
 }
 /** Monday-first calendar. The caller owns dates, bounds and range composition. */
-export function Calendar({ value, onValueChange, range, min, max, initialMonth, today: suppliedToday, autoFocus, label = "Choose date", className, showFooter = true }: {
+export function Calendar({ value, onValueChange, range, min, max, initialMonth, today: suppliedToday, autoFocus, label: ownLabel, className, showFooter = true }: {
   value?: string; onValueChange: (date: string) => void; range?: DateRange; min?: string; max?: string;
   initialMonth?: string; today?: string; autoFocus?: boolean; label?: string; className?: string; showFooter?: boolean;
 }) {
+  const k = useKitT(), { monthName, dateName, week, months } = namesIn(k.lang);
+  const label = ownLabel ?? k("kit.chooseDate");
   const [mountedToday] = useState(() => appDate(Date.now()));
   const today = suppliedToday ?? mountedToday;
   const start = value && validDate(value) ? value : initialMonth && validDate(initialMonth) ? initialMonth : today;
@@ -47,12 +59,12 @@ export function Calendar({ value, onValueChange, range, min, max, initialMonth, 
   };
   return <div ref={root} className={cn("scroll-quiet grid w-76 max-w-full gap-3 overflow-x-auto rounded-lg border border-line bg-card p-4 pointer-coarse:w-88 pointer-coarse:p-2", className)} aria-label={label}>
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous month" disabled={!!min && month <= min.slice(0, 7)} onClick={() => move(moveMonth(focus, -1), false)}><Icon icon={ChevronLeftIcon} /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={k("kit.previousMonth")} disabled={!!min && month <= min.slice(0, 7)} onClick={() => move(moveMonth(focus, -1), false)}><Icon icon={ChevronLeftIcon} /></Button>
       <div className="flex min-w-0 flex-wrap justify-center gap-1">
-        <TimeRangeSelect label="Choose month" value={month.slice(5)} options={availableMonths} className="h-7 gap-1 px-1.5" onChange={next => move(moveMonth(focus, Number(next) - Number(month.slice(5))), false)} />
-        <TimeRangeSelect label="Choose year" value={String(year)} options={Array.from({ length: lastYear - firstYear + 1 }, (_, i) => ({ value: String(firstYear + i), label: String(firstYear + i) }))} className="h-7 gap-1 px-1.5 tabular" onChange={next => move(moveMonth(focus, (Number(next) - year) * 12), false)} />
+        <TimeRangeSelect label={k("kit.chooseMonth")} value={month.slice(5)} options={availableMonths} className="h-7 gap-1 px-1.5" onChange={next => move(moveMonth(focus, Number(next) - Number(month.slice(5))), false)} />
+        <TimeRangeSelect label={k("kit.chooseYear")} value={String(year)} options={Array.from({ length: lastYear - firstYear + 1 }, (_, i) => ({ value: String(firstYear + i), label: String(firstYear + i) }))} className="h-7 gap-1 px-1.5 tabular" onChange={next => move(moveMonth(focus, (Number(next) - year) * 12), false)} />
       </div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Next month" disabled={!!max && month >= max.slice(0, 7)} onClick={() => move(moveMonth(focus, 1), false)}><Icon icon={ChevronRightIcon} /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={k("kit.nextMonth")} disabled={!!max && month >= max.slice(0, 7)} onClick={() => move(moveMonth(focus, 1), false)}><Icon icon={ChevronRightIcon} /></Button>
     </div>
     <h3 id={id} aria-live="polite" className="sr-only">{monthName.format(new Date(`${month}-01T12:00:00Z`))}</h3>
     <div role="grid" aria-labelledby={id} className="grid gap-2">
@@ -69,6 +81,6 @@ export function Calendar({ value, onValueChange, range, min, max, initialMonth, 
         </div>;
       })}</div>)}
     </div>
-    {showFooter && <p className="border-t border-line pt-3 text-caption text-fg-2" role="status">{range ? `${range.from || "Start date"} – ${range.to || "End date"}` : value || "Select a date"}</p>}
+    {showFooter && <p className="border-t border-line pt-3 text-caption text-fg-2" role="status">{range ? `${range.from || k("kit.startDate")} – ${range.to || k("kit.endDate")}` : value || k("kit.selectDate")}</p>}
   </div>;
 }

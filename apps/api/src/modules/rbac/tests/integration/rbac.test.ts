@@ -67,6 +67,7 @@ const roles = async (qs = "pageSize=100") => (await rolePage(qs)).items;
 const permPage = async (qs = "") => (await (await get(`/v1/permissions?${qs}`, sa)).json()) as Page<PermissionDto>;
 const perms = async (qs = "pageSize=100") => (await permPage(qs)).items;
 const addPerms = (body: unknown, token = sa) => call("POST", "/v1/permissions", { token, body });
+const AIDLC_NAMES = ["AI-DLC member", "AI-DLC product owner"]; // Q17 (0045): a project's two roles
 const SPACE_NAMES = ["Space admin", "Space checker", "Space maker", "Space viewer"];
 const roleOptions = async (token: string) => ((await (await get("/v1/users/roles", token)).json()) as Page<{ name: string }>).items.map((r) => r.name);
 
@@ -99,8 +100,8 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
 
   it("lists roles as a page, name A–Z by default, with user counts that match the users", async () => {
     const page = await rolePage();
-    expect(page).toMatchObject({ total: 9, page: 1, pageSize: 15 });
-    expect(page.items.map((r) => r.name)).toEqual(["Admin", "Approver", "Maker", ...SPACE_NAMES, "Superadmin", "Viewer"]);
+    expect(page).toMatchObject({ total: 11, page: 1, pageSize: 15 });
+    expect(page.items.map((r) => r.name)).toEqual(["Admin", ...AIDLC_NAMES, "Approver", "Maker", ...SPACE_NAMES, "Superadmin", "Viewer"]);
     for (const r of page.items) {
       const n = await db.$count(userRoles, eq(userRoles.roleId, r.id));
       expect(r.userCount).toBe(n);
@@ -113,7 +114,7 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
     const byUsers = await roles("sort=users");
     expect(byUsers.map((r) => r.userCount)).toEqual([...byUsers.map((r) => r.userCount)].sort((a, b) => a - b));
     expect((await roles("q=ADM")).map((r) => r.name)).toEqual(["Admin", "Space admin", "Superadmin"]);
-    expect(await rolePage("page=2")).toMatchObject({ items: [], total: 9, page: 2 });
+    expect(await rolePage("page=2")).toMatchObject({ items: [], total: 11, page: 2 });
   });
 
   it("q with % and _ matches literally", async () => {
@@ -139,7 +140,7 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
 
   it("/v1/users/roles (user.view) answers the same names from the same source", async () => {
     await create({ name: "Auditor" });
-    expect(await roleOptions(await signIn("viewer"))).toEqual(["Admin", "Approver", "Auditor", "Maker", ...SPACE_NAMES, "Superadmin", "Viewer"]);
+    expect(await roleOptions(await signIn("viewer"))).toEqual(["Admin", ...AIDLC_NAMES, "Approver", "Auditor", "Maker", ...SPACE_NAMES, "Superadmin", "Viewer"]);
     expect((await get("/v1/users/roles?q=VIEW", await signIn("viewer"))).status).toBe(200);
     expect((await get("/v1/users/roles?sort=id", sa)).status).toBe(400);
     expect((await get("/v1/users/roles")).status).toBe(401);
@@ -149,7 +150,7 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
 describe("POST /v1/roles", () => {
   it("Admin gets 403 and nothing is created", async () => {
     expect((await create({ name: "Auditor" }, await signIn("admin"))).status).toBe(403);
-    expect(await roleNames()).toHaveLength(9);
+    expect(await roleNames()).toHaveLength(11);
   });
 
   it("creates an empty role, 201, one activity entry", async () => {
@@ -164,11 +165,11 @@ describe("POST /v1/roles", () => {
   });
 
   it("a taken name (case-insensitive) is 409 duplicate; a bad name or unknown permission is 400", async () => {
-    expect(await code(await create({ name: "admin" }))).toBe("duplicate");
+    expect(await code(await create({ name: "viewer" }))).toBe("duplicate");
     expect((await create({ name: "A" })).status).toBe(400);
     expect((await create({ name: "Ok", permissions: ["user.fly"] })).status).toBe(400);
     expect((await call("POST", "/v1/roles", { token: sa, body: null })).status).toBe(400);
-    expect(await roleNames()).toHaveLength(9);
+    expect(await roleNames()).toHaveLength(11);
   });
 
   it("a taken name with permissions answers 409 from the unique index and writes nothing (no role, permissions or activity)", async () => {
@@ -176,7 +177,7 @@ describe("POST /v1/roles", () => {
     const r = await create({ name: "VIEWER", permissions: ["user.view"] });
     expect(r.status).toBe(409);
     expect(await code(r)).toBe("duplicate");
-    expect(await roleNames()).toHaveLength(9);
+    expect(await roleNames()).toHaveLength(11);
     expect(await db.$count(rolePermissions)).toBe(grants);
     expect(await acts("role.create")).toEqual([]);
   });
@@ -190,6 +191,23 @@ describe("POST /v1/roles", () => {
 });
 
 describe("PATCH /v1/roles/{id}", () => {
+  it("no role carries aidlc.members: it comes only with the app's Admin (400 on create and edit)", async () => {
+    expect((await create({ name: "Helpers", permissions: ["aidlc.members"] })).status).toBe(400);
+    expect((await create({ name: "Helpers" })).status).toBe(201);
+    expect((await patch("Helpers", { add: ["aidlc.members"] })).status).toBe(400);
+    expect(await permsOf(await idOf("Helpers"))).toEqual([]);
+  });
+
+  it("the Admin role can't be renamed, and no role is created or renamed to Admin (409 invalid_state); nothing changes", async () => {
+    for (const r of [await patch("Admin", { name: "Ops" }), await patch("Admin", { name: "ADMIN" }), await create({ name: "admin" })]) {
+      expect([r.status, await code(r)]).toEqual([409, "invalid_state"]);
+    }
+    expect((await create({ name: "Auditor" })).status).toBe(201);
+    const r = await patch("Auditor", { name: "Admin" });
+    expect([r.status, await code(r)]).toEqual([409, "invalid_state"]);
+    expect(await roleNames()).toEqual(expect.arrayContaining(["Admin", "Auditor"]));
+  });
+
   it("Superadmin is 409 superadmin_locked, even for the Superadmin user", async () => {
     const r = await patch("Superadmin", { name: "Root" });
     expect(r.status).toBe(409);
@@ -209,7 +227,7 @@ describe("PATCH /v1/roles/{id}", () => {
     expect((await patch("Viewer", { name: "" })).status).toBe(400);
     expect((await call("PATCH", `/v1/roles/${Bun.randomUUIDv7()}`, { token: sa, body: { name: "X1" } })).status).toBe(404);
     expect((await call("PATCH", "/v1/roles/1", { token: sa, body: { name: "X1" } })).status).toBe(404);
-    expect(await code(await patch("Viewer", { name: "ADMIN" }))).toBe("duplicate");
+    expect(await code(await patch("Viewer", { name: "SUPERADMIN" }))).toBe("duplicate");
   });
 
   it("no escalation: adding or removing a permission the actor lacks is 403; held ones go through", async () => {
@@ -243,7 +261,7 @@ describe("PATCH /v1/roles/{id}", () => {
     expect(dto).toMatchObject({ name: "Reader", userCount: count });
     expect((await db.select({ one: sql`1` }).from(userRoles).innerJoin(roleTable, eq(roleTable.id, userRoles.roleId)).where(eq(roleTable.name, "Viewer")))).toHaveLength(0);
     // a renamed role still grants its permissions on the next request
-    expect(await roleOptions(viewer)).toEqual(["Admin", "Approver", "Maker", "Reader", ...SPACE_NAMES, "Superadmin"]);
+    expect(await roleOptions(viewer)).toEqual(["Admin", ...AIDLC_NAMES, "Approver", "Maker", "Reader", ...SPACE_NAMES, "Superadmin"]);
   });
 
   it("removing a permission takes effect on the holder's next request", async () => {
@@ -317,7 +335,7 @@ describe("PATCH applies add/remove to the current set", () => {
     expect(await code(await create({ name: "Superadmin" }))).toBe("duplicate");
     expect(await code(await create({ name: "superadmin" }))).toBe("duplicate");
     expect(await code(await patch("Viewer", { name: "SUPERADMIN" }))).toBe("duplicate");
-    expect(await roleNames()).toHaveLength(9);
+    expect(await roleNames()).toHaveLength(11);
   });
 });
 

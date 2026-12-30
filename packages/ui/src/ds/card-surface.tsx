@@ -1,15 +1,19 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 
-/** Shared tray/card geometry, also usable by error boundaries without interactive panel dependencies. No `children` = the header alone, no card. */
-export function CardSurface({ children, header, footer, className, bodyClassName, flush, cards }: {
+/**
+ * Shared card geometry (decision 33), also usable by error boundaries without interactive panel dependencies: one white
+ * card on the canvas, radius 20, no border, the thin card shadow (none in dark). No `children` = the header alone.
+ * `cards` = no card of its own: the header and the caller's cards sit on the canvas.
+ */
+export function CardSurface({ children, header, footer, className, bodyClassName, flush, cards, roomy }: {
   children?: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; bodyClassName?: string; flush?: boolean; cards?: boolean;
+  /** 20 x 24 px padding instead of 16 (the AI-DLC screens, PRD 1.16). */
+  roomy?: boolean;
 }) {
-  return <section className={cn("flex min-w-0 flex-col rounded-xl border border-line bg-tray p-tray", className)}>
-    {header}
-    {/* cards on the tray: 16 from its edge (tray 4 + 12), the caller's gap-list between them (audit 2 B7) */}
-    {children === undefined ? null : cards ? <div className={cn("min-w-0 flex-1 px-3 pb-3", !header && "pt-3", bodyClassName)}>{children}</div> :
-      <div className={cn("min-w-0 flex-1 rounded-lg border border-line bg-card", flush ? "overflow-clip" : "p-card", bodyClassName)}>{children}</div>}
-    {footer}
-  </section>;
+  const body = children === undefined ? null
+    : cards ? <div className={cn("min-w-0 flex-1", header && "pt-2", bodyClassName)}>{children}</div>
+    : flush ? <div className={cn("min-w-0 flex-1 overflow-clip", header ? "rounded-b-xl" : "rounded-xl", bodyClassName)}>{children}</div>
+    : <div className={cn("min-w-0 flex-1", header ? "px-card pb-card" : "p-card", roomy && (header ? "pb-5" : "py-5"), bodyClassName)}>{children}</div>;
+  return <section data-card={roomy ? "roomy" : undefined} className={cn("flex min-w-0 flex-col", !cards && "rounded-xl bg-card shadow-card", className)}>{header}{body}{footer}</section>;
 }

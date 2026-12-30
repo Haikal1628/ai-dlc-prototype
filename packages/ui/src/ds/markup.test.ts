@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { UsersIcon } from "../ui/icons";
 import { Panel } from "./panel";
+import { toStatusTone } from "../lib/status";
 import { Avatar } from "./avatar";
 import { TickMeter } from "./meter";
-import { StatTile } from "./stat-tile";
+import { StatTile, StatTiles } from "./stat-tile";
 import { PasswordChecks } from "./password-checks";
 import { Segmented } from "./segmented";
 import { Pagination } from "./pagination";
@@ -21,52 +22,80 @@ import { TooltipProvider } from "../ui/tooltip";
 /** Server markup of the v3 signature components (spec §5.4, §5.5): structure and copy, not pixels. */
 const html = (el: ReturnType<typeof h>) => renderToStaticMarkup(el);
 
-describe("Panel (tray + card)", () => {
-  it("tray holds the header (title-3 600, fg-2 icon, count, caption) and one card with the content", () => {
+describe("Panel for the AI-DLC screens (PRD 1.16)", () => {
+  const tabs = h(Segmented, { look: "tabs", label: "View", value: "a", onChange: () => {}, options: [{ value: "a", label: "Waiting", count: 2 }, { value: "b", label: "Decided" }] });
+  it("tabs are the head: the title stays for screen readers only", () => {
+    const out = html(h(Panel, { title: "Decisions", tabs, size: "roomy", children: "x" }));
+    expect(out).toMatch(/<h2 class="sr-only">Decisions<\/h2>/);
+    expect(out).toContain('role="radiogroup"');
+    expect(out).toContain('data-card="roomy"');
+    expect(out).toContain("pb-5");
+  });
+  it("beside tabs a toolbar keeps its own height and, short of room, goes under them as one row", () => {
+    const toolbar = (tabbed: boolean) => /<div class="(order-2[^"]*)"><p>find<\/p>/.exec(html(h(Panel, { title: "Decisions", ...(tabbed ? { tabs } : {}), toolbar: h("p", null, "find"), children: "x" })))![1]!.split(" ");
+    expect(toolbar(true)).toEqual(expect.arrayContaining(["basis-120", "py-1.5"]));
+    expect(toolbar(false)).toContain("basis-96");
+    expect(toolbar(false)).not.toContain("py-1.5");
+  });
+  it("the legend is written out at the foot, without the info button", () => {
+    const out = html(h(Panel, { title: "Runs", legendAt: "foot", legend: [{ health: toStatusTone("healthy"), label: "In the app" }], children: "x" }));
+    expect(out).toMatch(/data-slot="legend-foot"[\s\S]*In the app/);
+    expect(out).not.toContain("aria-haspopup");
+  });
+});
+
+describe("Panel (decision 33: one white card on the canvas)", () => {
+  it("one card holds the header (title-3 600, fg-2 icon, count, caption) and the content: radius 20, no border, the thin card shadow, no tray", () => {
     const out = html(h(Panel, { title: "Sessions", count: 312, description: "Newest first", icon: UsersIcon, children: h("p", null, "body") }));
-    expect(out).toMatch(/^<section class="[^"]*rounded-xl[^"]*bg-tray[^"]*p-tray/);
+    const card = /^<section class="([^"]*)"/.exec(out)![1]!.split(" ");
+    expect(card).toEqual(expect.arrayContaining(["rounded-xl", "bg-card", "shadow-card"]));
+    expect(card).not.toContain("border");
+    expect(out).not.toContain("bg-tray");
+    expect(out).not.toContain("border-line bg-card");
     expect(out).toContain('<h2 class="text-title-3 text-fg">Sessions</h2>');
     expect(out).toMatch(/<svg[^>]*class="[^"]*size-4 shrink-0 text-fg-2/);
-    expect(out).toMatch(/data-slot="count-badge"[^>]*>312</);
+    // the count is grey text beside the title (mockup "All decisions 48"), never a pill
+    expect(out).toMatch(/<span data-slot="panel-count" class="text-body-sm text-fg-3 tabular">312<\/span>/);
     expect(out).toContain("Newest first");
-    expect(out).toMatch(/<div class="[^"]*rounded-lg border border-line bg-card p-card[^"]*"><p>body<\/p><\/div>/);
+    expect(out).toMatch(/<div class="[^"]*px-card pb-card[^"]*"><p>body<\/p><\/div>/);
   });
-  it("flush: the card has no padding (a table is the card); footnote sits under the card", () => {
+  it("without a header the body has the card's padding on every side", () => {
+    expect(html(h(Panel, { children: h("p", null, "body") }))).toMatch(/<div class="[^"]*p-card[^"]*"><p>body<\/p><\/div>/);
+  });
+  it("flush: the body has no padding (a table is the card's lower part, its corners clipped); footnote under it", () => {
     const out = html(h(Panel, { title: "Table", flush: true, footnote: "Data from 14:02 WIB · Metrics", children: h("table") }));
-    expect(out).toMatch(/bg-card overflow-clip"><table><\/table><\/div><div class="[^"]*text-caption text-fg-3">Data from 14:02 WIB · Metrics<\/div>/);
+    expect(out).toMatch(/overflow-clip rounded-b-xl"><table><\/table><\/div><div class="[^"]*text-caption text-fg-3">Data from 14:02 WIB · Metrics<\/div>/);
   });
   it("description: after a middot on the title row; on a phone its own line, no middot", () => {
     const out = html(h(Panel, { title: "Users", description: "Select rows", children: "x" }));
     expect(out).toMatch(/<p class="min-w-0 grow basis-48 text-body-sm text-fg-3 max-md:order-last max-md:basis-full"><span aria-hidden="true" class="mr-2 text-fg-4 max-md:hidden">·<\/span>Select rows<\/p>/);
   });
-  it("collapsible: below desktop a Show/Hide button folds the card (CSS, one DOM); from xl the card always shows", () => {
+  it("collapsible: below desktop a Show/Hide button folds the body (CSS, one DOM); from xl it always shows", () => {
     const closed = html(h(Panel, { title: "Data", collapsible: { open: false, onOpenChange: () => {}, what: "fields" }, children: "x" }));
     expect(closed).toMatch(/<button[^>]*class="[^"]*xl:hidden"[^>]*aria-expanded="false">Show fields/);
-    expect(closed).toMatch(/bg-card p-card max-xl:hidden">x</);
+    expect(closed).toMatch(/pb-card max-xl:hidden">x</);
     const open = html(h(Panel, { title: "Data", collapsible: { open: true, onOpenChange: () => {}, what: "fields" }, children: "x" }));
     expect(open).toMatch(/aria-expanded="true".*Hide fields/);
     expect(open).not.toContain("max-xl:hidden");
   });
-  it("without children the tray is its header line alone (an empty detail section, ui-standard §1b): no card", () => {
+  it("without children the card is its header line alone (an empty detail section, ui-standard §1b): no body", () => {
     const out = html(h(Panel, { title: "Trusted devices", description: "No trusted devices. A browser appears here when …", actions: h("button", null, "Add") }));
     expect(out).toContain('<h2 class="text-title-3 text-fg">Trusted devices</h2>');
     expect(out).toContain("No trusted devices.");
-    expect(out).not.toContain("bg-card");
+    expect(out).not.toContain("pb-card");
     expect(out).toContain("<button>Add</button>");
-    expect(html(h(Panel, { title: "Sessions", children: null }))).toContain("bg-card");
+    expect(html(h(Panel, { title: "Sessions", children: null }))).toContain("pb-card");
   });
-  it("tone quiet (history): no tray fill, the title in fg-2, the card unchanged", () => {
+  it("tone quiet (history): the card stays, the title in fg-2", () => {
     const out = html(h(Panel, { title: "Run history", tone: "quiet", children: "x" }));
-    const tray = /^<section class="([^"]*)"/.exec(out)![1]!.split(" ");
-    expect(tray).toEqual(expect.arrayContaining(["bg-transparent", "border-line"]));
-    expect(tray).not.toContain("bg-tray");
+    expect(/^<section class="([^"]*)"/.exec(out)![1]!.split(" ")).toEqual(expect.arrayContaining(["bg-card", "shadow-card"]));
     expect(out).toContain('<h2 class="text-title-3 text-fg-2">Run history</h2>');
-    expect(out).toContain("bg-card");
   });
-  it("flat: card only, no tray; cards: no inner card wrapper", () => {
-    expect(html(h(Panel, { variant: "flat", children: "x" }))).not.toContain("bg-tray");
-    const cards = html(h(Panel, { title: "KPIs", cards: true, children: h("i") }));
+  it("flat is the same one card; cards: no card of its own, the header and the caller's cards sit on the canvas", () => {
+    expect(html(h(Panel, { variant: "flat", children: "x" }))).toBe(html(h(Panel, { children: "x" })));
+    const cards = /^<section class="([^"]*)"/.exec(html(h(Panel, { title: "KPIs", cards: true, children: h("i") })))![1]!.split(" ");
     expect(cards).not.toContain("bg-card");
+    expect(cards).not.toContain("shadow-card");
   });
 });
 
@@ -85,17 +114,37 @@ describe("affectUI look (design-system.md §3.7)", () => {
   });
 });
 
-describe("StatTile (KPI)", () => {
-  it("number-first delta → pill (arrow + number) right of the label, comparison as caption", () => {
+describe("StatTile (KPI, decision 33)", () => {
+  it("a lead names the period before the change on the same line (Audit, Q11): \"Last 30 days · +9 on the 30 before\"", () => {
+    const out = html(h(StatTile, { label: "Decisions taken", value: "48", lead: "Last 30 days", delta: { text: "+9 on the 30 before", direction: "up", good: null } }));
+    expect(out).toContain('<span class="text-caption text-fg-3">Last 30 days · +9 on the 30 before</span>');
+    const pill = html(h(StatTile, { label: "AI requests", value: "1,284", lead: "Last 24 hours", delta: { text: "+18% vs previous 24 hours", direction: "up", good: "up" } }));
+    expect(pill).toMatch(/<span class="text-caption text-fg-3">Last 24 hours · <span class="[^"]*font-medium text-healthy-ink">.*?\+18%<\/span> vs previous 24 hours<\/span>/);
+    expect(html(h(StatTile, { label: "Decisions taken", value: "48", lead: "Last 30 days" }))).toContain('<span class="text-caption text-fg-3">Last 30 days</span>');
+  });
+  it("a question label (wrapLabel) wraps in full; any other stops at two lines with its text in the title", () => {
+    expect(html(h(StatTile, { label: "How many requests made it into the app?", value: "2 of 5", wrapLabel: true }))).not.toContain("line-clamp-2");
+    expect(html(h(StatTile, { label: "Decisions taken", value: "48" }))).toContain('class="min-w-0 break-words line-clamp-2" title="Decisions taken"');
+  });
+  it("one white card (radius 20, no border, card shadow): icon beside the label, the number under it; the tiles sit on the canvas, no tray", () => {
+    const tiles = html(h(StatTiles, { children: h(StatTile, { label: "Decisions taken", value: "48", icon: UsersIcon }) }));
+    const tray = /^<div data-slot="kpi-tray" class="([^"]*)"/.exec(tiles)![1]!.split(" ");
+    expect(tray).not.toContain("bg-tray");
+    expect(tray).not.toContain("border");
+    const tile = /<div data-slot="stat-tile" class="([^"]*)"/.exec(tiles)![1]!.split(" ");
+    expect(tile).toEqual(expect.arrayContaining(["rounded-xl", "bg-card", "shadow-card"]));
+    expect(tile).not.toContain("border");
+    expect(tiles).toMatch(/<svg[^>]*class="[^"]*size-4[^"]*"[\s\S]*Decisions taken[\s\S]*>48</);
+  });
+  it("number-first delta → coloured text (arrow + number) at the start of the caption, never a pill", () => {
     const out = html(h(StatTile, { label: "AI requests · 24 hours", value: "1,284", delta: { text: "+18% vs previous 24 hours", direction: "up", good: "up" } }));
-    expect(out).toMatch(/<span class="-my-0.5 ml-auto [^"]*bg-healthy-soft text-healthy-ink"><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>\+18%<\/span>/);
-    expect(out).toContain('<span class="text-caption text-fg-3">vs previous 24 hours</span>');
+    expect(out).toMatch(/<span class="text-caption text-fg-3"><span class="[^"]*font-medium text-healthy-ink"><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>\+18%<\/span> vs previous 24 hours<\/span>/);
+    expect(out).not.toContain("rounded-full px-1.5");
     expect(out).toContain(">1,284<");
   });
-  it("bad direction tints Down; text that is not number-first stays a caption without a pill", () => {
-    expect(html(h(StatTile, { label: "Cost", value: "4.2", delta: { text: "+8.2% vs previous 7 days", direction: "up", good: "down" } }))).toContain("bg-down-soft text-down-ink");
+  it("bad direction is Down's ink; text that is not number-first is a plain caption", () => {
+    expect(html(h(StatTile, { label: "Cost", value: "4.2", delta: { text: "+8.2% vs previous 7 days", direction: "up", good: "down" } }))).toContain("text-down-ink");
     const flat = html(h(StatTile, { label: "Developers connected", value: "4", delta: { text: "19 of 24 services running", direction: "flat", good: null } }));
-    expect(flat).not.toContain("rounded-full px-1.5");
     expect(flat).toContain('<span class="text-caption text-fg-3">19 of 24 services running</span>');
   });
   it("unit in fg-3; tween keeps the final value for screen readers", () => {
@@ -103,15 +152,12 @@ describe("StatTile (KPI)", () => {
     expect(out).toMatch(/<span class="ml-0\.5 text-body font-normal tracking-normal text-fg-3">M<\/span>/);
     expect(out).toContain('<span class="sr-only">4.6</span>');
   });
-  it("caption without a delta: caption line, no pill", () => {
-    const out = html(h(StatTile, { label: "Tokens", value: "1,204", caption: "1,204 tokens today" }));
-    expect(out).toContain('<span class="text-caption text-fg-3">1,204 tokens today</span>');
-    expect(out).not.toContain("rounded-full px-1.5");
+  it("caption without a delta: the caption line alone", () => {
+    expect(html(h(StatTile, { label: "Tokens", value: "1,204", caption: "1,204 tokens today" }))).toContain('<span class="text-caption text-fg-3">1,204 tokens today</span>');
   });
-  it("caption overrides the comparison under the value; the pill stays", () => {
+  it("a caption overrides the comparison words; the coloured change stays in front of it (neutral = fg-2)", () => {
     const out = html(h(StatTile, { label: "AI requests", value: "12", caption: "Last 7 days · vs previous 7 days", delta: { text: "+15% vs previous 7 days", direction: "up", good: null } }));
-    expect(out).toContain(">Last 7 days · vs previous 7 days</span>");
-    expect(out).toMatch(/bg-tray text-fg-2"><svg[^>]*>.*?<\/svg>\+15%<\/span>/);
+    expect(out).toMatch(/font-medium text-fg-2"><svg[^>]*>.*?<\/svg>\+15%<\/span> Last 7 days · vs previous 7 days<\/span>/);
   });
 });
 
@@ -194,7 +240,7 @@ describe("Table geometry (audit 2 A2, A4)", () => {
   });
   it("from 768 px the first and last cell of every row sit 16 px from the card edge", async () => {
     const { TABLE_INSET } = await import("../ui/table");
-    expect(TABLE_INSET.split(" ")).toEqual(["md:[&>*>tr>*:first-child:not([colspan])]:pl-4", "md:[&>*>tr>*:last-child:not([colspan])]:pr-4"]);
+    expect(TABLE_INSET.split(" ")).toEqual(["md:[&>*>tr>*:first-child:not([colspan])]:pl-card", "md:[&>*>tr>*:last-child:not([colspan])]:pr-card"]);
   });
   it("an expanded row's panel: one cell across the columns, 12 under the row, 16 at the sides and bottom; its row drops its line", async () => {
     const { TableExpandRow, TableRow } = await import("../ui/table");
@@ -245,6 +291,16 @@ describe("EditorRow on a phone (one column)", () => {
     const out = html(h(EditorRow, { lead: "Level 2", trailing: h("button", null, "Remove"), children: "x" }));
     const wrap = /<div class="([^"]*)"><button>Remove<\/button>/.exec(out)![1]!.split(" ");
     expect(wrap).toEqual(expect.arrayContaining(["max-md:contents", "md:flex", "md:justify-end"]));
+  });
+});
+
+describe("CategoryChip as text (decision 33)", () => {
+  it("a slot-colour dot and fg text, no tinted fill or pill", () => {
+    const c = classOf(html(h(CategoryChip, { label: "Larger change", slot: "violet" })), "category-chip");
+    expect(c.filter((x) => /^bg-/.test(x))).toEqual([]);
+    expect(c.filter((x) => /^(rounded-|px-)/.test(x))).toEqual([]);
+    expect(c).toContain("text-fg");
+    expect(html(h(CategoryChip, { label: "Larger change", slot: "violet" }))).toContain("bg-cat-violet");
   });
 });
 
@@ -322,5 +378,20 @@ describe("Checkbox (audit 2 A7)", () => {
     // (1 offset + 2 width) stay 6 px clear of the label (review 24 Nov)
     expect(c).toContain("-mr-0.5");
     expect(c).not.toContain("-mx-1.5");
+  });
+});
+
+describe("AvatarStack (review 17 Dec: overlapping initials read as one word)", () => {
+  it("each avatar in the stack sits on an opaque surface disc, so the tinted (translucent) one under it never shows through", async () => {
+    const { AvatarStack } = await import("./avatar");
+    const out = html(h(AvatarStack, { names: ["Ana Kusuma", "Dimas Prakoso", "Eko Wibowo"], size: 28 }));
+    const discs = [...out.matchAll(/<span data-slot="avatar-disc" class="([^"]*)"/g)].map((m) => m[1]!.split(" "));
+    expect(discs).toHaveLength(3);
+    for (const c of discs) expect(c).toEqual(expect.arrayContaining(["bg-card", "rounded-full", "ring-2", "ring-card"]));
+    // 28 px and up overlap 4 px, clear of the initials; at 24 px any overlap cut the second letter, so they sit side by side
+    expect(discs.slice(1).every((c) => c.includes("-ml-1"))).toBe(true);
+    expect(out).not.toContain("-ml-1.5");
+    const small = html(h(AvatarStack, { names: ["Ana Kusuma", "Dimas Prakoso"], size: 24 }));
+    expect(small).not.toMatch(/-ml-/);
   });
 });

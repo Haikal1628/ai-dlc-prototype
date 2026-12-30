@@ -24,9 +24,11 @@ function resolve(byPath: Map<string, F>, from: string, spec: string): F | null {
   } else return null;
   return byPath.get(`${base}.tsx`) ?? byPath.get(`${base}.ts`) ?? byPath.get(base) ?? null;
 }
-/** The route of a page.tsx under (main): "/users/[id]/edit". */
-const routeOf = (r: string) => r.slice(MAIN.length - 1, -"/page.tsx".length) || "/";
-const pages = (fs: F[]) => fs.filter(({ r }) => r.startsWith(MAIN) && r.endsWith("/page.tsx"));
+/** The signed-in route groups: the product's pages and the starter modules' (the same frame, app/_frame). */
+const SIGNED_IN = /^apps\/web\/src\/app\/\((?:main|starter)\)/;
+/** The route of a page.tsx under (main) or (starter): "/users/[id]/edit". */
+const routeOf = (r: string) => r.replace(SIGNED_IN, "").slice(0, -"/page.tsx".length) || "/";
+const pages = (fs: F[]) => fs.filter(({ r }) => SIGNED_IN.test(r) && r.endsWith("/page.tsx"));
 
 /** The feature files a page reaches: the screens page.tsx imports and, transitively, the files of their feature folder. */
 function screenFiles(fs: F[], page: F): F[] {

@@ -67,6 +67,10 @@ export const partitionsOf = (parent: string): Promise<{ name: string; rls: boole
   select c.relname as name, c.relrowsecurity as rls, c.relforcerowsecurity as force, (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
   from pg_inherits i join pg_class c on c.oid = i.inhrelid where i.inhparent = ${parent}::regclass order by c.relname`;
 
+/** Tables `names` with their row level security flags, by name; a catalog read src/ tests can't spell. */
+export const tablesRls = (names: string[]): Promise<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[]> => client`
+  select c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c where c.relname in ${client(names)} and c.relkind = 'r' order by c.relname`;
+
 /** Functions `names` with whether they are security definer and their SET options, by name; a catalog read src/ tests can't spell. */
 export const functionsOf = (names: string[]): Promise<{ proname: string; prosecdef: boolean; proconfig: string[] | null }[]> => client`
   select p.proname, p.prosecdef, p.proconfig from pg_proc p where p.proname in ${client(names)} order by p.proname`;

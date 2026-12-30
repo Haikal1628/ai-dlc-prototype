@@ -1,14 +1,19 @@
+"use client";
+
 import { Icon } from "../ui/icon";
 import { FailedIcon } from "../ui/icons";
+import { useKitT } from "./kit-words";
 
 /**
  * Error summary (GOV.UK pattern) at the top of a form after a failed submit: "There is a problem" with every error as a
  * link that moves focus to its field (`#${idPrefix}-${field}`). role="alert", so it is announced when it appears; the
  * fields keep their own messages (Field `error`). Renders nothing without errors.
  */
-export function ErrorSummary({ errors, idPrefix, labels, title = "There is a problem" }: {
+export function ErrorSummary({ errors, idPrefix, labels, title: ownTitle }: {
   errors: Partial<Record<string, string>>; idPrefix: string; labels?: Record<string, string>; title?: string;
 }) {
+  const kit = useKitT();
+  const title = ownTitle ?? kit("kit.problem");
   const list = Object.entries(errors).filter((e): e is [string, string] => !!e[1]);
   if (!list.length) return null;
   return (

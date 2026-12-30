@@ -48,7 +48,7 @@ test("Users is one direct destination in expanded/collapsed navigation, palette 
   await page.getByRole("heading", { level: 1 }).click();
   await page.keyboard.press("g"); await page.keyboard.press("u");
   await expect(page).toHaveURL(isRemembered);
-  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   const roles = nav.getByRole("link", { name: "Roles", exact: true });
   // Hover once the rail has finished narrowing: a hover on a link still sliding under the pointer opens no tooltip.
   await expect(page.getByRole("complementary", { name: "Main navigation" })).toHaveJSProperty("offsetWidth", 64);
@@ -71,7 +71,7 @@ test("Users is one direct destination in expanded/collapsed navigation, palette 
   await page.screenshot({ path: path.join(SCRATCH, "batch-a-nav-collapsed.png"), animations: "disabled" });
   expect(await axeSerious(page)).toEqual([]);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show sidebar", exact: true })).toBeVisible();
 });
 
 for (const width of [834, 390]) test(`${width}: touch navigation has one Users destination and closes after remembered navigation`, async ({ browser, baseURL }) => {
@@ -103,21 +103,21 @@ for (const width of [834, 390]) test(`${width}: touch navigation has one Users d
   } finally { await context.close(); }
 });
 
-const GROUPS = ["Main", "Space", "Access", "Configuration", "Audit", "Personal"];
+const GROUPS = ["AI-DLC", "Main", "Space", "Access", "Configuration", "Audit", "Personal"];
 /** Group headings and their items, as the sidebar or the drawer lists them (children left out: only the top-level items). */
 const groupsOf = (menu: import("@playwright/test").Locator) => menu.locator(':scope [role="group"]').evaluateAll((gs) => gs.map((g) => [
   document.getElementById(g.getAttribute("aria-labelledby")!)!.textContent,
   [...g.querySelectorAll(":scope > div > a, :scope > div > button")].filter((e) => (e as HTMLElement).offsetParent).map((e) => e.getAttribute("aria-label") ?? e.textContent),
 ]));
 
-test("1440 sidebar and 390 drawer: Main, Space, Access, Configuration, Audit, Personal; Integrations under Configuration", async ({ page, browser, baseURL }) => {
+test("1440 sidebar and 390 drawer: AI-DLC, Main, Space, Access, Configuration, Audit, Personal; Integrations under Configuration", async ({ page, browser, baseURL }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Menu", exact: true });
   await expect(nav.getByRole("link", { name: "Integrations", exact: true })).toBeVisible();
-  const expected = [["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members", "Reports", "API mappings"]], ["Access", ["Users", "Roles", "Permissions"]],
+  const expected = [["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members", "Reports", "API mappings"]], ["Access", ["Insights", "Audit", "Settings", "Users", "Roles", "Permissions"]],
     ["Configuration", ["Workflows", "Integrations"]], ["Audit", ["Activity log", "Sign-in log"]], ["Personal", ["Design system", "Profile"]]];
   expect(await groupsOf(nav)).toEqual(expected);
-  for (const g of GROUPS) await expect(nav.getByText(g, { exact: true })).toBeVisible();
+  for (const g of GROUPS) await expect(nav.locator('[id^="nav-section-"]').getByText(g, { exact: true })).toBeVisible(); // the heading: Audit is an item too
   await expect(nav.getByText("Open API", { exact: true })).toHaveCount(0);
   // Closed, Approvals lists only Waiting for me (D5); All requests, at /approvals itself, waits until Approvals is open
   // (nav.ts listedChildren).
@@ -148,26 +148,23 @@ test("1440 sidebar and 390 drawer: Main, Space, Access, Configuration, Audit, Pe
 });
 
 /**
- * At 1440 × 900 the closed catalog menu fits the expanded sidebar without a space switcher.
- * Fixtures can create spaces earlier in the suite, so add the switcher's slot and margin back to the measured room.
- * Expanded submenus remain scrollable.
+ * With the starter kit on, the menu holds AI-DLC's pages and the kit's: more than 900 px. The list scrolls inside the
+ * sidebar, never the page, down to its last item, and the account menu under it stays on screen.
  */
-test("1440 x 900, Superadmin in no space, catalog on: with no submenu open every nav item and heading fits without scrolling", async ({ page }) => {
+test("1440 x 900, Superadmin, catalog on: the menu scrolls inside the sidebar to its last item; the account menu stays", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Menu", exact: true });
+  const account = page.getByRole("button", { name: /, account menu$/ });
   for (const path of ["/", "/users", "/projects"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
-    const m = await nav.evaluate((n) => {
-      const box = [...n.querySelectorAll<HTMLElement>("*")].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowY))!;
-      const slot = document.querySelector('aside [data-slot="space-switcher"]')?.closest<HTMLElement>("aside > div");
-      const room = box.clientHeight + (slot ? slot.offsetHeight + parseFloat(getComputedStyle(slot).marginTop) : 0);
-      const top = box.getBoundingClientRect().top;
-      const shown = [...n.querySelectorAll<HTMLElement>('a, [id^="nav-section-"]')].filter((e) => e.getClientRects().length);
-      return { room, content: box.scrollHeight, past: shown.filter((e) => e.getBoundingClientRect().bottom - top > room + 0.5).map((e) => e.textContent) };
-    });
-    expect(m.content, `${path}: list height within the sidebar's room without a space switcher (${m.room} px)`).toBeLessThanOrEqual(m.room + 1);
-    expect(m.past, path).toEqual([]);
+    await expect(account).toBeInViewport({ ratio: 1 });
+    const last = nav.getByRole("link", { name: "Profile", exact: true });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(account).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY), path).toBe(0);
+    const covered = await last.evaluate((el) => { const r = el.getBoundingClientRect(); return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+    expect(covered, `${path}: the last item is not under the account menu`).toBe(false);
   }
 });
 
@@ -178,7 +175,7 @@ test.describe("signed in as a Viewer", () => {
     await page.waitForURL((u) => u.pathname === "/");
     const nav = page.getByRole("navigation", { name: "Menu", exact: true });
     await expect(nav.getByRole("link", { name: "Users", exact: true })).toBeVisible();
-    expect((await groupsOf(nav)).map(([g]) => g)).toEqual(["Main", "Access", "Audit", "Personal"]);
+    expect((await groupsOf(nav)).map(([g]) => g)).toEqual(["AI-DLC", "Main", "Access", "Audit", "Personal"]);
     await expect(nav.getByText("Configuration", { exact: true })).toHaveCount(0);
   });
 });
@@ -333,7 +330,7 @@ for (const colorScheme of ["light", "dark"] as const) test(`1024 rail, ${colorSc
     const page = await context.newPage();
     await page.goto("/users");
     await page.waitForLoadState("networkidle");
-    const users = await tabTo(page, "API mappings", "Users");
+    const users = await tabTo(page, "Settings", "Users");
     await expect(users).toHaveAttribute("aria-current", "page");
     await users.click(); // the page it is on: no route change, focus stays
     await expect(users).toBeFocused();
@@ -385,7 +382,7 @@ test("1024 rail: a pointer press closes the label of a keyboard-focused link to 
     const page = await touch.newPage();
     await page.goto("/users");
     await page.waitForLoadState("networkidle");
-    const users = await tabTo(page, "API mappings", "Users");
+    const users = await tabTo(page, "Settings", "Users");
     await users.tap();
     await page.waitForTimeout(400);
     await expect(page.getByRole("tooltip")).toHaveCount(0);

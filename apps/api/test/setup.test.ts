@@ -3,11 +3,11 @@ import { describe, expect, it } from "bun:test";
 import { apiEnvText, webEnvText } from "../../../scripts/setup";
 
 describe("bun run setup", () => {
-  it("new development env files turn the mock Google/Apple and directory sign-in on", () => {
+  it("new development env files turn the mock directory sign-in on, and no Google/Apple sign-in (PRD 0.67)", () => {
     const api = apiEnvText("postgresql://u:p@localhost:5432/app", "tok", {});
-    expect(api).toMatch(/^OAUTH_MOCK=true$/m);
     expect(api).toMatch(/^LDAP_MOCK=true$/m);
-    expect(webEnvText("tok", {})).toMatch(/^OAUTH_MOCK=true$/m);
+    expect(api).not.toMatch(/OAUTH_MOCK/);
+    expect(webEnvText("tok", {})).not.toMatch(/OAUTH_MOCK/);
   });
 
   it("never with NODE_ENV=production (the API and the web refuse the mocks there)", () => {

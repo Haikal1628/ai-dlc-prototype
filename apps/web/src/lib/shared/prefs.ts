@@ -12,16 +12,24 @@ import { canonicalFilterQuery } from "@starterkit/shared/filter-selection";
 export type Prefs = {
   sidebar: "expanded" | "collapsed"; density: "comfortable" | "compact"; views: Partial<Record<ViewPage, string>>;
   columns: Partial<Record<string, ColumnChoice>>; keys: "on" | "off"; space: string | null;
+  /** The AI-DLC top bar's project (PRD 12.4 Bar atas); null: All projects. */
+  project: string | null;
+  /** The AI-DLC pages' language (DEC-066): English (the source) or Indonesian. */
+  lang: "en" | "id";
+  /** See the work: the change's share of the panel it has with the Terminal, in percent (PRD 12.11). */
+  workSplit: number;
 };
-const isUuid = (v: string | null | undefined) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+export const WORK_SPLIT = { min: 20, max: 80, start: 45 } as const;
+const splitOf = (v: string | null) => { const n = /^\d{2}$/.test(v ?? "") ? Number(v) : WORK_SPLIT.start; return Math.min(WORK_SPLIT.max, Math.max(WORK_SPLIT.min, n)); };
+export const isUuid = (v: string | null | undefined) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const PREFS_COOKIE = "sk_prefs";
-export const DEFAULT_PREFS: Prefs = { sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null };
+export const DEFAULT_PREFS: Prefs = { sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en", workSplit: WORK_SPLIT.start };
 
 /**
  * The list pages whose view is remembered (each a `useTableQuery` screen). A `[segment]` matches any one path segment,
  * so a space's members page keeps one view for every space (`viewPageOf`).
  */
-export const VIEW_PAGES = ["/users", "/roles", "/permissions", "/audit/activity", "/audit/auth", "/projects", "/spaces/[spaceId]/members", "/spaces/[spaceId]/mappings", "/spaces/[spaceId]/mappings/bindings", "/spaces/[spaceId]/mappings/[id]", "/spaces/[spaceId]/reports", "/spaces/[spaceId]/reports/templates", "/spaces/[spaceId]/reports/destinations", "/spaces/[spaceId]/reports/files/[id]", "/integrations", "/integrations/calls", "/approvals", "/workflows"] as const;
+export const VIEW_PAGES = ["/users", "/roles", "/permissions", "/audit/activity", "/audit/auth", "/projects", "/spaces/[spaceId]/members", "/spaces/[spaceId]/mappings", "/spaces/[spaceId]/mappings/bindings", "/spaces/[spaceId]/mappings/[id]", "/spaces/[spaceId]/reports", "/spaces/[spaceId]/reports/templates", "/spaces/[spaceId]/reports/destinations", "/spaces/[spaceId]/reports/files/[id]", "/integrations", "/integrations/calls", "/approvals", "/workflows", "/aidlc/projects/[id]", "/aidlc/requests", "/aidlc/decisions", "/aidlc/admin/metrics", "/aidlc/admin/costs", "/aidlc/admin/audit", "/aidlc/admin/kill-history"] as const;
 export type ViewPage = (typeof VIEW_PAGES)[number];
 const VIEW_MAX = REMEMBERED_VIEW_QUERY_MAX; // characters per view: the whole cookie stays far under the 4 KB limit
 /** One table's column choice (the shape of ui/ds `ColumnChoice`). */
@@ -46,7 +54,7 @@ const VIEW_PATTERNS = VIEW_PAGES.map((p) => [p, new RegExp(`^${p.replace(/\[\w+\
 /** The VIEW_PAGES entry a path is (`/spaces/<id>/members` → `/spaces/[spaceId]/members`), or null. */
 export const viewPageOf = (path: string): ViewPage | null => VIEW_PATTERNS.find(([, re]) => re.test(path))?.[0] ?? null;
 
-const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); return q; };
+const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); if (path === "/aidlc/admin/audit") q.delete("decision"); return q; };
 
 /** A table's URL query as it is remembered: without the page and the search keys; "" = the defaults. */
 export function savedView(sp: URLSearchParams, search: readonly string[] = [], path?: string): string {
@@ -73,12 +81,17 @@ export function parsePrefs(raw: string | undefined): Prefs {
     columns,
     keys: q.get("keys") === "off" ? "off" : "on",
     space: isUuid(q.get("space")) ? q.get("space") : null,
+    project: isUuid(q.get("project")) ? q.get("project") : null,
+    lang: q.get("lang") === "id" ? "id" : "en",
+    workSplit: splitOf(q.get("split")),
   };
 }
 
 export function prefsCookie(p: Prefs, secure: boolean): string {
-  const q = new URLSearchParams({ sidebar: p.sidebar, density: p.density, keys: p.keys });
+  const q = new URLSearchParams({ sidebar: p.sidebar, density: p.density, keys: p.keys, lang: p.lang });
   if (p.space) q.set("space", p.space); // parsePrefs drops anything but a UUID
+  if (p.project) q.set("project", p.project);
+  if (p.workSplit !== WORK_SPLIT.start) q.set("split", String(p.workSplit));
   for (const [page, raw] of Object.entries(p.views)) { const v = page === "/audit/activity" ? viewParams(page, raw ?? "").toString() : raw ?? ""; if (v && isViewPage(page) && v.length <= VIEW_MAX) q.set(`view:${page}`, v); }
   for (const [k, c] of Object.entries(p.columns)) { const v = c && isColumnsKey(k) ? choiceOf(choiceValue(c)) : null; if (v) q.set(`columns:${k}`, choiceValue(v)); }
   return `${PREFS_COOKIE}=${encodeURIComponent(q.toString())}; Path=/; Max-Age=31536000; SameSite=Strict${secure ? "; Secure" : ""}`;

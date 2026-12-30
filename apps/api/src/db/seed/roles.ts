@@ -1,3 +1,4 @@
+import { AIDLC_ROLE_NAMES, AIDLC_ROLE_PERMS, type AidlcSpaceRole } from "@starterkit/shared/aidlc/space-roles";
 import { eq } from "drizzle-orm";
 import { PERMISSIONS, type PermissionName, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import type { SpaceRole } from "@starterkit/shared/spaces";
@@ -8,7 +9,7 @@ export type SeedRole = { name: string; locked: boolean; perms: readonly Permissi
 
 /**
  * The built-in global roles: Superadmin holds every permission and opens every space (isSuperadmin). Admin holds every
- * permission but role.*, permission.*, report.*, mapping.* and integration.debug (a connector call in full, DEC-053); Viewer reads users and the activity log. Maker and
+ * permission but role.*, permission.*, report.*, mapping.*, aidlc.* and integration.debug (a connector call in full, DEC-053); Viewer reads users and the activity log. Maker and
  * Approver are the default people of the maker-checker flow: what they may do in a space comes from their space roles
  * (the local seed gives maker `maker`, approver `checker`); globally they read users and the activity log, and Approver
  * reads projects too (the reference approval trigger, projects.archive, counts only holders of project.view). None is
@@ -16,7 +17,7 @@ export type SeedRole = { name: string; locked: boolean; perms: readonly Permissi
  */
 export const ROLES: SeedRole[] = [
   { name: SUPERADMIN_ROLE, locked: true, perms: PERMISSIONS },
-  { name: "Admin", locked: false, perms: PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.")) },
+  { name: "Admin", locked: false, perms: PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.") && !p.startsWith("aidlc.")) },
   { name: "Viewer", locked: false, perms: ["user.view", "audit.view"] },
   { name: "Maker", locked: false, perms: ["user.view", "audit.view"] },
   { name: "Approver", locked: false, perms: ["user.view", "audit.view", "project.view"] },
@@ -38,9 +39,12 @@ const SPACE_PRESETS = [
   { key: "viewer", name: "Space viewer", perms: [] },
 ] as const satisfies readonly { key: SpaceRole; name: string; perms: readonly PermissionName[] }[];
 
+/** DEC-066: the AI-DLC space roles, with their space permissions set on insertion. */
+const AIDLC_PRESETS = (Object.keys(AIDLC_ROLE_PERMS) as AidlcSpaceRole[]).map((key) => ({ key, name: AIDLC_ROLE_NAMES[key], perms: AIDLC_ROLE_PERMS[key] }));
+
 /** The migration normally supplies these rows. Recreate missing keys in a freshly emptied database. */
 async function seedSpaceRoles(tx: InTx): Promise<void> {
-  for (const { key, name, perms } of SPACE_PRESETS) {
+  for (const { key, name, perms } of [...SPACE_PRESETS, ...AIDLC_PRESETS]) {
     let label: string = name;
     let suffix = 2;
     while (!(await tx.select({ id: roles.id }).from(roles).where(eq(roles.key, key))).length) {

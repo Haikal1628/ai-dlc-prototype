@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SuggestPartsBody",
+  "type": "object",
+  "properties": {
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000
+    },
+    "again": {
+      "default": false,
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "description"
+  ],
+  "additionalProperties": false
+}

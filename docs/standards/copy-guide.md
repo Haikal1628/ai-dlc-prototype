@@ -131,7 +131,32 @@ deleted."
 | active / inactive | enabled / disabled, on / off | A user's state; an inactive user can't sign in |
 | Healthy / Degraded / Down / Stopped / Unknown / In progress | OK, Warning, Error, Offline, N/A, Pending | The six status tones (`packages/ui/src/lib/status.ts`); a chip picks its tone by meaning (design-system §5.8) |
 | Dashboard, Projects, Approvals (Waiting for me, All requests), Members, Users, Roles, Permissions, Workflows (Workflows, Approval rules), Integrations (Connectors, Call log), Activity log, Sign-in log, Design system, Profile | Home, Admin, History, Account, Open API (as the menu name) | The navigation labels, under the group headings Main, Space, Access, Configuration, Audit and Personal: a new module adds its own (a plural noun, sentence case) to this row. Page copy may still say what an Open API connector is. Sessions live at /me/sessions and on a user's detail page, not in the nav |
+| Home, Decisions, Requests, Projects, Help | | AI-DLC's navigation labels (PRD 12.4: Beranda, Keputusan, Request, Project, Bantuan), under the group heading AI-DLC. The one exception to the row above: AI-DLC's PRD names its Home, and while the starter modules are off (web config `STARTER_MODULES`) Users, Roles and Activity log share the heading Admin |
+| Insights, Audit, People and access, Settings | | AI-DLC's Admin group (PRD "Area admin", Q9 on), under the heading Admin while the starter modules are off; for the app's Admins (Admin or Superadmin) and only once a real page is behind each. Until Audit and People and access have their own pages they name the activity log and the users list, in the sidebar, the page search and the breadcrumb; Roles leaves the sidebar (a tab of People and access) and the page search still finds it |
 | Overview, Foundations, Components, Forms, Feedback, Data display, Illustrations, Motion | | The submenu labels under Design system, one per page; each is also its page's title, except Overview, whose page title is "Design system" |
+
+### Indonesian glossary (/aidlc)
+
+The AI-DLC area (`/aidlc` and every page below it) has Indonesian copy as well as English (DEC-066). English stays the
+source language and follows this guide; Indonesian is a translation that uses one form per term. The source is
+`apps/web/src/features/aidlc/i18n/glossary.ts`: change the term there and here together, since
+`glossary.test.ts` fails when this table and that file differ, and when the Indonesian catalog uses an avoided form.
+The first five rows are the help panel's glossary (PRD 12). "Kept in English" marks a term Indonesian keeps as it is.
+
+| English | Indonesian | Avoid in Indonesian | Kept in English |
+|---|---|---|---|
+| G1 | G1 | Gerbang 1 | |
+| G2 | G2 | Gerbang 2 | |
+| Verified PR | Verified PR | PR terverifikasi, PR yang terverifikasi | |
+| QA's result | hasil QA | putusan, vonis | |
+| paused | diparkir | ditangguhkan, dijeda | |
+| Triage | Triage | triase | yes |
+| Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
+| Request | Request | permintaan, permintaannya, run | yes |
+| Project | Project | proyek, proyeknya | yes |
+| Agent | Agent | agen, agennya | yes |
+| Product Owner | Product Owner | | yes |
+| Admin | Admin | | yes |
 
 ## 6. Words to avoid
 

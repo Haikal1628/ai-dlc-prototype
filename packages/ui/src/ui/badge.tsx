@@ -6,11 +6,11 @@ export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 export type BadgeVariant = "soft" | "outline" | "solid";
 export type BadgeSize = "sm" | "md" | "lg";
 const TONE: Record<BadgeTone, Record<BadgeVariant, string>> = {
-  neutral: { soft: "bg-tray text-fg-2", outline: "bg-card text-fg-2 ring-1 ring-inset ring-line", solid: "bg-action text-action-fg" },
-  accent: { soft: "bg-progress-soft text-progress-ink", outline: "bg-card text-progress-ink ring-1 ring-inset ring-progress-mark/40", solid: "bg-progress-ink text-card" },
-  success: { soft: "bg-healthy-soft text-healthy-ink", outline: "bg-card text-healthy-ink ring-1 ring-inset ring-healthy-mark/40", solid: "bg-healthy-ink text-card" },
-  warning: { soft: "bg-degraded-soft text-degraded-ink", outline: "bg-card text-degraded-ink ring-1 ring-inset ring-degraded-mark/40", solid: "bg-degraded-ink text-card" },
-  danger: { soft: "bg-down-soft text-down-ink", outline: "bg-card text-down-ink ring-1 ring-inset ring-down-mark/40", solid: "bg-down-ink text-card" },
+  neutral: { soft: "bg-tray text-fg-2", outline: "bg-card text-fg-2 inset-ring-1 inset-ring-line", solid: "bg-action text-action-fg" },
+  accent: { soft: "bg-progress-soft text-progress-ink", outline: "bg-card text-progress-ink inset-ring-1 inset-ring-progress-mark/40", solid: "bg-progress-ink text-card" },
+  success: { soft: "bg-healthy-soft text-healthy-ink", outline: "bg-card text-healthy-ink inset-ring-1 inset-ring-healthy-mark/40", solid: "bg-healthy-ink text-card" },
+  warning: { soft: "bg-degraded-soft text-degraded-ink", outline: "bg-card text-degraded-ink inset-ring-1 inset-ring-degraded-mark/40", solid: "bg-degraded-ink text-card" },
+  danger: { soft: "bg-down-soft text-down-ink", outline: "bg-card text-down-ink inset-ring-1 inset-ring-down-mark/40", solid: "bg-down-ink text-card" },
 };
 const SIZE = { sm: "h-4.5 gap-1 px-1.5", md: "h-5 gap-1 px-2", lg: "h-6 gap-1.5 px-2.5" };
 export const badgeStyles = ({ tone = "neutral", variant = "soft", size = "md" }: { tone?: BadgeTone; variant?: BadgeVariant; size?: BadgeSize } = {}) =>

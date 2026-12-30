@@ -24,6 +24,10 @@ tokens (`--gap-zone`, `--gap-card`, `--gap-list`, `--gap-expand*`, `--gap-dialog
 and `SqlEditor` (design-system.md §5.8, §5.12, §5.18, §5.19). The Figma variables and these masters are owed with the
 next design pass, as a new versioned page per area.
 
+**Code ahead of Figma (19 Dec 2026):** `SlideToConfirm` and its shadow tokens (`--shadow-slide-*`,
+`--drop-shadow-slide-icon`; design-system.md §5.20) exist in code only, built from the approved HTML mockup
+`.superpowers/scratch/review/kill-switch/kill-slide.html`. Its Figma master is owed with the next design pass.
+
 ## Naming and page order
 
 Use `<existing number> · <existing area name> · v<major>.<minor>.<patch>`. Keep the area's name and section

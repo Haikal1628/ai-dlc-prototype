@@ -1,27 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, isActive, isShowcasePath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, inProductLanguage, sidebarSections, wordedCrumbs, wordedScope, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
+import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
+
+/** Every permission, and the app's Admin role (`appAdmin`, AuthProvider adds it for Admin and Superadmin). */
+const EVERYTHING = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
 
 const labels = (perms: Parameters<typeof navFor>[0], showcase = true) => navFor(perms, false, showcase).flatMap((s) => s.items.map((i) => i.label));
 
 describe("navFor", () => {
-  it("user.view sees Dashboard, Approvals, Members, Users, Design system, Profile only", () => {
-    expect(labels(new Set(["user.view"]))).toEqual(["Dashboard", "Approvals", "Members", "Users", "Design system", "Profile"]);
+  it("user.view sees AI-DLC's three, Dashboard, Approvals, Members, Users, Design system, Profile only", () => {
+    expect(labels(new Set(["user.view"]))).toEqual(["Home", "Decisions", "Requests", "Projects", "Help", "Dashboard", "Approvals", "Members", "Users", "Design system", "Profile"]);
   });
 
   it("no permissions: items without a permission only; empty groups disappear", () => {
     const sections = navFor(new Set(), false, true);
-    expect(sections.map((s) => s.id)).toEqual(["main", "space", "personal"]);
-    expect(labels(new Set())).toEqual(["Dashboard", "Approvals", "Members", "Design system", "Profile"]);
+    expect(sections.map((s) => s.id)).toEqual(["aidlc", "main", "space", "personal"]);
+    expect(labels(new Set())).toEqual(["Home", "Decisions", "Requests", "Projects", "Help", "Dashboard", "Approvals", "Members", "Design system", "Profile"]);
   });
 
   it("all permissions: every item, the brief's eight keeping their order (a new module's item goes anywhere between)", () => {
     const BRIEF = ["Dashboard", "Users", "Roles", "Permissions", "Activity log", "Sign-in log", "Design system", "Profile"];
     const all = NAV.map((n) => n.label);
     expect(all.filter((l) => BRIEF.includes(l))).toEqual(BRIEF);
-    expect([all[0], ...all.slice(-2)]).toEqual(["Dashboard", "Design system", "Profile"]);
-    expect(navFor(new Set(PERMISSIONS), false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(all);
+    expect([...all.slice(0, 6), ...all.slice(-2)]).toEqual(["Home", "Decisions", "Requests", "Projects", "Help", "Dashboard", "Design system", "Profile"]);
+    // With the starter modules shown, every item but this product's own (`product`, the Roles tab of People and access).
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(NAV.filter((n) => !n.product).map((n) => n.label));
     expect(labels(new Set(PERMISSIONS))).not.toContain("Reports");
   });
 
@@ -31,7 +36,7 @@ describe("navFor", () => {
       expect(off).not.toContain("Design system");
       expect(off).toEqual(labels(perms).filter((l) => l !== "Design system"));
     }
-    expect(navFor(new Set(), false, false).map((s) => s.id)).toEqual(["main", "space", "personal"]);
+    expect(navFor(new Set(), false, false).map((s) => s.id)).toEqual(["aidlc", "main", "space", "personal"]);
     expect(navFor(new Set(PERMISSIONS), false, false).flatMap((s) => s.items).flatMap((n) => [n.href, ...(n.children ?? []).map((c) => c.href)])
       .filter((h) => isShowcasePath(h))).toEqual([]);
   });
@@ -48,10 +53,87 @@ describe("navFor", () => {
   });
 });
 
+describe("the starter modules (STARTER_MODULES): this product hides them", () => {
+  const off = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).map((s) => [s.label, s.items.map((i) => i.label)]);
+  it("off, every permission: AI-DLC's five menus; People and access, Roles, Audit and the Sign-in log (page search only) under Admin (Q9 names); Profile", () => {
+    expect(off(new Set(PERMISSIONS))).toEqual([["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["People and access", "Roles", "Audit", "Sign-in log"]], ["Personal", ["Profile"]]]);
+  });
+  it("off, no permissions: the sidebar is never empty (AI-DLC and Profile); no Admin heading without its permissions", () => {
+    expect(off(new Set())).toEqual([["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Personal", ["Profile"]]]);
+    expect(off(new Set(["audit.view"]))).toContainEqual(["Admin", ["Audit", "Sign-in log"]]);
+  });
+  it("off, the sidebar follows PRD 12.4 (mockup bar-atas): the AI-DLC items without a heading, Admin, no Profile (it is in the name card's menu)", () => {
+    const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
+    // The Admin group (Q9, PRD "Area admin"): Insights for the app's Admins, then Audit and People and access by their
+    // permissions, each menu once a real page is behind it (Settings with Q12); Roles is a tab of People and access (Q13).
+    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access", "Settings"]]]);
+    expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Audit", "People and access"]]]);
+    expect(side(new Set(["role.view"]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
+    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "Settings"]]]);
+    // Audit (Q11) is Run decisions for an app Admin; someone who reads only the activity log keeps it as their Audit, never both.
+    const audit = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(audit(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(audit(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // The page search lists one Audit too: for an app Admin the activity log keeps its own name.
+    const named = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(named(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(named(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // Its App activity tab keeps Audit current in the sidebar, while the activity log keeps its own crumb and permission.
+    const auditItem = NAV.find((n) => n.href === "/aidlc/admin/audit")!;
+    expect(sidebarCurrent("/audit/activity", auditItem)).toBe(true);
+    expect(sidebarCurrent("/audit/auth", auditItem)).toBe(false);
+    // Its Sign-ins segment (/audit/auth, Q38) keeps the Admin group's Audit current too, never a menu of its own.
+    const adminAudit = (perms: Parameters<typeof navFor>[0], href: string) => navFor(perms, false, true, true, true, false).flatMap((s) => s.items).find((i) => i.href === href)!;
+    expect(sidebarCurrent("/audit/auth", adminAudit(EVERYTHING, "/aidlc/admin/audit"))).toBe(true);
+    expect(sidebarCurrent("/audit/auth", adminAudit(new Set(["audit.view"]), "/audit/activity"))).toBe(true);
+    expect(side(new Set(["audit.view"])).flatMap(([, items]) => items)).not.toContain("Sign-in log");
+    // With the starter modules shown, the Sign-in log is its own menu again, and the Activity log is not lit there.
+    const starterOn = navFor(EVERYTHING, false, true, true, true, true).flatMap((s) => s.items);
+    expect(starterOn.map((i) => i.label)).toContain("Sign-in log");
+    expect(sidebarCurrent("/audit/auth", starterOn.find((i) => i.href === "/audit/activity")!)).toBe(false);
+    expect(pagePerm("/audit/activity")).toBe("audit.view");
+    expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
+    // On, the starter kit's own sidebar stays as it is.
+    const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
+    expect(sidebarSections(all, true)).toEqual(all);
+  });
+  it("on: every starter module is back, in its own groups", () => {
+    const on = navFor(EVERYTHING, false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));
+    expect(on).toEqual(NAV.filter((n) => !n.product).map((n) => n.label));
+  });
+  it("off: no page search action, breadcrumb or shortcut into a hidden module", () => {
+    expect(actionsFor(new Set(PERMISSIONS), false, true, false).map((a) => a.href)).toEqual(["/users/new"]);
+    expect(crumbs("/approvals", new Set(PERMISSIONS), true, false)).toEqual([]);
+    // The page search and the breadcrumb call the pages by the sidebar's names.
+    expect(crumbs("/users", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["People and access"]);
+    expect(crumbs("/audit/activity", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["Audit"]);
+    expect(crumbs("/users", new Set(PERMISSIONS), true, true).map((c) => c.label)).toEqual(["Users"]);
+    // App activity (Q38): both logs are the Audit page, for an app Admin too, as their heading says; shown, each its own.
+    for (const p of ["/audit/activity", "/audit/auth"]) expect(crumbs(p, EVERYTHING, true, false).map((c) => c.label)).toEqual(["Audit"]);
+    expect(crumbs("/audit/auth", EVERYTHING, true, true).map((c) => c.label)).toEqual(["Sign-in log"]);
+    expect(navFor(new Set(PERMISSIONS), false, true, true, true, false).flatMap((s) => s.items).filter((n) => n.starter)).toEqual([]);
+  });
+  it("the hidden modules are design's list, the catalog included; Users, Roles, Activity log, Profile and AI-DLC are not among them", () => {
+    expect(NAV.filter((n) => n.starter).map((n) => n.label)).toEqual(["Dashboard", "Projects", "Approvals", "Members", "Reports", "API mappings", "Permissions", "Workflows", "Integrations", "Design system"]);
+    for (const p of ["/approvals", "/spaces/x/members", "/projects/new", "/ds/forms"]) expect(isStarterPath(p), p).toBe(true);
+    for (const p of ["/", "/users", "/roles", "/audit/activity", "/audit/auth", "/me", "/aidlc", "/aidlc/projects", "/aidlc/requests/x"]) expect(isStarterPath(p), p).toBe(p === "/");
+  });
+  it("AI-DLC Home is active on Home only; a run is Requests' (PRD 12.4, menu-lima); Decisions on its own page", () => {
+    const home = NAV.find((n) => n.href === "/aidlc")!, projects = NAV.find((n) => n.href === "/aidlc/projects")!;
+    const requests = NAV.find((n) => n.href === "/aidlc/requests")!, decisions = NAV.find((n) => n.href === "/aidlc/decisions")!;
+    expect(onItem("/aidlc", home)).toBe(true);
+    for (const p of ["/aidlc/projects", "/aidlc/help", "/aidlc/requests/x", "/aidlc/decisions"]) expect(onItem(p, home), p).toBe(false);
+    for (const p of ["/aidlc/requests", "/aidlc/requests/x"]) expect(onItem(p, requests), p).toBe(true);
+    expect(onItem("/aidlc/decisions", decisions)).toBe(true);
+    expect(onItem("/aidlc/projects/x", projects)).toBe(true);
+    expect(crumbs("/aidlc/projects", new Set(), true, false).map((c) => c.label)).toEqual(["Projects"]);
+  });
+});
+
 describe("space group", () => {
   const S = "/spaces/5b0c1f2e-0000-4000-8000-000000000000";
   it("in no space the Space group is gone, other permitted items stay; a space.manage holder keeps it (Create space on /spaces)", () => {
-    expect(navFor(new Set(), true, true).map((s) => s.id)).toEqual(["main", "personal"]);
+    expect(navFor(new Set(), true, true).map((s) => s.id)).toEqual(["aidlc", "main", "personal"]);
     expect(navFor(new Set(["space.manage"]), true, true).map((s) => s.id)).toContain("space");
     expect(navFor(new Set(), false, true).map((s) => s.id)).toContain("space");
   });
@@ -103,6 +185,50 @@ describe("isActive / crumbs", () => {
 });
 
 describe("pagePerm", () => {
+  it("the AI-DLC admin pages need the app's Admin role (Q9): /aidlc/admin/metrics", () => {
+    expect(pagePerm("/aidlc/admin/metrics")).toBe(APP_ADMIN_PAGE);
+    expect(crumbs("/aidlc/admin/metrics", new Set(PERMISSIONS), true, false)).toEqual([]);
+  });
+  it("People and access / Roles (F-B3, /aidlc/admin/roles): this product only, the app's Admins only; the page search lists it, the sidebar never; People and access stays current", () => {
+    const search = (perms: Set<NavPerm>, starter: boolean) => navFor(perms, false, true, true, true, starter).flatMap((s) => s.items);
+    const users = (starter: boolean) => search(EVERYTHING, starter).find((n) => n.href === "/users")!;
+    // Starter modules hidden (this product): listed for an app Admin, never in the sidebar, Users is current on it.
+    expect(search(EVERYTHING, false).map((i) => i.href)).toContain("/aidlc/admin/roles");
+    expect(search(new Set(PERMISSIONS), false).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarSections(navFor(EVERYTHING, false, true, true, true, false), false).flatMap((s) => s.items).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarCurrent("/aidlc/admin/roles", users(false))).toBe(true);
+    // Starter modules shown: no such entry anywhere, and Users is no longer lit on it.
+    expect(search(EVERYTHING, true).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarCurrent("/aidlc/admin/roles", users(true))).toBe(false);
+    // The page and its permission stay in both modes (the page guard reads pagePerm).
+    expect(pagePerm("/aidlc/admin/roles")).toBe(APP_ADMIN_PAGE);
+    expect(isSubPage("/aidlc/admin/roles")).toBe(false);
+  });
+  it("the Roles tab's breadcrumb is People and access (a link to /users), then Roles; none for a viewer who may not open it", () => {
+    expect(crumbs("/aidlc/admin/roles", EVERYTHING, true, false)).toEqual([{ label: "People and access", href: "/users", icon: "users" }, { label: "Roles" }]);
+    expect(crumbs("/aidlc/admin/roles", new Set([APP_ADMIN_PAGE]), true, false)).toEqual([{ label: "People and access", href: undefined, icon: "users" }, { label: "Roles" }]);
+    expect(crumbs("/aidlc/admin/roles", new Set(PERMISSIONS), true, false)).toEqual([]);
+    expect(crumbs("/users", EVERYTHING, true, false).map((c) => c.label)).toEqual(["People and access"]);
+  });
+  it("no viewer's page search lists two entries with the same name; with the starter modules shown, one Roles", () => {
+    const viewers: Set<NavPerm>[] = [EVERYTHING, new Set(PERMISSIONS), new Set([APP_ADMIN_PAGE]), new Set(["user.view", "role.view"]), new Set(["audit.view"])];
+    const names = (perms: Set<NavPerm>, starter: boolean) => navFor(perms, false, true, true, true, starter).flatMap((s) => s.items)
+      .flatMap((n) => [n.label, ...(n.children ?? []).filter((c) => c.href !== n.href).map((c) => `${n.label} / ${c.label}`)]);
+    for (const perms of viewers) {
+      const off = names(perms, false);
+      expect(off.filter((l, i) => off.indexOf(l) !== i), [...perms].join()).toEqual([]);
+      expect(names(perms, true).filter((l) => /roles/i.test(l)).length, [...perms].join()).toBeLessThanOrEqual(1);
+    }
+  });
+  it("Spending (Q10, /aidlc/admin/costs) is a tab of Insights: its permission, its crumb, its active item", () => {
+    const insights = NAV.find((n) => n.href === "/aidlc/admin/metrics")!;
+    expect(pagePerm("/aidlc/admin/costs")).toBe(APP_ADMIN_PAGE);
+    const admin = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
+    expect(crumbs("/aidlc/admin/costs?range=7d", admin, true, false).map((c) => c.label)).toEqual(["Insights"]);
+    expect(crumbs("/aidlc/admin/costs", new Set(PERMISSIONS), true, false)).toEqual([]);
+    expect(isSubPage("/aidlc/admin/costs")).toBe(false);
+    expect(NAV.filter((n) => onItem("/aidlc/admin/costs", n))).toEqual([insights]);
+  });
   it("is the nav page's permission, with the finer rules for creating and editing users", () => {
     expect(pagePerm("/")).toBeNull();
     expect(pagePerm("/me/security")).toBeNull();
@@ -182,16 +308,16 @@ describe("nav children", () => {
 
 describe("groups (W2-2)", () => {
   const sections = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true).map((s) => [s.label, s.items.map((i) => i.label)]);
-  it("every permission: Main, Space, Access (who can do what), Configuration (what the app is set up to do), Audit, Personal", () => {
+  it("every permission: AI-DLC, Main, Space, Access (who can do what), Configuration (what the app is set up to do), Audit, Personal", () => {
     expect(sections(new Set(PERMISSIONS))).toEqual([
-      ["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members"]], ["Access", ["Users", "Roles", "Permissions"]],
+      ["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members"]], ["Access", ["Users", "Roles", "Permissions"]],
       ["Configuration", ["Workflows", "Integrations"]], ["Audit", ["Activity log", "Sign-in log"]], ["Personal", ["Design system", "Profile"]],
     ]);
   });
   it("a role without a group's permissions sees no heading for it; one of the group's permissions brings the heading with that item only", () => {
     const ids = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true).map((s) => s.id);
-    expect(ids(new Set(["user.view", "audit.view"]))).toEqual(["main", "space", "access", "audit", "personal"]); // the demo Viewer
-    expect(ids(new Set(["workflow.view"]))).toEqual(["main", "space", "configuration", "personal"]);
+    expect(ids(new Set(["user.view", "audit.view"]))).toEqual(["aidlc", "main", "space", "access", "audit", "personal"]); // the demo Viewer
+    expect(ids(new Set(["workflow.view"]))).toEqual(["aidlc", "main", "space", "configuration", "personal"]);
     expect(sections(new Set(["integration.view"]))).toContainEqual(["Configuration", ["Integrations"]]);
     expect(sections(new Set(["role.view", "workflow.view"]))).toContainEqual(["Access", ["Roles"]]);
   });
@@ -199,7 +325,7 @@ describe("groups (W2-2)", () => {
     // @ts-expect-error "settings" is not a NavGroup: an item in an unknown group fails typecheck instead of vanishing from the sidebar.
     const unknown: NavItem = { href: "/settings", label: "Settings", icon: "ds", shortcut: "", group: "settings", perm: null };
     expect(unknown.group).toBe("settings");
-    expect(navFor(new Set(PERMISSIONS), false, true, true, true).flatMap((s) => s.items)).toEqual([...NAV]);
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap((s) => s.items)).toEqual(NAV.filter((n) => !n.product));
   });
 });
 
@@ -272,5 +398,49 @@ describe("listedChildren: the children under an item in the sidebar and the draw
     ] };
     expect(listedChildren(item, false).map((c) => c.label)).toEqual(["Open things", "My things"]);
     expect(listedChildren({ ...item, children: [{ href: "/things/sub", label: "Sub" }, { href: "/things?x=1", label: "X" }] }, false)).toEqual([]);
+  });
+});
+
+describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () => {
+  const ALL = new Set(PERMISSIONS);
+  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan", Audit: "Audit", "People and access": "Orang dan akses" };
+  const work = (path: string, words: Record<string, string> | null) =>
+    wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path, false).find((s) => s.id === "aidlc")!;
+  it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
+    const s = work("/aidlc/projects/x", ID);
+    expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
+    expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions", false).map((c) => c.label)).toEqual(["Keputusan"]);
+  });
+  it("People and access (/users itself, F-B3) reads in it too, and its Roles tab's crumbs", () => {
+    expect(work("/users", ID).label).toBe("Kerja");
+    const words = { ...ID, Roles: "Peran" };
+    const admin = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
+    expect(wordedCrumbs(crumbs("/aidlc/admin/roles", admin, false, false), words, "/aidlc/admin/roles", false).map((c) => c.label)).toEqual(["Orang dan akses", "Peran"]);
+  });
+  it("the Admin group reads in it too", () => {
+    const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc", false).find((s) => s.id === "access")!;
+    expect(admin.items.map((n) => n.label)).toEqual(["Audit", "Orang dan akses"]);
+  });
+  it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
+    expect(work("/settings", ID).label).toBe("Work");
+    expect(work("/users/x", ID).label).toBe("Kerja");
+    expect(work("/aidlc", null).items[0]!.label).toBe("Home");
+    expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc", false)).toEqual([{ label: "Home", href: "/somewhere-else" }]);
+    expect(wordedSections([], ID, "/aidlc", false)).toEqual([]);
+  });
+  it("which pages are in the viewer's language: /aidlc always; /users and /audit and below in this product only (decision 6)", () => {
+    expect(["/aidlc", "/aidlc/x", "/users", "/users/x/edit", "/audit/activity", "/audit/auth"].map((p) => inProductLanguage(p, false))).toEqual([true, true, true, true, true, true]);
+    expect(["/aidlc", "/users", "/users/x", "/audit/activity"].map((p) => inProductLanguage(p, true))).toEqual([true, false, false, false]);
+    expect(["/me/security", "/login", "/settings", "/usersx", "/auditing"].map((p) => inProductLanguage(p, false))).toEqual([false, false, false, false, false]);
+  });
+  it("a page header's scope reads in the AI-DLC language on those pages only; elsewhere it stays English", () => {
+    const words = { ...ID, "Organization-wide": "Seluruh organisasi" };
+    expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users/x", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users/x", true)).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", words, "/settings", false)).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy", false)).toBe("Organization-wide");
+    expect(wordedScope(null, words, "/aidlc", false)).toBeNull();
   });
 });

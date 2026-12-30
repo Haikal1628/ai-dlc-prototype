@@ -62,10 +62,14 @@ function DialogContent({
   children,
   showCloseButton = true,
   phone = "sheet",
+  closeLabel = "Close",
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   phone?: "sheet" | "top"
+  /** The close button's name; a screen in another language passes its own word. */
+  closeLabel?: string
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -80,6 +84,12 @@ function DialogContent({
             ? "max-md:top-0 max-md:rounded-t-none max-md:border-t-0 max-md:pt-safe max-md:data-[state=open]:slide-in-from-top max-md:data-[state=closed]:slide-out-to-top"
             : "max-md:top-auto max-md:bottom-0 max-md:max-h-[90dvh] scroll-quiet max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-b-none max-md:border-b-0 max-md:pb-safe max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:slide-out-to-bottom"
         )}
+        // Esc in a field whose list is open closes that list (the field does it: data-closes-list); the dialog, and what was
+        // typed in it, stay. Not every combobox: the command palette's list is the dialog itself, so there Esc closes it.
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof Element && e.target.matches('[data-closes-list][aria-expanded="true"]')) e.preventDefault()
+          onEscapeKeyDown?.(e)
+        }}
         {...props}
       >
         {children}
@@ -89,7 +99,7 @@ function DialogContent({
             className="absolute top-6 right-6 inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-tray hover:text-fg [&_svg]:size-4"
           >
             <Icon icon={CloseIcon} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

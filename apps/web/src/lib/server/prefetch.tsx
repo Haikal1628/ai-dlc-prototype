@@ -8,6 +8,8 @@ import { Hydrate } from "@/lib/client/hydrate";
 import { ApprovalListQuery } from "@starterkit/shared/contracts/approvals";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
 import { MappingListQuery, MappingExecutionListQuery } from "@starterkit/shared/contracts/mappings";
+import { AidlcDecisionListQuery, AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
+import { AdminDecisionQuery, AdminKillHistoryQuery, AdminPeopleQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { ConnectorBindingListQuery, CallListQuery, ConnectorListQuery } from "@starterkit/shared/contracts/integrations";
 import { ReportSendListQuery, ReportDestinationListQuery, ReportFileListQuery, ReportTemplateListQuery } from "@starterkit/shared/contracts/reports";
 import { SessionListQuery } from "@starterkit/shared/contracts/me";
@@ -20,10 +22,12 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
+  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminPerson, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_PEOPLE, ADMIN_SPEND_REQUESTS, aidlcWorker, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcOpenRequests, aidlcParts, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunDesign, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
 } from "@/lib/shared/queries";
+import { insightsState } from "@/lib/shared/admin-insights-state";
 import { facetsRequest, readTable, tableRequest } from "@/lib/shared/table-state";
 import { backendJson, v1Path } from "./backend";
 import { getSession } from "./session";
@@ -65,6 +69,27 @@ export const reads = {
   reportDestinations: (space:string, sp:URLSearchParams) => table(reportDestinations(space),sp,ReportDestinationListQuery),
   reportTemplates: (space: string, sp: URLSearchParams) => table(reportTemplates(space), sp, ReportTemplateListQuery),
   reportFiles: (space: string, sp: URLSearchParams) => table(reportFiles(space), sp, ReportFileListQuery),
+  aidlcAdminResults: (sp: URLSearchParams): Read => ({ key: aidlcAdminResults(insightsState(sp)).key, path: aidlcAdminResults(insightsState(sp)).url }),
+  aidlcAdminSpending: (sp: URLSearchParams): Read => ({ key: aidlcAdminSpending(insightsState(sp)).key, path: aidlcAdminSpending(insightsState(sp)).url }),
+  aidlcAdminSpendRequests: (sp: URLSearchParams) => table(ADMIN_SPEND_REQUESTS(insightsState(sp)), sp, AdminSpendRequestQuery),
+  aidlcAdminDecisions: (sp: URLSearchParams): Read => ({ key: aidlcAdminDecisions(decisionWeeks(sp.get("weeks"))).key, path: aidlcAdminDecisions(decisionWeeks(sp.get("weeks"))).url }),
+  aidlcAdminDecisionList: (sp: URLSearchParams) => table(ADMIN_DECISIONS, sp, AdminDecisionQuery),
+  /** People and access / Users (F-B3), for an app Admin: the people table at the URL state. */
+  aidlcAdminPeople: (sp: URLSearchParams) => table(ADMIN_PEOPLE, sp, AdminPeopleQuery),
+  aidlcAdminDecision: (id: string): Read => ({ key: aidlcAdminDecision(id).key, path: aidlcAdminDecision(id).url }),
+  aidlcAdminPolicy: (): Read => ({ key: aidlcAdminPolicy().key, path: aidlcAdminPolicy().url }),
+  aidlcAdminAgents: (): Read => ({ key: aidlcAdminAgents().key, path: aidlcAdminAgents().url }),
+  aidlcAdminPerson: (userId: string): Read => ({ key: aidlcAdminPerson(userId).key, path: aidlcAdminPerson(userId).url }),
+  aidlcAdminKillHistory: (sp: URLSearchParams) => table(ADMIN_KILL_HISTORY, sp, AdminKillHistoryQuery),
+  aidlcHome: (projectId?: string, part?: string | null): Read => ({ key: aidlcHome(projectId, "today", part).key, path: aidlcHome(projectId, "today", part).url }),
+  aidlcWorker: (): Read => ({ key: aidlcWorker().key, path: aidlcWorker().url }),
+  aidlcRequests: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_REQUESTS(projectId), sp, AidlcRequestListQuery),
+  aidlcDecisions: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_DECISIONS(projectId), sp, AidlcDecisionListQuery),
+  aidlcRunPlace: (id: string): Read => ({ key: aidlcRunPlace(id).key, path: aidlcRunPlace(id).url }),
+  aidlcProject: (space: string): Read => ({ key: aidlcProject(space).key, path: aidlcProject(space).url }),
+  aidlcRunDesign: (space: string, id: string): Read => ({ key: aidlcRunDesign(space, id).key, path: aidlcRunDesign(space, id).url }),
+  aidlcRun: (space: string, id: string): Read => ({ key: aidlcRun(space, id).key, path: aidlcRun(space, id).url }),
+  aidlcEvents: (space: string, id: string): Read => ({ key: aidlcEvents(space, id, 1).key, path: aidlcEvents(space, id, 1).url }),
   notificationSummary: (): Read => ({ key: NOTIFICATION_SUMMARY.key, path: NOTIFICATION_SUMMARY.url }),
   notificationPreferences: (): Read => ({ key: NOTIFICATION_PREFERENCES.key, path: NOTIFICATION_PREFERENCES.url }),
   dashboard: (sp = new URLSearchParams()): Read => dashboardRead(sp),
@@ -131,4 +156,42 @@ export async function Prefetch({ reads, children }: { reads: readonly Read[]; ch
   const s = await getSession();
   const state = s.token && s.csrf ? await prefetchState(s.token, list, { headers: await headers() }) : undefined;
   return <Hydrate state={state}>{children}</Hydrate>;
+}
+
+/**
+ * The run page's reads (PRD 12.4): its address carries only the run's id, so where it lives is asked first; then the run
+ * and its first page of events in that space. A run the caller can't see reads only the place (its 404 is the screen's).
+ */
+export async function aidlcRunReads(id: string): Promise<Read[]> {
+  const place = reads.aidlcRunPlace(id);
+  const space = await placeOf(place);
+  // Q21: the viewer's waiting decisions, for the Decision card's "Next decision".
+  const waiting: Read = { key: aidlcWaitingForMe().key, path: aidlcWaitingForMe().url };
+  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id), reads.aidlcRunDesign(space, id), waiting] : [place];
+}
+
+async function placeOf(place: Read): Promise<string | null> {
+  const s = await getSession();
+  const at = s.token && s.csrf ? await backendJson<{ spaceId: string }>(v1Path(place.path!)!, { token: s.token, req: { headers: await headers() } }) : null;
+  return at?.status === 200 ? at.data!.spaceId : null;
+}
+
+/**
+ * The project page's reads (PRD 12.4 Project): where the project lives first, then the project, its member faces and the
+ * open tab's first page (the Requests table, or each board column's first page). A project the caller can't see reads only
+ * the place. Also answers the space, for the page's space capability check.
+ */
+export async function aidlcProjectReads(id: string, sp: URLSearchParams, columns: readonly (readonly string[])[]): Promise<{ reads: Read[]; space: string | null }> {
+  const place: Read = { key: aidlcProjectPlace(id).key, path: aidlcProjectPlace(id).url };
+  const space = await placeOf(place);
+  if (!space) return { reads: [place], space };
+  const faces = spaceMemberFaces(space);
+  const tab = sp.get("tab");
+  const runs = !tab || tab === "runs"
+    ? sp.get("view") === "board"
+      ? columns.map((c) => ({ key: aidlcBoardColumn(id, c).key, path: aidlcBoardColumn(id, c).url }))
+      : [table(AIDLC_PROJECT_REQUESTS(id), sp, AidlcRequestListQuery), ...[aidlcParts(space), aidlcOpenRequests(id)].map((x) => ({ key: x.key, path: x.url }))]
+    : [];
+  const now = aidlcHome(id);
+  return { reads: [place, reads.aidlcProject(space), { key: faces.key, path: faces.url }, { key: now.key, path: now.url }, ...runs], space };
 }

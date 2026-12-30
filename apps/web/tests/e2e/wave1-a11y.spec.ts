@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE, SCRATCH } from "./global-setup";
-import { csrfOf, settleAnimations, signIn } from "./helpers";
+import { csrfOf, hydrated, settleAnimations, signIn } from "./helpers";
 import { audit, evidence, keyboardSweep, notBody, paletteReference, reflow, tab, targets } from "./wave1-a11y-measure";
 import { cleanCapped as clean, seedCapped as capped, fixtureSql as sql } from "./wave1-a11y-fixture";
 import { defects, expectedDefect, reconcile } from "./wave1-a11y-ledger";
@@ -25,6 +25,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
   } finally { await context.close(); }
 });
 
+// The Users case below sets this account's last sign-in to 2020; left so, its row is a line taller for every later spec.
+test.afterAll(() => sql("update users set last_login_at=now() where username='admin'"));
+
 for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme, () => {
   test.use({ colorScheme });
   const full = colorScheme === "light";
@@ -36,6 +39,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     await page.goto("/users");
     await expect(page.getByRole("link", { name: "Admin User", exact: true })).toBeVisible();
     await expect(page.locator('[data-slot="page-scope"]')).toHaveText("Organization-wide");
+    await hydrated(page);
     await audit(page, "users-resting", full);
     if (full) await targets(page, page.locator(waveControls), "users-resting", isMobile);
     const search = page.getByRole("textbox", { name: "Search users", exact: true });
@@ -51,6 +55,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     // A fresh document closes the filter surface without relying on different drawer/rail close affordances.
     await page.goto("/users");
     await page.waitForLoadState("networkidle");
+    await hydrated(page);
     await page.getByRole("checkbox", { name: "Select Admin User", exact: true }).focus();
     await page.keyboard.press("Space");
     const bulk = page.getByRole("region", { name: "Bulk actions", exact: true });
@@ -118,7 +123,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     await settleAnimations(page);
     // W1-2 B3 / Gate 6 P5c: Back uses native restoration, exposed announcer and a content Tab start.
     // W2-9: the page's title is its name, as its heading says ("Create user" was the action's verb).
-    await expect.poll(() => announced(page)).toBe("New user · SunnyGo");
+    await expect.poll(() => announced(page)).toBe("New user · New Order");
     await tab(page);
     expect(await page.locator("#content").evaluate(el => el.contains(document.activeElement))).toBe(true);
     await audit(page, "back-arrival");
@@ -137,7 +142,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
     // W1-2 / Gate 6 P5d: the phone drawer returns to its trigger; the announcer names the route.
     if (isMobile) {
       await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeFocused();
-      await expect.poll(() => announced(page)).toBe("Users · SunnyGo");
+      await expect.poll(() => announced(page)).toBe("Users · New Order");
     } else await expect(users).toBeFocused();
     await audit(page, "sidebar-arrival");
   });
@@ -145,6 +150,7 @@ for (const colorScheme of ["light", "dark"] as const) test.describe(colorScheme,
   test("bulk confirmation: pending and failed submit, then cancel", async ({ page, isMobile }, info) => {
     await page.goto("/users");
     await page.waitForLoadState("networkidle");
+    await hydrated(page);
     await page.getByRole("checkbox", { name: "Select Admin User", exact: true }).focus();
     await page.keyboard.press("Space");
     const bulk = page.getByRole("region", { name: "Bulk actions", exact: true });

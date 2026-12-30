@@ -190,14 +190,14 @@ All colours are CSS custom properties in `packages/ui/src/styles/tokens.css`, ma
 | `--primary-soft` | `#eff2fa` | Mist (`#eef2fa`, one step lighter so fg-3 on it is 4.51:1): selected nav item tint, info chip bg | primary on it 16.07:1 |
 | `--action` | `#18181b` | Primary button fill (near-black CTA) | white on it 17.7:1 |
 | `--action-hover` | `#2c2c31` | | |
-| `--action-top` / `--action-bottom` | `#323137` / `#201e25` | Primary button gradient over `--action`, top to bottom (§3.7); a palette other than Current aliases both to `--action` | white on them 12.88 / 16.49:1 |
-| `--action-hover-top` / `--action-hover-bottom` | `#3c3b42` / `#29272f` | The same gradient on hover | white on them 11.07 / 14.73:1 |
+| `--action-top` / `--action-bottom` | `var(--action)` | Primary button fill, flat: no gradient (§3.7, decision 27) | white on it 17.7:1 |
+| `--action-hover-top` / `--action-hover-bottom` | `var(--action-hover)` | The same on hover | white on it |
 | `--action-ring` | `#0d0d0d` | The primary button's ring: its 1 px border, inside the box | non-text |
-| `--action-edge-top` / `-mid` / `-bottom` | `#4b4951` / `#31303a` / `#18171b` | The lit edge just inside the ring (inset shadows): top, sides, bottom | non-text |
+| `--action-edge-top` / `-mid` / `-bottom` | `var(--action)` | The edge just inside the ring (inset shadows), flat: no lit edge | non-text |
 | `--row-selected` | `#f5f9ff` | Selected table row | primary 17.03:1 |
-| `--brand-ink` | `#0d1530` | Logo letters only (`components/brand`) | logo, exempt |
-| `--brand-sun` | `#ffa928` | Logo sun only; amber is never a UI colour | logo, exempt |
-| `--logo-yellow` / `-orange` / `-flame` / `-silver` / `-grey` | `#ffca08` / `#fa9d1c` / `#f37022` / `#9e9fa3` / `#636466` | A product's own logo artwork, when it replaces the SunnyGo mark: its colours, the same in every theme and palette. The SunnyGo mark uses `--brand-ink` / `--brand-sun` | logo, exempt |
+| `--brand-ink` | `#16181d` | New Order logo ink only (`components/brand`): the hexagon and the letters | logo, exempt |
+| `--brand-accent` | `#5b4cf0` | The New Order accent: the logo's decision dot, the sign-in panel and headline, and the approved non-status marks (nav count badge, bell count, Simulation/Live mode dot, Home's "since your last visit" line); the same in every palette. It never carries a status meaning and never sits inside a status chip, so it may sit near the progress blue (`tokens.test.ts` lists progress as its one known neighbour) | brand, exempt |
+| `--logo-yellow` / `-orange` / `-flame` / `-silver` / `-grey` | `#ffca08` / `#fa9d1c` / `#f37022` / `#9e9fa3` / `#636466` | A product's own logo artwork, when it replaces the SunnyGo mark: its colours, the same in every theme and palette. The New Order mark uses `--brand-ink` / `--brand-accent` | logo, exempt |
 | `--logo-ink` | `#636466` | That logo's lettering | logo, exempt |
 
 Status (reserved — never used as series colours). Each has a mark (icon/dot), an ink (text, ≥ 4.5:1 on its soft)
@@ -237,13 +237,11 @@ Down ink on it 4.58:1 (dark 5.39:1), pinned by `tokens.test.ts` "text down-ink o
 | `--primary` | `#c9d3f0` (text `#0d1530`) | navy tint: 11.00:1 card, 12.91:1 bg; navy on it 12.05:1 |
 | `--primary-hover` | `#dde3f6` | navy on it 14.05:1 |
 | `--primary-soft` | `#18233a` | primary on it 10.49:1 |
-| `--brand-ink` / `--brand-sun` | `#ffffff` / `#ffa928` | logo only (dark version of the kit) |
+| `--brand-ink` / `--brand-accent` | `#f4f5f7` / `#8b80ff` | logo only (dark version) |
 | `--logo-ink` | `#ffffff` | logo lettering on a dark page (the symbol keeps its colours) |
 | `--action` | `#f2f2f3` (text `#151517`) | the CTA inverts to white in dark |
-| `--action-top` / `--action-bottom` | `#f4f4f5` / `#e4e4e7` | primary button gradient; `#151517` on them 16.59 / 14.37:1 |
-| `--action-hover-top` / `--action-hover-bottom` | `#ffffff` / `#ececef` | `#151517` on them 18.24 / 15.47:1 |
-| `--action-ring` | `#d4d4d8` | the ring; upstream's 60 % black is lost on a dark page, so inside the box it is the edge's darkest stop |
-| `--action-edge-top` / `-mid` / `-bottom` | `#ffffff` / `#ececef` / `#d4d4d8` | the lit edge |
+| `--action-top` / `--action-bottom`, `--action-hover-*`, `--action-edge-*` | from `:root`, aliases of `--action` / `--action-hover` | flat, as in light |
+| `--action-ring` | `#d4d4d8` | the ring; upstream's 60 % black is lost on a dark page |
 | `--control-border` | `#80808c` | field boundary, 4.21:1 on card |
 | `--row-selected` | `#172033` | |
 | Healthy | mark `#3ec27e` · ink `#4cc98a` · soft `#143323` | ink/soft 6.57:1 |
@@ -346,20 +344,23 @@ their corners are large for the height and have not been reviewed by eye.
 | 0 | bg | — | — |
 | 1 | sheet, tray | 1 px `--line` | 1 px `--line` |
 | 2 | card; a secondary button; a field at rest (§5.12) | 1 px `--line` (a field: `--control-border`) + `--shadow-xs` `0 1px 2px rgb(21 21 24 / 0.06)` | 1 px line, no shadow; a card also has the inner top highlight `inset 0 1px 0 rgb(255 255 255 / 0.03)` |
-| 2 | primary button | no shadow outside the box: the ring is its 1 px border (`--action-ring` `#0d0d0d`), the lit edge three inset shadows | ring `#d4d4d8` |
+| 2 | primary button | no shadow outside the box: the ring is its 1 px border (`--action-ring` `#0d0d0d`), the edge three inset shadows in the flat fill | ring `#d4d4d8` |
 | 3 | active segment, active nav, hovered card | `--shadow-sm` `0 1px 2px rgb(21 21 24 / 0.06), 0 1px 1px rgb(21 21 24 / 0.04)` | fill `#2c2c31` |
 | 4 | popover, menu, tooltip, dialog | `--shadow-overlay` `0 1px 2px rgb(21 21 24 / 0.06), 0 12px 32px rgb(21 21 24 / 0.12)` | `0 0 0 1px #2c2c31, 0 16px 40px rgb(0 0 0 / 0.5)` |
 
 ### 3.5 Typography
 
-- **Sans: Inter Variable** (`@fontsource-variable/inter`, OFL). `font-feature-settings: "cv11", "ss01"` off; `"tnum"` on for every number.
+- **Sans: Plus Jakarta Sans Variable** (`@fontsource-variable/plus-jakarta-sans`, OFL; decision 32, replacing Inter). `"tnum"` on for every number (`tabular-nums` on `body`).
+- **Headings: Poppins SemiBold** (`@fontsource/poppins`, OFL, one static 600 file; owner's ruling 2026-12-17) through `font-heading`
+  (`--font-heading`, falling back to Plus Jakarta Sans): the page title (`PageHeader`), the sign-in form heading (`AuthCard`) and the
+  sign-in story headline. Body text, panel and card titles and the logo lettering are Plus Jakarta Sans.
 - **Mono: Geist Mono Variable** (already installed) for machine values only: IDs, IPs, hashes, codes, permission
   names, usernames, timestamps in tables. Never for words people read as words: names, emails, search text, labels.
 
 | Token | Size / line | Weight | Tracking | Use |
 |---|---|---|---|---|
 | `display` | 32 / 40 | 400 | −0.02em | Dashboard hero number |
-| `title-1` | 22 / 28 | 600 | −0.02em | Page title |
+| `title-1` | 22 / 28 | 600 | −0.02em | Page title (Poppins through `font-heading`) |
 | `title-2` | 15 / 22 | 500 | −0.01em | Panel title |
 | `title-3` | 14 / 20 | 600 | −0.006em | Card title, dialog section |
 | `stat` | 28 / 32 | 400 | −0.02em | KPI value (unit/denominator at `body`, `--fg-3`); regular, not bold, so the number reads light |
@@ -368,7 +369,7 @@ their corners are large for the height and have not been reviewed by eye.
 | `body-sm` | 13 / 18 | 400 | 0 | Secondary line, descriptions |
 | `label` | 12 / 16 | 500 | 0 | Chips, field labels; table header cells use it at 400 (`ui/table.tsx`) |
 | `caption` | 12 / 16 | 400 | 0.01em | Hints, counters, helper copy, metadata and footnotes |
-| `eyebrow` | 12 / 16 Inter | 500 | 0.04em uppercase | Sidebar section labels, tooltip period |
+| `eyebrow` | 12 / 16 Plus Jakarta Sans | 500 | 0.04em uppercase | Sidebar section labels, tooltip period |
 
 Task-critical text has a 12/16 floor through `caption`: shared Field notes, RequiredNote, password checks,
 filter hints, disabled-action reasons and Textarea counters all inherit it. Section labels (`eyebrow`) use
@@ -410,19 +411,17 @@ Adopted:
 - **Radius scale.** `--radius-md` 8 → 10 px, `--radius-lg` 12 → 16 px, `--radius-xl` 16 → 20 px; `xs`, `sm`, `tick`,
   `ctl` and `full` stay. The nesting rule still holds (20 − 4 = 16); the elements that moved one step down are
   listed in §3.4. (`tokens.test.ts` "radius scale: md 10, lg 16, xl 20; …")
-- **Primary button.** `--action` under a top-lit gradient (`--action-top` → `--action-bottom`), a 1 px ring
-  (`--action-ring`) and a lit edge (`--action-edge-top` / `-mid` / `-bottom`); the hover stops are
-  `--action-hover-top` / `-bottom`. The stops are the light and dark values of
-  `packages/ui/src/affect/button.tsx`. Unlike upstream, all of it is inside the box: the ring is the transparent
-  1 px border (a second background layer) and the edge three inset shadows just inside it (top, bottom, the middle
-  stop down the sides), so a 32 px button draws 32 px beside its neighbours (§5.2) and the focus outline keeps its
-  2 px gap. Upstream's ring is a 1 px spread outside the box, which drew 34 px. In dark the ring is `#d4d4d8`, the
-  edge's darkest stop: upstream's 60 % black is lost on a dark page. The label stays above 4.5:1 on every stop:
-  light 12.88 / 16.49, hover 11.07 / 14.73; dark 16.59 / 14.37, hover 18.24 / 15.47. A palette other than Current
-  (`palettes.css`) aliases the stops, the edge and the ring to its flat `--action`, since the stops are tuned for
-  Current only.
+- **Primary button.** Flat `--action` (hover `--action-hover`) with a 1 px ring (`--action-ring`). Decision 27
+  (PRD 0.28): no colour gradients anywhere, so the top-lit gradient and the lit edge taken from
+  `packages/ui/src/affect/button.tsx` are gone: `--action-top` / `-bottom` and `--action-edge-*` alias `--action`,
+  `--action-hover-top` / `-bottom` alias `--action-hover`, in light and dark (`tokens.test.ts` "no gradient on the
+  primary button"). The tokens stay so the rule below needs no change. All of it is inside the box: the ring is the
+  transparent 1 px border (a second background layer) and the edge three inset shadows in the fill, so a 32 px button
+  draws 32 px beside its neighbours (§5.2) and the focus outline keeps its 2 px gap. In dark the ring is `#d4d4d8`:
+  upstream's 60 % black is lost on a dark page. The label on the fill: light 17.7:1, dark as `--action-fg` on
+  `--action`. A palette other than Current (`palettes.css`) rings it in its own `--action`.
   The rule is `.bg-action[data-variant="default"]` in `base.css`: under an `asChild` trigger the `data-slot` is the
-  trigger's, so the class and the variant are the key, and a caller that replaces `bg-action` loses the gradient.
+  trigger's, so the class and the variant are the key, and a caller that replaces `bg-action` loses the ring.
   (`tokens.test.ts` "the primary button's gradient, edge and ring are tokens, …", "the primary button draws nothing
   outside its box: …", "a palette other than Current
   keeps its flat --action on the primary button", "text action-fg on action-top ≥ 4.5:1" and its three siblings;
@@ -586,7 +585,7 @@ ancestors fg-2 (links). Header controls share a 32 px drawn height, radius 10 an
 ### 5.3 Buttons
 | Variant | Fill | Text | Border | Height |
 |---|---|---|---|---|
-| Primary | `--action` under a top-lit gradient, `--action-top` → `--action-bottom` (hover: `--action-hover-top` → `--action-hover-bottom`, swapped without a fade) | white (dark: `#151517`) | the 1 px ring `--action-ring` as the border, the lit edge (`--action-edge-top` / `-mid` / `-bottom`) inset just inside it; nothing outside the box | 32 (28 sm) |
+| Primary | flat `--action` (hover `--action-hover`), no gradient (decision 27) | white (dark: `#151517`) | the 1 px ring `--action-ring` as the border; nothing outside the box | 32 (28 sm) |
 | Secondary | `--card` | fg | 1 px `--line` + `--shadow-xs` | 32 |
 | Ghost | transparent → `--tray` on hover | fg-2 | none | 32 |
 | Danger | `--down-soft` → `--down-soft-hover` on hover | Down ink | none, no shadow; disabled: 1 px `--down-mark` | 32 |
@@ -628,7 +627,7 @@ Review is `variant="link"` with its `<Icon>` after the words.
 Disabled: opacity 0.4; a `BlockedButton` stays at 0.5, since it keeps focus and its label must stay readable. A
 `disabled` passed with a `reason` is ignored (aria-disabled instead), so the reason still reaches mouse and keyboard
 (`blocked-button.test.ts`). One
-primary per page. The primary's gradient, edge and ring are drawn by `base.css` on
+primary per page. The primary's fill, edge and ring are drawn by `base.css` on
 `.bg-action[data-variant="default"]` (under an `asChild` trigger the `data-slot` is the trigger's, so the rule keys on
 the class); under a palette other than Current the button is flat `--action`. Values, contrast and
 tests: §3.7.
@@ -750,7 +749,7 @@ recoverable error. API encoding/canonical rules remain DEC-017's contract, not a
 
 Keep deferred overlays recoverable: before primitive arrives, launcher busy/status+Retry without claiming modal;
 after shell is available, local fields can load/retry with Close reachable. Use existing colors/radii/motion/shadow,
-Inter/Geist Mono and reduced motion. `/ds/data` (`#ds-tables`) demonstrates the shared pattern; do not ship per-feature variants.
+Plus Jakarta Sans/Geist Mono and reduced motion. `/ds/data` (`#ds-tables`) demonstrates the shared pattern; do not ship per-feature variants.
 [Complete active UX and QA acceptance](../design.md#fil-des-004--rail-hug-content-ikon-sidebar-dan-refresh-stabil) and
 [Figma v1.0.4 review](https://www.figma.com/design/yWRVvatRqyDZapm52tQHWA?node-id=211-10924) are In review;
 implementation approval waits for review of the delivered revision.
@@ -800,13 +799,16 @@ every table and `DataTable` has it; decoration only (`aria-hidden`): the scroll 
   soft / outline / solid variants. The [UI Stacks badge](https://uistacks.dev/components/badge) supplies the visual and
   interaction reference; colours, sizes and motion come from starterkit tokens. Neutral, accent, success, warning
   and danger tones use existing semantic inks and surfaces. App statuses still use the branded meaning map below.
-- **StatusChip** (glossary states only): 20 px full pill, soft fill by default, 6 px distinct state shape and ink label.
-  `variant="outline"` uses the card surface and a subtle status ring; `variant="solid"` uses status ink as the fill.
-  The legacy `strong` prop remains compatible with soft badges. Pending uses a 12 px spinner. Tooltip descriptions,
-  table legends, focus handling and status meanings are unchanged. Wrapping chips grow from a 20 px minimum.
-- **Category chip** (role, team, event type): 20 px full pill, padding 0 8, soft tint of its categorical slot
-  (10 % on card) with text in `--fg` (never the series colour, per text-token rule) and a 6 px slot-colour dot.
-  `slot="neutral"` (inset fill, `--fg-4` dot) is the plain, lowest member of a set (Viewer).
+- **StatusChip** (glossary states only; decision 33): the 6 px distinct state shape in the mark colour, then the label in
+  the status ink, as text: no fill, no pill, no ring (`strong` draws the same). Shape + colour + word, so colour is never
+  the only signal. Lowest ratios (tokens.css, 17 Dec): status text 4.56:1 (`degraded-ink` on the light tray), shapes
+  3.11:1 (`stopped-mark` on the light tray); tokens.test checks every ink on card, canvas and tray. `variant="outline"`
+  and `variant="solid"` keep the badge for the design system's examples. Pending uses a 12 px spinner. Tooltip
+  descriptions, table legends, focus handling and status meanings are unchanged.
+- **Category chip** (role, team, event type; decision 33): a 6 px slot-colour dot and text in `--fg` (never the series
+  colour, per text-token rule), no tinted fill or pill. `slot="neutral"` (`--fg-4` dot) is the plain, lowest member of a
+  set (Viewer). A removable token in a field (Combobox `multiple`) keeps the plain tray box so its × has a boundary;
+  its slot shows as the dot.
 - **Label transitions**: no entry animation on first render; a changed word slides up/out and the new label enters
   from below using the deferred motion layer. Exiting text is hidden from assistive technology. Reduced motion uses
   a short fade without translation or layout spring. Digit-only updates stay in place; LiveCount keeps its existing
@@ -840,6 +842,11 @@ every table and `DataTable` has it; decoration only (`aria-hidden`): the scroll 
 - **Count badge**: 18 px pill, `--tray` (in tray: `--card`), `label` fg-2, tabular.
 - **Result chip** (sign-in Success / Failed, a pass / fail, a try's Answered / Refused): a StatusChip by meaning, as
   any status (no longer the slot 1 / slot 2 dots).
+- **No badge above a title** (Alvien, 17 Dec 2026): no badge, chip or pill sits above a page, section or card
+  title. What would go there takes another form: the record's identifiers and context go in one meta line under the
+  title (plain `text-body-sm` `fg-3` words separated by a small dot, an ID in mono, a kind as a word with a small
+  square mark); its status goes beside the title (`PageHeader` `status`) or in the meta line. A plain text label above
+  a card title (an eyebrow, such as "Your decision") is not a badge and stays allowed.
 
 #### Global result toasts
 The [UI Stacks toast](https://uistacks.dev/components/toast) is the visual and interaction reference: a raised neutral
@@ -878,6 +885,15 @@ recheck/remove it when upgrading Sonner. Docker installs copy this patch before 
   fill primary striped (Down mark when it failed), label left and "64%" or a count ("3 of 5 files") right. Without a
   value it is indeterminate: a third of the bar crosses the track (`animate-progress`, still under reduced motion), and
   no value is read. Prefer a count when the steps are countable; show it only while work runs (Apple HIG, NN/g).
+- **Limit counter** (`LimitCounter`, `ds/limit-counter.tsx`): a loop limit (retries, rework rounds) as one `meter`
+  with the caller's text ("CI rounds this run: 2 of 3"); up to 10 allowed rounds also show a 6 px pip each, filled in
+  the threshold tone; at the limit `data-state="reached"` and the text says so. Fits in a stepper step's `meta`.
+- **Approval progress** (`ApprovalProgress`, `ds/approval-progress.tsx`): "1 of 2 approvals", who decided (avatar,
+  name, note) and one dashed open place per approval still needed. Names come in as props; the component looks
+  nothing up.
+- **Stepper words and meta** (`Stepper`, `StepIndicator`, `StepItem`): a step's `meta` (a time, a `LimitCounter`) sits
+  beside its label; `words` replaces the English defaults ("Step 3 of 8", status names) for a translated page.
+  `layout="compact"` is the stepper mini.
 
 ### 5.11 Avatars
 28 px tables, 24 px chips, 32 px account. Initials only (no photos): `label` 600 on a tint derived
@@ -920,7 +936,8 @@ hover, Down soft fill): removing reads as removing.
 - **Loading**: shimmer skeletons in the final shape (§7.2): text bars 10 px radius 4, chart = gridlines + 3 ghost
   bars, table = header + 8 rows.
 - **Empty**: inside the card, centred, 20 px icon in a 40 px `--tray` circle, `title-3` + `body-sm` fg-3, one ghost
-  or secondary button. Filtered-empty offers "Clear filters".
+  or secondary button. Filtered-empty offers "Clear filters". A page may pass `art`, a small picture that tells what
+  happens there (`ds/state-art`, 208 x 96 px, wordless, loaded on demand), in place of the icon; the same on Error.
 - **Error (no data)**: same layout, Down icon, what + why + next, "Try again" secondary.
 - **Error (has data)** and **stale**: page `Notice` (40 px, radius 10, Degraded soft, ink text, icon) above the
   tiles; panel-level `StaleNote` in the tray footnote ("Data from 14:02 WIB · source name").
@@ -1105,6 +1122,26 @@ set up, in named groups, with the progress as a count and a bar. Written for the
   (`architecture.test.ts` "a defaultHidden column is reachable"), and its page needs a `VIEW_PAGES` entry
   (`lib/shared/prefs.ts`): without one `useTableQuery` keeps no choice and the menu changes nothing.
 
+### 5.20 Slide to confirm (`ds/slide-to-confirm.tsx`; shown on /ds/components "Slide to confirm")
+
+For an action that should take a deliberate gesture rather than one press: today the AI-DLC kill switch (PRD 0.91,
+Alvien 19 Dec 2026). Press the round knob and slide it to the right end of the track.
+
+- **Look:** a sunken track and a raised knob; depth comes from shadow tokens only (`--shadow-slide-track`, `-fill`,
+  `-knob`, `-knob-held`, `-knob-off`, `-knob-done`, `--drop-shadow-slide-icon`, each with a dark value). Fills stay flat
+  (`--tray`, `--down-mark`, ink `--on-crit`): no gradient. The knob shrinks a little while held.
+- **States:** locked (grey knob, the reason it is locked in the track, e.g. "Write a reason first"), ready, sliding (the
+  track fills red, "Keep sliding"), done (a tick on the knob, the pending words while the action runs).
+- **Rules (`slide-to-confirm-model.ts`, tested):** a click alone does nothing; let go before the end and the knob springs
+  back (`--ease-spring`, `--dur-enter`); reaching the end fires once; if the action fails, the knob returns to the start
+  and the caller keeps its failure on screen. Pointer capture keeps a drag that leaves the track; touch works the same.
+  Only `transform` and `opacity` animate.
+- **Keyboard and assistive tech:** `role="slider"`, 0 to 100, with an accessible name that says what it does ("Slide to
+  stop AI in Toko Online") and `aria-valuetext`. Holding → moves it (letting go springs back), End completes, Home resets
+  (WCAG 2.5.7, a way without dragging). Reduced motion: no spring, the knob jumps back.
+- **In a dialog:** `ConfirmActionDialog slide={…}` replaces the action button with the slider, through the same checks,
+  pending state and failure; Enter in a field does not submit; `slideNote` puts the keyboard hint beside Cancel.
+
 ## 6. Charts
 
 Built with Recharts 3.8 via `@starterkit/ui/charts`; every chart sits in a Panel card, height from `CHART_HEIGHT`
@@ -1239,6 +1276,8 @@ Library: **`motion` 14.0.0** (Framer Motion's current package name), imported fr
 | `--reveal-dur` | 700 ms | text reveal, per piece (R10) |
 | `--reveal-step` | 40 ms per word or letter, not capped | text reveal (R10) |
 | `--reveal-ease` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | text reveal (R10) |
+| `--type-step` | 70 ms per word, starting `--dur-pop` after the bubble | typed speech bubble of the 3D office (PRD 12.12, 0.58; `typed-text`) |
+| `TYPING` | 90 letters a second or faster; done within 0.9 s live, 1.6 s for a finished change | typed code of See the work (PRD 12.11, 1.37; JS only) |
 | spring `indicator` | `{ type: "spring", stiffness: 520, damping: 40, mass: 0.8 }` | segment thumb, tab underline, nav pill |
 | spring `flip` | `{ type: "spring", stiffness: 420, damping: 42, mass: 0.9 }` (`SPRING_FLIP`) | card reorder glide |
 | `--shift-enter` | 6 px | translateY distance for enters |
@@ -1278,7 +1317,7 @@ allowed. Reduced motion: the indicator jumps (no spring) and crossfades 100 ms.
 - Charts below the fold mount when `LazyMount` reveals them — the mount animation runs then.
 
 ### 7.5 Micro-interactions
-- Buttons: hover fill change 150 ms (the primary's gradient swaps at once: a background image does not transition);
+- Buttons: hover fill change 150 ms (the primary's fill swaps at once: it is drawn as a background image, which does not transition);
   press `scale(0.97)` (`--press-scale`) 100 ms; primary hover lifts nothing.
 - Cards that open a detail: hover → `--shadow-sm` + border `--line-strong`,
   translateY −1 px, 150 ms; press scale 0.995.
@@ -1364,11 +1403,18 @@ Rulings recorded here:
   to the state change (`useChangeKey`) on a checkbox; a menu item's check also draws when its menu opens. Reduced
   motion: no draw. Requested by the owner (DEC-029). A `SetupChecklist` task's check draws the same way when the
   task becomes done (§5.17; its own `base.css` rule scoped to `[data-slot="setup-checklist"]`).
-- **R12, day and night from the sun.** On the sign-in pages the logo's sun and the backdrop's sun switch the theme
-  (`features/auth/theme-sun.tsx`): a same-document view transition whose new view grows as a `clip-path` circle from
-  the pressed sun over `DUR.flash`, `EASE` standard (`.theme-sweep` in `globals.css`). The one clip-path animation;
-  one-off and user-started. Reduced motion or no view transitions: the theme switches at once.
-
+- **R12, the theme glyph.** The top bar's theme button (`ThemeGlyph`, `apps/web/src/components/shell/theme-button.tsx`;
+  PRD 0.48, Alvien) draws the sun in light and the moon in dark, in the `--sun`, `--sun-ray`, `--moon` and
+  `--moon-star` tokens. Only after a press: the sun rises (`--dur-tween`, `--ease-spring`) and its eight rays draw one
+  by one (`stroke-dashoffset` over `--dur-draw`, the third stroke animation beside R11, staggered by `--stagger`) with a
+  glow pulse (`--dur-flash`); the moon swings in and its three stars pop. On hover (pointer devices) the rays turn and
+  the stars twinkle. `--ease-spring` (`EASE.spring`) is for one-shot entrances only. Reduced motion: no movement, a
+  fade on a press. Shown on `/ds/foundations`.
+- **R13, the AI-DLC network's lines.** In the network view (`features/aidlc/components/network-view.tsx`; PRD 12.10.1,
+  decision 22) the one line the work is on flows (`stroke-dashoffset`) and carries a dot, both in `DUR.flash` loops, and
+  runs backwards in amber when the work was sent back. It is the fourth stroke animation beside R12. Reduced motion: the
+  line stands still and has no dot; its colour and its words say the same. The role icons there and in See the work are
+  raised by `drop-shadow-role-icon` (`--drop-shadow-role-icon`, `--drop-shadow-role-icon-soft`): the icon only, never its circle.
 ### 7.9 Component micro-interactions
 
 The behavior lives in `packages/ui/src/styles/base.css` and the shared components, so app screens and the design system pages use
@@ -1458,43 +1504,27 @@ This folder is a second visual language beside §3-§7, not part of it:
   fictional ones (as the demo files do where the item allows it) before showing them to users.
 - Text Reveal is the one item ported onto the tokens instead (R10 in §7.8).
 
-### 7.11 Sign-in backdrop "Daybreak" (2026-11-28)
+### 7.11 Sign-in story panel (2026-12-17, PRD 12.4 "Halaman masuk")
 
-The sign-in pages (`app/(auth)/layout.tsx`) stand on a full-bleed Three.js scene, "Daybreak"
-(`features/auth/daybreak-field.ts`, its plan in `daybreak-plan.ts`), the product's own story under "Your team. One
-clear view.": a halftone dot floor in `--brand-ink`; the logo's sun (`--brand-sun`, a solid disc and a soft halo)
-stands over it, and a road of warm dots runs from under the sun down the gap between the headline and the form, with
-a slow swell of light running down it. Four teams sit on the floor there, each a dotted ring around a small sun.
-People keep arriving from the page's sides in the sun's colour, take a place on a ring, are linked to its centre
-(activity pulses run along the links), and after a while leave in `--stopped-mark`. Quiet on purpose: two colours,
-dots only, no rays or lines across the page (a louder floor of rings and beams was tried and dropped, 2026-11-28).
-Decoration only: `aria-hidden`, no data, no text. The structure follows the sibling product's two-ledgers backdrop;
-the story, the palette and the timing are ours.
+The sign-in pages (`app/(auth)/layout.tsx`) put a dark story panel on the left (`features/auth/story-panel.tsx`, its
+model in `story-model.ts`) and the form alone on the plain sheet on the right (`AuthCard`, no card). The panel holds
+the wordmark, the headline "Agents do the work. / You make the call." (the second line in `--story-accent`), one line
+of copy and the row Plan, Build, Check, You decide (the last one the open-hexagon mark). Below `md` the panel is hidden
+and the phone shows the wordmark and the form. It replaces the "Daybreak" Three.js backdrop, the landscape artwork and
+the day-and-night sun, removed 2026-12-17.
 
-- **The sun comes from the logo.** On load the sun sits on the wordmark's own sun (`data-brand-sun`, same size and
-  colour), waits `SUN_WAIT`, then travels on a shallow arc to its spot over `SUN_TRAVEL`, growing to its size; its
-  halo and road come up as it arrives. The logo stays whole. Reduced motion: the sun is already in place.
-- **Day and night.** Pressing the logo's sun (a 44 px button over the wordmark's dot, in the tab order) or the
-  scene's sun (the same action, pointer only) switches light and dark, saved like the account menu's theme; the new
-  theme spreads from the sun (§7.8 R12) and the scene recolours in place.
-- **A loop without a seam.** The floor's swell and drift and the hubs' breathing run on the running clock and are periodic; each
-  person runs the same 34 s loop with their own offset and is away (off at the page's side) where it wraps, so
-  nothing resets (`daybreak-plan.test.ts` "loops without a seam"; at least half the places, and three per team, are
-  filled at any moment).
-- **First paint is static.** The server HTML shows `.auth-landscape`; `auth-backdrop.tsx` loads the scene with
-  `import()` after idle and crossfades it in (`--dur-tween` out, `--dur-flash` in). No WebGL: the landscape stays.
-  `three` is imported by `daybreak-field.ts` only, and that file only through `import()` (`architecture.test.ts`
-  "three stays out of first loads"), so the scene is never in a route's first load.
-- **Timing.** The load build-up is `DUR.flash + DUR.tween + DUR.tween`; the scene's own clock (`DAYBREAK` and the
-  shader constants) is its timing, not UI motion: named constants in the scene's own files.
-- **Reduced motion** draws one still frame. A hidden tab stops the loop; the clock resumes where it stopped. Pixel
-  ratio is capped (1.5 under 768 px, else 2); `dispose()` frees every geometry, material and the context on unmount.
-  A theme switch recolours in place from the tokens; on a light page, and on a phone, the sun's halo is smaller.
-- **Layout.** The sun is placed by its spot on screen (`SUN_DESK` above the gap between headline and form,
-  `SUN_PHONE` at the top between the header and the form), its road starting on the floor under it; the teams sit at
-  48 % / 56 % of the page (a phone: 50 % / 80 %, under the form).
-- **Readable text.** The headline and the footer note sit on `.auth-scrim` (the page's `--sheet` at 94 % behind
-  them); the form sits on its own card.
+- **Colours.** `--story`, `--story-fg`, `--story-fg-2`, `--story-mute`, `--story-line`, `--story-accent`: flat, dark in
+  both themes (so the accent is the dark-surface `#8b80ff` in both); text 4.5:1 and stage outlines 3:1 on the panel
+  (`tokens.test.ts` "sign-in story panel"). No gradient anywhere (decision 27): where the mockup faded the honeycomb
+  behind the text, each cell carries its own flat resting opacity (`clear`, lower by the text).
+- **Motion.** A faint honeycomb; one sample run loops in about 10 s (`storyBeats`): the stages light in turn with a
+  status line, the You decide dot pulses, its gap closes and one cell turns settled (10 at most, the oldest goes,
+  `settle`). A couple of cells far from the text glow briefly all the time (`glowable`). The pointer (mouse only) grows
+  cells within 170 px up to 1.3x and lights their edges only, strongest at the pointer and dimmer by the text
+  (`spotlight`), painted once per frame. Each cell's lit outline is its own path whose opacity animates; transform and
+  opacity only, durations from `--dur-*`. The beats' dwell times are story pacing, named constants in `story-model.ts`.
+- **Reduced motion.** The end state, still: every stage lit, the gap closed, a few settled cells; no spotlight, no glow.
+- **Decoration.** The honeycomb and the stage row are `aria-hidden`; the headline and the line are text.
 
 ### 7.12 Hand-over from sign-in to the app (2026-11-28)
 

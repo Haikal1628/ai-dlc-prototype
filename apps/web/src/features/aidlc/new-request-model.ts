@@ -1,0 +1,40 @@
+import type { Triage } from "@starterkit/shared/aidlc/run";
+import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
+
+/**
+ * New request (PRD 12.4 "Request baru (modal)", decision 0.25), pure: the title proposed from the text, who decides, and
+ * the project the modal opens on.
+ */
+export const TITLE_MAX = 120;
+
+/** The text's first sentence (or line), without a closing full stop, at most 120 characters cut at a word. */
+export function titleFrom(text: string): string {
+  const first = (text.trim().split(/\r?\n/)[0] ?? "").trim();
+  const sentence = (first.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? first).replace(/\.$/, "").trim();
+  if (sentence.length <= TITLE_MAX) return sentence;
+  const cut = sentence.slice(0, TITLE_MAX + 1);
+  const space = cut.lastIndexOf(" ");
+  return (space > 0 ? cut.slice(0, space) : sentence.slice(0, TITLE_MAX)).replace(/[\s,;:.-]+$/, "");
+}
+
+/**
+ * Who decides a request (PRD 1.09, 4.3): the requester decides their own plan (full path only) and finished work, and the
+ * project's other Product Owners or an Admin are the backup (`you`, `owners`). A Member whose "Can approve own requests"
+ * is off (PRD 1.18) does not: a Product Owner (or an Admin) decides. `decidesOwn`: the server's answer for the viewer
+ * (a Product Owner and the app's Admin always). `members`: the names the page has (the first page of the project's members).
+ */
+export function whoDecides(i: {
+  members: readonly { userId: string; name: string; roles: readonly string[] }[]; decidesOwn: boolean;
+  viewer: string; path: Triage["path"];
+}): { you: boolean; plan: boolean; owners: string[] } {
+  const isOwner = (m: { roles: readonly string[] }) => projectRolesOf(m.roles).includes("Owner");
+  return { you: i.decidesOwn, plan: i.path === "full", owners: i.members.filter((m) => m.userId !== i.viewer && isOwner(m)).map((m) => m.name) };
+}
+
+/** The project the page shows, else the top bar's pick, else the viewer's only one; null leaves the field to fill. */
+export function defaultProject(allowed: readonly string[], page: string | null, picked: string | null): string | null {
+  for (const id of [page, picked]) if (id && allowed.includes(id)) return id;
+  return allowed.length === 1 ? allowed[0]! : null;
+}
+
+

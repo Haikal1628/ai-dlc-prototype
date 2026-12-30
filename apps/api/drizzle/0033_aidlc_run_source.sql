@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_runs" ADD COLUMN "source" text DEFAULT 'simulation' NOT NULL;--> statement-breakpoint
+ALTER TABLE "aidlc_runs" ADD CONSTRAINT "aidlc_runs_source" CHECK ("aidlc_runs"."source" in ('simulation', 'live', 'recorded'));

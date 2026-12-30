@@ -38,6 +38,10 @@ const PAGES = [
   { path: "/roles", filled: 'href="/roles/{viewerRole}"' },
   { path: "/audit/activity", filled: "View entry" },
   { path: "/me", filled: 'id="me-username"' },
+  // A starter module's list, in the (starter) route group since the split of the signed-in layout (19 Dec 2026).
+  { path: "/projects", filled: 'href="/projects/01' },
+  // AI-DLC Home, (aidlc): desktop only (DEC-066), so skipped on the phone.
+  { path: "/aidlc", filled: 'data-slot="runs-card"', desktop: true },
 ] as const;
 
 type Interval = { at: number; ms: number; path: string; what: string };
@@ -177,6 +181,7 @@ for (const mode of [{ name: "light", colorScheme: "light", reducedMotion: "no-pr
 
     for (const p of PAGES) {
       test(`${p.path} renders filled on first paint: no flash, no shift, no duplicate page read`, async ({ page, baseURL }) => {
+        test.skip("desktop" in p && test.info().project.name !== "desktop", "/aidlc is desktop only (DEC-066)");
         const filled = await withIds(p.filled, baseURL);
         // A 4× slower CPU (a CI runner, a phone): the browser gets to paint a frame before React's reveal script
         // runs, which is what app/layout.tsx's render-blocking link must cover.
@@ -197,9 +202,10 @@ for (const mode of [{ name: "light", colorScheme: "light", reducedMotion: "no-pr
         // The private inbox subscribes to SSE and the server's initial sync event refreshes its two snapshots.
         const inbox = new Set(["GET /api/notifications/stream", "GET /api/notifications/summary", "GET /api/notifications/preferences"]);
         const origin = new URL(page.url()).origin;
-        const operations = api.map(entry => entry.replace(" " + origin + "/", " /"));
-        expect(operations.filter(operation => !inbox.has(operation)), "page and shell data reads during the document load").toEqual([]);
-        expect(operations, "the live inbox connects on document load").toContain("GET /api/notifications/stream");
+        const operations = () => api.map(entry => entry.replace(" " + origin + "/", " /"));
+        // It connects once React runs, which on the slowed CPU can be after the settle wait (network idle is blind to CPU work).
+        await expect.poll(operations, { message: "the live inbox connects on document load", timeout: 15_000 }).toContain("GET /api/notifications/stream");
+        expect(operations().filter(operation => !inbox.has(operation)), "page and shell data reads during the document load").toEqual([]);
       });
     }
   });
@@ -285,9 +291,11 @@ test.describe("client navigation and table changes", () => {
       await route.continue();
     });
     await page.goto("/");
+    const menu = page.getByRole("navigation", { name: "Menu" });
+    // Next fetches a link's loading shape ahead only while the link is on screen, and the menu can be taller than the window.
+    await menu.getByRole("link", { name: "Roles" }).scrollIntoViewIfNeeded();
     await settle(page);
     await page.evaluate(() => { window.__flicker.intervals = []; window.__flicker.gaps = []; window.__flicker.doubled = 0; });
-    const menu = page.getByRole("navigation", { name: "Menu" });
     await menu.getByRole("link", { name: "Roles" }).click();
     await page.waitForTimeout(60); // the second click lands while the first page is still on its way
     const copyUp = await page.evaluate(() => !!document.querySelector("[data-frozen-holder]") || !!document.querySelector("[data-page-swap]"));
@@ -537,5 +545,19 @@ test.describe("client navigation and table changes", () => {
     expect(flashes(m.intervals)).toEqual([]);
     expect(blank(m.gaps), "blank page region longer than a frame, not under a fade").toEqual([]);
     expect(m.doubled, "frames with the old page doubled (frozen copy over a leaving page)").toBe(0);
+  });
+});
+
+/**
+ * Decision 33 step 3b (design 17 Dec, condition 4): the page title is lifted into the top bar by CSS only, so the server
+ * HTML already holds the h1; nothing publishes it after hydration. /aidlc is desktop only (DEC-066): skipped on the phone.
+ */
+test.describe("AI-DLC title in the server HTML", () => {
+  test.use({ storageState: STATE });
+  test("the /aidlc document holds its h1 before any script runs", async ({ request }, info) => {
+    test.skip(info.project.name !== "desktop", "/aidlc is desktop only (DEC-066)");
+    const res = await request.get("/aidlc");
+    expect(res.status()).toBe(200);
+    expect(await res.text()).toMatch(/<h1[^>]*>Home<\/h1>/);
   });
 });

@@ -2,17 +2,38 @@ import { and, eq, gt, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { NOTIFICATION_RETENTION_DAYS } from "@starterkit/shared/notifications";
 import { safeInternalPath } from "@starterkit/ui/lib/safe-path";
-import { encryptSecret } from "../../kernel/crypto";
-import type { InTx } from "../../kernel/db";
+import { decryptSecret, encryptSecret } from "../../kernel/crypto";
+import type { InTx, Tx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { specHash } from "../../kernel/versions";
 import type { Ctx } from "../auth";
-import { notificationDefinition } from "./registry";
+import { withSpace } from "../spaces";
+import { type NotificationDefinition, notificationDefinition, type NotificationSubject, renderNotice } from "./registry";
 import { one } from "../../kernel/pagination";
 import { notificationEvents, notificationItems } from "./schema";
 
 export const notificationAad = (id: string) => `notification:${id}:payload`;
+type EventRow = typeof notificationEvents.$inferSelect;
+/** A stored event as its definition reads it. */
+export const eventSubject = (def: NotificationDefinition, e: Pick<EventRow, "id" | "subjectId" | "spaceId" | "payloadEnc">): NotificationSubject =>
+  ({ id: e.subjectId, spaceId: e.spaceId, payload: def.schema.parse(JSON.parse(decryptSecret(e.payloadEnc, notificationAad(e.id)))) });
+
+const FIRST = "notifications.first_time";
+/**
+ * The moment `key` first happened in this installation: `at` for the first caller, that same moment for every later one,
+ * on any worker and after any crash. Kept as an event of a type nobody registers, so no one is ever shown it.
+ */
+export async function firstTime(on: Tx, key: string, at = new Date()): Promise<Date> {
+  return withSpace({ spaceIds: [], userId: null }, async (tx) => {
+    const id = Bun.randomUUIDv7();
+    await tx.insert(notificationEvents).values({ id, type: FIRST, schemaVersion: 1, eventKey: key, fingerprint: specHash({ key }), module: "notifications", subjectId: id,
+      payloadEnc: encryptSecret("{}", notificationAad(id)), recipientIds: [], status: "complete", createdAt: at, expiresAt: new Date("9999-01-01T00:00:00Z") }).onConflictDoNothing();
+    const [x] = await tx.select({ at: notificationEvents.createdAt }).from(notificationEvents).where(and(eq(notificationEvents.type, FIRST), eq(notificationEvents.eventKey, key)));
+    return x!.at;
+  }, on);
+}
+
 /** A durable intent; no external I/O. The business change and the job use this same transaction. */
 export async function notify(tx: InTx, ctx: Ctx | null, input: { type: string; schemaVersion?: number; eventKey: string; subjectId: string; spaceId?: string | null; payload: unknown }) {
   const version = input.schemaVersion ?? 1, def = notificationDefinition(input.type, version);
@@ -26,7 +47,7 @@ export async function notify(tx: InTx, ctx: Ctx | null, input: { type: string; s
     if (!scope[0]?.allowed) throw new ApiError("forbidden");
   }
   const subject = { id: subjectId, spaceId, payload };
-  const rendered = def.render(subject);
+  const rendered = renderNotice(def, subject);
   if (!rendered.title || rendered.title.length > 200 || rendered.body.length > 2000 || (rendered.href && safeInternalPath(rendered.href) !== rendered.href)) throw new Error("Invalid notification template");
   const fingerprint = specHash({ subjectId, spaceId, version, payload });
   // The unique key serializes concurrent publishers. On retry use the original frozen audience.

@@ -16,7 +16,7 @@ vi.mock("next/headers", () => ({
 import type { QueryKey } from "@tanstack/react-query";
 import { UserListQuery } from "@starterkit/shared/contracts/users";
 import { readTable, tableRequest, text } from "@/lib/shared/table-state";
-import { ACTIVITY, AUTH_LOG, DASHBOARD_KEY, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, roleKey, roleOptions, ROLES, SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail, userDevices, USERS, userSessions, userSpaces } from "@/lib/shared/queries";
+import { ACTIVITY, ADMIN_PEOPLE, AUTH_LOG, DASHBOARD_KEY, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, roleKey, roleOptions, ROLES, SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail, userDevices, USERS, userSessions, userSpaces } from "@/lib/shared/queries";
 import { fakeApi, pathOf, sealCookie, TEST_TOKEN } from "@/test/session";
 import { Prefetch, prefetchState, reads, type Read, table, toSearch } from "./prefetch";
 
@@ -79,6 +79,14 @@ describe("server prefetch = the API's answer to the browser hook's own URL, unde
     expect(await dataAt(rs, SUPERADMINS.key)).toEqual(v1(SUPERADMINS.url));
   });
 
+  it("People and access (F-B3): an app Admin's people table (its Project filter's choices come with it) at the URL state, under useTableQuery's key", async () => {
+    echoApi();
+    const t = tableKey(ADMIN_PEOPLE, "q=ri&admin=admin&status=inactive&sort=-lastLoginAt");
+    expect(t.url).toBe("/api/aidlc/admin/people?q=ri&admin=admin&status=inactive&page=1&pageSize=15&sort=-lastLoginAt");
+    expect(await dataAt([reads.aidlcAdminPeople(sp("q=ri&admin=admin&status=inactive&sort=-lastLoginAt"))], t.key)).toEqual(v1(t.url));
+    // A status the API refuses (its 400) reads nothing.
+    expect(reads.aidlcAdminPeople(sp("status=off")).path).toBeNull();
+  });
   it("user detail, that user's sessions, trusted devices and spaces; own sessions and devices", async () => {
     echoApi();
     const id = "0199f0a0-0000-7000-8000-000000000002";

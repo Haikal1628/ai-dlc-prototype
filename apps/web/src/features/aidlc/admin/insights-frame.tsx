@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useMemo } from "react";
+import { RESULTS_RANGES, type ResultsRange } from "@starterkit/shared/aidlc/admin-results";
+import { ErrorState, Panel, Progress, RouteTabs, Segmented } from "@starterkit/ui/ds";
+import { formatNumber } from "@starterkit/ui/lib/format";
+import { PageHeader } from "@/components/shell/page-header";
+import { ApiError } from "@/lib/client/api";
+import { insightsState } from "@/lib/shared/admin-insights-state";
+import { useT } from "../i18n/lang";
+import { listError } from "../list-error";
+
+export type InsightsTab = "results" | "spending";
+const TABS: readonly { tab: InsightsTab; href: string }[] = [{ tab: "results", href: "/aidlc/admin/metrics" }, { tab: "spending", href: "/aidlc/admin/costs" }];
+/** The tab choices that stay when the other tab opens: the same project and range. */
+const SHARED = ["project", "range"] as const;
+
+/** This page's address with one filter set, or removed with null; a new choice starts its list on page 1. */
+function withParam(path: string, sp: { toString(): string }, k: string, v: string | null): string {
+  const next = new URLSearchParams(sp.toString());
+  next.delete("page");
+  if (v === null) next.delete(k); else next.set(k, v);
+  return `${path}${next.size ? `?${next}` : ""}`;
+}
+
+/** The Insights tabs' URL state (project, range), its setter, and a tab's address that keeps the same choices. */
+export function useInsightsUrl() {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const st = useMemo(() => insightsState(new URLSearchParams(sp.toString())), [sp]);
+  const set = (k: "project" | "range", v: string | null) => router.replace(withParam(path, sp, k, v), { scroll: false });
+  const tabHref = (href: string) => {
+    const keep = new URLSearchParams(SHARED.flatMap((k) => sp.getAll(k).map((v) => [k, v] as [string, string])));
+    return `${href}${keep.size ? `?${keep}` : ""}`;
+  };
+  return { st, set, tabHref };
+}
+
+/**
+ * A project in the URL that no longer exists (deleted, or a stale link) answers 404: true then, and the project leaves
+ * the URL, so the tab shows every project instead of an error.
+ */
+export function useGoneProject(url: ReturnType<typeof useInsightsUrl>, error: unknown): boolean {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const gone = !!url.st.projectId && error instanceof ApiError && error.code === "not_found";
+  useEffect(() => {
+    if (gone) router.replace(withParam(path, sp, "project", null), { scroll: false });
+  }, [gone, sp, router, path]);
+  return gone;
+}
+
+/** The page header with an error in place of the tab (U14): the list's words, centred, with Try again. */
+export function InsightsFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="grid gap-6">
+      <PageHeader title={t("admin.insights.title")} />
+      <Panel size="roomy"><ErrorState {...listError(t, error, t("admin.loadFailed"), onRetry)} /></Panel>
+    </div>
+  );
+}
+
+/**
+ * Insights' frame (Q9, Q10, PRD "Area admin"): the page header, the tab's lead line, the Results and Spending tabs, and
+ * the choices both read: the project and the range (live and recorded requests, never a simulation, decision 34). The busy line shows while new choices load; `capped` says the answer read the latest runs only.
+ */
+export function InsightsFrame({ tab, url, data, busy, stale, actions, children }: {
+  tab: InsightsTab; url: ReturnType<typeof useInsightsUrl>; busy: boolean; stale?: ReactNode; actions?: ReactNode; children: ReactNode;
+  data: { projects: readonly { id: string; name: string }[]; range: ResultsRange; capped: boolean; cap: number };
+}) {
+  const t = useT();
+  const d = data;
+  return (
+    // U5: the tab's lead line is the page head's; 24 px between parts. U8: Results and Spending are the grey route tabs.
+    <div className="grid grid-cols-1 gap-6" aria-busy={busy || undefined}>
+      <PageHeader title={t("admin.insights.title")} description={t(`admin.${tab}.lead`)} actions={actions} />
+      {stale}
+      <div className="grid grid-cols-1 gap-4">
+        {/* One row: the tabs on the left, the range on the right; the project choice (many projects) on the next. */}
+        <div data-slot="insights-bar" className="flex flex-wrap items-center gap-3"><RouteTabs aria-label={t("admin.tabs")}>
+          {TABS.map((x) => (
+            <Link key={x.tab} href={url.tabHref(x.href)} aria-current={x.tab === tab ? "page" : undefined}>{t(`admin.tab.${x.tab}`)}</Link>
+          ))}
+        </RouteTabs><span className="ml-auto">
+            <Segmented<ResultsRange> label={t("admin.range.label")} value={d.range} onChange={(v) => url.set("range", v === "30d" ? null : v)}
+              options={RESULTS_RANGES.map((r) => ({ value: r, label: t(`admin.range.${r}`) }))} />
+          </span></div>
+        {d.projects.length > 1 && (
+          // Many projects: the choices scroll sideways in their own strip, never the page.
+          <div className="scroll-quiet min-w-0 max-w-full overflow-x-auto"><Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
+            options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} /></div>
+        )}
+        {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
+        {d.capped && <p role="status" className="m-0 text-body-sm text-fg-2">{t("admin.capped", { n: formatNumber(d.cap) })}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}

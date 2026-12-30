@@ -1,7 +1,8 @@
 import { Elysia } from "elysia";
+import { aidlcController, aidlcNotifications, appAdminGrant } from "./aidlc";
 import { approvalsController, registerTriggers, workflowNotifications } from "./approvals";
 import { auditController } from "./audit";
-import { authController } from "./auth";
+import { authController, registerSpaceGrant } from "./auth";
 import { dashboardController } from "./dashboard";
 import { healthController, type Pingable } from "./health";
 import { integrationsController, registerMappingCallVisibility } from "./integrations";
@@ -22,7 +23,7 @@ export type AppDeps = { db?: Pingable };
 const installed = [
   healthController, authController, oauthController, meController, notificationsController,
   rbacController, usersController, auditController, dashboardController, projectsController,
-  spacesController, reportsController, mappingsController, approvalsController, integrationsController,
+  spacesController, reportsController, mappingsController, approvalsController, integrationsController, aidlcController,
 ];
 
 /** Discover reporting providers from the same modules mounted by the API, including in a standalone worker. */
@@ -33,7 +34,8 @@ export function registerModuleDefinitions() {
     if ("reportDatasets" in controller) registerReportDatasets(controller.reportDatasets);
   }
   registerTriggers(projectTriggers());
-  registerNotifications([...workflowNotifications(), ...reportNotifications,...mappingNotifications]);
+  registerSpaceGrant(appAdminGrant);
+  registerNotifications([...workflowNotifications(), ...reportNotifications,...mappingNotifications, ...aidlcNotifications]);
 }
 
 export const modules = (deps: AppDeps = {}) => {

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { axeSerious, csrfOf, demoIds, expectNoHorizontalScroll, settleAnimations, signIn, withIds } from "./helpers";
+import { axeSerious, csrfOf, demoIds, expectNoHorizontalScroll, hydrated, settleAnimations, signIn, withIds } from "./helpers";
 
 /**
  * Data surfaces per width (responsive spec "Pola per komponen"): on the phone (mobile project) every server table is
@@ -14,6 +14,7 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
+  await hydrated(page); // a quiet network is not yet a page that answers a tap
 }
 
 /** Every server table: route, table name. */
@@ -199,6 +200,7 @@ test.describe("phone: stacked rows", () => {
 
   test("roles: Sort by, a card's menu opens the role", async ({ page }) => {
     await open(page, "/roles");
+    await hydrated(page);
     await page.getByLabel("Sort by").selectOption("users:desc");
     await expect(page).toHaveURL(/sort=-users/);
     await page.getByRole("table", { name: "Roles" }).getByRole("button", { name: /^Actions for / }).first().tap();

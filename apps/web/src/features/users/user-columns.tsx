@@ -3,11 +3,13 @@ import type { ReactNode } from "react";
 import { Avatar, type Column, RelativeTime, StatusChip, Truncate } from "@starterkit/ui/ds";
 import { RoleChips } from "@/components/role-chips";
 import type { UserDto, UserRowDto } from "@starterkit/shared/contracts/users";
-import { SIGN_IN_METHOD, signInText, userStatus } from "@/lib/shared/user-status";
+import { signInMethod, signInText, userStatus } from "@/lib/shared/user-status";
+import { useScreenT } from "@/components/screen-words";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
 
 export function UserStatusChip({ user }: { user: UserDto }) {
-  const s = userStatus(user);
-  return <StatusChip health={s.health} label={s.label} />;
+  const s = userStatus(user), t = useScreenT(USER_WORDS);
+  return <StatusChip health={s.health} label={t(user.isActive ? "user.active" : "user.inactive")} />;
 }
 
 /**
@@ -30,7 +32,7 @@ export function userColumns(): Column<UserRowDto>[] {
     ) },
     { key: "roles", header: "Roles", cell: (u) => <RoleChips roles={u.roles} /> },
     { key: "status", header: "Status", cell: (u) => <UserStatusChip user={u} /> },
-    { key: "type", header: SIGN_IN_METHOD, mobile: "hidden", className: "max-xl:hidden", cell: (u): ReactNode => signInText(u.isLdap) },
+    { key: "type", header: signInMethod(), mobile: "hidden", className: "max-xl:hidden", cell: (u): ReactNode => signInText(u.isLdap) },
     { key: "lastLoginAt", header: "Last sign-in", sortable: true, cell: (u) => <RelativeTime at={u.lastLoginAt ? Date.parse(u.lastLoginAt) : null} /> },
     { key: "createdAt", header: "Created", sortable: true, mobile: "hidden", className: "max-xl:hidden", cell: (u) => <RelativeTime at={Date.parse(u.createdAt)} /> },
   ];

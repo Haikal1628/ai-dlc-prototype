@@ -80,6 +80,21 @@ describe("live FilterLayout", () => {
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(apply).toHaveBeenCalledExactlyOnceWith({ q: "Alex", status: "" }, { history: "replace" });
   });
+  it("a quiet label is kept for assistive technology, with a search icon and the placeholder in its place", async () => {
+    const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+    const draw = (quietLabel?: boolean) => act(async () => root!.render(h(FilterLayout, {
+      values: defaults, defaults, fields, onApply: vi.fn(), filters: () => null, children: () => h(Toolbar, { children: null }),
+      search: { key: "q", label: "Search users", placeholder: "Search by name or email", quietLabel },
+    })));
+    const seen = () => {
+      const input = document.querySelector<HTMLInputElement>('[data-slot="toolbar"] input')!, label = document.querySelector(`label[for="${input.id}"]`)!;
+      return { name: label.textContent, hidden: label.classList.contains("sr-only"), hint: input.placeholder, icon: !!input.parentElement!.querySelector("svg") };
+    };
+    await draw(true);
+    expect(seen()).toEqual({ name: "Search users", hidden: true, hint: "Search by name or email", icon: true });
+    await draw();
+    expect(seen()).toEqual({ name: "Search users", hidden: false, hint: "Search by name or email", icon: false });
+  });
   it("empty conditional fragments remove the rail and clearance; configured categories remain when no values are selected", async () => {
     const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
     const view = (available: boolean) => h(FilterLayout, {

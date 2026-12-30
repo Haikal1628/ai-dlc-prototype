@@ -233,7 +233,7 @@ function handlersOf(file: string, g: ReturnType<typeof graphOf>, useOk: string[]
 
 type Allow = {
   nonList: Record<string, string>; gates: Record<string, string>; authFiles: string[]; noActivity?: Record<string, string>; use?: string[];
-  orWithSpace?: Record<string, string>;
+  orWithSpace?: Record<string, string>; appAdmin?: Record<string, string>;
 };
 
 /**
@@ -247,6 +247,22 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/notifications/preferences": "the caller's notification preferences",
   "GET /v1/dashboard": "summary numbers; its recent list is fixed at 5",
   "GET /v1/me": "the signed-in user",
+  "GET /v1/spaces/:spaceId/aidlc/project": "the space's one AI-DLC project (DEC-066)",
+  "GET /v1/spaces/:spaceId/aidlc/project/deploy-keys": "the project's deploy keys by name (kontrak G3 section 8), at most 20 the settings name and 60 kept; not a paged list",
+  "GET /v1/spaces/:spaceId/aidlc/parts": "the project's parts (PRD 0.85), at most 12, with the repository write's state; not a paged list",
+  "GET /v1/spaces/:spaceId/aidlc/runs/:id/attachments": "a run's attached files (F-A7), at most 5; not a paged list",
+  "GET /v1/spaces/:spaceId/aidlc/runs/:id/design": "a run's newest design in Figma with its stored pictures (at most 202), one record",
+  "GET /v1/spaces/:spaceId/aidlc/stream": "the space's run invalidation stream (SSE, {id, seq} only), not a paged list",
+  "GET /v1/aidlc/home": "the AI-DLC Home summary across the caller's spaces, capped (FR-UI-24)",
+  "GET /v1/aidlc/kill": "the organisation's kill switch, one row (Q4, decision 30)",
+  "GET /v1/aidlc/worker": "whether the worker runs, one row",
+  "GET /v1/aidlc/admin/results": "Insights / Results: the five metrics of one kind, in total and per project, over at most 2,000 runs (Q9)",
+  "GET /v1/aidlc/admin/results/network": "Insights / Results: the combined network's desks and lines (at most 9 desks), over the same runs as Results (F-B5)",
+  "GET /v1/aidlc/admin/spending": "Insights / Spending: the cards and one entry per day of the range, over at most 2,000 runs (Q10)",
+  "GET /v1/aidlc/admin/policy": "Settings / Ground rules: the organisation's rules now, one record (Q12)",
+  "GET /v1/aidlc/admin/agents": "Settings / AI helpers: the trial agents' switches, the model and the AI coding tool, one record (Q36)",
+  "GET /v1/aidlc/admin/decisions/summary": "Audit / Run decisions: the four cards, one entry per week and the top five deciders, counted in the database (Q11)",
+  "GET /v1/aidlc/search": "the AI-DLC bar's search, at most 5 runs, projects and people (Q8, decision 28)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",
 };
 const ONE_RECORD = /\/:\w+$/;
@@ -270,6 +286,9 @@ const NO_ACTIVITY: Record<string, string> = {
   "POST /v1/me/reauth": "proves the user again on this session (stamps reauth_at); an auth step, and the sign-in log has no event for it",
   "POST /v1/me/views": "saves the caller's own named list view: a viewer preference like the prefs cookie, seen by no one else",
   "DELETE /v1/me/views/:id": "deletes the caller's own saved list view: a viewer preference, seen by no one else",
+  "POST /v1/spaces/:spaceId/aidlc/parts/suggest": "a suggestion of parts (PRD 0.85): nothing is saved but the split's Suggest again count; saving them is PUT, recorded",
+  "POST /v1/spaces/:spaceId/aidlc/parts/place": "places a part described in a sentence (PRD 0.85) without saving it; saving is PUT, recorded",
+  "POST /v1/spaces/:spaceId/aidlc/parts/match": "reads which part a request's words belong to (PRD 0.85) without changing any record",
 };
 /** The sign-in controllers, by file: they answer before a session exists. A route elsewhere, even under /v1/auth, follows every rule. */
 const AUTH_ROUTE_FILES = ["modules/auth/controller.ts", "modules/oauth/controller.ts"];
@@ -278,8 +297,21 @@ const AUTH_ROUTE_FILES = ["modules/auth/controller.ts", "modules/oauth/controlle
  * global permission gives no access to a space's data, so a route with `or` reads no space data). None today: the
  * members and detail routes name `or` and read only spaces and space_members, which have no RLS.
  */
-const OR_WITH_SPACE: Record<string, string> = {};
-const REAL_ALLOW: Allow = { nonList: NON_LIST_GETS, gates: IN_HANDLER_GATES, authFiles: AUTH_ROUTE_FILES, noActivity: NO_ACTIVITY, orWithSpace: OR_WITH_SPACE };
+const OR_WITH_SPACE: Record<string, string> = {
+  // Q17: leaving the Member role deletes that user's two AI-DLC permissions in this space; nothing is read or answered.
+  "PUT /v1/spaces/:spaceId/members/:userId": "drops a former Member's own aidlc_member_flags row; reads and answers no space data",
+  "DELETE /v1/spaces/:spaceId/members/:userId": "drops a removed member's own aidlc_member_flags row; reads and answers no space data",
+};
+/**
+ * App-Admin routes (Q9 on, design's ruling 21 Dec 2026): the app's Admin is a global role (Admin or Superadmin,
+ * `isAppAdmin`), not a permission, so the route takes `{ guard: null }` and calls `requireAppAdmin` before anything else:
+ * as the handler's first call, or as the first statement of the service the handler calls first. Every route under
+ * /v1/aidlc/admin/ is one; another route that is one is listed here with why (a stale entry fails).
+ */
+const APP_ADMIN_PATH = /^\/v1\/aidlc\/admin(\/|$)/;
+const APP_ADMIN_GATE = "modules/aidlc/admin-access.ts#requireAppAdmin";
+const APP_ADMIN_ROUTES: Record<string, string> = {};
+const REAL_ALLOW: Allow = { nonList: NON_LIST_GETS, gates: IN_HANDLER_GATES, authFiles: AUTH_ROUTE_FILES, noActivity: NO_ACTIVITY, orWithSpace: OR_WITH_SPACE, appAdmin: APP_ADMIN_ROUTES };
 
 /** A path inside one space: its :spaceId segment is what the { space } guard checks. */
 const SPACE_PATH = /\/:spaceId(\/|$)/;
@@ -289,6 +321,34 @@ const CONTROLLER = /^modules\/[\w-]+\/controller\.ts$/;
 /** Every rule's violations over `files` (paths relative to src/). */
 function routeViolations(files: File[], allow: Allow = REAL_ALLOW): string[] {
   const g = graphOf(files);
+  const appAdminSeen = new Set<string>();
+  /** `n` calls requireAppAdmin (awaited or not) as a statement of its own. */
+  const isGateCall = (n: ts.Node | undefined, file: string): boolean => {
+    const e = n && ts.isExpressionStatement(n) ? n.expression : n && ts.isExpression(n) ? n : undefined;
+    const call = e && ts.isAwaitExpression(e) ? e.expression : e;
+    return !!call && ts.isCallExpression(call) && ts.isIdentifier(call.expression) && g.resolve(file, call.expression.text) === APP_ADMIN_GATE;
+  };
+  const callsGate = (n: ts.Node, file: string) => contains(n, (m) => ts.isCallExpression(m) && ts.isIdentifier(m.expression) && g.resolve(file, m.expression.text) === APP_ADMIN_GATE);
+  /** The body of a declared function (a declaration, or a const arrow or function expression). */
+  const bodyOf = (id: string | null) => {
+    const n = id ? g.decls.get(id) : undefined;
+    return n && (ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n)) ? n.body ?? null : null;
+  };
+  /** "first": requireAppAdmin is the handler's first call or its first-called service's first statement; "late": it is called after something else; "none": not at all. */
+  const appAdminGate = (h: Handler): "first" | "late" | "none" => {
+    const [first, ...rest] = h.calls;
+    if (!first) return "none";
+    if (first.id === APP_ADMIN_GATE) return "first";
+    if (rest.some((c) => c.id === APP_ADMIN_GATE)) return "late";
+    const fileOfId = (id: string) => id.slice(0, id.indexOf("#"));
+    const body = bodyOf(first.id);
+    if (body && first.id) {
+      const head = ts.isBlock(body) ? body.statements[0] : body;
+      if (isGateCall(head, fileOfId(first.id))) return "first";
+      if (callsGate(body, fileOfId(first.id))) return "late";
+    }
+    return rest.some((c) => c.id !== null && bodyOf(c.id) && callsGate(bodyOf(c.id)!, fileOfId(c.id))) ? "late" : "none";
+  };
   const data = g.reaching(["kernel/db.ts#db", "kernel/db.ts#client"]);
   const answers404 = g.reaching(g.named((_, n) => contains(n, (m) => newApiError(m, "not_found"))));
   const recorders = g.reaching(["modules/audit/record.ts#recordActivity"]);
@@ -334,6 +394,15 @@ function routeViolations(files: File[], allow: Allow = REAL_ALLOW): string[] {
         if (h.guard !== "null") out.push(`${id}: an in-handler permission check needs { guard: null }`);
         if (firstPos((c) => c.name === "perms.has") > service) out.push(`${id}: checks its permission after a service call`);
       }
+      // (b) an app-Admin route: { guard: null }, then requireAppAdmin before any other call; requireAppAdmin anywhere else
+      // in a handler's first steps is a check that comes too late
+      const admin = appAdminGate(h);
+      if (admin === "late") out.push(`${id}: calls requireAppAdmin after another call; it must come first`);
+      if (APP_ADMIN_PATH.test(h.path) || key in (allow.appAdmin ?? {})) {
+        appAdminSeen.add(key);
+        if (h.guard !== "null") out.push(`${id}: an app-Admin route takes { guard: null } (the role is checked by requireAppAdmin)`);
+        if (admin === "none") out.push(`${id}: an app-Admin route calls requireAppAdmin first (in the handler, or as the first statement of its service)`);
+      }
       // (c) a change records activity
       if (h.method !== "GET" && !(key in (allow.noActivity ?? {})) && !reaches(recorders)) out.push(`${id}: no recordActivity (in the handler or a service it calls)`);
       // (d) lists page; a CSV branch calls a capped …Csv function
@@ -366,6 +435,7 @@ function routeViolations(files: File[], allow: Allow = REAL_ALLOW): string[] {
   for (const k of Object.keys(allow.nonList)) if (!seen.has(k) || !k.startsWith("GET ")) out.push(`${k}: listed as a non-list GET but has no such handler`);
   for (const k of Object.keys(allow.noActivity ?? {})) if (!seen.has(k) || k.startsWith("GET ")) out.push(`${k}: listed as a change without activity but has no such handler`);
   for (const k of Object.keys(allow.gates)) if (!gated.has(k)) out.push(`${k}: listed as an in-handler permission check but has no such handler`);
+  for (const k of Object.keys(allow.appAdmin ?? {})) if (!appAdminSeen.has(k)) out.push(`${k}: listed as an app-Admin route but has no such handler`);
   for (const k of Object.keys(allow.orWithSpace ?? {})) if (!orWithSpace.has(k)) out.push(`${k}: allowlisted to reach withSpace with \`or\` but has no such handler`);
   for (const u of useOk) if (!scanned.some((s) => !allow.authFiles.includes(s.file) && s.uses.includes(u))) out.push(`${u}: allowed in .use( but no checked controller uses it`);
   for (const f of allow.authFiles) {
@@ -397,7 +467,7 @@ function graphGaps(files: File[]): string[] {
   });
 }
 
-const real: File[] = [...new Bun.Glob("**/*.ts").scanSync(SRC)].filter((f) => !f.endsWith(".test.ts")).map((f) => ({ file: f, src: readFileSync(path.join(SRC, f), "utf8") }));
+const real: File[] = [...new Bun.Glob("**/*.ts").scanSync(SRC)].filter((f) => !f.endsWith(".test.ts")).map((f) => ({ file: f.replace(/\\/g, "/"), src: readFileSync(path.join(SRC, f), "utf8") }));
 
 describe("call graph coverage (src/)", () => {
   it("src/ imports only by name, so the call graph sees every call", () => {
@@ -543,6 +613,32 @@ export const xController = () => new Elysia().use(guard)${code};` });
     expect(run(bulk("{ guard: null }", "service-first"), gates)).toEqual([`${X} POST /v1/x/bulk: checks its permission after a service call`]);
     expect(run(`.get("/v1/x", () => thingPage({}), { guard: "x.view" })`, { ...NONE, gates: { "POST /v1/gone": "x" } }))
       .toEqual(["POST /v1/gone: listed as an in-handler permission check but has no such handler"]);
+  });
+
+  it("fixture (b): an app-Admin route takes { guard: null } and calls requireAppAdmin first, in the handler or as its service's first statement", () => {
+    const ACCESS: File = { file: "modules/aidlc/admin-access.ts", src: `export function requireAppAdmin(ctx) { if (!ctx) throw new Error("no"); }` };
+    const SVC: File = { file: "modules/aidlc/admin-svc.ts", src: `import { db } from "../../kernel/db"; import { requireAppAdmin } from "./admin-access";
+export async function good(ctx) { requireAppAdmin(ctx); return db.select(); }
+export async function late(ctx) { const rows = await db.select(); requireAppAdmin(ctx); return rows; }
+export async function open(ctx) { return db.select(); }` };
+    const A = "modules/aidlc/controller.ts";
+    const runA = (route: string, path = "/v1/aidlc/admin/x", allow: Partial<Allow> = {}) => routeViolations([...KERNEL, ACCESS, SVC, { file: A, src: `import { Elysia } from "elysia"; import { guard } from "../auth";
+import { requireAppAdmin } from "./admin-access"; import { good, late, open } from "./admin-svc";
+export const aController = () => new Elysia().use(guard).get("${path}", ${route});` }], { ...NONE, nonList: { [`GET ${path}`]: "a summary" }, ...allow });
+    expect(runA(`(c) => good(c.ctx), { guard: null }`)).toEqual([]);
+    expect(runA(`(c) => { requireAppAdmin(c.ctx); return open(c.ctx); }, { guard: null }`)).toEqual([]);
+    expect(runA(`(c) => open(c.ctx), { guard: null }`))
+      .toEqual([`${A} GET /v1/aidlc/admin/x: an app-Admin route calls requireAppAdmin first (in the handler, or as the first statement of its service)`]);
+    expect(runA(`(c) => late(c.ctx), { guard: null }`)).toEqual([`${A} GET /v1/aidlc/admin/x: calls requireAppAdmin after another call; it must come first`]);
+    expect(runA(`async (c) => { const r = await open(c.ctx); requireAppAdmin(c.ctx); return r; }, { guard: null }`))
+      .toEqual([`${A} GET /v1/aidlc/admin/x: calls requireAppAdmin after another call; it must come first`]);
+    expect(runA(`(c) => good(c.ctx), { guard: "x.view" }`)).toEqual([`${A} GET /v1/aidlc/admin/x: an app-Admin route takes { guard: null } (the role is checked by requireAppAdmin)`]);
+    // a route outside /v1/aidlc/admin/ is one only when listed; a stale entry fails
+    expect(runA(`(c) => open(c.ctx), { guard: null }`, "/v1/aidlc/kill")).toEqual([]);
+    expect(runA(`(c) => open(c.ctx), { guard: null }`, "/v1/aidlc/kill", { appAdmin: { "GET /v1/aidlc/kill": "the organisation's kill switch" } }))
+      .toEqual([`${A} GET /v1/aidlc/kill: an app-Admin route calls requireAppAdmin first (in the handler, or as the first statement of its service)`]);
+    expect(runA(`(c) => good(c.ctx), { guard: null }`, "/v1/aidlc/admin/x", { appAdmin: { "POST /v1/gone": "x" } }))
+      .toEqual(["POST /v1/gone: listed as an app-Admin route but has no such handler"]);
   });
 
   it("fixture (c): a change that never records activity, in the handler or any service it calls, is reported", () => {

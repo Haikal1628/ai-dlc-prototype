@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { barDelay, cssEase, DUR, EASE, SHIFT_ENTER, SPRING_FLIP, SPRING_SOFT, SPRING_TWEEN, STAGGER, staggerDelay, tweenDuration } from "./tokens";
 
-const CSS = readFileSync(path.resolve(import.meta.dirname, "../styles/tokens.css"), "utf8");
+const CSS = readFileSync(path.resolve(import.meta.dirname, "../styles/tokens.css"), "utf8").replace(/\r\n/g, "\n");
 const cssVar = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(CSS)?.[1]?.trim();
 
 describe("motion tokens mirror tokens.css (spec §7.1)", () => {
@@ -94,7 +94,7 @@ describe("tweenDuration (spec §7.4)", () => {
 });
 
 describe("page enter (CSS, base.css)", () => {
-  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8");
+  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8").replace(/\r\n/g, "\n");
   const util = G.slice(G.indexOf("@utility animate-page-enter"), G.indexOf("}\n}", G.indexOf("@utility animate-page-enter")) + 3);
   it("fade + --shift-enter rise over --dur-page with --ease-out", () => {
     expect(G).toMatch(/@keyframes page-enter \{ from \{ opacity: 0; transform: translateY\(var\(--shift-enter\)\); \} \}/);

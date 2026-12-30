@@ -211,6 +211,230 @@
       "when": 1797121807489,
       "tag": "0029_report_configurations",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797442008465,
+      "tag": "0030_aidlc",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797443099508,
+      "tag": "0031_aidlc_run_requester_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797443102039,
+      "tag": "0032_aidlc_run_requester",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797447503751,
+      "tag": "0033_aidlc_run_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797450639904,
+      "tag": "0034_aidlc_caps",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797469376726,
+      "tag": "0035_aidlc_one_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797476732500,
+      "tag": "0036_aidlc_followed_recommendation",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797482454186,
+      "tag": "0037_aidlc_admin_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797483086411,
+      "tag": "0038_aidlc_project_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797483434403,
+      "tag": "0039_aidlc_away",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797483436246,
+      "tag": "0040_aidlc_away_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797612090091,
+      "tag": "0041_aidlc_kill",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797613934687,
+      "tag": "0042_aidlc_parts",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797648153755,
+      "tag": "0043_aidlc_run_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797650666643,
+      "tag": "0044_aidlc_org_kill",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797817932609,
+      "tag": "0045_aidlc_g3",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797848415636,
+      "tag": "0046_aidlc_part_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797846108482,
+      "tag": "0045_aidlc_three_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797923598493,
+      "tag": "0048_aidlc_agent_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797965521762,
+      "tag": "0050_aidlc_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797970861307,
+      "tag": "0051_aidlc_policy_no_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798006311101,
+      "tag": "0052_aidlc_decision_role_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798007032108,
+      "tag": "0053_aidlc_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798009075506,
+      "tag": "0054_aidlc_project_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798011180719,
+      "tag": "0055_aidlc_project_creators",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798020719383,
+      "tag": "0056_aidlc_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798423428146,
+      "tag": "0057_aidlc_live_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798424841935,
+      "tag": "0058_aidlc_live_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798426153826,
+      "tag": "0059_aidlc_deploy_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798427908459,
+      "tag": "0060_aidlc_worker_seen",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798478321428,
+      "tag": "0061_aidlc_designs",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798528999188,
+      "tag": "0062_aidlc_push_asked",
+      "breakpoints": true
     }
   ]
 }

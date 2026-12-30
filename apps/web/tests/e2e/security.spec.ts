@@ -46,20 +46,17 @@ test("private responses stay isolated; direct calls enforce auth, CSRF and origi
   } finally { await Promise.all([anonymous.close(), owner.close(), other.close()]); }
 });
 
-test("login fetches only the visible theme's decorative artwork", async ({ browser, baseURL }) => {
+test("login fetches no decorative artwork: the story panel is drawn in the page", async ({ browser, baseURL }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     const context = await browser.newContext({ baseURL, colorScheme });
     const page = await context.newPage();
     const artwork: string[] = [];
-    page.on("request", request => { const path = new URL(request.url()).pathname; if (path.startsWith("/illustrations/auth-landscape")) artwork.push(path); });
+    page.on("request", request => { const path = new URL(request.url()).pathname; if (path.startsWith("/illustrations/")) artwork.push(path); });
     try {
       const response = await page.goto("/login");
       expect(response?.ok()).toBe(true);
       await page.waitForLoadState("networkidle");
-      expect(artwork).toEqual([`/illustrations/auth-landscape${colorScheme === "dark" ? "-dark" : ""}.svg`]);
-      const art = await page.request.get(artwork[0]!);
-      expect(art.status()).toBe(200);
-      expect(art.headers()["content-type"]).toContain("image/svg+xml");
+      expect(artwork).toEqual([]);
     } finally { await context.close(); }
   }
 });

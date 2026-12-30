@@ -9,7 +9,12 @@ const prod = { ...base, NODE_ENV: "production", API_BASE_URL: "http://api:4000",
 
 describe("config", () => {
   it("defaults: cookie not secure, 12 h sessions, the dev API address", () => {
-    expect(parseConfig(base)).toEqual({ ...base, SESSION_TTL_HOURS: 12, COOKIE_SECURE: false, API_BASE_URL: DEV_API_BASE_URL, APP_URL: DEV_APP_URL, OAUTH_MOCK: false, DESIGN_SYSTEM_PAGES: true });
+    expect(parseConfig(base)).toEqual({ ...base, SESSION_TTL_HOURS: 12, COOKIE_SECURE: false, API_BASE_URL: DEV_API_BASE_URL, APP_URL: DEV_APP_URL, OAUTH_MOCK: false, DESIGN_SYSTEM_PAGES: true, STARTER_MODULES: false });
+  });
+  it("STARTER_MODULES: off unless set to true, in every environment; empty is unset; true/false only", () => {
+    for (const env of [base, prod, { ...base, STARTER_MODULES: "" }, { ...base, STARTER_MODULES: "false" }]) expect(parseConfig(env).STARTER_MODULES).toBe(false);
+    expect(parseConfig({ ...prod, STARTER_MODULES: "true" }).STARTER_MODULES).toBe(true);
+    for (const v of ["1", "yes", "TRUE"]) expect(() => parseConfig({ ...base, STARTER_MODULES: v }), v).toThrow();
   });
   it("DESIGN_SYSTEM_PAGES: on outside production, off in production unless set to true; true/false only", () => {
     for (const NODE_ENV of [undefined, "development", "test"]) expect(parseConfig({ ...base, NODE_ENV }).DESIGN_SYSTEM_PAGES, NODE_ENV).toBe(true);
@@ -63,6 +68,15 @@ describe("config", () => {
     expect(parseConfig({ ...prod, APP_URL: "http://localhost:3123", COOKIE_SECURE: "false", OAUTH_MOCK: "true" }).OAUTH_MOCK).toBe(true);
     expect(() => parseConfig({ ...prod, COOKIE_SECURE: "true", OAUTH_MOCK: "true" })).toThrow(/OAUTH_MOCK/);
     expect(parseConfig({ ...prod, COOKIE_SECURE: "true" }).OAUTH_MOCK).toBe(false);
+  });
+});
+
+describe("the scripts that start the site by hand", () => {
+  it("open it to this computer only: `next` on its own listens on every address", () => {
+    const web = path.resolve(import.meta.dirname, "../../..");
+    const { scripts } = JSON.parse(readFileSync(path.join(web, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect([scripts.dev, scripts.start]).toEqual(["node scripts/next.mjs dev", "node scripts/next.mjs start"]);
+    expect(readFileSync(path.join(web, "scripts/next.mjs"), "utf8")).toContain('"-H", process.env.WEB_HOST?.trim() || "127.0.0.1"');
   });
 });
 

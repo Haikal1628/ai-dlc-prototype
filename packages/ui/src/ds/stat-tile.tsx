@@ -34,15 +34,16 @@ export function fitStat(value: string, force = false): { shown: string; exact: s
  */
 export type Delta = { text: string; direction: DeltaDirection; good: "up" | "down" | null };
 
-const PILL = { good: "bg-healthy-soft text-healthy-ink", bad: "bg-down-soft text-down-ink", neutral: "bg-tray text-fg-2" } as const;
+/** The change as coloured text (decision 33: never a pill); the ink tokens hold 4.5:1 on the card. */
+const CHANGE = { good: "text-healthy-ink", bad: "text-down-ink", neutral: "text-fg-2" } as const;
 
 /**
- * KPI tray (spec §5.5): one tray, tiles side by side with a 4 px gap, always filling the row (4 or 3 equal tiles
- * at ≥ 1024, 2 per row below). Tiles enter staggered (CSS, 35 ms per tile).
+ * KPI row (spec §5.5, decision 33): the tiles side by side on the canvas, no tray, always filling the row (4 or 3 equal
+ * tiles at ≥ 1024, 2 per row below). Tiles rise staggered (CSS, 35 ms per tile).
  */
 export function StatTiles({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-slot="kpi-tray" className={cn("stagger-children grid grid-cols-2 gap-tray rounded-xl border border-line bg-tray p-tray lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none", className)}>
+    <div data-slot="kpi-tray" className={cn("stagger-children grid grid-cols-2 gap-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none", className)}>
       {children}
     </div>
   );
@@ -52,16 +53,19 @@ export function StatTiles({ children, className }: { children: ReactNode; classN
  * KPI tile (spec §5.5): card, padding 16, min-height 104. Label row (16 px fg-3 icon + body-sm fg-2) with the
  * delta pill right; value `stat` 28/500 with the unit / denominator in body fg-3; then the comparison caption and
  * an optional 6 px striped progress bar or a 28 px sparkline (`trend`). `caption` replaces the comparison line
- * under the value (with or without a delta, e.g. "Last 7 days · vs previous 7 days" or "1,204 tokens today"). `tween` animates value changes
+ * under the value (with or without a delta, e.g. "Last 7 days · vs previous 7 days" or "1,204 tokens today"). `lead` comes before the
+ * change on that line ("Last 30 days · +9 on the 30 before"), the period the number covers. `tween` animates value changes
  * (NumberTween; `value` stays the fallback text and is ignored while `tween` is set). `onSelect` makes the tile a
  * toggle button (`aria-pressed` = `selected`, primary edge while selected): a tile that filters the list below it.
  */
-export function StatTile({ label, value, unit, delta, caption: captionProp, trend, icon, progress, tween, onSelect, selected }: {
-  label: string; value: string; unit?: string; delta?: Delta; caption?: string; trend?: ReactNode; icon?: IconData;
+export function StatTile({ label, value, unit, delta, caption: captionProp, lead, trend, icon, progress, tween, onSelect, selected, wrapLabel }: {
+  label: string; value: string; unit?: string; delta?: Delta; caption?: string; lead?: string; trend?: ReactNode; icon?: IconData;
   /** 0–1: 6 px striped bar under the value (e.g. 19 of 24 connected). */
   progress?: number | null;
-  tween?: { value: number; format: (v: number) => string; total?: number };
+  tween?: { value: number; format: (v: number) => string; total?: number; countUp?: boolean };
   onSelect?: () => void; selected?: boolean;
+  /** The label is the tile's question (AI-DLC Insights): it wraps in full instead of stopping at two lines. */
+  wrapLabel?: boolean;
 }) {
   const split = delta ? splitDelta(delta.text) : null;
   const pill = split?.pill ?? null;
@@ -71,18 +75,12 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
   const Root = onSelect ? "button" : "div";
   return (
     <Root data-slot="stat-tile" {...(onSelect ? { type: "button" as const, onClick: onSelect, "aria-pressed": !!selected } : {})}
-      className={cn("flex min-h-26 min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-4 text-left",
-        selected ? "border-primary" : "border-line",
+      className={cn("flex min-h-26 min-w-0 flex-col gap-2.5 rounded-xl bg-card p-5 text-left shadow-card",
+        selected && "ring-2 ring-primary",
         onSelect && "card-lift cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary")}>
       <div className="flex min-w-0 items-start gap-2 text-body-sm text-fg-2">
         {icon && <Icon icon={icon} className="mt-0.5 size-4 shrink-0 text-fg-3" />}
-        {/* a label beside a change pill in a narrow tile wraps to a second line rather than losing its words (24 Nov) */}
-        <span className="line-clamp-2 min-w-0 break-words" title={label}>{label}</span>
-        {pill && (
-          <span className={cn("-my-0.5 ml-auto inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-label", PILL[tone])}>
-            {arrow && <Icon icon={arrow} className="size-3" />}{pill}
-          </span>
-        )}
+        <span className={cn("min-w-0 break-words", !wrapLabel && "line-clamp-2")} title={wrapLabel ? undefined : label}>{label}</span>
       </div>
       <StatValue value={value} unit={unit} tween={tween} nested={!!onSelect} />
       {progress != null && (
@@ -90,7 +88,13 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
           <span className="striped block h-full rounded-full bg-primary" style={{ width: `${clampRatio(progress) * 100}%` }} />
         </span>
       )}
-      {caption && <span className="text-caption text-fg-3">{caption}</span>}
+      {(lead || pill || caption) && (
+        <span className="text-caption text-fg-3">
+          {lead && (pill || caption ? `${lead} · ` : lead)}
+          {pill && <span className={cn("inline-flex items-center gap-0.5 font-medium", CHANGE[tone])}>{arrow && <Icon icon={arrow} className="size-3" />}{pill}</span>}
+          {pill && caption ? ` ${caption}` : caption}
+        </span>
+      )}
       {trend && <div className="mt-auto h-7">{trend}</div>}
     </Root>
   );
@@ -102,7 +106,7 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
  * Inside a tile that is a button itself (`nested`, onSelect) no button may nest: the exact value stays in the title.
  * Screen readers read the exact value either way.
  */
-function StatValue({ value, unit, tween, nested }: { value: string; unit?: string; tween?: { value: number; format: (v: number) => string; total?: number }; nested?: boolean }) {
+function StatValue({ value, unit, tween, nested }: { value: string; unit?: string; tween?: { value: number; format: (v: number) => string; total?: number; countUp?: boolean }; nested?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const need = useRef(0);
   const [force, setForce] = useState(false);
@@ -125,7 +129,7 @@ function StatValue({ value, unit, tween, nested }: { value: string; unit?: strin
   const unitText = unit && <span aria-hidden={trigger || undefined} className="ml-0.5 text-body font-normal tracking-normal text-fg-3">{unit}</span>;
   return (
     <span ref={ref} data-compact={fit.exact ? "true" : undefined} className="min-w-0 text-stat whitespace-nowrap text-fg tabular" title={fit.exact && nested ? exactText! : undefined}>
-      {tween ? <NumberTween value={tween.value} format={tween.format} total={tween.total} />
+      {tween ? <NumberTween value={tween.value} format={tween.format} total={tween.total} countUp={tween.countUp} />
         : trigger ? (
           <Tooltip open={open} onOpenChange={setOpen}>
             <TooltipTrigger asChild>

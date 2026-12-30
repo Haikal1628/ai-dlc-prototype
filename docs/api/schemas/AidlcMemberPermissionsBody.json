@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcMemberPermissionsBody",
+  "type": "object",
+  "properties": {
+    "canRequest": {
+      "type": "boolean"
+    },
+    "canApproveOwn": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

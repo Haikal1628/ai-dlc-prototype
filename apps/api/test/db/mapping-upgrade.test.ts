@@ -100,7 +100,8 @@ it("preserves populated 0025 data and v1/v2 global evidence across 0026–0028 w
         await db.unsafe(`select ${projection} from "${table}" order by 1`),
       );
     }
-    expect(await migrate(db)).toEqual([
+    // The files after 0025 apply in order; later modules' migrations (0030 onward) follow, so only the head is pinned.
+    expect((await migrate(db)).slice(0, 4)).toEqual([
       "0026_space_connector_bindings.sql",
       "0027_mappings.sql",
       "0028_mapping_execution_recovery.sql",

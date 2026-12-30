@@ -13,6 +13,7 @@
   /* surfaces */
   --bg: #f1f1f3;
   --sheet: #ffffff;
+  --canvas: #eef1f8; /* decision 33: the content area under the cards, soft blue-grey; the shell stays on the sheet */
   --tray: #eeeef2;
   --card: #ffffff;
   --inset: #f4f4f5;
@@ -28,9 +29,17 @@
   --fg-2: #4a5263; /* cool grey (Airform's ink family): 7.84:1 card, 6.95:1 stopped-soft */
   --fg-3: #636b7c; /* 5.35:1 card, 4.74:1 stopped-soft */
   --fg-4: #a1a1aa;
-  /* sign-in backdrop only (floor and records, the wave): amber is never a UI colour */
-  --brand-ink: #0d1530;
-  --brand-sun: #ffa928;
+  /* logo only (components/brand) and the sign-in backdrop: the New Order ink and its indigo accent, never a UI colour */
+  --brand-ink: #16181d;
+  --brand-accent: #5b4cf0;
+  /* sign-in story panel only (features/auth/story-panel.tsx): flat and dark in both themes, so its accent is the
+     dark-surface accent; no gradient (decision 27) */
+  --story: #12131a;
+  --story-fg: #f4f5f7;
+  --story-fg-2: #a7adbb;
+  --story-mute: #6b7081; /* idle stage outline, 3:1 on the panel (the mockup's #5c6070 was 2.7:1) */
+  --story-line: #3a3d4d;
+  --story-accent: #8b80ff;
   /* logo only (components/brand): the artwork's own colours, never a UI colour; palettes leave them alone */
   --logo-yellow: #ffca08;
   --logo-orange: #fa9d1c;
@@ -47,16 +56,15 @@
   --action: #18181b;
   --action-fg: #ffffff;
   --action-hover: #2c2c31;
-  /* primary button (after affectUI's Button, MIT; design-system.md §3.7): top-lit gradient over --action, the ring as
-     its 1 px border and the lit edge just inside it, all within the box. --action-fg on the stops: 12.88 / 16.49:1,
-     hover 11.07 / 14.73:1 (dark 16.59 / 14.37, 18.24 / 15.47). */
-  --action-top: #323137;
-  --action-bottom: #201e25;
-  --action-hover-top: #3c3b42;
-  --action-hover-bottom: #29272f;
-  --action-edge-top: #4b4951;
-  --action-edge-mid: #31303a;
-  --action-edge-bottom: #18171b;
+  /* primary button (after affectUI's Button, MIT; design-system.md §3.7): flat, no gradient and no lit edge (decision
+     27: no colour gradients anywhere), so every stop is --action (hover --action-hover); the ring stays its 1 px border. */
+  --action-top: var(--action);
+  --action-bottom: var(--action);
+  --action-hover-top: var(--action-hover);
+  --action-hover-bottom: var(--action-hover);
+  --action-edge-top: var(--action);
+  --action-edge-mid: var(--action);
+  --action-edge-bottom: var(--action);
   --action-ring: #0d0d0d;
   --row-selected: #f5f9ff;
   --seg-active: #ffffff;
@@ -84,7 +92,19 @@
   --on-crit: #ffffff;
   /* SQL syntax (SqlEditor), after VS Code's Light+ / Dark+: text colours, each ≥ 4.5:1 on card and inset */
   --code-keyword: #0000ff; --code-string: #a31515; --code-number: #097450; --code-comment: #00720a; --code-param: #795e26;
+  /* See the work's editor and terminal (PRD 0.68): one dark panel in both themes, the dark theme's own card grey (PRD 1.40),
+     so it never stands out of a dark screen; bright flat inks, one per kind of code and of work; every ink 4.5:1 on the panel, its command surface and the diff bands (tokens.test.ts) */
+  --code-panel: #1f1f23; --code-surface: #2a2a30; --code-sep: #38383f; --code-ink: #f2f2f5; --code-mute: #b4b4bf;
+  --code-pink: #ff9fdc; --code-mint: #7fefb2; --code-cyan: #7fdcff; --code-red: #ff8087; --code-gold: #ffd86b; --code-orange: #ffb070;
+  /* The AI-DLC roles' fills (PRD 0.66, design review of afea9b3): a disc with a white icon (--role-on, 3:1 non-text),
+     the same in both themes. The five with a category hue take its light value; amber, blue and orange for the rest. */
+  --role-ba: #c27a0e; --role-sa: #4f46e5; --role-arch: #2f6fd6; --role-ux: #c2297c; --role-ta: #9333ea;
+  --role-se: #3d7682; --role-sec: #7a6250; --role-qa: #c4521a; --role-on: #ffffff;
+  --code-add: #232a28; --code-del: #2f272a; --code-del-ink: #ffb3b8;
   /* categorical chart palette — fixed order (spec §3.3, CVD-validated) */
+  /* the theme glyph (PRD 0.48): the sun and its rays, the moon and its stars; drawing colours, never text or status */
+  --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
+  --diff-add: #e7f5ec; --diff-add-ink: #17703a; --diff-del: #fdecec; --diff-del-ink: #b3261e;
   --chart-1: #1a7cf0;
   --chart-2: #e8690c;
   --chart-3: #0f9e86;
@@ -108,6 +128,19 @@
   --shadow-xs: 0 1px 2px rgb(21 21 24 / 0.06);
   --shadow-sm: 0 1px 2px rgb(21 21 24 / 0.06), 0 1px 1px rgb(21 21 24 / 0.04);
   --shadow-overlay: 0 1px 2px rgb(21 21 24 / 0.06), 0 12px 32px rgb(21 21 24 / 0.12);
+  /* SlideToConfirm (design-system §5.20, PRD 0.91): depth from shadows only, the fills stay flat. A sunken track, a
+     raised knob (a thin light top, a shade below, a soft red glow) that presses in while held. */
+  --shadow-slide-track: inset 0 2px 5px rgb(20 20 30 / 0.18), inset 0 -1px 0 rgb(255 255 255 / 0.7), 0 1px 0 rgb(255 255 255 / 0.8);
+  --shadow-slide-fill: inset 0 2px 5px rgb(90 0 10 / 0.35);
+  --shadow-slide-knob: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -3px 0 rgb(120 10 20 / 0.35), 0 3px 4px rgb(20 20 30 / 0.25), 0 8px 16px -4px rgb(200 38 47 / 0.45);
+  --shadow-slide-knob-held: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -2px 0 rgb(120 10 20 / 0.4), 0 2px 3px rgb(20 20 30 / 0.3), 0 4px 10px -4px rgb(200 38 47 / 0.5);
+  --shadow-slide-knob-off: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(20 20 30 / 0.08), 0 2px 3px rgb(20 20 30 / 0.15);
+  --shadow-slide-knob-done: inset 0 -2px 0 rgb(20 20 30 / 0.08), 0 3px 6px rgb(90 0 10 / 0.35);
+  --drop-shadow-slide-icon: 0 1px 0 rgb(90 0 10 / 0.35);
+  /* The raised role icon (PRD 12.10.1): a hard short drop, then a soft one; only the icon, never its circle. The same in
+     both themes, as the role fills are. */
+  --drop-shadow-role-icon: 0 1.5px 0 rgb(0 0 0 / 0.3);
+  --drop-shadow-role-icon-soft: 0 2px 3px rgb(0 0 0 / 0.18);
   --card-highlight: none;
   /* rhythm (spec §2.2) */
   /* page rhythm on the golden ratio (Fibonacci): dense 8 · list and grid 13 · section 21 · zone 34 (design-system §2) */
@@ -147,11 +180,18 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-linear: cubic-bezier(0, 0, 1, 1);
+  /* an overshoot for one-shot entrances (the theme glyph, PRD 0.48), never a loop or a layout change */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* Text reveal (spec §7.8 R10): per piece, between two pieces, curve. CSS only: this file has no JS mirror, since
      motion/tokens.ts ships in every route's first load (the /ds/motion row is checked against these, motion-section.test.ts). */
   --reveal-dur: 700ms;
   --reveal-step: 40ms;
   --reveal-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Typed speech bubble (PRD 12.12, 0.58): one word after another. CSS only, like the reveal; the /ds/motion row is
+     checked against it (motion-section.test.ts). */
+  --type-step: 70ms;
+  /* One turn of a small picture in an empty or failed state (ds/state-art). CSS only, like the reveal. */
+  --art-dur: 3600ms;
   --shift-enter: 6px;
   --stagger: 35ms;
 
@@ -215,6 +255,7 @@
   --auth-art-accent: #6e9efa;
   --bg: #0e0e10;
   --sheet: #151517;
+  --canvas: #0e0e10;
   --tray: #1a1a1d;
   --card: #1f1f23;
   --inset: #18181b;
@@ -231,19 +272,13 @@
   --primary-foreground: #0d1530;
   --primary-soft: #18233a;
   --primary-ink: #c9d3f0;
-  --brand-ink: #ffffff;
-  --brand-sun: #ffa928;
+  --brand-ink: #f4f5f7;
+  --brand-accent: #8b80ff;
+  --story: #1a1b24;
   --logo-ink: #ffffff; /* the lettering on a dark page */
   --action: #f2f2f3;
   --action-fg: #151517;
   --action-hover: #d9d9dc;
-  --action-top: #f4f4f5;
-  --action-bottom: #e4e4e7;
-  --action-hover-top: #ffffff;
-  --action-hover-bottom: #ececef;
-  --action-edge-top: #ffffff;
-  --action-edge-mid: #ececef;
-  --action-edge-bottom: #d4d4d8;
   --action-ring: #d4d4d8; /* upstream's dark ring (60 % black) is lost on a dark page; inside the box it is the edge's darkest stop */
   --row-selected: #172033;
   --seg-active: #2c2c31;
@@ -264,6 +299,8 @@
   --unknown-mark: #5d5d66;  --unknown-ink: #a8a8b1;  --unknown-soft: #2a2a2f;
   --on-crit: #1f0a07;
   --code-keyword: #569cd6; --code-string: #ce9178; --code-number: #b5cea8; --code-comment: #7ca668; --code-param: #dcdcaa;
+  --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
+  --diff-add: #13291c; --diff-add-ink: #7ad897; --diff-del: #321719; --diff-del-ink: #ff9a94;
   --chart-1: #3a8ff5;
   --chart-2: #d9692a;
   --chart-3: #1a9c86;
@@ -283,6 +320,13 @@
   --shadow-xs: none;
   --shadow-sm: none;
   --shadow-overlay: 0 0 0 1px #2c2c31, 0 16px 40px rgb(0 0 0 / 0.5);
+  --shadow-slide-track: inset 0 3px 7px rgb(0 0 0 / 0.6), inset 0 -1px 0 rgb(255 255 255 / 0.05), 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-slide-fill: inset 0 2px 5px rgb(0 0 0 / 0.4);
+  --shadow-slide-knob: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -3px 0 rgb(0 0 0 / 0.35), 0 4px 10px rgb(0 0 0 / 0.6);
+  --shadow-slide-knob-held: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 -2px 0 rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.6);
+  --shadow-slide-knob-off: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.5);
+  --shadow-slide-knob-done: 0 3px 6px rgb(0 0 0 / 0.5);
+  --drop-shadow-slide-icon: 0 1px 0 rgb(0 0 0 / 0.35);
   --card-highlight: inset 0 1px 0 rgb(255 255 255 / 0.03);
   color-scheme: dark;
 }
@@ -291,10 +335,6 @@
 /* Keep neighbouring row targets apart on touch; wrapped content can still grow either row size. */
 @media (pointer: coarse) { :root[data-density="compact"] { --row-h: var(--touch-min); } }
 
-/* A palette (palettes.css) keeps its flat --action on the primary button: the gradient stops above are tuned for
-   Current only. <html> always carries data-palette, "current" included. */
-:root[data-palette]:not([data-palette="current"]) {
-  --action-top: var(--action); --action-bottom: var(--action);
-  --action-hover-top: var(--action-hover); --action-hover-bottom: var(--action-hover);
-  --action-edge-top: var(--action); --action-edge-mid: var(--action); --action-edge-bottom: var(--action); --action-ring: var(--action);
-}
+/* A palette (palettes.css) rings its primary button in its own --action; the stops are flat everywhere (decision 27).
+   <html> always carries data-palette, "current" included. */
+:root[data-palette]:not([data-palette="current"]) { --action-ring: var(--action); }

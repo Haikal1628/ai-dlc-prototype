@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(path.resolve(import.meta.dirname, "./tokens.css"), "utf8");
+const CSS = readFileSync(path.resolve(import.meta.dirname, "./tokens.css"), "utf8").replace(/\r\n/g, "\n");
 
 describe("task text and opt-in density", () => {
-  const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   it("caption and section labels have a 12/16 floor; body remains 14/20", () => {
     expect(base).toMatch(/--text-caption: 12px;\s*--text-caption--line-height: 16px/);
     expect(base).toMatch(/@utility eyebrow \{[^}]*font-size: var\(--text-caption\); line-height: var\(--text-caption--line-height\)/);
@@ -30,10 +30,10 @@ describe("task text and opt-in density", () => {
   }
   it("11 px remains only on redundant plot annotations outside the vendored examples", () => {
     const roots = [path.resolve(import.meta.dirname, ".."), path.resolve(import.meta.dirname, "../../../../apps/web/src")];
-    const small = roots.flatMap(root => readdirSync(root, { recursive: true }).map(String)
-      .filter(file => /\.(tsx?|css)$/.test(file) && !file.includes(".test.") && !file.startsWith(`affect${path.sep}`))
+    const small = roots.flatMap(root => readdirSync(root, { recursive: true }).map(file => String(file).replaceAll(path.sep, "/"))
+      .filter(file => /\.(tsx?|css)$/.test(file) && !file.includes(".test.") && !file.startsWith("affect/"))
       .filter(file => smallType(readFileSync(path.join(root, file), "utf8"))));
-    expect(small.sort()).toEqual(["charts/chart-theme.ts", "charts/time-series-chart.tsx"]);
+    expect(small.map(file => file.replaceAll(path.sep, "/")).sort()).toEqual(["charts/chart-theme.ts", "charts/time-series-chart.tsx"]);
   });
   it("small-type checker catches px, rem, em and font shorthand without mistaking weight or line height", () => {
     for (const sample of ['fontSize: 11', 'fontSize="10"', 'font-size: 11.5px;', 'font-size: .6875rem;', 'fontSize: ".6875em"', 'font-size: .85em;', 'font: italic 500 11px/16px sans-serif;', 'font: 500 .6875rem/1rem sans-serif;', 'font: "italic .6875em / 1.5 sans-serif"']) expect(smallType(sample), sample).toBe(true);
@@ -85,7 +85,8 @@ function hueSat(hex: string): [number, number] {
   return [h * 60, d / (1 - Math.abs(max + min - 1))];
 }
 
-const SURFACES = ["bg", "sheet", "tray", "card", "inset", "raised", "row-selected", "primary-soft"];
+// canvas: decision 33 content area; status and category text sit on it as on card and the tray (table head)
+const SURFACES = ["bg", "sheet", "canvas", "tray", "card", "inset", "raised", "row-selected", "primary-soft"];
 // create-ink / edit-ink: the action intents by verb (owner 24 Nov: Create green, Edit blue, Remove red)
 const INKS = ["fg", "fg-2", "fg-3", "primary", "primary-ink", "healthy-ink", "degraded-ink", "down-ink", "stopped-ink", "unknown-ink", "progress-ink", "create-ink", "edit-ink"];
 const STATES = ["healthy", "degraded", "down", "stopped", "unknown", "progress"];
@@ -105,6 +106,8 @@ const TEXT: [string, string][] = [
   // the Create, Edit and Remove intent buttons: ink on their soft fill at rest and on hover
   ["create-ink", "create-soft"], ["create-ink", "create-soft-hover"], ["create-solid-fg", "create-solid"], ["create-solid-fg", "create-solid-hover"], ["edit-ink", "edit-soft"], ["edit-ink", "edit-soft-hover"],
   ["down-ink", "down-soft"], ["down-ink", "down-soft-hover"],
+  // See the work's diff lines (PRD 0.59): the code text and the +/- mark on an added or removed line
+  ["fg", "diff-add"], ["fg", "diff-del"], ["diff-add-ink", "diff-add"], ["diff-del-ink", "diff-del"], ["fg-3", "diff-add"], ["fg-3", "diff-del"],
 ];
 const MARKS: [string, string][] = [
   ...["healthy-mark", "degraded-mark", "down-mark", "progress-mark"].flatMap((m) => [[m, "card"], [m, "sheet"]] as [string, string][]),
@@ -114,6 +117,8 @@ const MARKS: [string, string][] = [
   ["ring", "bg"], ["ring", "sheet"], ["ring", "card"],
   // StatusChip draws Stopped and Unknown shapes in stopped-mark (unknown-mark is decorative only, < 3:1).
   ["stopped-mark", "card"], ["stopped-mark", "sheet"],
+  // decision 33: a status is its shape + ink text with no fill, so the shape sits on the canvas too
+  ...["healthy-mark", "degraded-mark", "down-mark", "stopped-mark", "progress-mark"].map((m) => [m, "canvas"] as [string, string]),
   // a Panel header (status legend, icons) sits on the tray
   ...["healthy-mark", "degraded-mark", "down-mark", "stopped-mark", "progress-mark"].map((m) => [m, "tray"] as [string, string]),
   // StatusGlyph: the icon in its status's mark on that status's soft square (unknown draws stopped-mark)
@@ -157,22 +162,65 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     // Magnitude reads as contrast against the card: monotonic in the theme's direction.
     for (let i = 1; i < l.length; i++) expect(dark ? l[i]! > l[i - 1]! : l[i]! < l[i - 1]!).toBe(true);
   });
-  it("brand: navy (light) / white (dark) letters, amber sun in both; amber nowhere else; primary is navy in light", () => {
-    expect(t["brand-ink"]).toBe(dark ? "#ffffff" : "#0d1530");
-    expect(t["brand-sun"]).toBe("#ffa928");
-    expect(Object.keys(t).filter((k) => t[k] === "#ffa928")).toEqual(["brand-sun"]);
+  it("brand (New Order): near-black (light) / near-white (dark) ink, indigo accent; the accent nowhere else; primary stays navy in light", () => {
+    expect(t["brand-ink"]).toBe(dark ? "#f4f5f7" : "#16181d");
+    expect(t["brand-accent"]).toBe(dark ? "#8b80ff" : "#5b4cf0");
+    expect(t["brand-sun"]).toBeUndefined();
+    // The sign-in story panel is dark in both themes, so its accent is the dark-surface accent in both (story-accent).
+    expect(Object.keys(t).filter((k) => t[k] === t["brand-accent"])).toEqual(dark ? ["brand-accent", "story-accent"] : ["brand-accent"]);
     if (!dark) expect([t.primary, t["primary-ink"], t["primary-soft"]]).toEqual(["#0d1530", "#0d1530", "#eff2fa"]);
   });
   it("logo: the artwork's own colours in both themes; only the lettering turns white in dark", () => {
     expect(["yellow", "orange", "flame", "silver", "grey"].map((k) => t[`logo-${k}`])).toEqual(["#ffca08", "#fa9d1c", "#f37022", "#9e9fa3", "#636466"]);
     expect(t["logo-ink"]).toBe(dark ? "#ffffff" : "#636466");
   });
-  it("amber only for the sun: no amber/orange status token within 1.3:1 of --brand-sun", () => {
-    // Hue-scoped: luminance contrast alone ignores hue, and green or grey status inks at the sun's lightness are no amber.
-    const [sunHue] = hueSat(t["brand-sun"]!);
+  it("headings: Poppins (owner's ruling 2026-12-17); body, brand and eyebrow Plus Jakarta Sans (decision 32); no Inter left", () => {
+    const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(base).toMatch(/--font-heading: var\(--font-poppins\), var\(--font-jakarta\),/);
+    expect(base).toMatch(/--font-sans: var\(--font-jakarta\),/);
+    expect(base).toMatch(/--font-brand: var\(--font-jakarta\),/);
+    expect(base).not.toMatch(/\binter\b/i);
+  });
+  it("sign-in story panel (PRD 12.4 Halaman masuk): a dark flat panel in both themes; its text 4.5:1, its stage outlines and track 3:1 to the panel", () => {
+    expect(t.story).toBe(dark ? "#1a1b24" : "#12131a");
+    for (const k of ["story-fg", "story-fg-2", "story-accent"]) expect(contrast(t[k]!, t.story!), k).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["story-mute"]!, t.story!)).toBeGreaterThanOrEqual(3);
+    expect(t["story-accent"]).toBe("#8b80ff");
+  });
+  it("See the work code panel (PRD 0.68): one dark panel in both themes, the dark theme's card grey (PRD 1.40); its text and inks 4.5:1 on the panel and on the diff bands", () => {
+    expect(t["code-panel"]).toBe("#1f1f23");
+    if (dark) expect(t["code-panel"]).toBe(t.card);
+    const inks = ["code-ink", "code-mute", "code-pink", "code-mint", "code-cyan", "code-red", "code-gold", "code-orange", "code-del-ink"];
+    for (const s of ["code-panel", "code-surface"]) for (const k of inks) expect(contrast(t[k]!, t[s]!), `${k} on ${s}`).toBeGreaterThanOrEqual(4.5);
+    // An added line keeps its syntax colours on the green band; a removed line is plain del-ink with the red − mark.
+    for (const k of ["code-ink", "code-mute", "code-pink", "code-mint", "code-cyan", "code-gold", "code-orange"]) expect(contrast(t[k]!, t["code-add"]!), `${k} on code-add`).toBeGreaterThanOrEqual(4.5);
+    for (const k of ["code-del-ink", "code-red", "code-mute"]) expect(contrast(t[k]!, t["code-del"]!), `${k} on code-del`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["code-sep"]!, t["code-panel"]!), "hairline on the panel").toBeGreaterThanOrEqual(1.2);
+  });
+  it("role fills (PRD 0.66, design review of afea9b3): eight hues, the same in both themes, a white icon 3:1 on each; QA reads apart from Security", () => {
+    const roles = ["role-ba", "role-sa", "role-arch", "role-ux", "role-ta", "role-se", "role-sec", "role-qa"];
+    expect([t["role-ba"], t["role-arch"], t["role-qa"], t["role-on"]]).toEqual(["#c27a0e", "#2f6fd6", "#c4521a", "#ffffff"]);
+    for (const k of roles) expect(contrast(t["role-on"]!, t[k]!), `icon on ${k}`).toBeGreaterThanOrEqual(3);
+    expect(new Set(roles.map((k) => t[k])).size).toBe(8);
+    for (const k of [...roles, "role-on"]) expect(decls(".dark")[k], `${k} is not redefined in dark`).toBeUndefined();
+    const [qa] = hueSat(t["role-qa"]!), [sec] = hueSat(t["role-sec"]!);
+    expect(Math.abs(qa - sec), "QA orange vs Security brown, hue apart").toBeGreaterThanOrEqual(5);
+  });
+  it("the page's colour reads on a disc that gets lighter in the dark: letters 4.5:1 on cat-slate, an icon 3:1 on a decision's mark and the system's grey", () => {
+    expect(contrast(t["bg"]!, t["cat-slate"]!), "letters on cat-slate").toBeGreaterThanOrEqual(4.5);
+    for (const k of ["healthy-mark", "degraded-mark", "stopped-mark", "fg-3"]) expect(contrast(t["bg"]!, t[k]!), `icon on ${k}`).toBeGreaterThanOrEqual(3);
+  });
+  it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
+    // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.
+    // Known neighbour: progress (the edit blue) sits near the indigo accent in light. That holds because the brand accent
+    // never carries a status meaning and never sits inside a status chip (design-system.md, brand tokens): it marks the
+    // logo, counts (nav badge, bell), the Simulation/Live mode dot, Home's "since your last visit" line and the sign-in
+    // headline, none of them a status. Any other status token that drifts this close still fails.
+    const KNOWN_NEIGHBOURS = new Set(["progress-mark", "progress-ink"]);
+    const [sunHue] = hueSat(t["brand-accent"]!);
     const near = Object.keys(t).filter((k) => /^(healthy|degraded|down|stopped|unknown|progress)-(mark|ink|soft)$/.test(k)).filter((k) => {
       const [h, sat] = hueSat(t[k]!);
-      return sat > 0.3 && Math.abs(h - sunHue) <= 30 && contrast(t[k]!, t["brand-sun"]!) < 1.3;
+      return !KNOWN_NEIGHBOURS.has(k) && sat > 0.3 && Math.abs(h - sunHue) <= 30 && contrast(t[k]!, t["brand-accent"]!) < 1.3;
     });
     expect(near).toEqual([]);
   });
@@ -201,6 +249,12 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
   it("surfaces step: bg ≠ sheet ≠ tray, card distinct from tray", () => {
     expect(new Set([t.bg, t.sheet, t.tray]).size).toBe(3);
     expect(t.card).not.toBe(t.tray);
+  });
+  // Decision 33: the shell (sidebar, top bar) on the sheet, the content on a soft blue-grey canvas, cards on it.
+  it("canvas (decision 33): the content area under the cards, soft blue-grey in light; a card reads on it ≥ 1.1:1 and it reads against the shell's sheet", () => {
+    if (!dark) expect(t.canvas).toBe("#eef1f8");
+    expect(contrast(t.canvas!, t.card!), "card on canvas").toBeGreaterThanOrEqual(1.1);
+    expect(contrast(t.canvas!, t.sheet!), "canvas against the sheet").toBeGreaterThanOrEqual(1.05);
   });
 });
 
@@ -245,7 +299,7 @@ describe("token aliases", () => {
 });
 
 describe("scroll-quiet (inner scroll areas)", () => {
-  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   const rule = BASE.slice(BASE.indexOf("@utility scroll-quiet"), BASE.indexOf("@utility scroll-none"));
   it("a 6 px thumb without arrow buttons, hidden until the area is hovered or focused", () => {
     expect(rule).toMatch(/::-webkit-scrollbar \{ width: 6px; height: 6px; \}/);
@@ -259,17 +313,20 @@ describe("scroll-quiet (inner scroll areas)", () => {
 });
 
 describe("affectUI look on the shared components (design-system.md §3.7)", () => {
-  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   it("radius scale: md 10, lg 16, xl 20; xs, sm, tick, ctl, full unchanged; xl − tray padding = lg", () => {
     const px = (name: string) => Number(new RegExp(`--radius-${name}: (\\d+)px;`).exec(BASE)?.[1]);
     expect(["xs", "sm", "md", "tick", "ctl", "lg", "xl", "full"].map(px)).toEqual([4, 6, 10, 2, 10, 16, 20, 9999]);
+    // decision 33: the canvas's rounded top-left corner, where it meets the sidebar and the top bar
+    expect(px("canvas")).toBe(28);
     expect(px("xl") - Number(/--spacing-tray: (\d+)px;/.exec(BASE)?.[1])).toBe(px("lg"));
   });
   it("spacing scale (audit 2 A1-A5, golden rhythm 2026-11-28): card 16, panels 21 apart, list items 13, expanded row 12 / 16 / 16, dialog end 16; base.css spacing = tokens.css gap", () => {
     const gap = decls(":root");
     expect(["card", "section", "list", "expand-top", "expand", "dialog-end"].map((k) => gap[`gap-${k}`])).toEqual(["16px", "21px", "13px", "12px", "16px", "16px"]);
     for (const k of ["card", "section", "list", "expand-top", "expand", "dialog-end", "zone", "grid", "dense"]) {
-      expect(new RegExp(`--spacing-${k === "grid" ? "gutter" : k}: (\\d+px);`).exec(BASE)?.[1], k).toBe(gap[`gap-${k}`]);
+      // The card's is its default: a roomy card sets --card-pad over it.
+      expect(new RegExp(`--spacing-${k === "grid" ? "gutter" : k}: (?:var\\(--card-pad, )?(\\d+px)\\)?;`).exec(BASE)?.[1], k).toBe(gap[`gap-${k}`]);
     }
   });
   it("the page rhythm steps by the golden ratio (Fibonacci 8 · 13 · 21 · 34): dense → list and gutter → section → zone", () => {
@@ -294,10 +351,16 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
     expect(CSS).not.toContain("--shadow-action");
     expect(Object.keys(decls(".dark"))).toContain("action-ring");
   });
-  it("a palette other than Current keeps its flat --action on the primary button", () => {
+  it("no gradient on the primary button (decision 27): every stop and the lit edge are its flat colour, light and dark", () => {
+    for (const dark of [false, true]) {
+      const t = theme(dark);
+      for (const k of ["action-top", "action-bottom", "action-edge-top", "action-edge-mid", "action-edge-bottom"]) expect(t[k], `${dark ? "dark" : "light"} ${k}`).toBe(t.action);
+      for (const k of ["action-hover-top", "action-hover-bottom"]) expect(t[k], `${dark ? "dark" : "light"} ${k}`).toBe(t["action-hover"]);
+    }
+  });
+  it("a palette other than Current rings its primary button in its own --action (the stops are flat everywhere)", () => {
     const rule = /:root\[data-palette\]:not\(\[data-palette="current"\]\) \{([^}]+)\}/.exec(CSS)?.[1] ?? "";
-    for (const [k, v] of [["action-top", "action"], ["action-bottom", "action"], ["action-hover-top", "action-hover"], ["action-hover-bottom", "action-hover"], ["action-edge-top", "action"], ["action-edge-mid", "action"], ["action-edge-bottom", "action"], ["action-ring", "action"]])
-      expect(rule).toContain(`--${k}: var(--${v});`);
+    expect(rule.trim()).toBe("--action-ring: var(--action);");
   });
   it("a disabled Danger button keeps a boundary: at 0.4 its soft fill alone is 1.05:1 on the card", () => {
     expect(BASE).toContain('.bg-down-soft[data-variant="destructive"]:disabled { border-color: var(--down-mark); }');
@@ -314,7 +377,7 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
   });
 });
 
-const PALETTES_CSS = readFileSync(path.resolve(import.meta.dirname, "./palettes.css"), "utf8");
+const PALETTES_CSS = readFileSync(path.resolve(import.meta.dirname, "./palettes.css"), "utf8").replace(/\r\n/g, "\n");
 describe("Figma palettes", () => {
   for (const match of PALETTES_CSS.matchAll(/(:root[^\{]+)\{([^}]+)\}/g)) {
     const selector = match[1]!, dark = selector.includes(".dark") && !selector.includes(":not");

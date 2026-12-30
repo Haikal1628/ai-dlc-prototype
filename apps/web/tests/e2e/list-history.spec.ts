@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_STATE } from "./global-setup";
-import { collectErrors } from "./helpers";
+import { collectErrors, hydrated } from "./helpers";
 
 test.use({ storageState: AUTH_STATE });
 
 test("refresh keeps the rows matched to the visible Users search", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/users?q=citra");
+  await hydrated(page);
   const search = page.getByRole("textbox", { name: "Search users", exact: true });
   await expect(search).toHaveValue("citra");
   const rows = page.getByRole("table", { name: "Users", exact: true }).locator("tbody tr");
@@ -30,6 +31,7 @@ test("refresh keeps the rows matched to the visible Users search", async ({ page
 test("rapid Back then Forward republishes the retained detail breadcrumb", async ({ page, isMobile }) => {
   const errors = collectErrors(page);
   await page.goto("/users?q=citra");
+  await hydrated(page);
   const link = page.getByRole("table", { name: "Users", exact: true }).getByRole("link", { name: "Citra Lestari", exact: true });
   await expect(link).toBeVisible();
   await page.waitForTimeout(1000);
@@ -113,6 +115,7 @@ for (const [route, label, term, record] of [
 test("a searched second page restores its rows and nonzero scroll position", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/users?q=a&page=2&pageSize=25");
+  await hydrated(page);
   const input = page.getByRole("textbox", { name: "Search users", exact: true });
   await expect(input).toHaveValue("a");
   const table = page.getByRole("table", { name: "Users", exact: true });

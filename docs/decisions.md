@@ -497,3 +497,77 @@ Tidak di-port: outbox aksi approval (panggilan connector yang dipicu event appro
 ## Arah adopsi yang diminta — 11 Desember 2026
 
 Pemilik: “oke gas, pake superpowers ya”, setelah review space management, report generator dan OpenAPI mapping recon-system. Arah yang diterima adalah ekstraksi generik dan integrasi ke fondasi starterkit. [desain adopsi shared builders](superpowers/specs/2026-12-11-shared-builders-design.md) mencatat keputusan delegation scope, publication review, dataset awal, bounded preview dan opt-in delivery. Pemilik menyetujui desain beserta enam klarifikasi builder melalui “setuju” pada 11 Desember 2026. [Rencana implementasi A–D](superpowers/plans/2026-12-11-shared-builders.md) memisahkan 20 tugas dengan gate uji; persetujuan desain tidak diklaim sebagai completion implementasi.
+
+## DEC-066: Modul `aidlc` siap produksi
+
+16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: disetujui pemilik (Alvien, 16 Desember 2026: "lanjutkan kecuali E4")** dengan pilihan yang direkomendasikan: worker (a), lebar minimum 1280, katalog dua bahasa tanpa library. Belum ditinjau Architect; tinjauan itu tetap dianjurkan sebelum modul digabung ke `main`. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) boleh dimulai.
+
+Yang diusulkan:
+
+- **Lingkup modul.** Modul API baru `aidlc` mengikuti `AGENTS.md` bagian 12 dan 13. Ia memiliki tabel:
+  - pengaturan project AI-DLC yang terikat ke sebuah space;
+  - run;
+  - `run_events` (append-only, `seq` per run);
+  - keputusan;
+  - pertanyaan;
+  - metadata artefak;
+  - kill switch.
+
+  Data space memakai `space_id`, row level security yang dipaksa, dan `withSpace`.
+- **Satu sumber kebenaran.** Database menyimpan state run, keputusan, dan event. Git hanya menyimpan kode dan artefak, dan database menyimpan path serta sha256-nya. Kontrak penyimpanan (`RunStore`) dan uji kontraknya sudah ada di `packages/shared/src/aidlc/store.ts` dan `store-contract.ts`. Implementasi Postgres di modul `aidlc` wajib lulus kontrak yang sama.
+- **Anggota dan peran.** Anggota project diambil dari modul `spaces`. Peran PRD (Requester, Owner, Approver, Admin project, Pengamat) dipetakan ke peran space. Peran yang belum ada ditambahkan lewat mekanisme peran space dinamis. Permission hanya `aidlc.view` dan `aidlc.manage`, berlingkup space (seperti `report.*` dan `mapping.*`, `AGENTS.md` bagian 3), dan tidak termasuk preset Admin global.
+- **Worker.** Antrean pg-boss `aidlc.advance`, satu job aktif per run, menjalankan satu langkah mesin per job. Ada dua cara memanggil mesin, dan ini perlu dipilih:
+  - **(a)** API mengimpor `@starterkit/engine` sebagai library. Mesin tetap tanpa driver database, dan penyimpanan Postgres tinggal di modul `aidlc`. Konsekuensinya, `AGENTS.md` bagian 1 dan uji arsitektur API perlu mengizinkan impor ini.
+  - **(b)** Worker menjalankan CLI mesin sebagai proses anak, dan state dikirim lewat stdin/stdout. Batas antar-aplikasi tetap utuh, tapi lebih lambat dan lebih rumit.
+
+  Usulan: **(a)**.
+- **Run sungguhan.** Run dengan agent Claude hanya berjalan bila pemilik menyalakan mode live, dengan batas biaya per run dan per hari. Run simulasi memakai stub agent di jalur data yang sama.
+- **Desktop saja.** Halaman `/aidlc` dikecualikan dari aturan ponsel dan tablet di `AGENTS.md` bagian 7, dengan lebar minimum 1280 [usulan]. WCAG 1.4.10 tetap dijaga lewat zoom: Beranda dan kartu Keputusan tetap bisa dipakai, dan pemberitahuan layar sempit berupa banner yang tidak menutup isi. `AGENTS.md` bagian 7 mendapat satu baris pengecualian.
+- **Dua bahasa.**
+  - Inggris menjadi bahasa sumber (copy-guide), Indonesia menjadi terjemahan.
+  - Usulan mekanisme **tanpa library baru**: katalog pesan bertipe (`en.ts`, `id.ts`) dengan fungsi `t(key, vars)`, di mana kunci yang hilang gagal saat typecheck.
+  - Bahasa disimpan per orang di cookie preferensi yang sudah ada.
+  - Tes memastikan kedua katalog punya kunci yang sama.
+  - Copy-guide mendapat bagian glosarium Indonesia untuk modul ini.
+- **Sinkron GitHub (setelah E4).** Cara job GitHub Actions menulis ke database (usulan: endpoint API yang diautentikasi) diputuskan bersama E4.
+
+Yang perlu diputuskan pemilik dan Architect:
+1. Lingkup modul di atas.
+2. Pilihan worker, (a) atau (b).
+3. Pengecualian desktop dan lebar minimumnya.
+4. Mekanisme dua bahasa tanpa library.
+
+## DEC-067: Dua halaman detail AI-DLC boleh melewati budget 300 KiB, sampai 310 KiB
+
+19 Desember 2026. Diusulkan sesi code, diteruskan sesi design. **Status: disetujui pemilik (Alvien, 19 Desember 2026: "setuju").** Melengkapi DEC-040: budget tetap pagar, bukan target.
+
+Yang diukur (JS first load, gzip, `bun run budget` pada build commit 73fbd97):
+
+- `/aidlc/projects/[id]`: 302,9 KiB (sebelum 19 Desember 322,0).
+- `/aidlc/requests/[id]`: 309,5 KiB (sebelumnya 315,9).
+
+Yang sudah dimuat saat dibutuhkan: tab Members, Parts, dan Settings di halaman project, papan Requests, tampilan jaring, Kantor 3D, dan dialog pekerjaan di halaman run.
+
+Yang tersisa di first load, dan alasannya:
+
+- **Halaman project:** tab Requests adalah tab bawaan. Tabel server-nya (FilterLayout, saved views, pemilih kolom, kolom dengan kalimat awam dan stepper) harus tampil terisi di paint pertama dengan data yang di-prefetch (`AGENTS.md` bagian 8). Kalau dibuat lazy, setiap kunjungan menampilkan bentuk loading lebih dulu.
+- **Halaman run:** kartu keputusan (setujui, parkir, jawab) beserta rekomendasi dan kalimat awamnya adalah tujuan halaman saat run menunggu seseorang, dan harus tetap berfungsi di zoom 400% (`AGENTS.md` bagian 7). Kalau dibuat lazy, bentuk loading muncul tepat di tempat keputusan diambil.
+
+Keputusan:
+
+- `apps/web/scripts/bundle-budget.mjs` punya daftar `BUDGET_EXCEPTIONS`: hanya dua route di atas, masing-masing dengan batas 310 KiB dan alasannya. Route lain tetap memakai budget (300 KiB).
+- Route yang terdaftar tetap gagal kalau melewati 310 KiB. Uji: `apps/web/src/test/bundle-budget.test.ts` "bundle-budget exceptions (DEC-067)".
+- Menambah route ke daftar atau menaikkan batasnya butuh keputusan baru.
+
+Biaya kalau keliru: sekitar 3 dan 10 KiB JS gzip tambahan di dua halaman yang hanya untuk desktop (DEC-066: 1280 px ke atas).
+
+**Perubahan, 19 Desember 2026 (diputuskan sesi design, pilihan (a) dari usulan sesi code): batas `/aidlc/requests/[id]` naik dari 310 ke 311 KiB.** Batas halaman project tetap 310 KiB.
+
+**Perubahan kedua, 19 Desember 2026 (diputuskan sesi design, Q18): batas `/aidlc/requests/[id]` naik dari 311 ke 312 KiB.** Sebelum Q18 halaman ini 310,9 KiB (sisa 77 byte); sesudahnya 311,6 KiB (574 byte di atas 311), tambahan sekitar 650 byte gzip, semuanya dibutuhkan saat tampilan pertama: tiga tab Flow, Activity, Files di alamat (`RouteTabs`, `runTab`, `tabHref`), baris Room left (`RoomLine`, `roomLeft`), dan pemuat `next/dynamic` tab Files (isi tab Files sendiri di luar first load). Memuat Room left belakangan ditolak karena melanggar aturan tanpa kedip. Mulai sekarang, apa pun yang baru di halaman ini dan tidak dibutuhkan saat tampilan pertama dimuat lewat `next/dynamic`; permintaan menaikkan batas berikutnya wajib disertai pemeriksaan apa yang sudah ada di first load dan bisa dipindah keluar.
+
+- Sebelum Q4 (kill switch organisasi) route ini sudah 159 byte di atas 310 KiB. Diukur dari build tanpa perubahan sidebar Q4; type check build itu gagal, tetapi bundle-nya sudah terkompilasi.
+- Q4 menambah 74 byte (baris kill switch di sidebar membaca switch organisasi).
+- Percobaan memindahkan dialog kill switch ke chunk yang dimuat saat dibutuhkan: route lain turun 1,3 KiB, tetapi route ini naik 440 byte (stub pemuat, dan halaman ini tetap memakai bagian yang sama). Dibatalkan.
+- Q5 (mode di samping judul, Copy link, keadaan "Showing what we had at" dan "Live updates paused") menambah 439 byte: 310,7 KiB, sisa 352 byte di bawah 311.
+- Tidak ada bagian lain yang bisa dimuat belakangan tanpa berkedip: kartu keputusan dan Aktivitas terisi di paint pertama dari prefetch. Aturan no-flicker (`AGENTS.md` bagian 8) tidak diubah.
+- Uji: `apps/web/src/test/bundle-budget.test.ts` "bundle-budget exceptions (DEC-067)". Menaikkan lagi tetap butuh keputusan baru.

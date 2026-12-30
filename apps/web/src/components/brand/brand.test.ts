@@ -2,24 +2,48 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BRAND } from "@starterkit/shared/brand";
-import { SunnyGoMark, SunnyGoWordmark } from ".";
+import { NewOrderMark, NewOrderWordmark } from ".";
 
-/** The logo is the outline SVG from the brand kit: an image named BRAND.name, coloured only by the brand tokens. */
-describe.each([["mark", SunnyGoMark, "0 8.76 57.3 57.3"], ["wordmark", SunnyGoWordmark, "0 20.9 201.4 39.85"]] as const)("SunnyGo %s", (_, Logo, viewBox) => {
-  const out = renderToStaticMarkup(h(Logo, { className: "size-7" }));
-  it("is one image named by BRAND, sized by className, with the kit's viewBox", () => {
+/**
+ * The New Order mark v2 (PRD 0.71, decision 33 item 7; mockup logo-v2, option B mono): a solid rounded tile in
+ * --brand-ink with a bold N and the decision dot in its top right corner cut out, so the background shows through.
+ * Monochrome: no accent colour. One image named BRAND.name; a mask id unique per drawing, since a page holds several.
+ */
+const TILE = '<rect data-brand-tile="" x="3" y="3" width="42" height="42" rx="13" fill="var(--brand-ink)"';
+describe("New Order mark", () => {
+  const out = renderToStaticMarkup(h(NewOrderMark, { className: "size-7" }));
+  it("is one image named by BRAND, sized by className, on a 48 by 48 grid", () => {
     expect(out).toMatch(new RegExp(`^<svg [^>]*role="img"[^>]*aria-label="${BRAND.name}"`));
-    expect(out).toContain(`viewBox="${viewBox}"`);
+    expect(out).toContain('viewBox="0 0 48 48"');
     expect(out).toContain('class="size-7"');
   });
-  it("letters fill with --brand-ink, the sun with --brand-sun; no hex, no text, no stroke", () => {
-    expect(out.match(/<path /g)).toHaveLength(2);
-    expect(out).toContain('fill="var(--brand-ink)"');
-    expect(out).toContain('fill="var(--brand-sun)"');
-    expect(out).not.toMatch(/#[0-9a-f]{3,6}\b|<text|stroke/i);
+  it("is a tile in --brand-ink with the N and the decision dot cut out of it through a mask; no accent, no hex colour, no text", () => {
+    expect(out).toContain(TILE);
+    const id = /<mask id="([^"]+)"/.exec(out)?.[1];
+    expect(id).toBeTruthy();
+    expect(out).toContain(`mask="url(#${id})"`);
+    expect(out).toMatch(/<mask [^>]*><rect width="48" height="48" fill="white"><\/rect><path d="M15 34 V14 L31 32" fill="none" stroke="black" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><\/path><circle data-brand-hole="" cx="33" cy="15.5" r="4.6" fill="black"><\/circle><\/mask>/);
+    expect(out).not.toMatch(/brand-accent|#[0-9a-f]{3,6}\b|<text/i);
+  });
+  it("two drawings on one page never share a mask id", () => {
+    const two = renderToStaticMarkup(h("div", null, h(NewOrderMark), h(NewOrderMark)));
+    const ids = [...two.matchAll(/<mask id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(2);
+  });
+  it("the small variant (16 and 20 px) cuts a thicker N and a bigger dot, so neither closes up", () => {
+    const small = renderToStaticMarkup(h(NewOrderMark, { small: true }));
+    expect(small).toContain('stroke-width="7"');
+    expect(small).toContain('r="5.4"');
   });
 });
 
-it("the wordmark's sun is marked, so the sign-in backdrop can lift its sun off it", () => {
-  expect(renderToStaticMarkup(h(SunnyGoWordmark, {}))).toMatch(/<path data-brand-sun="" fill="var\(--brand-sun\)"/);
+describe("New Order wordmark", () => {
+  const out = renderToStaticMarkup(h(NewOrderWordmark, { className: "h-6" }));
+  it("is one image named by BRAND: the mark, then the name as outlined letters in --brand-ink, never text", () => {
+    expect(out).toMatch(new RegExp(`^<svg [^>]*role="img"[^>]*aria-label="${BRAND.name}"`));
+    expect(out).toContain('viewBox="0 0 200 48"');
+    expect(out).toContain(TILE);
+    expect(out).toMatch(/<path fill="var\(--brand-ink\)" d="M60/);
+    expect(out).not.toMatch(/brand-accent|#[0-9a-f]{3,6}\b|<text/i);
+  });
 });

@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ComboOption, Combobox, filterOptions, nextEnabled } from "./combobox";
 import { CommandCombobox } from "./combobox-command";
+import { Command, CommandInput, CommandList } from "../ui/command";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const OPTS: ComboOption[] = [
@@ -70,6 +72,54 @@ describe("Combobox (single)", () => {
     await key("Escape");
     expect(input().getAttribute("aria-expanded")).toBe("false");
   });
+  // Radix hides everything outside an open dialog from the mouse and from screen readers, so a list hung on the body
+  // could only be used by keyboard there (found on "Add member").
+  it("in a dialog the list is part of the dialog, on the top layer while it is open", async () => {
+    // the test's browser has no top layer: remember which list is shown
+    const shown = new Set<Element>();
+    const proto = HTMLElement.prototype, before = Object.getOwnPropertyDescriptors(proto), matches = proto.matches;
+    const show = vi.fn(function (this: Element) { shown.add(this); }), hide = vi.fn(function (this: Element) { shown.delete(this); });
+    Object.assign(proto, { showPopover: show, hidePopover: hide, matches(this: Element, q: string) { return q === ":popover-open" ? shown.has(this) : matches.call(this, q); } });
+    try {
+      await mount(h(Dialog, { open: true }, h(DialogContent, { "aria-describedby": undefined }, h(DialogTitle, null, "Add a member"), h(Single))));
+      await type("ba");
+      const list = document.querySelector('[role="listbox"]')!;
+      expect(list.closest('[role="dialog"]')).not.toBeNull();
+      expect(list.closest('[aria-hidden="true"]')).toBeNull();
+      expect(list.getAttribute("popover")).toBe("manual");
+      expect(show).toHaveBeenCalled();
+      await act(async () => { document.querySelector<HTMLElement>('[role="option"]')!.click(); });
+      expect(input().value).toBe("Bandung");
+      expect(hide).toHaveBeenCalled();
+    } finally {
+      for (const k of ["showPopover", "hidePopover", "matches"] as const) {
+        if (before[k]) Object.defineProperty(proto, k, before[k]); else delete (proto as unknown as Record<string, unknown>)[k];
+      }
+    }
+  });
+});
+
+describe("Combobox in a dialog: Esc", () => {
+  it("closes the open list alone, and the dialog only on the next press", async () => {
+    const onOpenChange = vi.fn();
+    await mount(h(Dialog, { open: true, onOpenChange }, h(DialogContent, { "aria-describedby": undefined }, h(DialogTitle, null, "Add a member"), h(Single))));
+    const esc = () => act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await type("ba");
+    await esc();
+    expect(input().getAttribute("aria-expanded")).toBe("false");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(input().value).toBe("ba");
+    await esc();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+  it("closes the command palette at once: its list is the dialog itself, not one the field opened", async () => {
+    const onOpenChange = vi.fn();
+    await mount(h(Dialog, { open: true, onOpenChange }, h(DialogContent, { "aria-describedby": undefined }, h(DialogTitle, null, "Go to a page"),
+      h(Command, null, h(CommandInput, { placeholder: "Search" }), h(CommandList)))));
+    expect(input().getAttribute("role")).toBe("combobox");
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });
 
 describe("Combobox option tone", () => {
@@ -124,7 +174,9 @@ describe("Combobox (multiple)", () => {
     await mount(h(Combobox, { label: "Cities", multiple: true, options: OPTS, onChange: () => {}, value: [{ value: "jkt", label: "Jakarta", slot: 2 }, { value: "mdn", label: "Medan" }] }));
     const chip = (name: string) => document.querySelector(`[aria-label="Remove ${name}"]`)!.parentElement!;
     expect(chip("Jakarta").getAttribute("data-slot")).toBe("category-chip");
-    expect(chip("Jakarta").className).toContain("bg-chart-2/10");
+    // decision 33: a removable token in a field keeps the plain tray box (its × needs a boundary), the slot is its dot
+    expect(chip("Jakarta").className).toContain("bg-tray");
+    expect(chip("Jakarta").querySelector(".bg-chart-2")).not.toBeNull();
     expect(chip("Medan").getAttribute("data-slot")).toBeNull();
     expect(chip("Jakarta").parentElement).toBe(input().parentElement);
   });
@@ -156,8 +208,8 @@ describe("CommandCombobox (server query mode, REC-F2a)", () => {
     await mount(h(CommandCombobox, { label: "Table", options: [], value: [], onValueChange: () => {}, query: "", onQuery: () => {}, phone: "sheet", ...props }));
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label^="Table:"]')!;
     await act(async () => { trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })); trigger.click(); });
-    // the command list loads on the first open: wait for it (up to 3 s), not a fixed moment a busy machine can miss
-    for (let i = 0; i < 300 && !document.querySelector("[cmdk-root]"); i++) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    // the command list loads on the first open: wait for it (up to 3 s), not a fixed moment a busy machine can miss; a disabled one must stay closed, so it gets a short wait only
+    for (let i = 0; i < (props.disabled ? 20 : 300) && !document.querySelector("[cmdk-root]"); i++) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     return trigger;
   }
 

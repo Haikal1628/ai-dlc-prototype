@@ -9,7 +9,7 @@ import { migrateJobs } from "../../../db/migrate";
 import { asAppRole } from "../../../../test/helpers/app-role";
 import { applyOnce, dropProbe, effects, resetProbe } from "../../../../test/helpers/jobs";
 import { db } from "../../db";
-import { boss, closeJobs, enqueue, ensureQueues, QUEUE_OPTIONS, QUEUES, scheduleEvery, startWorker, unschedule, workerAlive } from "../../jobs";
+import { boss, closeJobs, enqueue, ensureQueues, finishQueue, QUEUE_OPTIONS, QUEUES, scheduleEvery, startWorker, unschedule, workerAlive } from "../../jobs";
 import { log } from "../../log";
 import { workerDb } from "../../worker-db";
 
@@ -127,6 +127,23 @@ describe("job kernel", () => {
     }
   });
 
+  it("a handler knows its last attempt: final is false on each try that pg-boss would retry, true on the last (Q65)", async () => {
+    for (const [queue, extra] of [[QUEUES.notificationFanout, { retryLimit: 2 }], [Q, { retryLimit: 2 }]] as const) {
+      await ensureQueues({ ...QUEUE_OPTIONS, [queue]: { ...QUEUE_OPTIONS[queue], ...extra, retryDelay: 0, retryBackoff: false } });
+      const finals: boolean[] = [];
+      let stop: (() => Promise<void>) | undefined;
+      try {
+        const id = await enqueue(queue, {}, { key: `final-${queue}` });
+        stop = await startWorker({ [queue]: async (job: { final?: boolean }) => { finals.push(job.final ?? false); throw new Error("always fails"); } }, { ...FAST, concurrency: { [queue]: 1 } });
+        await until(async () => (await stateOf(queue, id!))?.state === "failed", 8000);
+        expect(finals).toEqual([false, false, true]);
+      } finally {
+        await stop?.();
+        await ensureQueues();
+      }
+    }
+  });
+
   it("two enqueues with the same key while the first is queued: the second returns null (merged)", async () => {
     const first = await enqueue(Q, { n: 1 }, { key: "cfg-a" });
     expect(first).toBeString();
@@ -197,7 +214,7 @@ describe("job kernel", () => {
       const id = await enqueue(Q, { key }, { key });
       expect(id).toBeString();
       expect(await stateOf(Q, id!)).toMatchObject({ heartbeatSeconds: 10, expireInSeconds: QUEUE_OPTIONS[Q].expireInSeconds! });
-      const child = Bun.spawn(["bun", path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
+      const child = Bun.spawn([process.execPath, path.join(ROOT, "test/helpers/dying-worker.ts")], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "inherit" });
       let out = "";
       const reader = child.stdout.getReader();
       await until(async () => {
@@ -228,11 +245,12 @@ describe("job kernel", () => {
 
   it("a live handler that runs past its heartbeat keeps the job (pg-boss refreshes it while the handler runs)", async () => {
     await ensureQueues({ ...QUEUE_OPTIONS, [Q]: { heartbeatSeconds: 10 } });
-    let calls = 0;
+    let calls = 0, aborted: boolean | undefined;
     const stop = await startWorker({
-      [Q]: async () => {
+      [Q]: async (job) => {
         calls++;
         await Bun.sleep(13_000); // longer than the heartbeat; the supervisor checks every second
+        aborted = job.signal!.aborted; // Bun gave pg-boss's refresh its ids as text, and every job past one refresh was told to stop
       },
     }, FAST);
     try {
@@ -240,6 +258,7 @@ describe("job kernel", () => {
       await until(async () => (await stateOf(Q, id!))?.state === "completed", 25_000);
       expect((await stateOf(Q, id!))?.retryCount).toBe(0);
       expect(calls).toBe(1);
+      expect(aborted).toBe(false);
     } finally {
       await stop();
       await ensureQueues();
@@ -369,14 +388,59 @@ describe("job kernel", () => {
     }
   }, 20_000);
 
+  it("finishQueue() lets a queue's running job take its time and takes no new one of it, while the other queues go on", async () => {
+    const release = gate(), started = gate(), other = QUEUES.reportSend, seen: string[] = [];
+    let served = 0, ended = false;
+    const stop = await startWorker({
+      [Q]: async ({ id }) => { seen.push(id); started.open(); await release.opened; },
+      [other]: async () => { served++; },
+    }, FAST);
+    try {
+      const first = await enqueue(Q, {}, { key: "at-work" });
+      await started.opened;
+      const finishing = finishQueue(Q).then(() => { ended = true; });
+      const next = await enqueue(Q, {}, { key: "later" });
+      await enqueue(other, {}, { key: "meanwhile" });
+      await until(() => served === 1);
+      await Bun.sleep(1200); // two polls
+      expect({ ended, seen, alive: workerAlive() }).toEqual({ ended: false, seen: [first!], alive: true });
+      release.open();
+      await finishing;
+      expect((await stateOf(Q, first!))?.state).toBe("completed");
+      expect((await stateOf(Q, next!))?.state).toBe("created");
+    } finally {
+      release.open();
+      await stop();
+    }
+  }, 20_000);
+
+  it("the worker process says when it runs, and ends by itself when new code waits for it or its starter is gone", async () => {
+    for (const end of ["reload", "stop", "gone"] as const) {
+      const running = gate();
+      const child = Bun.spawn([process.execPath, "src/worker.ts"], {
+        cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(4180 + Math.floor(Math.random() * 9)) }, stdout: "ignore", stderr: "inherit",
+        ipc: (m) => { if (m === "running") running.open(); },
+      });
+      try {
+        await running.opened;
+        if (end === "gone") child.disconnect(); else child.send(end);
+        expect([end, await child.exited]).toEqual([end, 0]);
+      } finally {
+        child.kill("SIGKILL");
+      }
+    }
+  }, 60_000);
+
   it("the worker process answers /healthz 200 while its loop runs and exits 0 on SIGTERM", async () => {
     const port = 4190 + Math.floor(Math.random() * 9);
-    const child = Bun.spawn(["bun", "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
+    const child = Bun.spawn([process.execPath, "src/worker.ts"], { cwd: ROOT, env: { ...process.env, WORKER_HEALTH_PORT: String(port) }, stdout: "ignore", stderr: "inherit" });
     try {
       await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.status === 200, 15_000);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
       child.kill("SIGTERM");
-      expect(await child.exited).toBe(0);
+      // Windows has no SIGTERM a process can catch: Bun ends the child outright (143), so its graceful stop can't run
+      // there. The worker runs on Linux (compose); the clean exit is checked where the signal exists.
+      expect(await child.exited).toBe(process.platform === "win32" ? 143 : 0);
     } finally {
       child.kill("SIGKILL");
     }

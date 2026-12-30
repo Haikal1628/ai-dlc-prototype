@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLoader } from "./dropdown-menu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The menu's code brings the icon package, thousands of small files: read from disk here, not inside the test's 5 seconds.
+// The loader itself has not loaded it yet, so the stand-in still shows first.
+beforeAll(async () => { await import("./dropdown-menu-impl"); }, 60_000);
 
 let root: Root | null = null;
 afterEach(async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; });

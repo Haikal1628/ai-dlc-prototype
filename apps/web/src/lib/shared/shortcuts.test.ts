@@ -15,6 +15,10 @@ describe("shortcuts", () => {
     expect(isHelpKey(key("?", { metaKey: true }))).toBe(false);
     expect(isHelpKey(key("/"))).toBe(false);
   });
+  it("a ? another listener already took (Help on an AI-DLC page) does not open the list too", () => {
+    expect(isHelpKey({ ...key("?"), defaultPrevented: true })).toBe(false);
+    expect(isHelpKey({ ...key("?"), defaultPrevented: false })).toBe(true);
+  });
   it("a shortcut's key caps", () => {
     expect(goKeys("G U")).toEqual(["G", "U"]);
     expect(goKeys("")).toEqual([]);

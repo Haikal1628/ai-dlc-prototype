@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadWorkerConfig } from "../../config";
+import { aidlcLive, CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadMailConfig, loadWorkerConfig } from "../../config";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const base = {
@@ -60,6 +60,33 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...base, INTEGRATION_ALLOW_PRIVATE: "true" }).INTEGRATION_ALLOW_PRIVATE).toBe(true);
   });
 
+  it("AIDLC_LIVE (real Claude Code agents in the worker) is off by default and refused in production", () => {
+    const prod = { ...base, NODE_ENV: "production", MAIL_TRANSPORT: "smtp", SMTP_URL: "smtps://mail:465", MAIL_FROM: "a@b.c", APP_URL: "https://app.example.com" };
+    expect(loadConfig(base).AIDLC_LIVE).toBe(false);
+    expect(loadConfig({ ...base, AIDLC_LIVE: "true" }).AIDLC_LIVE).toBe(true);
+    expect(failure({ ...prod, AIDLC_LIVE: "true" })).toContain("AIDLC_LIVE (must be false in production)");
+    // The worker reads it alone: in production it stays off whatever the environment says.
+    expect(aidlcLive({ NODE_ENV: "production", AIDLC_LIVE: "true" })).toBe(false);
+    expect(aidlcLive({ NODE_ENV: "development", AIDLC_LIVE: "true" })).toBe(true);
+    expect(aidlcLive({ NODE_ENV: "development" })).toBe(false);
+  });
+
+  it("AIDLC_GITHUB_PUSH (send approved merges to a project's GitHub source) is off by default; the worker reads it alone", async () => {
+    const { aidlcGithubPush } = await import("../../config");
+    expect(loadConfig(base).AIDLC_GITHUB_PUSH).toBe(false);
+    expect(aidlcGithubPush({})).toBe(false);
+    expect(aidlcGithubPush({ AIDLC_GITHUB_PUSH: "false" })).toBe(false);
+    expect(aidlcGithubPush({ AIDLC_GITHUB_PUSH: "true" })).toBe(true);
+  });
+
+  it("AIDLC_FIGMA_PLAN (where a project's first design file is made) is unset by default; a wrong one is named, never shown", async () => {
+    const { aidlcFigmaPlan } = await import("../../config");
+    expect([aidlcFigmaPlan({}), aidlcFigmaPlan({ AIDLC_FIGMA_PLAN: "" }), aidlcFigmaPlan({ AIDLC_FIGMA_PLAN: "team::12" })]).toEqual([undefined, undefined, "team::12"]);
+    const msg = failure({ ...base, AIDLC_FIGMA_PLAN: "team::12 secret" });
+    expect(msg).toContain("AIDLC_FIGMA_PLAN");
+    expect(msg).not.toContain("secret");
+  });
+
   it("names cross-key problems next to field problems", () => {
     const msg = failure({ ...base, DATABASE_URL: undefined, NODE_ENV: "production", MAIL_TRANSPORT: "smtp", OAUTH_MOCK: "true" });
     for (const key of ["DATABASE_URL", "OAUTH_MOCK", "SMTP_URL", "MAIL_FROM"]) expect(msg).toContain(key);
@@ -106,6 +133,14 @@ describe("loadConfig", () => {
     ).not.toThrow();
   });
 
+  it("loadMailConfig: the worker's mail settings, held to the API's rules and without its secrets", () => {
+    const smtp = { NODE_ENV: "production", MAIL_TRANSPORT: "smtp", SMTP_URL: "smtps://u:hunter2-mail@mail.example.com", MAIL_FROM: "App <no-reply@example.com>", APP_URL: "https://app.example.com" };
+    expect(loadMailConfig(smtp)).toMatchObject({ MAIL_TRANSPORT: "smtp", APP_URL: "https://app.example.com" });
+    expect(() => loadMailConfig({ ...smtp, SMTP_URL: "smtp://u:hunter2-mail@mail.example.com" })).toThrow("SMTP_URL (production needs smtps://");
+    const e = (() => { try { loadMailConfig({ ...smtp, APP_URL: "", MAIL_FROM: "" }); } catch (x) { return x as Error; } })()!;
+    for (const key of ["APP_URL", "MAIL_FROM"]) expect(e.message).toContain(key);
+    expect(e.message).not.toContain("hunter2");
+  });
   it("loadWorkerConfig: the worker reads its pool, timeout and probe port without the API's secrets", () => {
     expect(loadWorkerConfig({ DATABASE_URL: base.DATABASE_URL })).toEqual({
       DATABASE_URL: base.DATABASE_URL, JOBS_POOL_MAX: 3, API_HOST: "127.0.0.1", WORKER_DB_POOL_MAX: 10, JOB_STATEMENT_TIMEOUT_MS: 120_000, WORKER_HEALTH_PORT: 4100,

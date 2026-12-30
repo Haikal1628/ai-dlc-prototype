@@ -1,4 +1,6 @@
+import type { SQL } from "bun";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/bun-sql";
 import type { Tx } from "./db";
 
 /** PostgreSQL advisory lock keys (bigint), one per critical section, all here so no two sections share a key by accident. */
@@ -22,11 +24,48 @@ export const LOCKS = {
 export type LockName = keyof typeof LOCKS;
 
 /** Two-key advisory locks: a kind (int) and a hashed key. Two keys that hash alike wait on each other, never run together wrongly. */
-const LOCK_KINDS = { connectorToken: 4 } as const;
+const LOCK_KINDS = {
+  connectorToken: 4, aidlcRun: 5,
+  /** AI-DLC (Q1): one step at a time per project (its working copy and its turn), two agent steps and one CI across all. */
+  aidlcProject: 6, aidlcAgent: 7, aidlcCi: 8,
+  /** AI-DLC attached files (F-A7): one person's uploads count their 20 waiting files one at a time. */
+  aidlcAttachments: 9,
+  /** AI-DLC: a project's production, changed by a release or a rollback, or looked at and started again by the worker. */
+  aidlcProduction: 10,
+  /** AI-DLC: one design at a time per project, held for the whole drawing (it writes the project's one Figma file). */
+  aidlcDesign: 11,
+} as const;
+
+/**
+ * Runs `fn` while this process holds the session lock (`kind`, `key`) on a connection of its own; `{ held: false }`
+ * without running it when another session holds it. A session lock, not a transaction's: `fn` may run for minutes (an
+ * AI-DLC step), longer than a transaction may idle. The lock is released after `fn`, and with the connection if it breaks.
+ */
+export async function trySessionLock<T>(client: SQL, kind: keyof typeof LOCK_KINDS, key: string, fn: () => Promise<T>): Promise<{ held: true; value: T } | { held: false }> {
+  const conn = await client.reserve();
+  try {
+    const on = drizzle({ client: conn });
+    const [lock] = await on.execute<{ ok: boolean }>(sql`select pg_try_advisory_lock(${LOCK_KINDS[kind]}::int, hashtext(${key})) as ok`);
+    if (!lock?.ok) return { held: false };
+    try {
+      return { held: true, value: await fn() };
+    } finally {
+      // A failed unlock (a broken connection drops the lock anyway) must not hide an error from fn.
+      await on.execute(sql`select pg_advisory_unlock(${LOCK_KINDS[kind]}::int, hashtext(${key}))`).catch(() => {});
+    }
+  } finally {
+    conn.release();
+  }
+}
 
 /** Takes the token lock of a connector's environment (`key` = "<connector id>:<environment>") until `tx` ends: held only while the cached token is read or a request for one is claimed, never while the provider is asked. */
 export async function connectorTokenLock(tx: Tx, key: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KINDS.connectorToken}::int, hashtext(${key}))`);
+}
+
+/** Takes one person's attachment lock (`key` = their user id) until `tx` ends, so two uploads never pass the count together. */
+export async function attachmentLock(tx: Tx, key: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KINDS.aidlcAttachments}::int, hashtext(${key}))`);
 }
 
 /** Takes lock `name` until `tx` commits or rolls back; a second taker waits. */

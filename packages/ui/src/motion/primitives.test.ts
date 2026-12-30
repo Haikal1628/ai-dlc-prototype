@@ -24,6 +24,11 @@ describe("NumberTween markup", () => {
     expect(html).toContain('<span aria-hidden="true">0 req</span>');
     expect(html).toContain('<span class="sr-only">40 req</span>');
   });
+  it("with `countUp`, the server HTML holds the real value, and the final value reserves the width (no layout shift)", () => {
+    const html = renderToStaticMarkup(h(NumberTween, { value: 1284, format: fmt, countUp: true }));
+    expect(html).toBe('<span class="inline-grid"><span aria-hidden="true" class="invisible col-start-1 row-start-1">1,284 req</span>'
+      + '<span aria-hidden="true" class="col-start-1 row-start-1">1,284 req</span><span class="sr-only">1,284 req</span></span>');
+  });
 });
 
 describe("Reveal markup", () => {
@@ -57,7 +62,7 @@ describe("Stagger markup", () => {
 });
 
 describe("CSS enters (base.css)", () => {
-  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8");
+  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8").replace(/\r\n/g, "\n");
   const block = (name: string) => G.slice(G.indexOf(`@utility ${name} {`), G.indexOf("\n}", G.indexOf(`@utility ${name} {`)));
   it("enter = fade + rise over --dur-enter; reveal in 220 ms, out 150 ms", () => {
     expect(block("animate-enter")).toContain("animation: page-enter var(--dur-enter) var(--ease-out) both;");

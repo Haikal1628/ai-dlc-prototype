@@ -7,7 +7,8 @@
 // (8) every table with a space_id column has row level security forced with the one space_visible policy (or, for a
 // table GLOBAL_OR_SPACE names, the one space_or_global policy), plus only
 // the allowlisted read-only (FOR SELECT) policies, (9) every security definer function of the schema is allowlisted
-// with why it may pass row level security or the app role's grants.
+// with why it may pass row level security or the app role's grants, (10) only the aidlc worker imports the AI-DLC engine,
+// (11) a test starts bun by the path of the bun it runs in.
 // Each rule has a fixture that proves it fails.
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -113,6 +114,25 @@ function rawSql(files: File[]): string[] {
 }
 
 /**
+ * (11) A test that starts `bun` or `bunx` by name: on Windows that may be npm's wrapper, whose kill leaves the real
+ * process running (a worker that then takes other tests' jobs), and which breaks code passed with `-e`.
+ */
+function bunByName(files: File[]): string[] {
+  return files.filter((f) => f.file.startsWith("test/") || f.file.includes("/tests/")).flatMap((f) => {
+    const sf = ts.createSourceFile(f.file, f.src, ts.ScriptTarget.Latest, true), hits: string[] = [];
+    const visit = (n: ts.Node) => {
+      const first = ts.isCallExpression(n) && /^Bun\.spawn(Sync)?$/.test(n.expression.getText(sf)) && n.arguments[0];
+      if (first && ts.isArrayLiteralExpression(first) && first.elements[0] && ts.isStringLiteral(first.elements[0]) && /^bunx?$/.test(first.elements[0].text)) {
+        hits.push(`${f.file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}: starts bun by name; use process.execPath`);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return hits;
+  });
+}
+
+/**
  * (6) `file` imported alone by a fresh `bun` process that then calls every exported `…Controller` factory (and
  * `createApp`): exit 0, or the error. Module indexes may import each other; one that uses another module's export at
  * load (not inside a function) fails here with a ReferenceError, whichever index loads first.
@@ -121,7 +141,7 @@ function loadsAlone(file: string, build = true): { ok: boolean; out: string } {
   const code = `const m = await import(${JSON.stringify(file)});
 ${build ? `for (const [k, v] of Object.entries(m)) if (/Controller$/.test(k) || k === "createApp") v();` : ""}
 process.exit(0);`;
-  const r = Bun.spawnSync(["bun", "-e", code], { cwd: ROOT, env: process.env, stderr: "pipe", stdout: "pipe" });
+  const r = Bun.spawnSync([process.execPath, "-e", code], { cwd: ROOT, env: process.env, stderr: "pipe", stdout: "pipe" });
   return { ok: r.exitCode === 0, out: r.stderr.toString() };
 }
 
@@ -137,6 +157,18 @@ const dbTables = async (q: Q): Promise<string[]> => (await q<{ t: string }[]>`
 function workerPoolImports(files: File[]): string[] {
   return files.filter((f) => f.file.startsWith("src/modules/spaces/") && !f.file.includes("/tests/"))
     .flatMap((f) => importsOf(f).filter((to) => to === "src/kernel/worker-db").map(() => `${f.file}: imports kernel/worker-db; the API process loads modules/spaces and must not open the worker pool`));
+}
+
+/**
+ * (10) The AI-DLC engine (DEC-066 option (a)) is imported in src/ by the aidlc worker alone, so the API's request path never
+ * runs an engine step; tests may import it (fixtures, a worker that dies mid-step).
+ */
+const ENGINE_IMPORTER = "src/modules/aidlc/worker.ts";
+function engineImports(files: File[]): string[] {
+  // Paths with forward slashes whatever the OS; a relative import out of apps/api resolves to "../engine/…".
+  return files.map((f) => ({ ...f, file: f.file.replaceAll("\\", "/") }))
+    .filter((f) => f.file.startsWith("src/") && !f.file.includes("/tests/") && f.file !== ENGINE_IMPORTER)
+    .flatMap((f) => importsOf(f).filter((to) => /^@starterkit\/engine(\/|$)|^(\.\.\/)+(apps\/)?engine\//.test(to)).map((to) => `${f.file}: imports ${to}; only ${ENGINE_IMPORTER} may import the AI-DLC engine`));
 }
 
 type SpaceTable = { table: string; rls: boolean; force: boolean; policies: { name: string; cmd: string; permissive: boolean; using: string | null; check: string | null }[] };
@@ -235,7 +267,8 @@ function definerGaps(names: string[], allow: Record<string, string> = SECURITY_D
 }
 
 const scan = (dir: string): File[] =>
-  [...new Bun.Glob("**/*.ts").scanSync(path.join(ROOT, dir))].map((f) => `${dir}/${f}`).map((file) => ({ file, src: readFileSync(path.join(ROOT, file), "utf8") }));
+  // Bun.Glob answers with backslashes on Windows; the checks read "/" paths.
+  [...new Bun.Glob("**/*.ts").scanSync(path.join(ROOT, dir))].map((f) => `${dir}/${f.replace(/\\/g, "/")}`).map((file) => ({ file, src: readFileSync(path.join(ROOT, file), "utf8") }));
 const real = [...scan("src"), ...scan("test")];
 const f = (file: string, src: string): File => ({ file, src });
 
@@ -246,6 +279,10 @@ describe("module boundaries (apps/api)", () => {
 
   it("kernel/ never imports modules/, and neither imports db/", () => {
     expect(kernelImports(real)).toEqual([]);
+  });
+
+  it("only the aidlc worker imports the AI-DLC engine", () => {
+    expect(engineImports(real)).toEqual([]);
   });
 
   it("every table is owned by exactly one module, the database's tables included", async () => {
@@ -272,6 +309,10 @@ describe("module boundaries (apps/api)", () => {
     expect(misplacedTests(real)).toEqual([]);
   });
 
+  it("no test starts bun by name", () => {
+    expect(bunByName(real)).toEqual([]);
+  });
+
   it("no hand-written SQL statement in src/ outside the migration runner", () => {
     expect(rawSql(real)).toEqual([]);
   });
@@ -288,6 +329,21 @@ describe("module boundaries: fixtures", () => {
     expect(definerGaps(["fn_a", "fn_b"], { fn_a: "why", fn_gone: "why" })).toEqual([
       "fn_b: security definer but not in SECURITY_DEFINER (say what it answers and why it runs as the owner)",
       "fn_gone: in SECURITY_DEFINER but no such security definer function",
+    ]);
+  });
+
+  it("fixture: the engine imported anywhere in src/ but the aidlc worker fails; the worker and tests pass", () => {
+    expect(engineImports([
+      f("src/modules/aidlc/service.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/controller.ts", `import { stubAgents } from "../../../../engine/src/stub";`),
+      f("src/worker.ts", `export { capped } from "@starterkit/engine";`),
+      f("src/modules/aidlc/worker.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/tests/integration/worker.test.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/store.ts", `import { withSpace } from "../spaces";`),
+    ])).toEqual([
+      "src/modules/aidlc/service.ts: imports @starterkit/engine/src/engine; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
+      "src/modules/aidlc/controller.ts: imports ../engine/src/stub; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
+      "src/worker.ts: imports @starterkit/engine; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
     ]);
   });
 
@@ -437,6 +493,13 @@ describe("module boundaries: fixtures", () => {
       "src/conformance.test.ts: tests live in modules/<m>/tests/, kernel/tests/ or apps/api/test/, not beside the source",
       "src/modules/audit/service.test.ts: tests live in modules/<m>/tests/, kernel/tests/ or apps/api/test/, not beside the source",
     ]);
+  });
+
+  it("fixture: a test that starts bun or bunx by name fails; its own path, another program and src/ pass", () => {
+    expect(bunByName([
+      f("test/db/a.test.ts", 'const p = Bun.spawnSync(["bunx", "x"]);'), f("src/kernel/tests/integration/b.test.ts", '\nBun.spawn(["bun", "src/worker.ts"], {});'),
+      f("test/c.test.ts", 'Bun.spawn([process.execPath, "bun"]); Bun.spawnSync(["git", "bun"]);'), f("src/db/generate.ts", 'Bun.spawnSync(["bunx", "x"]);'),
+    ])).toEqual(["test/db/a.test.ts:1: starts bun by name; use process.execPath", "src/kernel/tests/integration/b.test.ts:2: starts bun by name; use process.execPath"]);
   });
 
   it("fixture: SELECT…FROM, INSERT INTO, UPDATE…SET and DELETE FROM in a string or template fail; expressions and prose pass", () => {

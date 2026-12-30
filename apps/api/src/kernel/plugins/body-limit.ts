@@ -1,6 +1,6 @@
 import { Elysia } from "elysia";
 import { ApiError } from "../errors";
-import { BODY_MAX } from "../parse";
+import { BODY_MAX, isUpload, UPLOAD_MAX } from "../parse";
 
 /**
  * Request bodies over 64 KB are 400 bad_request. A declared Content-Length is checked when the request arrives (before
@@ -9,6 +9,7 @@ import { BODY_MAX } from "../parse";
  */
 export const bodyLimit = new Elysia({ name: "kernel.body-limit" })
   .onRequest(({ request }) => {
-    if (Number(request.headers.get("content-length") ?? 0) > BODY_MAX) throw new ApiError("bad_request");
+    // A request's attached file (its exact path only) may be 10 MB; it is counted again while read (`readUpload`).
+    if (Number(request.headers.get("content-length") ?? 0) > (isUpload(request) ? UPLOAD_MAX : BODY_MAX)) throw new ApiError("bad_request");
   })
   .onParse({ as: "global" }, () => null);

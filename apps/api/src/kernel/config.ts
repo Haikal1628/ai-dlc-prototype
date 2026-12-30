@@ -13,6 +13,21 @@ const Fields = z.object({
   API_HOST: z.string().default("127.0.0.1"),
   REPORT_SFTP_ALLOWED_HOSTS: z.string().default("").transform(s => s.toLowerCase().split(",").map(h => h.trim()).filter(Boolean)),
   REPORT_ROOT: z.string().optional(),
+  /** The one folder AI-DLC target repositories live under (DEC-066); a project names a folder inside it. Dev default: .superpowers/scratch. */
+  AIDLC_REPOS_ROOT: z.string().trim().min(1).optional(),
+  /**
+   * Real Claude Code agents in the aidlc worker for a live run (the owner's local sign-in, decision 9). Off by default;
+   * refused in production. Off: a live run parks with liveOff.
+   */
+  AIDLC_LIVE: flag,
+  /**
+   * Send each approved merge of a project copied from GitHub back to that repository (F-A5), on this machine's GitHub
+   * sign-in for SIGN_IN_OWNER only. Off by default: such a run says sending to GitHub is turned off. A project copied
+   * from a folder on this computer is sent to it whatever this says.
+   */
+  AIDLC_GITHUB_PUSH: flag,
+  /** The Figma plan a project's first design file is made in ("team::<number>"). Unset: such a design fails and says so. */
+  AIDLC_FIGMA_PLAN: z.string().regex(/^(team|organization)::\d+$/, "must be team::<number> or organization::<number>").optional(),
   REPORT_WORKER_ORIGIN: z.string().optional(),
   REPORT_CHROMIUM_PATH: z.string().min(1).optional(),
   API_PORT: int(1, 65535, 4000),
@@ -82,6 +97,35 @@ const WorkerFields = Fields.pick({
 /** The key of encryptSecret/decryptSecret (kernel/crypto.ts), read alone so the worker decrypts without the API's secrets. */
 const ReportFields = Fields.pick({ REPORT_SFTP_ALLOWED_HOSTS: true, REPORT_ROOT: true, REPORT_CHROMIUM_PATH: true, REPORT_WORKER_ORIGIN: true });
 export const reportConfig = () => loadPicked(ReportFields, process.env);
+const AidlcFields = Fields.pick({ NODE_ENV: true, AIDLC_REPOS_ROOT: true, AIDLC_LIVE: true });
+/** The worker's live switch, read alone (the worker never loads the API's config): never on in production. */
+export const aidlcLive = (env: Record<string, string | undefined> = process.env): boolean => {
+  const c = loadPicked(AidlcFields, env);
+  return c.AIDLC_LIVE && c.NODE_ENV !== "production";
+};
+export const aidlcConfig = () => loadPicked(AidlcFields, process.env);
+const GithubPushFields = Fields.pick({ AIDLC_GITHUB_PUSH: true });
+/** The worker's GitHub send switch, read alone like the live switch. */
+export const aidlcGithubPush = (env: Record<string, string | undefined> = process.env): boolean => loadPicked(GithubPushFields, env).AIDLC_GITHUB_PUSH;
+const FigmaFields = Fields.pick({ AIDLC_FIGMA_PLAN: true });
+/** The worker's Figma plan, read alone like the live switch. */
+export const aidlcFigmaPlan = (env: Record<string, string | undefined> = process.env): string | undefined => loadPicked(FigmaFields, env).AIDLC_FIGMA_PLAN;
+const MailFields = Fields.pick({ NODE_ENV: true, APP_URL: true, MAIL_TRANSPORT: true, ALLOW_MAIL_LOG: true, SMTP_URL: true, MAIL_FROM: true });
+/** Rules on the mail settings, for the API's whole config and for the worker's own reading of them. */
+function mailProblems(e: Record<string, string>): string[] {
+  const out: string[] = [], production = e.NODE_ENV === "production";
+  if (e.MAIL_TRANSPORT === "smtp") {
+    if (!e.SMTP_URL) out.push("SMTP_URL (required when MAIL_TRANSPORT=smtp)");
+    if (!e.MAIL_FROM) out.push("MAIL_FROM (required when MAIL_TRANSPORT=smtp)");
+  }
+  if (production && e.MAIL_TRANSPORT !== "smtp" && e.ALLOW_MAIL_LOG !== "true") out.push("MAIL_TRANSPORT (must be smtp in production, or ALLOW_MAIL_LOG=true for a trial)");
+  if (production && !e.APP_URL) out.push("APP_URL (required in production: the public origin the reset and invitation links point to)");
+  // smtp:// alone sends the password and the reset links in clear text whenever the server offers no STARTTLS.
+  if (production && e.MAIL_TRANSPORT === "smtp" && e.SMTP_URL && !/^smtps:\/\//i.test(e.SMTP_URL) && !/[?&]requireTLS=true(&|$)/.test(e.SMTP_URL)) {
+    out.push("SMTP_URL (production needs smtps:// or ?requireTLS=true)");
+  }
+  return out;
+}
 const EgressFields = Fields.pick({ NODE_ENV: true, INTEGRATION_ALLOW_PRIVATE: true, INTEGRATION_PRIVATE_CIDRS: true });
 const egressProblems = (e: Record<string, string>) => e.NODE_ENV === "production" && e.INTEGRATION_ALLOW_PRIVATE === "true"
   ? ["INTEGRATION_ALLOW_PRIVATE (must be false in production)"] : [];
@@ -100,26 +144,17 @@ export const APPLE_KEYS = ["APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "
  * object with field issues). Raw values are the enum strings; anything else is a field issue already.
  */
 function crossKeyProblems(e: Record<string, string>): string[] {
-  const out: string[] = egressProblems(e);
-  if (e.MAIL_TRANSPORT === "smtp") {
-    if (!e.SMTP_URL) out.push("SMTP_URL (required when MAIL_TRANSPORT=smtp)");
-    if (!e.MAIL_FROM) out.push("MAIL_FROM (required when MAIL_TRANSPORT=smtp)");
-  }
+  const out: string[] = [...egressProblems(e), ...mailProblems(e)];
   if (e.LDAP_URL && !e.LDAP_BASE_DN) out.push("LDAP_BASE_DN (required when LDAP_URL is set)");
   // A provider's keys come all together or not at all: half a provider would show a button that can't work.
   for (const keys of [GOOGLE_KEYS, APPLE_KEYS]) {
     if (keys.some((k) => e[k])) out.push(...keys.filter((k) => !e[k]).map((k) => `${k} (required with ${keys.filter((x) => e[x]).join(", ")})`));
   }
   if (e.NODE_ENV === "production") {
-    if (e.MAIL_TRANSPORT !== "smtp" && e.ALLOW_MAIL_LOG !== "true") out.push("MAIL_TRANSPORT (must be smtp in production, or ALLOW_MAIL_LOG=true for a trial)");
-    if (!e.APP_URL) out.push("APP_URL (required in production: the public origin the reset and invitation links point to)");
     if (e.OAUTH_MOCK === "true") out.push("OAUTH_MOCK (must be false in production)");
     if (e.LDAP_MOCK === "true") out.push("LDAP_MOCK (must be false in production)");
+    if (e.AIDLC_LIVE === "true") out.push("AIDLC_LIVE (must be false in production)");
     if (/^ldap:\/\//i.test(e.LDAP_URL ?? "") && e.LDAP_STARTTLS !== "true") out.push("LDAP_URL (production needs ldaps:// or LDAP_STARTTLS=true)");
-    // smtp:// alone sends the password and the reset links in clear text whenever the server offers no STARTTLS.
-    if (e.MAIL_TRANSPORT === "smtp" && e.SMTP_URL && !/^smtps:\/\//i.test(e.SMTP_URL) && !/[?&]requireTLS=true(&|$)/.test(e.SMTP_URL)) {
-      out.push("SMTP_URL (production needs smtps:// or ?requireTLS=true)");
-    }
   }
   return out;
 }
@@ -166,6 +201,16 @@ function loadPicked<S extends z.ZodType>(fields: S, env: Record<string, string |
   if (r.success) return r.data;
   throw invalid(issues(r.error));
 }
+
+/** The mail settings and the app's address, read alone and validated the same way: the worker sends the notification emails. */
+export function loadMailConfig(env: Record<string, string | undefined>): z.output<typeof MailFields> {
+  const set = nonEmpty(env), result = MailFields.safeParse(set);
+  const why = [...issues(result.error), ...mailProblems(set)];
+  if (result.success && !why.length) return result.data;
+  throw invalid(why);
+}
+let mail: z.output<typeof MailFields> | undefined;
+export const mailConfig = () => (mail ??= loadMailConfig(process.env));
 
 let key: string | undefined;
 /** DATA_ENCRYPTION_KEY from process.env, validated, read once. */

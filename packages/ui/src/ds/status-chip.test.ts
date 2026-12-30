@@ -21,7 +21,23 @@ describe("StatusChip In progress (owner 24 Nov: queued, sending, open, running a
   it("draws the progress mark and ink, a shape of its own", () => {
     const out = renderToStaticMarkup(h(StatusChip, { health: toStatusTone("progress"), label: "Queued", strong: true }));
     expect(out).toContain('data-status="progress"');
-    expect(out).toContain("text-progress-ink"); expect(out).toContain("bg-progress-soft"); expect(out).toContain("text-progress-mark");
+    expect(out).toContain("text-progress-ink"); expect(out).toContain("text-progress-mark");
+  });
+});
+
+/** Decision 33 step 2: a status reads as coloured text beside its shape, never a pill (no fill, no rounded box). */
+describe("StatusChip as text (decision 33)", () => {
+  const cls = (out: string) => (/data-slot="status-chip"[^>]*class="([^"]*)"/.exec(out)?.[1] ?? "").split(" ");
+  it.each([[false], [true]])("strong=%s: shape + ink label, no soft fill, no pill padding or radius", (strong) => {
+    const out = renderToStaticMarkup(h(StatusChip, { health: toStatusTone("down"), label: "Failed", strong }));
+    const c = cls(out);
+    expect(c).toContain("text-down-ink");
+    expect(c.filter((x) => /^bg-/.test(x))).toEqual([]);
+    expect(c.filter((x) => /^(rounded-|px-|ring-)/.test(x))).toEqual([]);
+    expect(out).toContain("text-down-mark");
+  });
+  it("outline and solid stay badges (the design system shows them)", () => {
+    expect(cls(renderToStaticMarkup(h(StatusChip, { health: toStatusTone("down"), label: "Failed", variant: "solid" })))).toContain("rounded-full");
   });
 });
 

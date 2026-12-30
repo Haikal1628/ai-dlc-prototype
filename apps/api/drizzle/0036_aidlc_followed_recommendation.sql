@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_decisions" ADD COLUMN "followed_recommendation" boolean;

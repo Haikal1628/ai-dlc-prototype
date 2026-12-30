@@ -1,16 +1,16 @@
 "use client";
 
 import "./charts.css";
-import { type RefObject, useEffect, useRef } from "react";
-import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useIsTooltipActive, XAxis, YAxis } from "recharts";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useChartWidth, useIsTooltipActive, usePlotArea, XAxis, YAxis } from "recharts";
 import { ColumnChartIcon } from "../ui/icons";
 import { barDelay } from "../motion/tokens";
-import { barPath, barRadius, barWidth, maxIndex } from "../lib/chart-layout";
+import { barPath, barRadius, barWidth, edgeLabel, maxIndex } from "../lib/chart-layout";
 import { niceTicks, tickLabel, yTickWidth } from "../lib/chart-scale";
 import { ellipsize, foldBarSeries, stackTopKey } from "../lib/series";
 import { EmptyState } from "../ds/states";
 import { ChartDefs, useChartId } from "./chart-defs";
-import { ChartFrame } from "./chart-frame";
+import { ChartFrame, type ChartView } from "./chart-frame";
 import { ChartTooltipBox } from "./chart-tooltip";
 import { useSettled } from "./use-settled";
 import { AXIS_TICK, BASELINE, CHART_HEIGHT, DASH, GRID, MARGIN, type SeriesTone, softColor, TICK_GAP, toneColor, X_AXIS_HEIGHT } from "./chart-theme";
@@ -29,6 +29,8 @@ type Props = {
   stacked?: boolean; format: (v: number) => string; height?: number;
   /** The page shows ChartLegend in the Panel header instead (spec §6.1). */
   hideLegend?: boolean;
+  /** The Chart / Table choice held by the page (its `ChartViewToggle` in the card head); unset, the chart has its own. */
+  view?: ChartView; onViewChange?: (v: ChartView) => void;
 };
 type ShapeProps = { x?: number; y?: number; width?: number; height?: number; index?: number; payload?: Row; stackedBarStart?: number; background?: { y?: number | null; height?: number | null } };
 
@@ -51,12 +53,31 @@ function ActiveBand({ host }: { host: RefObject<HTMLDivElement | null> }) {
   return null;
 }
 
+/** A label-size (12 px) tabular character's width: the label's width until it is measured. */
+const LABEL_CHAR = 7.5;
+/**
+ * The direct label over the tallest bar, held inside the chart: from the plot's left edge to the chart's right one. Its
+ * width is measured once drawn (the font's own), estimated before.
+ */
+function PeakLabel({ centre, y, text }: { centre: number; y: number; text: string }) {
+  const area = usePlotArea(), width = useChartWidth();
+  const ref = useRef<SVGTextElement>(null);
+  const [measured, setMeasured] = useState<{ text: string; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const w = ref.current?.getComputedTextLength?.();
+    if (w && (measured?.text !== text || measured.w !== w)) setMeasured({ text, w });
+  }, [text, measured]);
+  const w = measured?.text === text ? measured.w : text.length * LABEL_CHAR;
+  const at = area && width ? edgeLabel(centre, w, area.x, width) : { x: centre, anchor: "middle" as const };
+  return <text ref={ref} x={at.x} y={y} textAnchor={at.anchor} className="chart-fade fill-fg text-label tabular">{text}</text>;
+}
+
 /**
  * Columns (spec §6.3): 72 % of the band, 6–32 px wide, value end radius min(6, w/4), baseline end 2 px; stacks round
  * only the top segment and keep a 2 px gap between segments; grouped bars 2 px apart. Hovered band stays, the rest
  * drop to 40 %. Direct label on the max bar only. Mount: grow from the baseline, 12 ms stagger (cap 200 ms).
  */
-export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend }: Props) {
+export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend, view, onViewChange }: Props) {
   const id = useChartId();
   const host = useRef<HTMLDivElement>(null);
   const plot = useSettled(host);
@@ -71,7 +92,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
   const totals = rows.map((r) => s.reduce((a, x) => (stacked ? a + (val(r, x.key) ?? 0) : Math.max(a, val(r, x.key) ?? 0)), 0));
   if (categories.length === 0) return <EmptyState icon={ColumnChartIcon} title="No data in this time range" description="Data appears here when there's activity. Try a longer time range." />;
   const keys = s.map((x) => x.key);
-  const ticks = niceTicks(Math.max(0, ...totals));
+  const ticks = niceTicks(Math.max(0, ...totals), 4, totals.every(Number.isInteger));
   const top = ticks[ticks.length - 1]!;
   const yWidth = yTickWidth(ticks.map(tickLabel), TICK_GAP);
   // Direct label: the tallest bar (stack total, or the largest single bar when grouped).
@@ -99,7 +120,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
         <path d={d} fill={x.fill} className="chart-grow" style={motion} />
         <path d={d} fill={`url(#${id}-stripes)`} className="chart-grow" style={motion} />
         {i === peak && x.key === peakKey && (
-          <text x={bx + w / 2} y={p.y - 6} textAnchor="middle" className="chart-fade fill-fg text-label tabular">{format(totals[i]!)}</text>
+          <PeakLabel centre={bx + w / 2} y={p.y - 6} text={format(totals[i]!)} />
         )}
       </g>
     );
@@ -107,7 +128,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
 
   return (
     <ChartFrame
-      label={label}
+      label={label} view={view} onViewChange={onViewChange}
       legend={hideLegend ? undefined : s.map((x) => ({ label: x.label, color: x.fill, striped: x.striped }))}
       table={{ columns: ["Category", ...s.map((x) => x.label)], rows: rows.map((r, i) => [categories[i]!, ...s.map((x) => { const v = val(r, x.key); return v == null ? "–" : format(v); })]) }}
     >

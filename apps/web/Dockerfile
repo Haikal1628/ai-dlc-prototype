@@ -8,6 +8,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json bun.lock tsconfig.base.json ./
 COPY patches patches
 COPY apps/api/package.json apps/api/
+COPY apps/engine/package.json apps/engine/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/

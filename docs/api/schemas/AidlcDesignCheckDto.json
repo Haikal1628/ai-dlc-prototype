@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcDesignCheckDto",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "required": [
+        "done"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "boolean",
+          "const": true
+        },
+        "loose": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "key",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "unsure": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "key",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "contrastUnsure": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "key",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "controls": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "contrast": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "control"
+                ]
+              },
+              "colours": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "on": {
+                "type": "string"
+              },
+              "ratio": {
+                "type": "number"
+              },
+              "needs": {
+                "type": "number"
+              },
+              "places": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "colours",
+              "on",
+              "ratio",
+              "needs",
+              "places"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "done",
+        "loose",
+        "unsure",
+        "contrastUnsure",
+        "controls",
+        "contrast"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

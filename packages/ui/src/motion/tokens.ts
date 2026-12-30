@@ -27,6 +27,8 @@ export const EASE = {
   standard: [0.2, 0, 0, 1] as Bezier,
   /** Reduced-motion fades and loops. */
   linear: [0, 0, 1, 1] as Bezier,
+  /** An overshoot for one-shot entrances (the theme glyph, PRD 0.48); never a loop or a layout change. */
+  spring: [0.34, 1.56, 0.64, 1] as Bezier,
 } as const;
 /** An EASE curve as CSS text, the way tokens.css writes it. */
 export const cssEase = (b: Bezier): string => `cubic-bezier(${b.join(", ")})`;
@@ -54,6 +56,12 @@ export const STAGGER = { step: 0.035, max: 8 } as const;
  * `margin` (about one frame) is added to the minimum, so timer and paint jitter can't end it a little early. Seconds.
  */
 export const LOADING = { delay: 0.15, minVisible: 0.3, margin: 0.02 } as const;
+
+/**
+ * Code typed letter by letter (See the work, PRD 12.11): at least `cps` letters a second, faster when more arrived, so what
+ * is there is typed out within `live` seconds while the agent writes, or `replay` for a finished change that is opened.
+ */
+export const TYPING = { cps: 90, live: 0.9, replay: 1.6 } as const;
 
 /** Chart bars grow one after another (spec §7.4): 12 ms per bar, at most 200 ms in total. */
 export const CHART_STAGGER = { step: 0.012, max: 0.2 } as const;

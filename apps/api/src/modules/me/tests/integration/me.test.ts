@@ -166,7 +166,8 @@ describe("/api/me/2fa", () => {
     expect(s.status).toBe(200);
     const { secret, otpauthUrl } = (await s.json()) as { secret: string; otpauthUrl: string };
     expect(otpauthUrl).toContain(`secret=${secret}`);
-    expect(otpauthUrl).toContain(`issuer=${BRAND.name}`);
+    // read the parameter, not the raw text: a space in the issuer is encoded ("New+Order")
+    expect(new URL(otpauthUrl).searchParams.get("issuer")).toBe(BRAND.name);
     let row = await userRow("admin");
     expect(row.totp_secret).toBeNull();
     expect(row.pending_totp_secret).not.toBe(secret); // encrypted at rest

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TextReveal } from "./text-reveal";
 
-const css = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8");
+const css = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8").replace(/\r\n/g, "\n");
 const pieces = (html: string) => [...html.matchAll(/<span data-piece="" style="--i:(\d+)">([^<]*)<\/span>/g)].map((m) => [Number(m[1]), m[2]]);
 
 describe("TextReveal markup", () => {

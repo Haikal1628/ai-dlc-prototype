@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { defaultProject, whoDecides, titleFrom } from "./new-request-model";
+
+describe("New request (PRD 12.4, decision 0.25)", () => {
+  it("title: the text's first sentence, without its full stop, at most 120 characters cut at a word (design ruling)", () => {
+    expect(titleFrom("  The sign-up form takes an email without @. Then the mail never arrives.")).toBe("The sign-up form takes an email without @");
+    expect(titleFrom("Fix the date format\nIt shows the month first.")).toBe("Fix the date format");
+    expect(titleFrom("Is the export slow? It takes a minute.")).toBe("Is the export slow?");
+    const long = `${"word ".repeat(40)}end.`;
+    const t = titleFrom(long);
+    expect(t.length).toBeLessThanOrEqual(120);
+    expect(t.endsWith("word")).toBe(true);
+    expect(titleFrom("   ")).toBe("");
+  });
+
+  it("who decides (PRD 1.09, 4.3): the requester, with the project's other Product Owners or an Admin as the backup", () => {
+    const members = [
+      { userId: "me", name: "Rina", roles: ["aidlc_member"] },
+      { userId: "o2", name: "Owen", roles: ["aidlc_owner"] },
+      { userId: "m1", name: "Dimas", roles: ["aidlc_member"] },
+    ];
+    const base = { members, decidesOwn: true, viewer: "me" };
+    expect(whoDecides({ ...base, path: "full" })).toEqual({ you: true, plan: true, owners: ["Owen"] });
+    expect(whoDecides({ ...base, path: "light" })).toEqual({ you: true, plan: false, owners: ["Owen"] });
+    // An Admin with no Product Owner named: they decide, an Admin is the backup (never "nobody yet").
+    expect(whoDecides({ members: [], decidesOwn: true, viewer: "a1", path: "full" })).toEqual({ you: true, plan: true, owners: [] });
+  });
+  it("a Member without Can approve own requests (the server's decidesOwn false): a Product Owner decides (PRD 1.18)", () => {
+    const members = [{ userId: "me", name: "Eko", roles: ["aidlc_member"] }, { userId: "o2", name: "Owen", roles: ["aidlc_owner"] }];
+    expect(whoDecides({ members, decidesOwn: false, viewer: "me", path: "full" })).toEqual({ you: false, plan: true, owners: ["Owen"] });
+  });
+
+  it("project: the one the page shows, else the top bar's, else the only one; empty on All projects with more (design ruling)", () => {
+    const mine = ["p1", "p2"];
+    expect(defaultProject(mine, "p2", "p1")).toBe("p2");
+    expect(defaultProject(mine, null, "p1")).toBe("p1");
+    expect(defaultProject(mine, null, null)).toBeNull();
+    expect(defaultProject(["p1"], null, null)).toBe("p1");
+    expect(defaultProject(mine, "elsewhere", null)).toBeNull();
+  });
+
+});

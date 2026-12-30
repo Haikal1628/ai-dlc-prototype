@@ -3,7 +3,8 @@
 import { Brand, Panel } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import * as Icons from "@starterkit/ui/ui/icons";
-import { SunnyGoMark, SunnyGoWordmark } from "@/components/brand";
+import { NewOrderMark, NewOrderWordmark } from "@/components/brand";
+import { ThemeGlyph } from "@/components/shell/theme-button";
 import { SectionTitle } from "../section-title";
 import { useHashScroll } from "../use-hash-scroll";
 
@@ -15,12 +16,24 @@ export function FoundationsSections() {
       <div id="ds-foundations" className="scroll-mt-20"><SectionTitle>Tokens</SectionTitle></div>
       <Tokens />
       <section id="ds-icons" className="scroll-mt-20"><Panel title="Icon library" description="One shared icon source. Icons accompany labels; icon-only actions have accessible names."><div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-6">{Object.entries(Icons).filter(([name]) => name.endsWith("Icon")).map(([name, icon]) => <div key={name} className="grid justify-items-center gap-2 rounded-md bg-tray p-3"><Icon icon={icon} className="size-5 text-fg-2" /><span className="max-w-full break-words text-center text-caption text-fg-3">{name.replace(/Icon$/, "")}</span></div>)}</div></Panel></section>
+      {/* The theme glyph (PRD 0.48): the top bar's theme button draws it; its colours are the --sun, --sun-ray, --moon
+          and --moon-star tokens, its entrance plays after a press (base.css "theme glyph"), hover turns or twinkles. */}
+      <Panel title="Theme glyph" description="The theme button's drawing: the sun in light, the moon in dark. Hover one to see its idle motion; a press on the top bar's button plays the entrance.">
+        <div className="flex flex-wrap items-center gap-6">
+          {(["sun", "moon"] as const).map((show) => (
+            <span key={show} className="grid justify-items-center gap-2 rounded-md bg-tray p-4">
+              <span className="grid size-10 place-items-center"><ThemeGlyph show={show} className="size-7 overflow-visible" /></span>
+              <span className="text-caption text-fg-3">{show === "sun" ? "Light: --sun, --sun-ray" : "Dark: --moon, --moon-star"}</span>
+            </span>
+          ))}
+        </div>
+      </Panel>
     </>
   );
 }
 
 const SURFACES = [
-  { name: "bg", cls: "bg-bg" }, { name: "sheet", cls: "bg-sheet" }, { name: "tray", cls: "bg-tray" }, { name: "card", cls: "bg-card" },
+  { name: "bg", cls: "bg-bg" }, { name: "sheet", cls: "bg-sheet" }, { name: "canvas", cls: "bg-canvas" }, { name: "tray", cls: "bg-tray" }, { name: "card", cls: "bg-card" },
   { name: "inset", cls: "bg-inset" }, { name: "raised", cls: "bg-raised" },
 ] as const;
 const COLOURS = [
@@ -34,6 +47,19 @@ const COLOURS = [
   // SqlEditor's syntax colours (text on the field, design-system §5.12)
   { name: "code-keyword", cls: "bg-code-keyword" }, { name: "code-string", cls: "bg-code-string" }, { name: "code-number", cls: "bg-code-number" },
   { name: "code-comment", cls: "bg-code-comment" }, { name: "code-param", cls: "bg-code-param" },
+  // The AI-DLC roles' fills (PRD 0.66): the same in both themes, a white icon on each
+  { name: "role-ba", cls: "bg-role-ba" }, { name: "role-sa", cls: "bg-role-sa" }, { name: "role-arch", cls: "bg-role-arch" },
+  { name: "role-ux", cls: "bg-role-ux" }, { name: "role-ta", cls: "bg-role-ta" }, { name: "role-se", cls: "bg-role-se" },
+  { name: "role-sec", cls: "bg-role-sec" }, { name: "role-qa", cls: "bg-role-qa" }, { name: "role-on", cls: "bg-role-on" },
+  // See the work's code panel (PRD 0.68): one dark panel in both themes, its neon inks and the diff bands
+  { name: "code-panel", cls: "bg-code-panel" }, { name: "code-surface", cls: "bg-code-surface" }, { name: "code-sep", cls: "bg-code-sep" },
+  { name: "code-ink", cls: "bg-code-ink" }, { name: "code-mute", cls: "bg-code-mute" }, { name: "code-pink", cls: "bg-code-pink" },
+  { name: "code-mint", cls: "bg-code-mint" }, { name: "code-cyan", cls: "bg-code-cyan" }, { name: "code-red", cls: "bg-code-red" },
+  { name: "code-gold", cls: "bg-code-gold" }, { name: "code-orange", cls: "bg-code-orange" },
+  { name: "code-add", cls: "bg-code-add" }, { name: "code-del", cls: "bg-code-del" }, { name: "code-del-ink", cls: "bg-code-del-ink" },
+  // See the work's diff lines (PRD 0.59): an added and a removed line's fill, and its +/- mark
+  { name: "diff-add", cls: "bg-diff-add" }, { name: "diff-add-ink", cls: "bg-diff-add-ink" },
+  { name: "diff-del", cls: "bg-diff-del" }, { name: "diff-del-ink", cls: "bg-diff-del-ink" },
 ] as const;
 const TYPE = [
   { name: "display 32/40", cls: "text-display", sample: "1,284" }, { name: "title-1 22/28", cls: "text-title-1", sample: "Users" },
@@ -47,8 +73,8 @@ const TYPE = [
 
 /** The Brand slot at the sizes the app uses (the logo itself lives in components/brand). */
 const LOGOS = [
-  { name: "sidebar · wordmark 104 px", collapsed: false, wordmark: <SunnyGoWordmark className="w-26" /> },
-  { name: "sign-in card · wordmark 120 px", collapsed: false, wordmark: <SunnyGoWordmark className="w-30" /> },
+  { name: "sidebar · wordmark 112 px", collapsed: false, wordmark: <NewOrderWordmark className="w-28" /> },
+  { name: "sign-in card · wordmark 120 px", collapsed: false, wordmark: <NewOrderWordmark className="w-30" /> },
   { name: "rail · mark 28 px", collapsed: true, wordmark: null },
 ] as const;
 
@@ -59,7 +85,7 @@ function Tokens() {
         <ul className="flex flex-wrap items-end gap-12">
           {LOGOS.map((l) => (
             <li key={l.name} className="grid justify-items-start gap-4">
-              <Brand collapsed={l.collapsed} mark={<SunnyGoMark className="size-7" />} wordmark={l.wordmark} />
+              <Brand collapsed={l.collapsed} mark={<NewOrderMark className="size-7" />} wordmark={l.wordmark} />
               <span className="font-mono text-caption text-fg-3">{l.name}</span>
             </li>
           ))}
@@ -71,7 +97,7 @@ function Tokens() {
       <Panel title="Color" description="Ink is neutral; color is information" className="col-span-12 md:col-span-6">
         <ul className="grid grid-cols-4 gap-2">{COLOURS.map((s) => <Swatch key={s.name} {...s} />)}</ul>
       </Panel>
-      <Panel title="Type scale" description="Inter Variable + Geist Mono" className="col-span-12">
+      <Panel title="Type scale" description="Plus Jakarta Sans + Poppins titles + Geist Mono" className="col-span-12">
         <dl className="grid">
           {TYPE.map((t) => (
             <div key={t.name} className="flex min-w-0 items-baseline gap-4 border-b border-dashed border-line py-2 last:border-b-0">

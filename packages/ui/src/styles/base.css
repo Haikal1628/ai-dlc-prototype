@@ -2,14 +2,18 @@
 
 @theme inline {
   /* next/font variables from app/fonts.ts, set on <html> by both root layouts (layout.tsx, global-error.tsx). */
-  --font-sans: var(--font-inter), "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   /* the product name beside the logo (sign-in pages) */
-  --font-brand: var(--font-jakarta), "Plus Jakarta Sans Variable", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* page titles and the sign-in headlines (owner's ruling 2026-12-17): Poppins SemiBold; body text is Plus Jakarta Sans (decision 32) */
+  --font-heading: var(--font-poppins), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
   /* v3 surfaces, lines, ink */
   --color-bg: var(--bg);
   --color-sheet: var(--sheet);
+  --color-canvas: var(--canvas);
+  --color-story: var(--story); --color-story-fg: var(--story-fg); --color-story-fg-2: var(--story-fg-2); --color-story-mute: var(--story-mute); --color-story-line: var(--story-line); --color-story-accent: var(--story-accent);
   --color-tray: var(--tray);
   --color-inset: var(--inset);
   --color-raised: var(--raised);
@@ -45,6 +49,16 @@
   --color-on-crit: var(--on-crit);
   --color-code-keyword: var(--code-keyword); --color-code-string: var(--code-string); --color-code-number: var(--code-number);
   --color-code-comment: var(--code-comment); --color-code-param: var(--code-param);
+  --color-brand-accent: var(--brand-accent);
+  --color-role-ba: var(--role-ba); --color-role-sa: var(--role-sa); --color-role-arch: var(--role-arch); --color-role-ux: var(--role-ux);
+  --color-role-ta: var(--role-ta); --color-role-se: var(--role-se); --color-role-sec: var(--role-sec); --color-role-qa: var(--role-qa);
+  --color-role-on: var(--role-on);
+  --color-code-panel: var(--code-panel); --color-code-surface: var(--code-surface); --color-code-sep: var(--code-sep);
+  --color-code-ink: var(--code-ink); --color-code-mute: var(--code-mute); --color-code-pink: var(--code-pink);
+  --color-code-mint: var(--code-mint); --color-code-cyan: var(--code-cyan); --color-code-red: var(--code-red);
+  --color-code-gold: var(--code-gold); --color-code-orange: var(--code-orange); --color-code-add: var(--code-add);
+  --color-code-del: var(--code-del); --color-code-del-ink: var(--code-del-ink);
+  --color-diff-add: var(--diff-add); --color-diff-add-ink: var(--diff-add-ink); --color-diff-del: var(--diff-del); --color-diff-del-ink: var(--diff-del-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -110,12 +124,22 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 9999px;
+  --radius-canvas: 28px; /* decision 33: the canvas's top-left corner, where it meets the sidebar and the top bar */
 
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-overlay: var(--shadow-overlay);
+  --shadow-slide-track: var(--shadow-slide-track);
+  --shadow-slide-fill: var(--shadow-slide-fill);
+  --shadow-slide-knob: var(--shadow-slide-knob);
+  --shadow-slide-knob-held: var(--shadow-slide-knob-held);
+  --shadow-slide-knob-off: var(--shadow-slide-knob-off);
+  --shadow-slide-knob-done: var(--shadow-slide-knob-done);
+  --drop-shadow-slide-icon: var(--drop-shadow-slide-icon);
+  --drop-shadow-role-icon: var(--drop-shadow-role-icon), var(--drop-shadow-role-icon-soft);
 
   /* rhythm (spec §2.2): gap-section, p-tray, gap-gutter (--gap-grid), … */
+  --spacing-bar: 4.5rem; /* decision 33: the top bar's 72 px row (xl), where the AI-DLC shell lifts the page title */
   --spacing-section: 21px; /* golden rhythm: dense 8 · list, gutter 13 · section 21 · zone 34 */
   --spacing-zone: 34px; /* gap-zone: between PageZones */
   --spacing-gutter: 13px; /* not "grid": Tailwind 4.3 inline-<spacing> would turn `inline-grid` into inline-size: 16px */
@@ -123,7 +147,7 @@
   --spacing-panel: 16px;
   --spacing-dense: 8px;
   /* audit 2: same values as --gap-card / -list / -expand-top / -expand / -dialog-end in tokens.css (tokens.test.ts) */
-  --spacing-card: 16px; /* p-card: a card body */
+  --spacing-card: var(--card-pad, 16px); /* p-card: a card body; 24 px in a roomy card (Panel size="roomy") */
   --spacing-list: 13px; /* gap-list: items of one list (level, pass, action cards); panels stack gap-section (21) */
   --spacing-expand-top: 12px; /* pt-expand-top: a table row → the panel it opens */
   --spacing-expand: 16px; /* px-expand pb-expand: that panel's sides and bottom */
@@ -149,6 +173,7 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-linear: cubic-bezier(0, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @layer base {
@@ -216,6 +241,98 @@
 }
 
 /* Safe-area insets (notch, home indicator; app/layout.tsx sets viewport-fit=cover): 0 where there is none. */
+/* See the work's role rail (PRD 0.66): each role's glyph moves its own way, transform only. `loop` while the role works,
+   `once` when a done role appears, and its wrapper plays it again on hover. The progress ring draws in once; a dot
+   travels the line into the role at work. Reduced motion: nothing moves. */
+@keyframes role-wander { 25% { transform: translate(1.5px, -1.5px); } 50% { transform: translateY(-2.5px); } 75% { transform: translate(-1.5px, -1px); } }
+@keyframes role-bob { 50% { transform: translateY(-2px); } }
+@keyframes role-lift { 50% { transform: translateY(-3px) scale(1.05); } }
+@keyframes role-write { 25% { transform: rotate(-12deg); } 75% { transform: rotate(9deg); } }
+@keyframes role-swirl { 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+@keyframes role-type { 50% { transform: scaleX(1.2); } }
+@keyframes role-scan { 50% { transform: scale(1.12); } }
+@keyframes role-tick { 50% { transform: translateX(2px); } }
+@keyframes role-spark { from { transform: translateX(-100%); opacity: 0; } 20% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+@keyframes role-arc { from { stroke-dasharray: 0 100; } }
+[data-role="BusinessAnalyst"] { --role-move: role-wander; }
+[data-role="Planner"] { --role-move: role-bob; }
+[data-role="Architect"] { --role-move: role-lift; }
+[data-role="Designer"] { --role-move: role-write; }
+[data-role="TestAutomation"] { --role-move: role-swirl; }
+[data-role="Builder"] { --role-move: role-type; }
+[data-role="Security"] { --role-move: role-scan; }
+[data-role="QA"] { --role-move: role-tick; }
+[data-role-move] { animation: var(--role-move) var(--dur-flash) var(--ease-standard); }
+[data-role-move="loop"] { animation-iteration-count: infinite; }
+.group:hover > div > [data-slot="role-circle"] > [data-slot="role-glyph"] { animation: var(--role-move) var(--dur-flash) var(--ease-standard); }
+[data-slot="role-spark"] > span { animation: role-spark var(--dur-flash) var(--ease-standard) infinite; }
+.role-arc { animation: role-arc var(--dur-draw) var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-role-move], [data-slot="role-glyph"], [data-slot="role-spark"] > span, .role-arc { animation: none !important; }
+  [data-slot="role-spark"] { display: none; }
+}
+/* Request detail v2 (PRD 0.76): the Flow Stepper's rail fills in --ok from the top, one segment after the other (each row
+   sets --flow-i); a done step's icon pops in; the current step's icon sends out a halo. Transform and opacity only.
+   Reduced motion: nothing moves, the rail and icons are simply there. */
+@keyframes flow-fill { from { transform: scaleY(0); } }
+@keyframes flow-halo { from { opacity: 0.7; transform: scale(0.85); } to { opacity: 0; transform: scale(1.3); } }
+[data-slot="flow-fill"] { transform-origin: top; animation: flow-fill var(--dur-enter) var(--ease-out) both; animation-delay: calc(var(--stagger) * var(--flow-i, 0)); }
+[data-slot="flow-row"][data-state="done"] [data-slot="flow-icon"] { animation: pop var(--dur-pop) var(--ease-out) both; animation-delay: calc(var(--stagger) * var(--flow-i, 0)); }
+[data-slot="flow-halo"] { animation: flow-halo var(--dur-flash) var(--ease-out) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="flow-fill"], [data-slot="flow-row"] [data-slot="flow-icon"] { animation: none !important; }
+  [data-slot="flow-halo"] { display: none; }
+}
+/* Sidebar menu icons (PRD 0.77): two-tone, and each moves the way its page works when hovered (Home and Projects stay
+   open on their own page). The decision dot shows only while Decisions has a count beside it, and pulses. */
+.nav-glyph { overflow: visible; }
+.nav-glyph * { transform-box: fill-box; transform-origin: center; transition: transform var(--dur-enter) var(--ease-spring); }
+.nav-glyph .nav-f { fill-opacity: 0.1; }
+/* A stock icon in the AI-DLC sidebar gets the same thin fill. */
+.nav-duo > * { fill: currentColor; fill-opacity: 0.1; }
+[data-slot="sidebar-nav"] a:hover .nav-duo { transform: scale(1.08); }
+[aria-current="page"] > .nav-glyph .nav-f { fill-opacity: 0.2; }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t1, [aria-current="page"] > .nav-home .nav-t1 { transform: translate(-1px, -1px); }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t4, [aria-current="page"] > .nav-home .nav-t4 { transform: translate(1px, 1px); }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t2, [aria-current="page"] > .nav-home .nav-t2 { transform: scale(1.15); }
+@keyframes nav-tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.nav-decisions .nav-tick { stroke-dasharray: 1; }
+[data-slot="sidebar-nav"] a:hover .nav-decisions .nav-tick { animation: nav-tick var(--dur-draw) var(--ease-out); }
+[data-slot="sidebar-nav"] a:hover .nav-decisions .nav-ring { transform: scale(1.06); }
+@keyframes nav-dot { 50% { transform: scale(1.2); } }
+.nav-decisions .nav-dot { display: none; fill: var(--brand-accent); stroke: var(--bg); stroke-width: 2; }
+[aria-current="page"] > .nav-decisions .nav-dot { stroke: var(--action); }
+:has([data-slot="nav-badge"]:not(:empty)) .nav-dot { display: inline; animation: nav-dot var(--dur-flash) var(--ease-standard) infinite; }
+@keyframes nav-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nav-requests .nav-l1, .nav-requests .nav-l2 { transform-origin: left center; }
+[data-slot="sidebar-nav"] a:hover .nav-requests .nav-l1 { animation: nav-line var(--dur-tween) var(--ease-out); }
+[data-slot="sidebar-nav"] a:hover .nav-requests .nav-l2 { animation: nav-line var(--dur-tween) var(--ease-out) var(--stagger) both; }
+.nav-projects .nav-lid { transform-origin: left bottom; }
+[data-slot="sidebar-nav"] a:hover .nav-projects .nav-lid, [aria-current="page"] > .nav-projects .nav-lid { transform: skewX(-14deg) scaleY(0.85) translateY(-1px); }
+@keyframes nav-nod { 25% { transform: rotate(-8deg); } 75% { transform: rotate(6deg); } }
+.nav-help .nav-bub { transform-box: view-box; transform-origin: 12px 12px; }
+[data-slot="sidebar-nav"] a:hover .nav-help .nav-bub { animation: nav-nod var(--dur-tween) var(--ease-standard); }
+[data-slot="sidebar-nav"] a:hover .nav-play { transform: translateX(1px) scale(1.1); }
+.nav-hand { transform-box: view-box !important; transform-origin: 12px 12px !important; }
+[data-slot="sidebar-nav"] a:hover .nav-hand { transform: rotate(30deg); }
+[data-slot="sidebar-nav"] a:hover .nav-bars { transform: scaleY(0.75); }
+[data-slot="sidebar-nav"] button:hover .nav-cube { transform: translateY(-1px); }
+[data-slot="sidebar-nav"] button:hover .nav-press { transform: translateY(1.5px); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-glyph * { transition: none; animation: none !important; transform: none !important; }
+}
+
+/* Help v2 (design 18 Dec 2026): the panel slides in from the right; Show me rings the real control in the logo's
+   accent, and when the panel would cover it the page makes room on the right (the 440 px panel and its 16 px gaps). */
+@keyframes help-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes help-fade { from { opacity: 0; } to { opacity: 1; } }
+.help-panel { animation: help-in var(--dur-page) var(--ease-out) both; }
+[data-help-spot] { position: relative; z-index: 30; outline: 3px solid var(--brand-accent); outline-offset: 4px; }
+html[data-help-shift] body { padding-right: 472px; }
+@media (prefers-reduced-motion: reduce) {
+  .help-panel { animation: help-fade var(--dur-page) var(--ease-out) both; }
+}
+
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }
@@ -236,6 +353,32 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 /* Page enter (spec §7.2) — components/motion/page-transition.tsx. Reduced motion: fade only, 100 ms. */
 @keyframes page-enter { from { opacity: 0; transform: translateY(var(--shift-enter)); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* Logo v2's opening motion (components/brand/mark-tile.tsx, PRD 0.71): the tile enters, then the decision dot is cut
+   out. Once per full page load (the mark sets data-brand-intro only then); reduced motion draws the logo whole. */
+@keyframes brand-tile-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes brand-cut { from { transform: scale(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-brand-intro] [data-brand-tile] { transform-box: fill-box; transform-origin: center; animation: brand-tile-in var(--dur-enter) var(--ease-out) both; }
+  [data-brand-intro] [data-brand-hole] { transform-box: fill-box; transform-origin: center; animation: brand-cut var(--dur-pop) var(--ease-out) var(--dur-enter) both; }
+}
+/* The small pictures of empty and failed states (ds/state-art.tsx, PRD 12.7): each tells its event over and over, gently;
+   with reduced motion they stand in their end state. Opacity and transform only, but the tick, which is drawn. */
+@keyframes art-land { from { opacity: 0; transform: translateY(-18px); } 35%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
+@keyframes art-tick { from, 30% { stroke-dashoffset: 1; } 50%, 90% { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
+@keyframes art-fly { from { opacity: 0; transform: translate(-46px, 22px); } 20% { opacity: 1; } 75% { opacity: 1; transform: translate(18px, -10px); } to { opacity: 0; transform: translate(26px, -14px); } }
+@keyframes art-seat { from { opacity: 0; transform: scale(0.8); } 20%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
+@keyframes art-bob { 50% { transform: translateY(-4px); } }
+@keyframes art-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .art-land { animation: art-land var(--art-dur) var(--ease-out) infinite; }
+  .art-tick { stroke-dasharray: 1; animation: art-tick var(--art-dur) var(--ease-out) infinite; }
+  .art-fly { animation: art-fly var(--art-dur) var(--ease-standard) infinite; }
+  .art-seat { transform-box: fill-box; transform-origin: center; animation: art-seat var(--art-dur) var(--ease-out) infinite both; }
+  .art-seat[data-n="1"] { animation-delay: var(--dur-draw); }
+  .art-seat[data-n="2"] { animation-delay: calc(2 * var(--dur-draw)); }
+  .art-bob { animation: art-bob var(--art-dur) var(--ease-standard) infinite; }
+  .art-blink { animation: art-blink var(--dur-flash) steps(1) infinite; }
+}
 /* Indeterminate progress (ds/progress.tsx): a third-width fill crossing the track. Reduced motion: it stands still. */
 @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @utility animate-progress {
@@ -273,6 +416,20 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 }
 @utility animate-reveal-out {
   animation: fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+
+/* Typed speech bubble (PRD 12.12, 0.58; the 3D office): each word lights --type-step after the one before, one pop after
+   the bubble appears; a thin caret follows the last word lit, then blinks three times and goes. Every word is laid out
+   from the start (only unlit), so the box never grows. Reduced motion: the whole line at once (the global rule zeroes
+   the delays), no caret. */
+@keyframes type-word { from { opacity: 0; } to { opacity: 1; } }
+@keyframes type-caret { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes type-blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+@utility typed-text {
+  & [data-word] { animation: type-word var(--dur-instant) linear both; animation-delay: calc(var(--dur-pop) + var(--i) * var(--type-step)); }
+  & [data-word]::after { content: ""; display: inline-block; inline-size: 1px; block-size: 1em; margin-inline-start: 1px; vertical-align: -0.15em; background: currentColor; opacity: 0; animation: type-caret var(--type-step) step-end forwards; animation-delay: inherit; }
+  & [data-word]:last-of-type::after { animation: type-blink var(--dur-tween) step-end 3 forwards; animation-delay: inherit; }
+  @media (prefers-reduced-motion: reduce) { & [data-word]::after { display: none; } }
 }
 
 /* Text reveal (R10; motion/text-reveal.tsx, after affectUI's Text Reveal, MIT): each word or letter fades out of a
@@ -364,6 +521,9 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   }
 }
 
+/* AI-DLC cards (PRD 1.16): 20 px above and below, 24 px at the sides. */
+[data-card="roomy"] { --card-pad: 24px; }
+
 /* No native scrollbar at all (ScrollArea draws its own thumb over the edge, taking no room). */
 @utility scroll-none {
   scrollbar-width: none;
@@ -405,6 +565,16 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 @utility animate-shell-sheet {
   animation: page-enter var(--dur-page) var(--ease-out) var(--stagger) both;
   @media (prefers-reduced-motion: reduce) { animation: fade-in var(--dur-instant) linear both; }
+}
+
+/* Decision 33 step 3b (option A): from xl, in the AI-DLC shell (AppShell `data-lift-title`), the page title row is pulled
+   up into the top bar's left slot by margin alone. The h1 stays first in <main> (server rendered, same focus and
+   selectors); no position: absolute, since page transitions transform an ancestor. The bar keeps that slot empty
+   (AidlcBar's spacer, pointer-events none) and the row sits above it. A long title is ellipsised; its title attribute
+   and the DOM keep the whole text. Below xl (and at 400 % zoom) the title stays in the content. */
+@media (width >= 80rem) {
+  [data-lift-title] [data-slot="page-title-row"] { position: relative; z-index: 10; height: var(--spacing-bar); margin-top: calc(-1 * (var(--spacing-bar) + var(--spacing-section))); margin-bottom: var(--spacing-section); max-width: 20rem; flex-wrap: nowrap; }
+  [data-lift-title] [data-slot="page-title-row"] h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 @utility tabular { font-variant-numeric: tabular-nums; }
@@ -632,6 +802,13 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   .filter-rail-toggle, .filter-rail-label { display: none; }
 }
 
+/* WCAG 1.4.10 at 400% zoom (a 1280 px desktop is then 320 × ~250 CSS px): the phone top bar wraps to three rows, and
+   kept sticky it would cover more than half the view. A short, narrow viewport lets it scroll away with the page; a
+   phone held upright keeps it sticky. */
+@media (max-width: 767px) and (max-height: 479px) {
+  [data-shell-header] { position: static; }
+}
+
 /* SetupChecklist (ds/setup-checklist.tsx): the check of a task that just became done draws its stroke, like the
    Checkbox tick above. StepMarker keys the icon on the change (.animate-swap), so a first paint or a refetch never
    draws; reduced motion and the /ds/motion reduced preview keep the swap's fade only. */
@@ -669,3 +846,38 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 
 /* Filter Menu group headers follow the DS reference: an open group is quiet at rest, highlighted on interaction. */
 [data-slot="filter-menu"] [data-filter-group-trigger][data-variant="ghost"][aria-expanded="true"]:not(:hover):not(:focus-visible) { background-color: transparent; color: var(--fg); }
+
+/* theme glyph (PRD 0.48, apps/web ThemeButton): the sun in light, the moon in dark. It plays only after a press
+   ([data-enter]): the sun rises and its eight rays draw one by one (stroke-dashoffset, the §7.8 stroke-draw exception,
+   like tick-draw) with a glow pulse; the moon swings in and its three stars pop. Hover turns the rays and twinkles the
+   stars. Reduced motion: no movement, a fade on a press. */
+[data-slot="theme-glyph"] .theme-core, [data-slot="theme-glyph"] .theme-glow { fill: var(--sun); }
+[data-slot="theme-glyph"] .theme-ray { stroke: var(--sun-ray); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 4; }
+[data-slot="theme-glyph"] .theme-glow { opacity: 0; }
+[data-slot="theme-glyph"] .theme-moon-body { fill: var(--moon); }
+[data-slot="theme-glyph"] .theme-star { fill: var(--moon-star); transform-box: fill-box; transform-origin: center; }
+[data-slot="theme-glyph"] :is(.theme-sun, .theme-rays, .theme-glow, .theme-core, .theme-moon-body) { transform-origin: 12px 12px; }
+.dark [data-slot="theme-glyph"]:not([data-show]) .theme-sun, :root:not(.dark) [data-slot="theme-glyph"]:not([data-show]) .theme-moon,
+[data-slot="theme-glyph"][data-show="sun"] .theme-moon, [data-slot="theme-glyph"][data-show="moon"] .theme-sun { display: none; }
+[data-slot="theme-glyph"][data-enter] .theme-sun { animation: theme-rise var(--dur-tween) var(--ease-spring) both; }
+[data-slot="theme-glyph"][data-enter] .theme-ray { animation: theme-draw var(--dur-draw) var(--ease-out) both; animation-delay: calc(var(--dur-enter) + var(--i) * var(--stagger)); }
+[data-slot="theme-glyph"][data-enter] .theme-glow { animation: theme-glow var(--dur-flash) var(--ease-out) var(--dur-enter) both; }
+[data-slot="theme-glyph"][data-enter] .theme-moon-body { animation: theme-swing var(--dur-tween) var(--ease-spring) both; }
+[data-slot="theme-glyph"][data-enter] .theme-star { animation: theme-pop var(--dur-slow) var(--ease-spring) both; animation-delay: calc(var(--dur-enter) + var(--i) * var(--stagger) * 3); }
+@media (hover: hover) {
+  :hover > [data-slot="theme-glyph"] .theme-rays { animation: theme-spin var(--dur-flash) linear infinite; }
+  :hover > [data-slot="theme-glyph"] .theme-star { animation: theme-twinkle var(--dur-flash) ease-in-out infinite; animation-delay: calc(var(--i) * var(--dur-draw)); }
+}
+@keyframes theme-rise { from { transform: translateY(6px) rotate(-90deg) scale(0.6); opacity: 0; } }
+@keyframes theme-draw { from { stroke-dashoffset: 4; } }
+@keyframes theme-glow { from { opacity: 0.45; transform: scale(0.8); } to { opacity: 0; transform: scale(2.2); } }
+@keyframes theme-swing { from { transform: rotate(-70deg) scale(0.6); opacity: 0; } }
+@keyframes theme-pop { from { transform: scale(0); opacity: 0; } }
+@keyframes theme-spin { to { transform: rotate(45deg); } }
+@keyframes theme-twinkle { 50% { opacity: 0.35; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="theme-glyph"] * { animation: none !important; }
+  [data-slot="theme-glyph"][data-enter] { animation: fade-in var(--dur-enter) linear both; }
+}
+[data-motion-preview="reduced"] [data-slot="theme-glyph"] * { animation: none !important; }
+/* end theme glyph */

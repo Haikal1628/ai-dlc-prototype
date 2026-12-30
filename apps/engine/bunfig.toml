@@ -1,0 +1,3 @@
+[test]
+# Removes the scratch projects and engine homes the tests make, once the whole run is over (test/cleanup.ts).
+preload = ["./test/cleanup.ts"]

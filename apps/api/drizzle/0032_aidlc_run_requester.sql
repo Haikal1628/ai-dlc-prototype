@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_runs" ADD COLUMN "requester" text NOT NULL;

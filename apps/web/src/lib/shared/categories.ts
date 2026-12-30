@@ -2,7 +2,9 @@ import { permissionLabel } from "@starterkit/shared/permissions";
 import type { CategorySlot, StatusChipProps } from "@starterkit/ui/ds";
 import { type Health, type StatusTone, toStatusTone } from "@starterkit/ui/lib/status";
 import type { Environment } from "@starterkit/shared/integrations";
+import type { Decision as DecisionKind } from "@starterkit/shared/aidlc/run";
 import type { SpaceRole } from "@starterkit/shared/spaces";
+import type { AttachmentKind } from "@starterkit/shared/aidlc/attachments";
 
 /**
  * Status chips by meaning: every status, state or result chip takes its colour from this one map, through
@@ -13,9 +15,9 @@ import type { SpaceRole } from "@starterkit/shared/spaces";
  */
 const TONE_OF = {
   healthy: ["success", "healthy", "active", "live", "published", "done", "on", "set", "ready"],
-  down: ["error", "failed", "timeout", "refused", "not_sent", "down", "missing"],
+  down: ["error", "failed", "timeout", "refused", "not_sent", "down", "missing", "parked"],
   degraded: ["warning", "degraded", "stale", "late", "out_of_date", "check", "sent_back", "unanswered"],
-  stopped: ["nothing", "idle", "skipped", "off", "paused", "draft", "retired", "superseded", "inactive", "archived", "expired", "not_live", "signed_out"],
+  stopped: ["nothing", "idle", "skipped", "off", "paused", "draft", "retired", "superseded", "inactive", "archived", "expired", "not_live", "signed_out", "rejected"],
   progress: ["in_progress", "queued", "sending", "open", "running", "loading", "in_review", "waiting"],
   unknown: ["unknown", "no_data"],
 } as const satisfies Record<Health, readonly string[]>;
@@ -50,6 +52,10 @@ export const CATEGORIES = {
   role: { Superadmin: 4, Admin: 1, Viewer: "neutral" },
   spaceRole: { space_admin: "violet", maker: "teal", checker: "pink", viewer: "neutral" } satisfies Record<SpaceRole, CategorySlot>,
   environment: { dev: "neutral", prod: "violet" } satisfies Record<Environment, CategorySlot>,
+  // The Decisions list's kinds (DECISION_KINDS); a rollback is never waited for, so it has none.
+  decisionKind: { g1: "indigo", g2: "violet", g3: "teal", answer: "brown", parked: "pink" } satisfies Record<Exclude<DecisionKind, "rollback">, CategorySlot>,
+  // An attached file's kind tile (F-A7, mockup request-baru-modal): one hue per kind; the four image kinds are one, "image".
+  attachmentKind: { pdf: "violet", docx: "indigo", md: "teal", image: "pink" } satisfies Record<Exclude<AttachmentKind, "png" | "jpeg" | "gif" | "webp"> | "image", CategorySlot>,
 } as const satisfies Record<string, Record<string, CategorySlot>>;
 
 export type CategoryDomain = keyof typeof CATEGORIES;

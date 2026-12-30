@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
-import { RequestScreen } from "@/features/aidlc/request-screen";
-import { requestId } from "./id";
+import { AidlcRunScreen } from "@/features/aidlc/run-screen";
+import { guardedTitle, requirePagePermission } from "@/lib/server/page-guard";
+import { aidlcRunReads, Prefetch } from "@/lib/server/prefetch";
+import { runId } from "./id";
 
-export const metadata: Metadata = { title: "AI-DLC · Request" };
+/** One run (PRD 12.4 "Detail run"): its header, Decision card, flow and activity. */
+export const generateMetadata = (): Promise<Metadata> => guardedTitle("AI-DLC run");
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <RequestScreen id={await requestId(params)} />;
+  await requirePagePermission(null);
+  const id = await runId(params);
+  return <Prefetch reads={await aidlcRunReads(id)}><AidlcRunScreen id={id} /></Prefetch>;
 }

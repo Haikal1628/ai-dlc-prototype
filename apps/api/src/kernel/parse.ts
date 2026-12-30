@@ -1,8 +1,21 @@
+import { rmSync } from "node:fs";
 import type { ZodType } from "zod";
 import { ApiError, notFound } from "./errors";
 
 /** The largest request body accepted (64 KB). */
 export const BODY_MAX = 64 * 1024;
+/** The one exception (F-A7, design ruling, 23 Dec 2026): a request's attached file, one raw file per POST, 10 MB. */
+export const UPLOAD_MAX = 10 * 1024 * 1024;
+const UPLOAD_PATH = /^\/v1\/spaces\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/aidlc\/attachments$/;
+/**
+ * The upload's exact path, matched like the run stream's: POST, the whole raw path, no query. A trailing slash, an
+ * encoded segment, a query or another method is an ordinary call at 64 KB.
+ */
+export function isUpload(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  const u = new URL(request.url);
+  return u.search === "" && UPLOAD_PATH.test(u.pathname);
+}
 
 /** The body as text, read up to BODY_MAX bytes; more is 400 bad_request. */
 async function readText(r: Request): Promise<string> {
@@ -64,4 +77,28 @@ export function queryValues(url: string, allowedMultiKeys: readonly string[]): R
     if (values.length > 1) Object.defineProperty(out, key, { value: values, enumerable: true, configurable: true, writable: true });
   }
   return out;
+}
+
+/**
+ * The upload's body into `file`, counted while it is read whatever Content-Length says: past `max` it is 400 and the
+ * partial file removed, as it is when the client goes away mid-way. Called only after the route's guard.
+ */
+export async function readUpload(request: Request, file: string, max = UPLOAD_MAX): Promise<{ size: number; sha256: string }> {
+  const out = Bun.file(file).writer();
+  const hash = new Bun.CryptoHasher("sha256");
+  let size = 0;
+  try {
+    for await (const chunk of request.body ?? []) {
+      size += chunk.byteLength;
+      if (size > max) throw new ApiError("bad_request", "The file is larger than 10 MB. Attach a smaller one.");
+      hash.update(chunk);
+      out.write(chunk);
+    }
+    await out.end();
+  } catch (e) {
+    await Promise.resolve(out.end()).catch(() => {});
+    rmSync(file, { force: true });
+    throw e;
+  }
+  return { size, sha256: hash.digest("hex") };
 }

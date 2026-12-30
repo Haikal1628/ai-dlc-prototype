@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminAgentBody",
+  "type": "object",
+  "properties": {
+    "baseVersion": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "agent": {
+      "type": "string",
+      "enum": [
+        "Architect",
+        "Designer",
+        "Security"
+      ]
+    },
+    "on": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "baseVersion",
+    "agent",
+    "on"
+  ],
+  "additionalProperties": false
+}

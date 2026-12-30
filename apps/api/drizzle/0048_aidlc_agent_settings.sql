@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_projects" ADD COLUMN "agent_roles" text[];--> statement-breakpoint
+ALTER TABLE "aidlc_projects" ADD CONSTRAINT "aidlc_projects_agent_roles" CHECK ("aidlc_projects"."agent_roles" <@ array['Architect', 'Designer', 'Security']::text[]);

@@ -6,9 +6,9 @@ import { Icon, type IconData } from "../ui/icon";
 import { ChevronDownIcon } from "../ui/icons";
 import { cn } from "../lib/cn";
 import { CardSurface } from "./card-surface";
-import { CountBadge } from "./badges";
-import { type LegendItem, StatusLegend } from "./status-legend";
+import { LegendFoot, type LegendItem, StatusLegend } from "./status-legend";
 import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
+import { useKitT } from "./kit-words";
 
 /**
  * Panel = tray + card, the v3 signature (spec §5.4).
@@ -23,6 +23,10 @@ import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
  * - `variant="flat"`: card only inside an existing floating dialog; the header then sits inside the card.
  * - `cards`: render several cards side by side inside one tray (KPI strip, legend cards): pass the cards as
  *   children and set `cards` so no outer card wraps them.
+ * - `tabs`: views that swap the card's content are its head (PRD 1.16): `Segmented look="tabs"` or a `TabsList`, in the
+ *   title's place, which then only names the card for screen readers.
+ * - `size="roomy"`: 20 x 24 px padding (the AI-DLC screens); the default stays 16.
+ * - `legendAt="foot"`: the legend is written out at the card's foot, right-aligned, instead of the info button.
  * - `legend`: the statuses this card shows; an info button at the end of the header opens their `StatusLegend`
  *   (the only place a status legend is rendered).
  * - `toolbar`: a list's search and filters (`Toolbar`) on the title row, right of "Users 51" (ui-standard §1 item 4);
@@ -35,30 +39,34 @@ import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
 /** The heading a Panel titles itself with: h2, or h3 inside a PageZone (whose title is the h2). */
 export const PanelHeading = createContext<"h2" | "h3">("h2");
 
-export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant = "tray", tone, cards, bodyClassName, legend, toolbar, bulk, collapsible }: {
+export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant: _variant, tone, cards, bodyClassName, legend, legendAt = "head", tabs, size, toolbar, bulk, collapsible }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string;
-  icon?: IconData; count?: number | string; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
-  legend?: readonly LegendItem[]; toolbar?: ReactNode; tone?: "quiet";
+  icon?: IconData; count?: ReactNode; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
+  legend?: readonly LegendItem[]; legendAt?: "head" | "foot"; tabs?: ReactNode; size?: "roomy"; toolbar?: ReactNode; tone?: "quiet";
   notice?: ReactNode;
   /** Replace the header controls in its existing footprint; the normal header alone determines its height. */
   bulk?: BulkToolbarState;
   collapsible?: { open: boolean; onOpenChange: (open: boolean) => void; what: string };
 }) {
+  const k = useKitT();
   const fold = collapsible && (
     <Button type="button" variant="ghost" size="sm" aria-expanded={collapsible.open} className="xl:hidden" onClick={() => collapsible.onOpenChange(!collapsible.open)}>
-      {collapsible.open ? "Hide" : "Show"} {collapsible.what}<Icon icon={ChevronDownIcon} className={cn("size-4 transition-transform duration-(--dur-fast)", collapsible.open && "rotate-180")} />
+      {collapsible.open ? k("kit.hide") : k("kit.show")} {collapsible.what}<Icon icon={ChevronDownIcon} className={cn("size-4 transition-transform duration-(--dur-fast)", collapsible.open && "rotate-180")} />
     </Button>
   );
   if (collapsible && !collapsible.open) bodyClassName = cn(bodyClassName, "max-xl:hidden");
   if (fold) actions = <>{actions}{fold}</>;
   const quiet = tone === "quiet";
   const level = useContext(PanelHeading);
-  const titleClass = cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
-  const header = (title || actions || legend || toolbar) && (
-    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", variant === "tray" ? "px-4 py-1.5" : "px-4 pt-3")}>
+  const roomy = size === "roomy";
+  const infoLegend = legendAt === "head" ? legend : undefined;
+  const titleClass = tabs ? "sr-only" : cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
+  const header = (title || tabs || actions || infoLegend || toolbar) && (
+    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : tabs ? "gap-x-4 border-b border-line px-card" : roomy ? "px-card pt-5 pb-3" : "px-card pt-3 pb-2")}>
       {icon && <Icon icon={icon} className="size-4 shrink-0 text-fg-2" />}
       {title && (level === "h3" ? <h3 className={titleClass}>{title}</h3> : <h2 className={titleClass}>{title}</h2>)}
-      {count != null && <CountBadge inTray={variant === "tray"}>{count}</CountBadge>}
+      {tabs}
+      {count != null && <span data-slot="panel-count" className="text-body-sm text-fg-3 tabular">{count}</span>}
       {/* Phone: the description takes its own line under the title row, without the middot. Wider: it wraps inside
           its own box (from 12rem) before it pushes the actions or the legend button onto a line of their own. */}
       {description && (toolbar
@@ -66,21 +74,18 @@ export function Panel({ title, description, actions, children, flush, className,
         : <p className="min-w-0 grow basis-48 text-body-sm text-fg-3 max-md:order-last max-md:basis-full"><span aria-hidden="true" className="mr-2 text-fg-4 max-md:hidden">·</span>{description}</p>)}
       {/* With a toolbar: phone = title row with the actions, then the toolbar, then the description; wider = title,
           toolbar, actions on one row, the description under it. */}
-      {toolbar && <div className="order-2 flex min-w-0 grow basis-96 max-md:basis-full *:w-full md:*:justify-end">{toolbar}</div>}
-      {(actions || legend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{legend && <StatusLegend items={legend} />}</div>}
+      {/* Beside tabs the toolbar needs 30rem for one row (search, Views, Columns); with less it takes the row under the tabs whole. */}
+      {toolbar && <div className={cn("order-2 flex min-w-0 grow max-md:basis-full *:w-full md:*:justify-end", tabs ? "basis-120 py-1.5" : "basis-96")}>{toolbar}</div>}
+      {/* z-1: an action's 44 px touch area reaches past the header, over the first row of a flush table. */}
+      {(actions || infoLegend) && <div className={cn("relative z-1 ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{infoLegend && <StatusLegend items={infoLegend} />}</div>}
     </header>
   );
-  const shownHeader = bulk ? <BulkToolbar bulk={bulk} className={variant === "tray" ? "bg-tray" : "bg-card"}>{header}</BulkToolbar> : header;
-  const foot = footnote && <div className="px-4 pt-2 pb-1.5 text-caption text-fg-3">{footnote}</div>;
+  const shownHeader = bulk ? <BulkToolbar bulk={bulk} className="rounded-t-xl bg-card">{header}</BulkToolbar> : header;
+  const note = footnote && <div className={cn("px-card pt-2 pb-3 text-caption text-fg-3", roomy && "pb-4")}>{footnote}</div>;
+  const foot = legend && legendAt === "foot"
+    ? <>{note}<LegendFoot items={legend} /></>
+    : note;
   const content = notice ? <><div data-slot="panel-notice" className={flush && !cards ? "p-3" : "pb-3"}>{notice}</div>{children}</> : children;
-  if (variant === "flat") {
-    return (
-      <section className={cn("flex min-w-0 flex-col rounded-lg border border-line bg-card", className)}>
-        {shownHeader}
-        <div className={cn("min-w-0 flex-1", !flush && "p-card", flush && "overflow-hidden rounded-b-lg", bodyClassName)}>{content}</div>
-        {foot}
-      </section>
-    );
-  }
-  return <CardSurface header={shownHeader} footer={foot} className={cn(quiet && "bg-transparent", className)} bodyClassName={bodyClassName} flush={flush} cards={cards}>{content}</CardSurface>;
+  // decision 33: "flat" and the default are the same one card now; `variant` stays for callers that pass it.
+  return <CardSurface header={shownHeader} footer={foot} className={className} bodyClassName={bodyClassName} flush={flush} cards={cards} roomy={roomy}>{content}</CardSurface>;
 }

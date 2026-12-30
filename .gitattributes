@@ -1,1 +1,6 @@
 *.sql text eol=lf
+apps/api/src/db/seed/*.jsonl text eol=lf
+apps/engine/vendor/antislop/** text eol=lf
+apps/engine/vendor/ui-skills/** text eol=lf
+apps/engine/vendor/code-skills/** text eol=lf
+apps/engine/vendor/security-skills/** text eol=lf

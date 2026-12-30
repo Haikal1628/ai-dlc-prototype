@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "dev:worker": "bun --watch src/worker.ts",
+    "dev:worker": "bun ../../scripts/dev-worker.ts",
     "worker": "bun src/worker.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@marcbachmann/cel-js": "8.0.0",
+    "@starterkit/engine": "workspace:*",
     "@starterkit/shared": "workspace:*",
     "@starterkit/ui": "workspace:*",
     "arctic": "3.7.0",

@@ -64,7 +64,7 @@ export default defineConfig({
   webServer: [
     {
       // From the repo root: create the database when missing, drop + migrate + seed it, then serve.
-      command: `bun -e 'await (await import("./apps/api/src/db/migrate.ts")).createDatabase(process.env.DATABASE_URL)' && bun run --filter @starterkit/api db:reset && bun apps/api/src/modules/reports/volume.ts && (INTEGRATION_ALLOW_PRIVATE=true bun apps/api/src/worker.ts & bun apps/api/src/index.ts)`,
+      command: "bun apps/web/scripts/start-e2e-api.mjs",
       cwd: ROOT,
       url: `http://127.0.0.1:${API_PORT}/readyz`,
       reuseExistingServer: process.env.E2E_REUSE === "1",
@@ -74,6 +74,8 @@ export default defineConfig({
         NODE_ENV: "development", REPORT_SFTP_ALLOWED_HOSTS: "127.0.0.1", REPORT_ROOT: path.join(SCRATCH, "report-files"), DATABASE_URL: DB, MIGRATION_DATABASE_URL: DB, API_HOST: "127.0.0.1", API_PORT: String(API_PORT), WORKER_HEALTH_PORT: String(API_PORT + 1), REPORT_WORKER_ORIGIN: `http://127.0.0.1:${API_PORT + 1}`,
         INTERNAL_API_TOKEN, DATA_ENCRYPTION_KEY: randomBytes(32).toString("base64"), APP_URL: `http://localhost:${PORT}`,
         OAUTH_MOCK: "true", LDAP_MOCK: "true", MAIL_TRANSPORT: "log", LOG_LEVEL: "warn",
+        // No AI-DLC request of a test works with the real Claude, sends to GitHub or makes a folder among the real projects.
+        AIDLC_LIVE: "false", AIDLC_GITHUB_PUSH: "false", AIDLC_REPOS_ROOT: path.join(SCRATCH, "aidlc-projects"),
         SEED_SUPERADMIN_NAME: "", SEED_SUPERADMIN_EMAIL: "", SEED_SUPERADMIN_USERNAME: "", SEED_SUPERADMIN_PASSWORD: "",
       },
     },
@@ -87,6 +89,8 @@ export default defineConfig({
         API_BASE_URL: `http://127.0.0.1:${API_PORT}`, APP_URL: `http://localhost:${PORT}`, INTERNAL_API_TOKEN, OAUTH_MOCK: "true",
         // A production build hides the design-system catalog unless told; the /ds specs and baselines need it.
         DESIGN_SYSTEM_PAGES: "true",
+        // The starter modules stay on in E2E: their specs cover the kit; the product turns them off (STARTER_MODULES unset).
+        STARTER_MODULES: "true",
       },
     },
   ],

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Less text, light mode</title>
+<style>
+:root{--bg:#e9e9ec;--sheet:#f4f4f6;--card:#fff;--tray:#f1f1f4;--line:#e3e4e9;--fg:#141417;--fg2:#4a5263;--fg3:#7a8190;--ink:#141417;--ink-fg:#fff;
+--acc:#2f6fde;--acc-soft:#e8effc;--ok:#1f9d61;--warn:#c27a00;--down:#c8452f;--shadow:0 1px 2px rgba(20,20,30,.05),0 10px 28px -16px rgba(20,20,30,.18)}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Plus Jakarta Sans",Inter,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);font-size:14px;padding:0 0 40px}
+.cap{background:#202024;color:#fff;font-weight:600;font-size:13px;padding:8px 16px;display:flex;align-items:center;gap:14px}
+.cap .sw{display:flex;gap:6px;margin-left:auto;align-items:center;font-weight:400}
+.cap button{width:18px;height:18px;border-radius:50%;border:2px solid #fff;cursor:pointer}
+.wrap{max-width:1400px;margin:0 auto;padding:22px 20px}
+h2{font-size:18px;font-weight:600;margin:28px 0 4px}
+.sub{color:var(--fg2);font-size:13px;margin-bottom:12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.lab{font-size:12px;font-weight:600;color:var(--fg3);margin:0 0 8px 4px}
+.lab b{color:var(--down)}.lab.new b{color:var(--ok)}
+.card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:20px}
+.old{opacity:.92}
+.eyb{font-size:12px;color:var(--fg3)}
+h3{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:4px 0 8px}
+p{line-height:1.5;color:var(--fg2);font-size:13px;margin:6px 0}
+.req{color:var(--fg3);font-size:13px;line-height:1.5}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.more{color:var(--acc);font-size:12.5px;font-weight:600;cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.row span:first-child{color:var(--fg3)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.box{background:var(--tray);border-radius:14px;padding:12px 14px;margin:12px 0}
+.box b{font-weight:600;color:var(--fg)}
+.i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--fg3);color:var(--fg3);font-size:11px;font-weight:700;font-style:normal;cursor:pointer;margin-left:6px;vertical-align:-3px;position:relative}
+.i:hover::after,.i:focus::after{content:attr(data-tip);position:absolute;left:24px;top:-6px;width:260px;background:var(--ink);color:var(--ink-fg);font-weight:400;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:10px;z-index:5;text-align:left}
+.btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}
+.btn.no{color:var(--down)}
+.foot{font-size:12px;color:var(--fg3);margin-top:12px;line-height:1.45}
+.opt{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;gap:10px;cursor:pointer}
+.opt .r{width:16px;height:16px;border-radius:50%;border:2px solid var(--fg3);flex:none;margin-top:2px}
+.opt.on{border-color:var(--acc);background:var(--acc-soft)}.opt.on .r{border:5px solid var(--acc)}
+.opt b{font-weight:600;font-size:13px}.opt small{display:block;color:var(--fg2);font-size:12.5px;margin-top:2px;line-height:1.4}
+.field{border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px;margin-top:6px;background:var(--card)}
+.flab{font-size:12.5px;font-weight:600;margin-top:12px;color:var(--fg)}
+.path{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-top:8px}
+.set{display:grid;grid-template-columns:1fr 120px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.set .v{border:1px solid var(--line);border-radius:10px;padding:7px 10px;text-align:right;font-size:13px}
+.set small{display:block;color:var(--fg3);font-size:12px;margin-top:2px;line-height:1.4}
+.sec{font-weight:600;font-size:14px;margin:14px 0 2px}
+.gl{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:16px 20px;margin-top:10px}
+.gl table{border-collapse:collapse;width:100%;font-size:13px}.gl td{padding:7px 8px;border-top:1px solid var(--line)}.gl td:first-child{color:var(--fg3);width:34%}
+.notes{background:#fff;border-radius:12px;padding:14px 20px;font-size:13px;line-height:1.6;margin-top:24px}.notes li{margin-left:18px}
+</style></head><body>
+<div class="cap">Usulan: teks lebih sedikit + mode terang ala referensi (latar abu, kartu putih, tombol kapsul hitam)
+ <div class="sw">Aksen: <button style="background:#2f6fde" onclick="acc('#2f6fde','#e8effc')"></button><button style="background:#7c5cf0" onclick="acc('#7c5cf0','#efeafe')"></button><button style="background:#a8c90f" onclick="acc('#7d9a00','#f1f7d6')"></button><button style="background:#0e8f8f" onclick="acc('#0e8f8f','#e0f3f3')"></button></div></div>
+<div class="wrap">
+
+<h2>1. Kartu keputusan akhir (dulu "G2")</h2>
+<div class="sub">Teks permintaan dipotong 2 baris, hasil cek cukup sekali, kalimat aturan pindah ke tombol "i", istilah teknis diganti kata biasa.</div>
+<div class="pair">
+<div><div class="lab"><b>●</b> Sekarang (dari kode)</div>
+<div class="card old">
+ <div class="eyb">Your decision as Approver</div>
+ <h3>Can this work go into the app?</h3>
+ <div class="req">Add a date filter to the shipping report. The logistics team needs to see shipments between two dates, including the start and end day, and the filter must remember the last range used. Today they export everything to a spreadsheet and filter by hand every Monday, which takes about an hour, and mistakes in the range are common. The default range should be the last 7 days. Dates follow the user's time zone…</div>
+ <div class="row"><span>Checks</span><span><span class="dot" style="background:var(--ok)"></span>5/5</span></div>
+ <div class="row"><span>Verified PR</span><span>#142 · Commit 9f3c21a</span></div>
+ <div class="box"><b>AI recommendation: Approve</b><p>Automatic checks: passed.</p><p>Security review: passed.</p><p>QA: passed.</p><p>Still read what changed above: the checks cannot tell if it is what you wanted.</p><p style="color:var(--fg3)">From the checks above, not from the agent that did the work.</p></div>
+ <div class="flab">Your note</div><div class="field" style="color:var(--fg3)">Optional. Saved in the run's history with your name.</div>
+ <div class="btns"><span class="btn pri">Approve</span><span class="btn">Ask for rework</span><span class="btn no">Reject</span></div>
+ <div class="foot">The decision stays in your name. If you follow the AI recommendation, the history says "as the AI recommended". A note is asked only when you ask for changes or reject.</div>
+ <div class="foot">G2: Commit 9f3c21a</div>
+</div></div>
+<div><div class="lab new"><b>●</b> Usulan</div>
+<div class="card">
+ <div class="eyb">Your decision · final approval</div>
+ <h3>Can this work go into the app?</h3>
+ <div class="req clamp" id="rq">Add a date filter to the shipping report. The logistics team needs to see shipments between two dates, including the start and end day, and the filter must remember the last range used. Today they export everything to a spreadsheet and filter by hand every Monday, which takes about an hour, and mistakes in the range are common. The default range should be the last 7 days. Dates follow the user's time zone…</div>
+ <span class="more" onclick="var r=document.getElementById('rq');r.classList.toggle('clamp');this.textContent=r.classList.contains('clamp')?'Show more':'Show less'">Show more</span>
+ <div class="row"><span>Checks</span><span><span class="dot" style="background:var(--ok)"></span>All 5 passed</span></div>
+ <div class="box"><b>AI suggests: Approve</b><i class="i" tabindex="0" data-tip="Based on the checks, not on the agent that did the work. The checks can't tell if it is what you wanted, so still read what changed.">i</i></div>
+ <div class="flab">Your note <span style="font-weight:400;color:var(--fg3)">(optional)</span></div><div class="field">&nbsp;</div>
+ <div class="btns"><span class="btn pri">Approve</span><span class="btn">Ask for rework</span><span class="btn no">Reject</span><i class="i" tabindex="0" data-tip="The decision is saved in your name. A note is needed only to ask for rework or to reject. Change #142, version 9f3c21a.">i</i></div>
+</div></div>
+</div>
+
+<h2>2. Kartu "pekerjaan berhenti" (parked)</h2>
+<div class="sub">"Nothing goes into the app" tadinya tiga kali, sekarang sekali. Penjelasan hanya untuk pilihan yang dipilih.</div>
+<div class="pair">
+<div><div class="lab"><b>●</b> Sekarang</div>
+<div class="card old">
+ <div class="eyb">Your decision as Product Owner</div><h3>The work stopped. How should it go on?</h3>
+ <div class="row"><span>What happened</span><span style="max-width:60%;text-align:right">The automatic checks failed twice on the same plan.</span></div>
+ <div class="row"><span>Now</span><span style="max-width:60%;text-align:right">Nothing went into the app. The work so far is kept.</span></div>
+ <div class="box"><b>AI recommendation: Plan again</b><p>The tries ran out on the same plan. Trying again with it would likely fail again.</p><p>Still read what happened: you know the request better than these rules do.</p></div>
+ <div class="opt on"><span class="r"></span><div><b>Plan again</b><small>The agent plans the work again first, then builds it. Fits when the plan itself was unclear.</small></div></div>
+ <div class="opt"><span class="r"></span><div><b>Try again</b><small>The agent works on it again with the same plan; its tries are reset.</small></div></div>
+ <div class="opt"><span class="r"></span><div><b>Close</b><small>The work ends and nothing goes into the app.</small></div></div>
+ <div class="btns"><span class="btn pri">Go on with this choice</span></div>
+</div></div>
+<div><div class="lab new"><b>●</b> Usulan</div>
+<div class="card">
+ <div class="eyb">Your decision · the work stopped</div><h3>How should it go on?</h3>
+ <p>The automatic checks failed twice on the same plan. Nothing went into the app; the work is kept.</p>
+ <div class="box"><b>AI suggests: Plan again</b><i class="i" tabindex="0" data-tip="The tries ran out on the same plan, so trying again with it would likely fail again. You know the request better than these rules do.">i</i></div>
+ <div id="opts">
+ <div class="opt on" onclick="pick(this)"><span class="r"></span><div><b>Plan again</b><small>Plan first, then build. Fits when the plan was unclear.</small></div></div>
+ <div class="opt" onclick="pick(this)"><span class="r"></span><div><b>Try again</b><small style="display:none">Same plan, tries reset.</small></div></div>
+ <div class="opt" onclick="pick(this)"><span class="r"></span><div><b>Close</b><small style="display:none">The work ends here.</small></div></div>
+ </div>
+ <div class="btns"><span class="btn pri">Go on with this choice</span></div>
+</div></div>
+</div>
+
+<h2>3. New request, langkah 2</h2>
+<div class="sub">Jenis permintaan tadinya dijelaskan tiga kali dengan istilah teknis. Sekarang satu baris; alasannya di tombol "i".</div>
+<div class="pair">
+<div><div class="lab"><b>●</b> Sekarang</div>
+<div class="card old">
+ <div class="flab" style="margin-top:0">Title</div><div class="field">Add a date filter to the shipping report</div>
+ <p style="font-size:12px;color:var(--fg3)">Taken from your first sentence. Shown on lists and decisions; you can change it.</p>
+ <div class="flab">Read as</div>
+ <p style="font-size:12px;color:var(--fg3)">Read from your words by the written rules, not chosen. Change the words to change it.</p>
+ <div class="path">Full path: a plan is written and checked first</div>
+ <p>A new feature or behaviour change: mentions "add". It needs a Goal Baseline and G1.</p>
+ <div class="flab">Part of the app</div><div class="field">Shipping report</div>
+ <p style="font-size:12px;color:var(--fg3)">Read from "shipping". Wrong part? Change the words in step 1.</p>
+ <p>Who decides: Rina (Product Owner) approves the plan. Dimas (Admin) gives the final approval.</p>
+ <div class="btns"><span class="btn">Back</span><span class="btn pri">Send request</span></div>
+</div></div>
+<div><div class="lab new"><b>●</b> Usulan</div>
+<div class="card">
+ <div class="flab" style="margin-top:0">Title</div><div class="field">Add a date filter to the shipping report</div>
+ <div class="row" style="margin-top:12px"><span>Type</span><span><b style="font-weight:600">Larger change: plan first</b><i class="i" tabindex="0" data-tip="It adds something new, so the AI writes a plan and Rina approves it before any code is written. Read from your words; change the words in step 1 to change it.">i</i></span></div>
+ <div class="row"><span>Part of the app</span><span><b style="font-weight:600">Shipping report</b><i class="i" tabindex="0" data-tip="Read from the word &quot;shipping&quot;. Wrong part? Change the words in step 1.">i</i></span></div>
+ <div class="row"><span>Who decides</span><span>Rina approves the plan · Dimas gives the final approval</span></div>
+ <div class="btns"><span class="btn">Back</span><span class="btn pri">Send request</span></div>
+</div></div>
+</div>
+
+<h2>4. Settings project</h2>
+<div class="sub">Pembuka dan "kosongkan untuk pakai nilai organisasi" cukup sekali di tombol "i". Aturan dipersingkat jadi sekitar 50 sampai 70 karakter.</div>
+<div class="pair">
+<div><div class="lab"><b>●</b> Sekarang</div>
+<div class="card old">
+ <p>Rules this project uses instead of the organisation's. Leave a value empty to use the organisation's. Changes apply to new requests.</p>
+ <p style="font-size:12px;color:var(--fg3)">Organisation policy v3</p>
+ <div class="sec">Decisions</div><p>How long people have to decide.</p>
+ <div class="set"><div>Time to decide<small>If a decision waits longer than this, it goes to an Admin. After twice as long, the request pauses.</small></div><div class="v">24 h</div></div>
+ <div class="sec">Spending</div><p>What the AI may spend.</p>
+ <div class="set"><div>Cost of one request<small>If one request costs this much, the AI stops and the Product Owner decides what happens next.</small></div><div class="v">$1.00</div></div>
+ <div class="sec">Sorting requests</div><p>Which requests skip the plan, and which always get one.</p>
+ <div class="set"><div>Sensitive parts of the code<small>If a request touches any of these parts of the code, it always gets a full plan and is marked Needs extra care. One per line.</small></div><div class="v">auth/</div></div>
+</div></div>
+<div><div class="lab new"><b>●</b> Usulan</div>
+<div class="card">
+ <div class="eyb">This project's rules<i class="i" tabindex="0" data-tip="Used instead of the organisation's rules (policy v3). Leave a value empty to use the organisation's. Changes apply to new requests.">i</i></div>
+ <div class="sec">Decisions</div>
+ <div class="set"><div>Time to decide<small>Waits longer: goes to an Admin. Twice as long: pauses.</small></div><div class="v">24 h</div></div>
+ <div class="sec">Spending</div>
+ <div class="set"><div>Cost of one request<small>Reached: you get a warning, the work goes on.</small></div><div class="v">$1.00</div></div>
+ <div class="sec">Sorting requests</div>
+ <div class="set"><div>Sensitive parts of the code<small>Always planned first. One per line.</small></div><div class="v">auth/</div></div>
+</div></div>
+</div>
+
+<h2>5. Istilah teknis diganti kata biasa</h2>
+<div class="gl"><table>
+<tr><td>G1</td><td>Plan approval</td></tr>
+<tr><td>G2</td><td>Final approval</td></tr>
+<tr><td>Goal Baseline</td><td>The agreed plan</td></tr>
+<tr><td>Verified PR</td><td>Checked change</td></tr>
+<tr><td>Full path / Light path</td><td>Larger change: plan first / Small change: straight to building</td></tr>
+<tr><td>CI</td><td>Automatic checks</td></tr>
+<tr><td>Commit 9f3c21a</td><td>Hanya di tombol "i" dan "Technical details"</td></tr>
+</table></div>
+
+<div class="notes"><ol>
+<li>Pola yang sama dipakai di halaman lain dari audit: peringatan "No Product Owner" cukup sekali, Home saat kosong cukup "Nothing waits for you.", panel meja jaring dan Security pindah kalimat aturan ke tombol "i", baris Now di Kantor 3D dihapus (judul sudah mengatakannya), dua pasang jawaban Help yang sama digabung, teks lama tip.* dan help.def.* dihapus.</li>
+<li>Mode terang mengikuti referensi: latar abu terang, kartu putih membulat dengan bayangan lembut, tombol utama kapsul hitam. Warna aksen bisa dicoba di pojok kanan atas; latarnya tetap.</li>
+<li>Arahkan kursor (atau Tab) ke tombol "i" untuk melihat penjelasan yang dipindah. Klik "Show more" dan pilihan di kartu parked untuk melihat interaksinya.</li>
+<li>Catatan: aturan "Cost of one request" di layar sekarang bilang "the AI stops", padahal sejak PRD 0.64 batas itu hanya memberi peringatan. Usulan memakai kalimat yang benar.</li>
+</ol></div>
+</div>
+<script>
+function acc(a,s){document.documentElement.style.setProperty('--acc',a);document.documentElement.style.setProperty('--acc-soft',s)}
+function pick(el){for(const o of document.querySelectorAll('#opts .opt')){o.classList.toggle('on',o===el);o.querySelector('small').style.display=o===el?'block':'none'}}
+</script></body></html>

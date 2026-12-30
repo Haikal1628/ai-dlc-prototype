@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(path.resolve(__dirname, "../styles/base.css"), "utf8");
+const css = readFileSync(path.resolve(__dirname, "../styles/base.css"), "utf8").replace(/\r\n/g, "\n");
 const block = (name: string) => {
   const i = css.indexOf(name);
   if (i < 0) return "";

@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminNetworkDto",
+  "type": "object",
+  "properties": {
+    "range": {
+      "type": "string",
+      "enum": [
+        "7d",
+        "30d",
+        "90d"
+      ]
+    },
+    "from": {
+      "type": "string"
+    },
+    "capped": {
+      "type": "boolean"
+    },
+    "cap": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "read": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "unread": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "desks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "planner",
+          "architect",
+          "designer",
+          "builder",
+          "ci",
+          "security",
+          "qa",
+          "approver"
+        ]
+      }
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "planner",
+              "architect",
+              "designer",
+              "builder",
+              "ci",
+              "security",
+              "qa",
+              "approver"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "planner",
+              "architect",
+              "designer",
+              "builder",
+              "ci",
+              "security",
+              "qa",
+              "approver",
+              "parked"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "handoff",
+              "back",
+              "parked"
+            ]
+          },
+          "times": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "key",
+          "from",
+          "to",
+          "kind",
+          "times",
+          "runs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "range",
+    "from",
+    "capped",
+    "cap",
+    "read",
+    "unread",
+    "desks",
+    "lines"
+  ],
+  "additionalProperties": false
+}

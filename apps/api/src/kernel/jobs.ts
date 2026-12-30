@@ -23,12 +23,30 @@ export const QUEUES = {
   approvalRecipients: "approval_recipients",
   notificationFanout: "notification_fanout",
   notificationEmail: "notification_email",
-  notificationReconcile: "notification_reconcile",
+  notificationSweep: "notification_reconcile",
+  /** One step of an AI-DLC run (DEC-066): a decision's git effect or the next agent step; one queued and one active per run. */
+  aidlcAdvance: "aidlc.advance",
+  /** Parts (PRD 0.85): commit a project's saved parts into its repository's .aidlc/project.json on main; one per project. */
+  aidlcPartsWrite: "aidlc.parts_write",
+  /** The gate clock (Q2): every 5 minutes, wake the runs waiting on a person past their time; one at a time. */
+  aidlcSla: "aidlc.sla",
+  /** The daily summary (F-A12): 08:00 Asia/Jakarta, one per person. */
+  aidlcDigest: "aidlc.digest",
+  /** Every minute: the runs sent while AI was stopped start once both kill switches are off (a crash loses none). */
+  aidlcStart: "aidlc.start",
+  /** New project (F-A5): make its folder; one per project, so a Retry never runs beside a job still active. */
+  aidlcSetup: "aidlc.setup",
+  /** F-A5: send a run's approved merge to its project's source folder or GitHub repository, never forced; one per run. */
+  aidlcPush: "aidlc.push",
+  /** Look at one project's live app now: a person turned it off or on (PRD 8.6); one per project. */
+  aidlcLive: "aidlc.live",
+  /** After a merge: the project's oldest waiting design is drawn in Figma; one per project, since two would write one file. */
+  aidlcFigma: "aidlc.figma",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1 };
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1, "aidlc.push": 1, "aidlc.live": 1, "aidlc.figma": 1 };
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -47,6 +65,19 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   notification_fanout: { heartbeatSeconds: 30, expireInSeconds: 120, retryLimit: 5, retryDelay: 5, retryBackoff: true },
   notification_email: { heartbeatSeconds: 30, expireInSeconds: 120, retryLimit: 2, retryDelay: 30 },
   notification_reconcile: { heartbeatSeconds: 30, expireInSeconds: 600 },
+  // An agent step may run a model for hours and nothing limits it (PRD 1.27), so the expiry is pg-boss's longest, 24 h;
+  // a worker that died is caught by its heartbeat instead.
+  "aidlc.advance": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
+  "aidlc.parts_write": { heartbeatSeconds: 30, expireInSeconds: 300 },
+  "aidlc.sla": { heartbeatSeconds: 30, expireInSeconds: 300 },
+  "aidlc.digest": { heartbeatSeconds: 30, expireInSeconds: 600 },
+  "aidlc.start": { heartbeatSeconds: 30, expireInSeconds: 300 },
+  // A copy from GitHub may take minutes (setupRepo allows 10).
+  "aidlc.setup": { heartbeatSeconds: 30, expireInSeconds: 900 },
+  "aidlc.push": { heartbeatSeconds: 30, expireInSeconds: 900, retryLimit: 5, retryDelay: 30, retryBackoff: true },
+  "aidlc.live": { heartbeatSeconds: 30, expireInSeconds: 900 },
+  // Agent calls, like aidlc.advance: no time limit.
+  "aidlc.figma": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
 };
 
 /** The cron time zone of every schedule. */
@@ -59,7 +90,13 @@ export const JOB_TZ = "Asia/Jakarta";
 const STOP_GRACE_MS = 25_000;
 
 /** A job's handler; `signal` aborts when pg-boss gave the job up (expired, or the worker stops past its grace). */
-export type JobHandler = (job: { id: string; data: unknown; signal?: AbortSignal }) => Promise<void>;
+/**
+ * `final`: this is the job's last attempt (its retries are used up), so a throw now fails it for good; a handler whose
+ * failure would leave work stuck acts on it (the aidlc worker parks the run, Q65).
+ */
+export type JobHandler = (job: { id: string; data: unknown; signal?: AbortSignal; final?: boolean }) => Promise<void>;
+/** Whether a fetched job (with metadata) is on its last attempt. */
+const lastTry = (job: { retryCount: number; retryLimit: number }) => job.retryCount >= job.retryLimit;
 
 let pool: SQL | undefined;
 /**
@@ -73,8 +110,25 @@ function jobsPool(): SQL {
   return (pool = new SQL(DATABASE_URL, { max: JOBS_POOL_MAX, connection: { statement_timeout: 5000, idle_in_transaction_session_timeout: 10000 } }));
 }
 
+/**
+ * pg-boss over Bun's SQL. Bun hands a uuid[] back as its text ("{a,b}"), where pg-boss reads a list: the refresh of a
+ * running job (every heartbeatSeconds / 2) then never found that job among the ids, and aborted its signal as if another
+ * worker had taken it. Every handler that heeds its signal was cut off after 15 s.
+ */
+function bunDb(): NonNullable<ConstructorOptions["db"]> {
+  const db = fromBunSql(jobsPool());
+  return {
+    ...db,
+    async executeSql(text, values) {
+      const out = await db.executeSql(text, values);
+      for (const row of out.rows as { ids?: unknown }[]) if (typeof row.ids === "string") row.ids = row.ids.slice(1, -1).split(",").filter(Boolean);
+      return out;
+    },
+  };
+}
+
 function newBoss(options: ConstructorOptions): PgBoss {
-  const b = new PgBoss({ db: fromBunSql(jobsPool()), migrate: false, ...options });
+  const b = new PgBoss({ db: bunDb(), migrate: false, ...options });
   b.on("error", (err) => log.error({ err: errorDetail(err) }, "job queue error"));
   return b;
 }
@@ -177,11 +231,11 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
       // PostgreSQL coalesces identical NOTIFYs in a transaction. Each busy slot checks once more for work
       // after its job, then sleeps on an empty fetch. One job per callback keeps pg-boss's expiry and ack per job.
       for (let slot = 0; slot < options.localConcurrency; slot++) {
-        const registered: Promise<string> = b.work(queue, { pollingIntervalSeconds: pollingSeconds, perJobResults: true }, async ([job]): Promise<JobResult[]> => {
+        const registered: Promise<string> = b.work(queue, { pollingIntervalSeconds: pollingSeconds, perJobResults: true, includeMetadata: true }, async ([job]): Promise<JobResult[]> => {
           if (!job) return [];
           try {
             job.signal.throwIfAborted();
-            await handle(job);
+            await handle({ ...job, final: lastTry(job) });
             return [{ id: job.id, status: "completed" }];
           } catch (error) {
             return [{ id: job.id, status: "failed", output: errorDetail(error) }];
@@ -192,7 +246,7 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
         await registered;
       }
     } else {
-      await b.work(queue, options, async ([job]) => { if (job) await handle(job); });
+      await b.work(queue, { ...options, includeMetadata: true }, async ([job]) => { if (job) await handle({ ...job, final: lastTry(job) }); });
     }
   }
   running.add(b);
@@ -200,6 +254,11 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
     running.delete(b);
     await b.stop({ graceful: true, timeout: STOP_GRACE_MS, close: false });
   };
+}
+
+/** Takes no new job of `queue` in this process and waits for its running ones, however long they take. The other queues go on. */
+export async function finishQueue(queue: QueueName): Promise<void> {
+  await Promise.all([...running].map((b) => b.offWork(queue, { wait: true })));
 }
 
 /**

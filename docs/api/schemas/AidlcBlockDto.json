@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcBlockDto",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "notAt",
+        "alreadyDecided",
+        "applying",
+        "recorded",
+        "wrongRole",
+        "requestedRun",
+        "decidedG1",
+        "directedCode",
+        "reasonRequired",
+        "baselineChanged",
+        "commitChanged",
+        "notMember",
+        "cannotRequest",
+        "needsRole",
+        "notLatestRelease",
+        "killSwitchOn",
+        "productionBusy"
+      ]
+    },
+    "d": {
+      "type": "string"
+    },
+    "person": {
+      "type": "string"
+    },
+    "at": {
+      "type": "number"
+    },
+    "need": {
+      "type": "string"
+    },
+    "have": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "sha": {
+      "type": "string"
+    },
+    "act": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "escalated": {
+      "type": "boolean"
+    },
+    "run": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "code"
+  ],
+  "additionalProperties": false
+}

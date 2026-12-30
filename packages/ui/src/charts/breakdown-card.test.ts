@@ -118,3 +118,11 @@ describe("BreakdownCard: the other four states", () => {
     expect(render({ parts: [], state: "error" })).toMatch(/role="alert"/);
   });
 });
+
+// A breakdown beside a roomy card lines up with it (design's check of Spending at 1440): the same `size` as Panel's.
+describe("BreakdownCard: size", () => {
+  it("roomy passes to its card; unset keeps the standard one", () => {
+    expect(render({ size: "roomy" })).toContain('data-card="roomy"');
+    expect(render()).not.toContain('data-card="roomy"');
+  });
+});

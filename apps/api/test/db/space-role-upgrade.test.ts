@@ -114,7 +114,7 @@ it("preserves renamed and deleted presets and edited grants on a repeat system s
   const system = drizzle({ client: db });
   await seedSystem(system, {});
   const after = await seedSnapshot(db);
-  expect(after[0].map((row: { name: string }) => row.name).sort()).toEqual(["Renamed Admin", "Renamed space admin", "Space checker", "Space maker", "Space viewer", "Superadmin"]);
+  expect(after[0].map((row: { name: string }) => row.name).sort()).toEqual(["AI-DLC member", "AI-DLC product owner", "Renamed Admin", "Renamed space admin", "Space checker", "Space maker", "Space viewer", "Superadmin"]);
   expect(after[1].some((row: { role_id: string }) => row.role_id === renamed)).toBe(false);
   expect(await db`select p.permission from role_permissions p join roles r on p.role_id = r.id where r.key = 'space_admin'`).toEqual([]);
   expect(await migrate(db)).toEqual([]);
@@ -127,7 +127,10 @@ it("keeps every custom permission when an existing catalog is at capacity", asyn
   await db`insert into permissions (name, position) select 'audit.custom_' || n, n from generate_series(1, 500) n`;
   const before = await db`select * from permissions order by position`;
   expect(await migrate(db)).toContain(UPGRADE);
-  expect(await db`select * from permissions order by position`).toEqual([...before, { name: "member.manage", position: 501 }]);
+  // Later migrations add their own names after it (aidlc.kill 0041, aidlc.parts 0042); every custom one stays as it was.
+  expect(await db`select * from permissions order by position`).toEqual([
+    ...before, { name: "member.manage", position: 501 }, { name: "aidlc.kill", position: 502 }, { name: "aidlc.parts", position: 503 },
+  ]);
 });
 
 it("fails the migration with a repairable diagnostic and keeps an unknown legacy membership", async () => {

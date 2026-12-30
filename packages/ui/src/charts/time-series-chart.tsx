@@ -61,7 +61,7 @@ export function TimeSeriesChart({ label, series, format, kind = "line", height =
     : (t: number) => ((t + APP_UTC_OFFSET_SEC) % 86_400 === 0 ? formatDate(t * 1000) : formatTime(t * 1000));
   const bucket = rows.length > 1 ? rows[1]!.t - rows[0]!.t : 0;
   const max = Math.max(0, ...rows.flatMap((r) => keyed.map((k) => (r[k.key] as number | undefined) ?? 0)), ...thresholds.map((t) => t.value));
-  const ticks = niceTicks(max);
+  const ticks = niceTicks(max, 4, thresholds.every((t) => Number.isInteger(t.value)) && rows.every((r) => keyed.every((k) => Number.isInteger((r[k.key] as number | undefined) ?? 0))));
   const area = kind === "area" && keyed.length === 1;
   const markers = markersVisible(rows.length);
   const curveType = curve === "linear" ? "linear" : "monotone";

@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import { cn } from "../lib/cn";
 import { Icon } from "../ui/icon";
 import { SpinnerIcon } from "../ui/icons";
 import { Button } from "../ui/button";
@@ -8,13 +9,24 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { type ActionInput, validateActionInput, validateConfirmText } from "../lib/action-input";
-import { activeElement, focusBack, returnTarget } from "./focus-return";
+import { focusBack, openerNow, returnTarget } from "./focus-return";
+import { useKitT } from "./kit-words";
 
 type Props = {
   open: boolean; onOpenChange: (v: boolean) => void;
   title: string; description: string; impact: string[]; reasons: readonly string[]; actionLabel: string;
   /** The label of the button that closes without acting ("Keep TLS"); Cancel by default. */
   cancelLabel?: string;
+  /** The dialog's own words for a screen in another language: the impact box's heading and the close button. */
+  impactLabel?: string; closeLabel?: string;
+  /** The dialog's language when it is not the document's (it renders outside the page's own element). */
+  lang?: string;
+  /**
+   * The kill switch's look (PRD 0.91 mockup): `impactTone="down"` shows the impact on --down-soft with a red dot and no
+   * heading; `titleIcon` sits before the title; `cancelPill` makes Cancel a white pill with an outline. Unset, nothing
+   * changes.
+   */
+  impactTone?: "down"; titleIcon?: ReactNode; cancelPill?: boolean;
   /** A dangerous confirmation that interrupts the task (WAI-ARIA alertdialog). */
   alert?: boolean;
   destructive?: boolean; confirmText?: string;
@@ -36,6 +48,13 @@ type Props = {
   pendingNote?: string;
   onConfirm?: (v: ActionInput, o: { detached: () => boolean }) => Promise<void>;
   /**
+   * Confirm by sliding instead of pressing (design-system §5.20, the kill switch, PRD 0.91): the action button goes and
+   * this component renders under the fields, given `confirm` (the same checks, pending state and failure as the button)
+   * and whether it runs. `slideNote` sits in the footer beside Cancel (how to do it by keyboard).
+   */
+  slide?: ComponentType<{ confirm: () => Promise<void>; busy: boolean }>;
+  slideNote?: ReactNode;
+  /**
    * Where focus goes after closing (opened from a menu item that no longer exists, Radix can't return focus itself).
    * Without one, or when it doesn't `preventDefault()`, focus returns to the control that had it when the dialog opened,
    * else the page's h1 (focusBack): the dialog has no Radix trigger, so Radix alone would leave it on the body. When the
@@ -49,16 +68,10 @@ const FIELD = "grid gap-1.5";
 const LABEL = "text-label text-fg";
 const ERR = "text-body-sm text-down-ink";
 
-/** The element that has focus now; for an item of a (closing) menu, the button that opened the menu. */
-function openerNow(): HTMLElement | null {
-  const e = activeElement();
-  const trigger = e?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
-  return (trigger ? document.getElementById(trigger) : null) ?? e;
-}
-
 /** Risky-action confirmation (spec §7): impact, required reason, audit note, optional ticket, optional typed name. */
 export function ConfirmActionDialog(p: Props) {
   const id = useId();
+  const k = useKitT();
   const [v, setV] = useState<ActionInput>({ reason: "", note: "", ticket: "", confirm: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof ActionInput, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -78,15 +91,21 @@ export function ConfirmActionDialog(p: Props) {
     p.onOpenChange(false);
   }
 
+  const Slide = p.slide;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // With a slide, only the slide confirms: Enter in the reason field (implicit submission) must not.
+    if (p.slide) return;
+    await confirm();
+  }
+  async function confirm() {
     if (p.unavailableReason || !p.onConfirm || running.current) return;
     const errs = p.auditFields === false ? validateConfirmText(v, p.confirmText) : validateActionInput(v, { reasons: p.reasons, confirmText: p.confirmText });
     setErrors(errs);
     if (Object.keys(errs).length) return;
     running.current = true; setBusy(true); setFailure(null); detached.current = false;
     try { await p.onConfirm(v, { detached: () => detached.current }); if (!detached.current) close(); }
-    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : "The action didn't complete. Try again."); }
+    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : k("kit.actionFailed")); }
     finally { running.current = false; setBusy(false); }
   }
 
@@ -103,7 +122,7 @@ export function ConfirmActionDialog(p: Props) {
       if (o) p.onOpenChange(true); else close();
     }}>
       {/* Capped at the viewport: header and footer stay put, the fields scroll (the T4c Open dialog is ~950 px tall). */}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})}
+      <DialogContent lang={p.lang ?? k.lang} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})} closeLabel={p.closeLabel ?? k("kit.close")}
         onCloseAutoFocus={(e) => {
           p.onCloseAutoFocus?.(e);
           if (e.defaultPrevented) return;
@@ -117,14 +136,19 @@ export function ConfirmActionDialog(p: Props) {
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
           {/* 16 + 1 + 3 px keeps the 20 px gap of a dialog that fits; the rule shows only while the body is scrolled. */}
           <DialogHeader className="shrink-0 border-b border-transparent transition-colors duration-(--dur-fast) data-scrolled:border-line" data-scrolled={scrolled || undefined}>
-            <DialogTitle>{p.title}</DialogTitle>
+            {p.titleIcon ? <DialogTitle className="flex items-center gap-2.5">{p.titleIcon}{p.title}</DialogTitle> : <DialogTitle>{p.title}</DialogTitle>}
             <DialogDescription>{p.description}</DialogDescription>
           </DialogHeader>
           <DialogBody onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
             {p.lead}
-            {p.impact.length > 0 && (
+            {p.impact.length > 0 && p.impactTone === "down" && (
+              <ul className="m-0 grid list-none gap-1 rounded-md bg-down-soft px-3 py-2.5 text-body-sm text-fg">
+                {p.impact.map((x) => <li key={x} className="flex items-start gap-2.5"><span aria-hidden="true" className="mt-1.5 size-1.75 shrink-0 rounded-full bg-down-mark" />{x}</li>)}
+              </ul>
+            )}
+            {p.impact.length > 0 && p.impactTone !== "down" && (
               <div className="grid gap-1.5 rounded-lg border border-line bg-tray px-3 py-2.5 text-body-sm text-fg-2">
-                <span>Impact</span>
+                <span>{p.impactLabel ?? k("kit.impact")}</span>
                 <ul className="grid gap-1">{p.impact.map((x) => <li key={x} className="font-medium text-fg">{x}</li>)}</ul>
               </div>
             )}
@@ -159,16 +183,22 @@ export function ConfirmActionDialog(p: Props) {
             )}
             {p.unavailableReason && <p className="rounded-md bg-primary-soft px-3 py-2 text-body-sm text-primary-ink">{p.unavailableReason}</p>}
             {busy && p.pendingNote && <p role="status" className="rounded-md bg-primary-soft px-3 py-2 text-body-sm text-primary-ink">{p.pendingNote}</p>}
+            {Slide && <Slide confirm={confirm} busy={busy} />}
             {failure && <p role="alert" className="rounded-md bg-down-soft px-3 py-2 text-body-sm text-down-ink">{failure}</p>}
           </DialogBody>
-          <DialogFooter className="shrink-0">
+          <DialogFooter className={cn("shrink-0", p.slideNote && "items-center")}>
+            {p.slideNote && <span className="mr-auto text-caption text-fg-3">{p.slideNote}</span>}
             {canDetach
-              ? <Button type="button" variant="ghost" onClick={detach}>Close</Button>
-              : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
+              ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? k("kit.close")}</Button>
+              : p.cancelPill
+                ? <Button type="button" variant="secondary" className="rounded-full" onClick={close} disabled={busy}>{p.cancelLabel ?? k("kit.cancel")}</Button>
+                : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? k("kit.cancel")}</Button>}
             {/* pending, not disabled, while the action runs: the button keeps focus (WCAG 2.4.3); submit ignores a second press */}
-            <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>
-              {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{p.actionLabel}
-            </Button>
+            {!p.slide && (
+              <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>
+                {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{p.actionLabel}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

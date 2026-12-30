@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decisionProblem, gateTimeout, intakeDone, newRun, planReady,
+  qaResult, triaged, withBaseline, withReviewSha, type RunState, type Viewer,
+} from "./run";
+
+/** Multi-person decision rules of PRD §4.4 on the run itself (who may decide, how many, bound to what). */
+const T = 1_800_000_000_000;
+const M = { cost: 0.1, ms: 1000 };
+const v = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
+const RINA_O = v("Rina", "Owner"), ANA_O = v("Ana", "Owner"), DIMAS = v("Dimas", "Approver"), EKO = v("Eko", "Approver"), SARI_ADMIN = v("Sari", "Admin");
+const HIGH = { title: "Change the login rate limit", text: "Sign-in allows 5 attempts per minute instead of 10." };
+const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+
+const atG1 = (t = FULL) => planReady(triaged(intakeDone(newRun({ id: 1, ...t, requester: "Rina", at: T }), T), T), T, M);
+function verified(t = FULL, g1By: Viewer = ANA_O): RunState {
+  let r = decideG1(atG1(t), g1By, "approve", "", T)!;
+  r = buildReady(r, T, M);
+  r = ciResult(r, true, T, 500);
+  return qaResult(r, "PASS", T, M);
+}
+
+describe("decisions: approvals, separation of duties, versions", () => {
+  it("one Approver's approval is enough at G2, whatever the risk (owner's ruling, 2026-12-17)", () => {
+    const high = verified(HIGH);
+    expect(high.triage?.risk).toBe("High");
+    // The approval leaves the merge to the worker (Option A): applying, not merged yet.
+    const r = decideG2(high, DIMAS, "approve", "ok", T)!;
+    expect(r.log.at(-1)?.title).toBe("G2 approved");
+    expect(r.applying).toMatchObject({ kind: "merge", by: "Dimas" });
+    expect(blockReason(EKO, r, "g2")).toMatch(/being applied/);
+    expect(decideG2(verified(), DIMAS, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Dimas" });
+  });
+
+  it("PRD 0.78: the requester, the G1 approver and anyone who directed the code may decide G2", () => {
+    const r = verified(FULL, v("Ana", "Owner"));
+    expect(blockReason(v("Rina", "Approver"), r, "g2")).toBeNull();
+    expect(blockReason(v("Ana", "Approver"), r, "g2")).toBeNull();
+    const q = { text: "Which column order?", options: ["A", "B"], blocking: true };
+    let d = askQuestion(decideG1(atG1(), ANA_O, "approve", "", T)!, "Builder", q, T);
+    d = answerQuestion(d, v("Budi", "Owner"), "A", T)!;
+    d = qaResult(ciResult(buildReady(d, T, M), true, T, 500), "PASS", T, M);
+    expect(blockReason(v("Budi", "Approver"), d, "g2")).toBeNull();
+    const rework = decideG2(verified(), EKO, "rework", "Rename the column", T)!;
+    const again = qaResult(ciResult(buildReady(rework, T, M), true, T, 500), "PASS", T, M);
+    expect(blockReason(EKO, again, "g2")).toBeNull();
+  });
+
+  it("the first decision wins: a second one is told who decided and when", () => {
+    const done = decideG1(atG1(), RINA_O, "approve", "", T)!;
+    expect(blockReason(ANA_O, done, "g1")).toMatch(/^Already decided by Rina, at \d\d:\d\d UTC\.$/);
+  });
+
+  it("a rejection needs a reason; one rejection stops the run", () => {
+    expect(decisionProblem(RINA_O, atG1(), "g1", "reject", "  ")).toMatch(/reason is required/i);
+    expect(decideG1(atG1(), RINA_O, "reject", "", T)).toBeNull();
+    expect(decideG1(atG1(), RINA_O, "reject", "Out of scope", T)!.stage).toBe("rejected");
+    expect(decideG2(verified(HIGH), EKO, "reject", "Leaks the limit in the error", T)!.stage).toBe("rejected");
+  });
+
+  it("G1 is bound to the Goal Baseline version and G2 to the commit", () => {
+    const g1 = withBaseline(atG1(), "gb-2");
+    expect(decisionProblem(RINA_O, g1, "g1", "approve", "", "gb-1")).toMatch(/The plan changed/);
+    expect(decideG1(g1, RINA_O, "approve", "", T, "gb-1")).toBeNull();
+    expect(decideG1(g1, RINA_O, "approve", "", T, "gb-2")!.log.at(-1)?.version).toBe("gb-2");
+    const r = withReviewSha(verified(HIGH), "abc1234");
+    expect(decisionProblem(EKO, r, "g2", "approve", "", "0000000")).toMatch(/commit changed/);
+    expect(decideG2(r, EKO, "approve", "ok", T, undefined, "0000000")).toBeNull();
+    const moved = withReviewSha(r, "def5678");
+    expect(moved.log.at(-1)?.title).toBe(r.log.at(-1)?.title);
+    expect(decideG2(moved, EKO, "approve", "ok", T, undefined, "def5678")!.applying).toMatchObject({ kind: "merge", sha: "def5678" });
+  });
+
+  it("PRD 0.78: an Admin decides G1 and G2 with or without escalation, their own request included", () => {
+    const g1 = atG1();
+    expect(blockReason(SARI_ADMIN, g1, "g1")).toBeNull();
+    expect(blockReason(SARI_ADMIN, gateTimeout(g1, T), "g1")).toBeNull();
+    const r = gateTimeout(verified(), T);
+    expect(blockReason(SARI_ADMIN, r, "g2")).toBeNull();
+    expect(blockReason(v("Rina", "Admin"), r, "g2")).toBeNull();
+  });
+
+  it("an Admin decision through escalation says so in the log and names the original pool", () => {
+    const g1 = decideG1(gateTimeout(atG1(), T), SARI_ADMIN, "approve", "Owner away", T)!;
+    expect(g1.log.at(-1)).toMatchObject({ person: "Sari", actor: "Admin", title: "G1 approved", viaEscalation: true });
+    expect(g1.log.at(-1)?.text).toMatch(/through escalation.*Owners/);
+    const g2 = decideG2(gateTimeout(verified(), T), SARI_ADMIN, "approve", "ok", T)!;
+    expect(g2.log.find((e) => e.title === "G2 approved")?.text).toMatch(/through escalation.*Approvers/);
+    expect(decideG1(atG1(), RINA_O, "approve", "", T)!.log.at(-1)?.viaEscalation).toBeUndefined();
+  });
+});

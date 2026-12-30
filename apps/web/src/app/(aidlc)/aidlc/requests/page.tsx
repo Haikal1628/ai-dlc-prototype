@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
-import { ListScreen } from "@/features/aidlc/list-screen";
+import { cookies } from "next/headers";
+import { AidlcRequestsScreen } from "@/features/aidlc/requests-screen";
+import { guardedTitle, requirePagePermission } from "@/lib/server/page-guard";
+import { Prefetch, reads, type SearchParams, toSearch } from "@/lib/server/prefetch";
+import { PREFS_COOKIE, parsePrefs } from "@/lib/shared/prefs";
 
-export const metadata: Metadata = { title: "AI-DLC · Requests" };
+/** AI-DLC Requests (PRD 12.4, decision 0.31): any signed-in person; across the spaces where they hold aidlc.view, like Home. */
+export const generateMetadata = (): Promise<Metadata> => guardedTitle("Requests");
 
-export default function Page() {
-  return <ListScreen />;
+export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requirePagePermission(null);
+  const sp = toSearch(await searchParams);
+  // The top bar's project narrows the list; Home's summary names the projects the bar offers.
+  const project = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value).project;
+  return <Prefetch reads={[reads.aidlcHome(), reads.aidlcRequests(sp, project)]}><AidlcRequestsScreen /></Prefetch>;
 }
