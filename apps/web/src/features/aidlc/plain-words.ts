@@ -26,11 +26,11 @@ export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy
   switch (line.kind) {
     case "sorting": case "building": case "checks": case "review": return t(`plain.${line.kind}`);
     case "closed": return t(line.after === "release" ? "plain.closedAfterRelease" : line.after === "merge" ? "plain.closedAfterMerge" : "plain.closed");
-    case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
+    case "planning": return line.product ? t(`plain.piece.${line.product}`) : t(line.rewriting ? "plain.replanning" : "plain.planning");
     case "fixing": return t("plain.fixing", { n: line.attempt });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
-    case "added": return t("plain.added", { date: t.date(line.at) });
-    case "applying": return t(`plain.applying.${line.effect}`);
+    case "added": return t(line.product ? "plain.addedPlan" : "plain.added", { date: t.date(line.at) });
+    case "applying": return t(line.product ? "plain.applying.mergePlan" : `plain.applying.${line.effect}`);
     case "testServer": case "rolledBack": return t(`plain.${line.kind}`);
     case "releasing": return t(line.rollingBack ? "plain.rollingBack" : "plain.releasing");
     case "live": return t(line.rollingBack ? "plain.liveBack" : "plain.live");

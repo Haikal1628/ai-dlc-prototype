@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
+import { findsCause, QA_NO_ANSWER, SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import { CallFailed, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
@@ -10,6 +10,8 @@ import { placeDeployGuide, removeDeployGuide } from "./deploy-guide";
 import { typedBlocks } from "./typing";
 import { DESIGN_DIR, DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
+import { makeProduct } from "./product";
+import { realReferenceShots } from "./reference-shots";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { progressBlock, qaChecksIn } from "@starterkit/shared/aidlc/qa-progress";
 
@@ -305,7 +307,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const designDir = i.design?.length ? path.join(i.dir, i.runDir, DESIGN_DIR) : null;
     const design = designDir ? i.design!.map((f) => `${i.runDir}${DESIGN_DIR}/${path.basename(f.name)}`) : [];
     if (designDir) { mkdirSync(designDir, { recursive: true }); for (const f of i.design!) copyFileSync(f.file, path.join(designDir, path.basename(f.name))); }
-    const rules = placeSlopRules(role, i.dir, i.runDir), guide = await placeDeployGuide(role, i);
+    const rules = placeSlopRules(role, i.dir, i.runDir, role === "architect" && findsCause(i.run)), guide = await placeDeployGuide(role, i);
     const args = [
       "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide, design),
       "--append-system-prompt", SYSTEM[role],
@@ -360,6 +362,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"),
       Designer: label("designer"), Security: label("security"),
     },
+    product: (i) => makeProduct({ ...i, runner: o.runner, photograph: realReferenceShots }),
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
     architect: step("architect"),
@@ -379,7 +382,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const c = await call("qa", i, QA_SCHEMA);
       const a = c.ok ? parseQa(c.structured) : null;
       if (a) return { meter: c.meter, effort: c.effort, ...a };
-      const none: Finding[] = [{ criterion: "QA output", met: false, evidence: c.ok ? "The answer did not match the verdict schema." : `QA did not finish: ${c.message}` }];
+      const none: Finding[] = [{ criterion: QA_NO_ANSWER, met: false, evidence: c.ok ? "The answer did not match the verdict schema." : `QA did not finish: ${c.message}` }];
       return { meter: c.meter, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
     },
   };

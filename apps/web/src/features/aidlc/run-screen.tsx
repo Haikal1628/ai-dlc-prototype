@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { decisionDue } from "@starterkit/shared/aidlc/due";
 import { mayPushAgain, pushOutcome } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
@@ -116,6 +116,8 @@ const NoDeploy = dynamic(() => import("./components/no-deploy").then((m) => m.No
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
+/** A product's plan (PRD 19.2): only the request that writes one has it. */
+const ProductPlan = dynamic(() => import("./components/product-plan"), { ssr: false, loading: () => <LazyShape h={420} /> });
 /** The run's design in Figma, on demand: most projects have none, and the card reads it with the page. */
 const DesignCard = dynamic(() => import("./components/design-card"), { ssr: false });
 /** Move to the full path, stop the request, check QA's result: the last only when the API offers it (viewer.review). */
@@ -143,6 +145,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const designQ = useRunDesign(space, id), design = !!designQ.data?.design || (!!designQ.error && !designQ.data);
   const [planOpen, setPlanOpen] = useState(false);
   const designNotes = useDesignNotes(designQ.data?.plan === "ready" ? designQ.data.design?.id ?? null : null);
+  const [planSeen, setPlanSeen] = useState(false);
+  const markPlanSeen = useCallback(() => setPlanSeen(true), []);
   const [sending, setSending] = useState<string | null>(null);
   const tab = runTab(search);
   // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
@@ -196,6 +200,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     agentOff: Boolean(project.data && (!project.data.agentRoles.includes("Designer") || project.data.orgAgentsOff.includes("Designer"))),
   };
 
+  const proposed = run.product?.result, productPlan = proposed && <ChunkBoundary><ProductPlan space={space} id={id} from={run.product!.from} plan={proposed} deciding={gate === "g1"} onShown={markPlanSeen} /></ChunkBoundary>;
   const undone = rolledBack(run);
   const noDeploy = run.log.find((e) => e.title === "No deploy set up");
   const approval = gate === "g3" ? finalApproval(run) : null;
@@ -317,7 +322,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
-      {working && onward && <PersonNextLine next={onward} source={source} sent={sent} />}
+      {working && onward && <PersonNextLine next={onward} source={source} sent={sent} plan={!!proposed?.requests.length} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setAsking("stop") : undefined} /></ChunkBoundary>}
       {/* While its design is drawn the plan can be read, sent back or rejected; only the approval waits for the pictures. */}
       {drawing && (
@@ -336,6 +341,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges} outside={gate === "g1" ? (run.alsoAreas ?? []).map((a) => a.name) : undefined} named={run.namedAreas}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
+            product={gate === "g1" && productPlan ? { view: productPlan, ready: planSeen } : undefined}
             design={plan === "none" ? undefined : { view: !drawing && <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: mayNote ? designNotes.notes : {}, screens: seenDesign?.screens ?? [], onRemove: designNotes.remove }}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
@@ -403,7 +409,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {run.stage === "merged" && noDeploy && (d.deployReady
         ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t(noDeploy.text.startsWith("This request ") ? "run.deployOwn" : "run.deployReady")}</p>
         : <ChunkBoundary><NoDeploy project={project.data?.id ?? null} /></ChunkBoundary>)}
-      {design && plan === "none" && <ChunkBoundary><DesignCard {...designCard} /></ChunkBoundary>}
+      {/* Decided (or sent back): the plan stays readable here, and an approved one leads to the list of requests on the project's page. */}
+      {productPlan && gate !== "g1" && run.stage !== "planning" && (
+        <Panel title={t("product.title")} size="roomy" actions={run.stage === "merged" && !!proposed?.requests.length && project.data && <Button asChild size="sm"><Link href={`/aidlc/projects/${project.data.id}`}>{t("product.toRequests")}</Link></Button>}>{productPlan}</Panel>
+      )}
+      {design && plan === "none" && !run.product && <ChunkBoundary><DesignCard {...designCard} /></ChunkBoundary>}
       {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
       {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
       {tab === "flow" && (!placeKnown(run, recorded)
@@ -415,7 +425,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
             {(eventsQ.cut || eventsQ.missing) && <ChunkBoundary><EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} /></ChunkBoundary>}
-            <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
+            <FlowStepper documents={!!run.product} rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
           </div> : undefined} />)}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>

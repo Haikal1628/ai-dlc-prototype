@@ -14,7 +14,9 @@ import type { BoundPlanSummary, PlanField, PlanSummary } from "./plan-summary";
 import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import { EVIDENCE_CRITERIA_MAX, type Evidence, type QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
+import type { ProductFrom, ProductPiece, ProductQuestion, ProductProposal, ProductRun } from "./product";
 import { STAGES, type Stage } from "./stages";
+import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
@@ -97,6 +99,19 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const LOOK_ROUNDS = 5;
 /** QA's finding on the look of the parts a change built (prompts.ts). "Screen check" is about broken screens: no look. */
 export const LOOK_CHECK = "Design check";
+/** QA's one finding when its call gave no answer that can be read (the Claude adapter): it says nothing about the change. */
+export const QA_NO_ANSWER = "QA output";
+/**
+ * How the agents get past a standstill in QA by themselves (PRD 19.1 Q-1 and Q-2), and where that ends. Evidence asked `asks`
+ * times for one criterion and still not enough counts as one failure of it. After `fails` failures of one criterion the Solution
+ * Architect looks for the root cause and the Software Engineer tries another way; from then on one more failure asks for the next
+ * way. When it still fails after `ways` of them, a person decides.
+ */
+export const STANDSTILL = { asks: 2, fails: 3, ways: 2 } as const;
+/** One acceptance criterion QA did not find met, since a person last directed the run. `key`: which one it is, however QA words it. */
+export interface OpenCriterion { key: string; name: string; asked: number; failed: number; ways: number }
+/** Another way the Software Engineer was asked to try, for which criteria: the cause the Solution Architect found, and that way. */
+export interface OtherWay { for: string[]; cause?: string; way?: string }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
@@ -109,8 +124,8 @@ export interface Clash { run: number; files: string[] }
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
  * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `highRisk` (triage's own word), `off` (the role is not enabled for runs).
  */
-export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off";
-export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "highRisk", "off"];
+export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off" | "productPlan" | "documentsOnly";
+export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "highRisk", "off", "productPlan", "documentsOnly"];
 export interface RosterEntry { agent: Agent; assigned: boolean; reason: RosterReason }
 /** Security Engineer findings by level (PRD §4.5.1). Medium and up send the work back to the Software Engineer. */
 export type Severity = "Low" | "Medium" | "High" | "Critical";
@@ -169,6 +184,13 @@ export interface RunState {
   looks?: number;
   /** Of `reworks`, all that were for the look alone: they never use up a plan's send-backs. */
   lookReworks?: number;
+  /** What QA did not find met, by criterion, and the other ways tried for it (`STANDSTILL`); absent: nothing. */
+  open?: OpenCriterion[];
+  ways?: OtherWay[];
+  /** The criteria whose evidence the Software Engineer is completing: QA could not judge them, nothing was shown broken. */
+  proving?: string[];
+  /** QA's last call gave no answer that can be read: it judges the same change once more. */
+  unread?: true;
   replans: number;
   /** The planning step under way is a replan: it goes straight to the Builder, the agreed baseline is unchanged. */
   replanning: boolean;
@@ -219,6 +241,8 @@ export interface RunState {
   designFirst?: true;
   /** How many designs were made ready before G1: the drawing G1 waits for is this one's, never an earlier round's. */
   designRound?: number;
+  /** It writes the product's plan (documents only), approved once and merged without code, checks or deploy. Absent: an ordinary request. */
+  product?: ProductRun;
   /** The area the request names (contract 0.79 section 3.2), by its id. Absent: the whole app. */
   areaId?: string;
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
@@ -260,8 +284,9 @@ export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not rec
 /** The area id of a request for the whole app (contract 0.79 section 3.2; the web's `WHOLE_APP`). */
 export const WHOLE_APP_AREA = "app";
 /** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean }): RunState {
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom }): RunState {
   return {
+    ...(i.product ? { product: { from: i.product, answers: [] } } : {}),
     ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
     ...(i.designFirst ? { designFirst: true as const } : {}),
     ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
@@ -360,6 +385,7 @@ export const ROSTER_REASON_TEXT: Record<RosterReason, string> = {
   fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
   awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
   awaitsDiff: "decided after green CI", highRisk: "the request is high risk", off: "role not enabled",
+  productPlan: "writes the product's plan", documentsOnly: "documents only, no code",
 };
 const rosterText = (list: readonly RosterEntry[]) => {
   const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${ROSTER_REASON_TEXT[e.reason]})`;
@@ -397,19 +423,23 @@ export function hasScreenTask(tasks: string): boolean {
 }
 /**
  * Who works inside each working stage, in order (PRD §4.5.2): Business Analyst, System Analyst, Solution Architect before G1;
- * UI/UX Designer and QA Automation Engineer after G1, then the Software Engineer; the Security Engineer before QA. In a new
+ * UI/UX Designer and QA Automation Engineer after G1, then the Software Engineer; the Security Engineer before QA. The Solution
+ * Architect comes back while the change is built only to find why the same criterion keeps failing (`STANDSTILL`). In a new
  * app that works with Figma the UI/UX Designer is the last before G1 instead (`designsFirst`).
  */
 const TURNS: Partial<Record<Stage, readonly Agent[]>> = {
-  planning: ["BusinessAnalyst", "Planner", "Architect", "Designer"], building: ["Designer", "TestAutomation", "Builder"], qa: ["Security", "QA"],
+  planning: ["BusinessAnalyst", "Planner", "Architect", "Designer"], building: ["Architect", "Designer", "TestAutomation", "Builder"], qa: ["Security", "QA"],
 };
 const CORE_TURN: Partial<Record<Stage, CoreAgent>> = { planning: "Planner", building: "Builder", qa: "QA" };
 /** The agent whose turn it is in a working stage, or null outside one. */
 export function turnOf(r: RunState): Agent | null {
+  if (r.product && r.stage === "planning") return pieceAgent(r.product.doing?.piece ?? "prd");
   const list = TURNS[r.stage];
   if (!list) return null;
   return r.turn && list.includes(r.turn) ? r.turn : CORE_TURN[r.stage]!;
 }
+/** Whether the Solution Architect is at work on why the same criterion keeps failing. */
+export const findsCause = (r: RunState): boolean => r.stage === "building" && turnOf(r) === "Architect";
 /** The first agent on the run from `list`, or null. */
 const firstOn = (r: RunState, list: readonly Agent[]): Agent | null => list.find((a) => assigned(r, a)) ?? null;
 /** Whether this run's screens are designed before G1: a new app's, with a UI/UX Designer on it. */
@@ -427,7 +457,7 @@ export function waitingOn(r: RunState): Role | null {
     if (r.parkCause === "killSwitch" && r.projectStop) return "Owner";
     if (r.parkCause === "budget" || (r.parkCause && (SYSTEM_STOPS.includes(r.parkCause) || DEPLOY_STOPS.includes(r.parkCause)))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
-    if (r.parkCause === "mergeConflict") return "Approver";
+    if (r.parkCause === "mergeConflict") return r.product ? "Owner" : "Approver";
     const business = r.parkCause === "stopped" || r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
   }
@@ -522,7 +552,7 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, _p: Policy = POLI
     return last ? { code: "alreadyDecided", person: last.person!, at: last.at } : { code: "notAt", d };
   }
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
-  if (d === "g2" && r.applying?.kind === "merge") return { code: "applying" };
+  if ((d === "g2" || (d === "g1" && r.product)) && r.applying?.kind === "merge") return { code: "applying" };
   // PRD 0.78: the requester decides G1 and G2 of their own request whatever their role; the seat Owner (G1) or
   // Approver (G2), a Product Owner and an Admin decide anyone's. Who holds a seat is members.ts viewerCode's rule.
   const own = v.person === r.requester;
@@ -650,12 +680,18 @@ function deployLabel(e: DeployEffect): string {
     case "stopStaging": return "Stopping the test server";
   }
 }
+const PIECE_LABEL: Record<ProductPiece, string> = {
+  prd: "System Analyst is writing the product PRD", prdCode: "System Analyst is writing the product PRD from the code", references: "UI/UX Designer is finding references",
+  read: "UI/UX Designer is looking at the references", design: "UI/UX Designer is designing the product", style: "UI/UX Designer is writing down the app's look",
+  look: "QA Engineer is judging the design", fix: "UI/UX Designer is improving the design", guide: "Solution Architect is writing the technical guide",
+};
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (isDeployEffect(r.applying)) return { kind: "working", label: deployLabel(r.applying) };
   // Parked before it was applied: it waits for a person like any other parked run.
   if (r.applying && r.stage !== "parked") return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
-  const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
+  const turn = findsCause(r) ? "Solution Architect is looking for the root cause" : r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
   if (turn) return { kind: "working", label: turn };
+  if (r.product && r.stage === "planning") return { kind: "working", label: PIECE_LABEL[r.product.doing?.piece ?? "prd"] };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
     case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the plan" };
@@ -686,6 +722,7 @@ const STEP_DEFS: readonly [StepKey, string, Actor][] = [
   ["building", ACTOR_NAMES.Builder.en, "Builder"], ["ci", "CI", "CI"], ["qa", ACTOR_NAMES.QA.en, "QA"], ["verified", "Verified PR", "Orchestrator"],
   ["g2", "G2", "Approver"], ["merge", "Merge", "Orchestrator"],
 ];
+const PRODUCT_STEPS: readonly StepKey[] = ["request", "triage", "planning", "g1", "merge"];
 /** Test server, G3 and Live (kontrak G3 section 1), shown only for a run that went into the deploy. */
 const DEPLOY_STEP_DEFS: readonly [StepKey, string, Actor][] = [["staging", "Test server", "Orchestrator"], ["g3", "G3", "Owner"], ["live", "Live", "Orchestrator"]];
 const STEP_AT: Partial<Record<Stage, number>> = { intake: 1, triage: 1, planning: 2, g1: 3, building: 4, ci: 5, qa: 6, verified: 8, merged: 10, staging: 10, g3: 11, releasing: 12, live: 13, rolledBack: 12 };
@@ -712,6 +749,8 @@ export function steps(r: RunState, p: Policy = POLICY): Step[] {
   const at = stopped && here === "live" ? 12 : (here && STEP_AT[here]) ?? 0;
   const light = r.triage?.path === "light";
   const l = limits(r, p);
+  // A product plan is written, approved and put in the project: no code, checks or final approval.
+  if (r.product) return STEP_DEFS.flatMap(([key, label, actor], i) => (PRODUCT_STEPS.includes(key) ? [{ key, label, actor, state: i < at ? "done" as const : i === at ? (stopped ? "stopped" as const : "current" as const) : "todo" as const }] : []));
   return [...STEP_DEFS, ...(deploy ? DEPLOY_STEP_DEFS : [])].map(([key, label, actor], i) => {
     let state: StepState = i < at ? "done" : i === at ? (stopped ? "stopped" : "current") : "todo";
     if (cancelled && key === "live") state = "skipped";
@@ -814,7 +853,7 @@ export interface FailureCode { cause: ParkCause; causedBy: CausedBy; attempts: A
 function attemptsCode(r: RunState, p: Policy): AttemptsCode {
   switch (r.parkCause) {
     case "ciLimit": return { kind: "ci", used: r.ci, max: p.ci, total: r.totals.ci };
-    case "qaLimit": return { kind: "qa", reworks: r.reworks, rework: p.rework, replans: r.replans, replan: p.replan };
+    case "qaLimit": return r.ways?.length ? { kind: "noLimits", reworks: r.reworks, ci: r.ci } : { kind: "qa", reworks: r.reworks, rework: p.rework, replans: r.replans, replan: p.replan };
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
     case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "stepCostLimit": return { kind: "stepCost" };
@@ -894,9 +933,19 @@ export function intakeDone<R extends RunState>(r: R, at: number): R {
   if (!only(r, "intake")) return r;
   return enter(r, "triage", at, ev("Orchestrator", "Request snapshot taken", "Title and description saved as request.md. Triage by the written rubric starts.", at, r.area ? { area: r.area } : {}));
 }
+/** A product plan is documents only: nothing of it runs. */
+const PRODUCT_TRIAGE: Triage = { path: "full", risk: "Low", rule: TRIAGE_RULES.product };
+const productRoster = (r: RunState): RosterEntry[] => (["Planner", "Architect", "Designer", "Builder", "Security", "QA"] as const).map((agent) => {
+  const on = agent !== "Builder" && agent !== "Security" && !(agent === "QA" && r.product!.from === "code");
+  return { agent, assigned: on, reason: on ? "productPlan" : "documentsOnly" };
+});
 /** Triage by the rubric: the full path goes to the Planner, the light path to the Builder. */
 export function triaged<R extends RunState>(r: R, at: number): R {
   if (!only(r, "triage")) return r;
+  if (r.product) {
+    const doc = enter({ ...r, triage: PRODUCT_TRIAGE }, "planning", at, ev("Orchestrator", "Triage: full path, risk Low", `${PRODUCT_TRIAGE.rule} Next: the product's PRD.`, at));
+    return rostered(doc, productRoster(r), at, "Agents for this run");
+  }
   const t = triage(r.title, r.text);
   const roles = { ...r, triage: t };
   const ba = t.path === "full" && enabled(roles, "BusinessAnalyst");
@@ -928,6 +977,48 @@ export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaul
   if (assigned(r, "Architect")) return add({ ...r, turn: "Architect" }, ...done);
   return planned(r, at, ...done);
 }
+// ---- a run that writes the product's plan (PRD 19.2): PRD, references, design, guide; one approval; into main as documents
+
+/** Who does each piece. QA judges inside the design's rounds, so its turn is no stage of its own. */
+const PIECE_AGENT: Record<ProductPiece, Agent> = { prd: "Planner", prdCode: "Planner", references: "Designer", read: "Designer", design: "Designer", style: "Designer", fix: "Designer", look: "QA", guide: "Architect" };
+export const pieceAgent = (p: ProductPiece): Agent => PIECE_AGENT[p];
+const PIECE_DONE: Record<ProductPiece, [string, string] | null> = {
+  prd: ["Product PRD ready", "What the product is, its first version and the requests that build it."],
+  prdCode: ["Product PRD ready", "What the app does now, read from its code: facts with their file, guesses apart."],
+  references: null, // said with what was seen on the pictures
+  read: ["References looked up", "Pages of similar products were pictured and looked at, to learn from and never to copy."],
+  design: ["Product design ready", "The look of the whole product and its most important screens, as pages that open."],
+  style: ["Look of the app written down", "The app's colours, type and parts as they are now, so new work matches them."],
+  look: ["Product design judged", "Scored from pictures of the pages, on a desktop and a phone."],
+  fix: ["Product design improved", "What scored too low was worked on again."],
+  guide: ["Technical guide ready", "How the product is built, and which requests may be built at the same time."],
+};
+/** A piece of the product plan began: shown while it works, not logged. */
+export function productDoing<R extends RunState>(r: R, piece: ProductPiece, round: number): R {
+  return r.product && only(r, "planning") ? { ...r, product: { ...r.product, doing: { piece, round } } } : r;
+}
+/** A piece came back: its cost at once on the log, so a worker that dies later hides none of it. `m` null: nobody knows what it cost. */
+export function productPiece<R extends RunState>(r: R, piece: ProductPiece, at: number, m: Meter | null): R {
+  if (!r.product || !only(r, "planning")) return r;
+  const { doing: _, ...product } = r.product, said = PIECE_DONE[piece] ?? ["References looked up", "The internet was searched for similar products."];
+  return add({ ...r, product, ...(m ? {} : { costLowerBound: true }) }, ev(PIECE_AGENT[piece], said[0]!, m ? `${said[1]} Cost ${usd(m.cost)}.` : said[1]!, at, m ? { ...m } : {}));
+}
+/** Blocking questions of the PRD, asked one after another; the work goes on once the last one is answered. */
+export function productAsks<R extends RunState>(r: R, questions: readonly ProductQuestion[], at: number): R {
+  const [first, ...rest] = questions;
+  if (!r.product || !first || !only(r, "planning")) return r;
+  return askQuestion({ ...r, product: { ...r.product, asks: rest } }, "Planner", { text: first.text, options: first.options, blocking: true, ...(first.suggested === undefined ? {} : { suggested: first.suggested, suggestedWhy: first.suggestedWhy }) }, at);
+}
+/** The plan is written: one person approves it whole. `version`: product.json's, which names every document by its sha256. */
+export function productReady<R extends RunState>(r: R, result: ProductProposal, version: string, at: number): R {
+  if (!r.product || !only(r, "planning")) return r;
+  const { doing: _, ...product } = r.product;
+  return enter({ ...r, product: { ...product, result }, baselineVersion: version }, "g1", at, ev("Orchestrator", "Waiting for G1", "A person reads the product plan and decides. Nothing is built before that.", at));
+}
+/** What a person said of a plan they read, for the next version. */
+const withWish = <R extends RunState>(r: R, wish: string): R =>
+  r.product && wish.trim() ? { ...r, product: { ...r.product, answers: [...r.product.answers, { question: "What should change in the plan?", answer: wish.trim() }] } } : r;
+
 /** The plan is written and reviewed: G1 is asked, or the UI/UX Designer designs it first. */
 const planned = <R extends RunState>(r: R, at: number, ...done: LogEv[]): R => (designsFirst(r) ? add({ ...r, turn: "Designer" }, ...done) : enter(r, "g1", at, ...done, WAITING_G1(at)));
 const WAITING_G1 = (at: number) => ev("Orchestrator", "Waiting for G1", "An Owner reads the Goal Baseline and decides.", at);
@@ -967,7 +1058,7 @@ export function testsReady<R extends RunState>(r: R, at: number, m: Meter): R {
 /** The Software Engineer finished; `fields`: the kinds of work it changed (pesanan C3), on its event for the 3D desk. */
 export function buildReady<R extends RunState>(r: R, at: number, m: Meter, fields: readonly PlanField[] = []): R {
   if (!only(r, "building")) return r;
-  const high = r.ci > 0 || r.reworks > 0 || r.replans > 0;
+  const high = r.ci > 0 || r.reworks > 0 || r.replans > 0 || !!r.open?.length;
   return enter(r, "ci", at, ev("Builder", high ? "Fix pushed (effort high)" : "Code and self-tests pushed (effort medium)",
     `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m, ...(fields.length ? { fields: [...fields] } : {}) }));
 }
@@ -985,22 +1076,31 @@ export const QA_VERDICT_TEXT = {
   PASS: "Every acceptance criterion is shown met, with evidence.",
   INCONCLUSIVE: "Not enough evidence to decide. Never counted as PASS.",
   FAIL: "At least one acceptance criterion is not met.",
+  /** On a run without limits, where the agents complete what is missing themselves (`STANDSTILL`). */
+  TECHNICAL: "QA could not judge the change: something technical is in the way.",
   BLOCKED: (by: BlockedBy) => `QA cannot go on without a person (blocked by: ${by}).`,
 } as const;
 /** Whether a "QA verdict" event's text (the cost sentence cut) is the engine's own sentence, not the QA Engineer's note. */
 export const isQaVerdictText = (text: string) =>
-  ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
-/** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
+  ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL, QA_VERDICT_TEXT.TECHNICAL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
+/**
+ * QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once.
+ * With no limits the agents complete missing evidence and look for the root cause themselves (`STANDSTILL`); BLOCKED by the
+ * goal, the scope, a locked test or access is a person's all the same.
+ */
 export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter | null, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
   if (!only(r, "qa")) return r;
-  const nr = { ...r, verdict: v };
+  const nr: R = { ...r, verdict: v };
+  delete nr.proving; delete nr.unread;
   // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
   // No meter: QA's call ended without saying what it cost (`callFailed` said so just before).
   const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text}${m ? ` Cost ${usd(m.cost)}.` : ""}`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
   if (v === "PASS") {
-    return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
+    return enter(unstuck(nr), "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
   }
+  if (p.noLimits && v === "INCONCLUSIVE") return unproven(add(nr, qa(QA_VERDICT_TEXT.INCONCLUSIVE)), at, p, criteria, r.unread);
+  if (p.noLimits && v === "BLOCKED" && (blockedBy ?? "technical") === "technical") return unproven(add(nr, qa(QA_VERDICT_TEXT.TECHNICAL)), at, p, criteria, r.unread);
   if (v === "INCONCLUSIVE") return park(add(nr, qa(QA_VERDICT_TEXT.INCONCLUSIVE)), "inconclusive", at, "QA could not decide.", nr.escalated, p);
   if (v === "BLOCKED") {
     const by = blockedBy ?? "technical";
@@ -1017,7 +1117,77 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return enter({ ...failed, looks: n, lookReworks: (failed.lookReworks ?? 0) + 1, reworks: failed.reworks + 1, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
       ev("Orchestrator", `Rework ${failed.reworks + 1}`, `Only the look is left to fix: round ${n} of ${LOOK_ROUNDS}. The Software Engineer fixes the code from QA's findings.`, at));
   }
-  return sentBack(failed, at, p, "The Software Engineer fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+  if (p.noLimits) return failedAgain(failed, at, p, criteria);
+  return sentBack(failed, at, p, FIX_QA, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+}
+const FIX_QA = "The Software Engineer fixes the code from QA's findings.";
+/** Nothing is open any more, or a person directed the run: what was counted against a criterion starts again. */
+function unstuck<R extends RunState>(r: R): R {
+  const { open: _o, ways: _w, proving: _p, unread: _u, ...rest } = r;
+  return (findsCause(r) ? { ...rest, turn: null } : rest) as R;
+}
+/**
+ * Which criterion a finding is about, however QA words it: one of the plan's by its words or its number, a look, or else the
+ * request as a whole, so a finding worded anew each time cannot go round without end.
+ */
+function criterionKey(r: RunState, criterion: string): string {
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), c = flat(criterion), plan = r.planSummary?.criteria ?? [];
+  if (c === flat(LOOK_CHECK) || c === "screen check") return c;
+  const said = Number(/^ac (\d{1,2})\b/.exec(c)?.[1] ?? 0);
+  if (said > 0 && (!plan.length || said <= plan.length)) return `AC-${said}`;
+  // The longest one in it: "log in with Google" also holds the words of "log in".
+  const at = plan.reduce((best, x, i) => (flat(x) !== "" && c.includes(flat(x)) && (best < 0 || flat(x).length > flat(plan[best]!).length) ? i : best), -1);
+  return at >= 0 ? `AC-${at + 1}` : "request";
+}
+/** The criteria of a verdict that are not met, one entry each, by their key; the request as a whole when QA named none. */
+function stillOpen(r: RunState, criteria: readonly QaCriterion[] | undefined, look: boolean): { key: string; name: string }[] {
+  const out = new Map<string, string>();
+  for (const c of criteria ?? []) if (!c.met && (look || c.criterion.trim() !== LOOK_CHECK)) { const key = criterionKey(r, c.criterion); if (!out.has(key)) out.set(key, plainName(c.criterion)); }
+  return out.size ? [...out].map(([key, name]) => ({ key, name })) : [{ key: "request", name: "the request as a whole" }];
+}
+/** A criterion in one short line of a sentence: no line break, no quote that would end one, no sentence that ends inside it. */
+const plainName = (t: string) => { const s = t.replace(/[\s"]+/g, " ").replace(/[.;\s]+$/, "").replace(/[.!?] (?=\p{Lu})/gu, "; ").trim(); return s.length > 140 ? `${s.slice(0, 137)}...` : s; };
+const namesOf = (xs: readonly { name: string }[]) => xs.map((x) => `"${x.name}"`).join(", ");
+const counted = (r: RunState, x: { key: string; name: string }): OpenCriterion => r.open?.find((o) => o.key === x.key) ?? { ...x, asked: 0, failed: 0, ways: 0 };
+const withOpen = <R extends RunState>(r: R, now: readonly OpenCriterion[]): R => ({ ...r, open: [...(r.open ?? []).filter((o) => !now.some((n) => n.key === o.key)), ...now] });
+/** QA could not judge (PRD 19.1 Q-1): the Software Engineer completes the evidence, and nobody is asked. */
+function unproven<R extends RunState>(r: R, at: number, p: Policy, criteria: readonly QaCriterion[] | undefined, again?: true): R {
+  // No answer at all says nothing about the change: the same change is judged once more, then a person is asked.
+  if (r.verdict === "INCONCLUSIVE" && criteria?.length && criteria.every((c) => c.criterion === QA_NO_ANSWER)) {
+    if (again) return park(r, "inconclusive", at, "QA gave no usable answer twice in a row.", r.escalated, p);
+    return add({ ...r, at, unread: true }, ev("Orchestrator", "QA judges again", "QA gave no usable answer. It judges the same change once more.", at));
+  }
+  const now = stillOpen(r, criteria, true).map((x) => { const o = counted(r, x); return { ...o, name: x.name, asked: o.asked + 1 }; });
+  if (now.some((o) => o.asked > STANDSTILL.asks)) {
+    const short = now.filter((o) => o.asked > STANDSTILL.asks), rest = now.filter((o) => o.asked <= STANDSTILL.asks);
+    const next = stuck(add(withOpen(r, rest), ev("Orchestrator", "Evidence still not enough", `Asked for ${STANDSTILL.asks} times and still not enough for ${namesOf(short)}. That counts as not met.`, at)), at, p, short);
+    // What was asked of the others stands: the same round completes it.
+    return rest.length && next.stage === "building" ? { ...next, proving: rest.map((o) => o.name) } : next;
+  }
+  return enter({ ...withOpen(r, now), proving: now.map((o) => o.name) }, "building", at,
+    ev("Orchestrator", "Evidence asked for", `QA could not tell whether this is met: ${namesOf(now)}. The Software Engineer completes the evidence, then QA judges again.`, at));
+}
+const failedAgain = <R extends RunState>(r: R, at: number, p: Policy, criteria: readonly QaCriterion[] | undefined): R => stuck(r, at, p, stillOpen(r, criteria, false).map((x) => ({ ...counted(r, x), name: x.name })));
+/** One more failure of each of `now` (PRD 19.1 Q-2): a fix, or once the same one keeps failing its root cause and another way, or a person. */
+function stuck<R extends RunState>(r: R, at: number, p: Policy, now: readonly OpenCriterion[]): R {
+  const next = now.map((o) => ({ ...o, asked: 0, failed: o.failed + 1 })), due = next.filter((o) => o.ways > 0 || o.failed >= STANDSTILL.fails), nr = withOpen(r, next);
+  if (!due.length) return sentBack(nr, at, p, FIX_QA, "");
+  const spent = due.filter((o) => o.ways >= STANDSTILL.ways);
+  if (spent.length) {
+    const tried = (nr.ways ?? []).filter((w) => w.for.some((k) => spent.some((o) => o.key === k))).map((w, n) => ` Way ${n + 1}: ${w.way ? `"${w.way}"` : "another way, not described"}.`).join("");
+    return park(nr, "qaLimit", at, `Still not met after ${STANDSTILL.ways} other ways: ${namesOf(spent)}.${tried}`, nr.escalated, p);
+  }
+  const turned = { ...withOpen(nr, due.map((o) => ({ ...o, ways: o.ways + 1 }))), ways: [...(nr.ways ?? []), { for: due.map((o) => o.key) }] };
+  const failed = `Not met ${Math.max(...due.map((o) => o.failed))} times: ${namesOf(due)}.`;
+  if (!enabled(r, "Architect")) return enter(turned, "building", at, ev("Orchestrator", "Another way asked for", `${failed} The Software Engineer tries another way.`, at));
+  return withTurn(enter(turned, "building", at, ev("Orchestrator", "Root cause asked for", `${failed} The Solution Architect looks for the root cause, then the Software Engineer tries another way.`, at)), "Architect");
+}
+/** The Solution Architect's answer to that: the cause and the other way, as root-cause.md says them. Null: it did not say them in the form asked. */
+export function rootCauseReady<R extends RunState>(r: R, at: number, m: Meter, found: { cause: string; way: string } | null): R {
+  if (!findsCause(r)) return r;
+  const last = r.ways?.at(-1), said = found && { cause: plainName(found.cause), way: plainName(found.way) };
+  return add({ ...r, turn: null, ...(last && said ? { ways: [...r.ways!.slice(0, -1), { ...last, ...said }] } : {}) }, ev("Architect", "Root cause found",
+    `${said ? `Cause: "${said.cause}". Another way: "${said.way}".` : "root-cause.md: why it keeps failing and another way."} Cost ${usd(m.cost)}.`, at, { ...m }));
 }
 /** QA found nothing wrong but the look. A list at its cap may hide a goal that is not met: then it is not only the look. */
 const onlyLook = (criteria?: readonly QaCriterion[]): boolean => {
@@ -1097,7 +1267,7 @@ export function rerouteToFull<R extends RunState>(r: R, reason: string, at: numb
 }
 /** On the full path now: the list is written again and the Business Analyst (when enabled) goes first. */
 const toFull = <R extends RunState>(r: R, at: number): R => {
-  const nr = rostered(r, baseRoster(r, "full"), at, "Agents for this run changed");
+  const nr = rostered(unstuck(r), baseRoster(r, "full"), at, "Agents for this run changed");
   return withTurn(nr, firstOn(nr, ["BusinessAnalyst"]));
 };
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
@@ -1403,8 +1573,11 @@ export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: strin
   const answer = words.trim();
   if (blockReason(v, r, "answer") || !r.question || !answer || !r.resume) return null;
   // The sentence brings its own full stop.
+  const { asks, ...product } = r.product ?? { from: "idea" as const, answers: [] };
+  const next = r.product ? { product: { ...product, answers: [...product.answers, { question: r.question.text, answer }] } } : {};
   const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer.replace(/\.$/, "")}.`, at);
-  return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
+  if (asks?.length) return productAsks(enter({ ...r, ...next, question: { ...r.question, answer }, resume: null }, r.resume, at, a), asks, at);
+  return enter({ ...r, ...next, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }
 /**
  * `version`: the Goal Baseline version the person read; refused when it is no longer the current one. `design`: the version
@@ -1413,6 +1586,10 @@ export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: strin
 export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number, version?: string, design?: string): R | null {
   if (decisionProblem(v, r, "g1", d, reason, version)) return null;
   const at1 = r.baselineVersion ? { version: r.baselineVersion } : {};
+  if (r.product && d === "approve") {
+    return enter({ ...noted(r, "g1", v, reason, at), applying: { kind: "merge", sha: null, by: v.person } }, "g1", at, { ...decided(v, r, "g1", "G1 approved", `The product plan is agreed; its documents go into the project next.${said(reason)}`, at), ...at1 });
+  }
+  if (r.product && d === "change") return withWish(enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The product plan is written again with this; its approval is asked again.${said(reason)}`, at), ...at1 }), reason);
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
@@ -1436,7 +1613,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
-    const kept = noted(r, "g2", v, reason, at);
+    const kept = unstuck(noted(r, "g2", v, reason, at));
     if (!p.noLimits && r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
     // A person asked again: the look gets its rounds back.
@@ -1512,10 +1689,14 @@ const short = (sha: string) => sha.slice(0, 7);
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
 /** `added`: main had no deploy settings and this request brings them; `fixed`: main's could not be read and this request repairs
  * them. Either way they count from the next run. */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean; fixed?: boolean } = {}): R {
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean; fixed?: boolean; /** A rebase: the product's rules this run changes were changed in main too, so its plan is written and approved again. */ planAgain?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
+  if (e.kind === "rebase" && o.planAgain) {
+    return enter({ ...done, replanning: false, ...(r.turn ? { turn: null } : {}) }, "planning", at, ev("Orchestrator", "Run branch restarted from main",
+      `aidlc/run-${r.id} from main at ${short(e.sha)}. The product's PRD was changed there in the same place, so the plan is written again and a person approves it.`, at));
+  }
   if (e.kind === "rebase") return add(done, ev("Orchestrator", "Run branch restarted from main", `aidlc/run-${r.id} from main at ${short(e.sha)}; the run's own files kept.`, at));
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
   if (e.kind === "rollback") {
@@ -1543,7 +1724,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
 export function effectRefused<R extends RunState>(r: R, what: string, at: number, o: { baselineVersion?: string } = {}): R {
   const a = r.applying;
   if (!a || (a.kind !== "lock" && a.kind !== "merge")) return r;
-  const gate = a.kind === "lock" ? "G1" : "G2";
+  const gate = a.kind === "lock" || r.product ? "G1" : "G2";
   const base: R = { ...r, applying: null, ...(o.baselineVersion ? { baselineVersion: o.baselineVersion } : {}) };
   const noted = add(base, ev("Orchestrator", `${gate} approval not applied`, `${a.by} approved ${gate}; git no longer matches it. ${what}`, at));
   return park(noted, "changed", at, `${a.by} approved ${gate}, but ${what.charAt(0).toLowerCase()}${what.slice(1)}`);
@@ -1557,6 +1738,13 @@ export function effectRefused<R extends RunState>(r: R, what: string, at: number
 export function mergeConflicted<R extends RunState>(r: R, files: readonly string[], at: number): R {
   const a = r.applying;
   if (a?.kind !== "merge") return r;
+  if (r.product) {
+    // These two come from the plan itself, so no agent works from what was changed in them.
+    const names = files.join(", "), anew = files.filter((f) => /^docs\/product\/(?:requests\.json|references\.md)$/.test(f));
+    const kept = add({ ...r, applying: null }, ev("Orchestrator", "G1 approval not applied", `${a.by} approved the product plan; meanwhile ${names} changed in the project. Nothing was merged.`, at));
+    return park(withWish(kept, `These documents changed in the project meanwhile: ${names}. They lie there as the project has them now: keep what they say, and make the others fit.`), "mergeConflict", at,
+      `${a.by} approved the product plan, but ${names} changed in the project meanwhile.${anew.length ? ` The next version writes ${anew.join(" and ")} anew, without what was changed there by hand.` : ""}`);
+  }
   const where = files.length ? files.join(", ") : "files another run changed";
   const noted = add({ ...r, applying: null, ...(r.synced ? { synced: null } : {}) }, ev("Orchestrator", "G2 approval not applied", `${a.by} approved G2; the change clashes with main in ${where}. Nothing was merged.`, at));
   return park(noted, "mergeConflict", at, `${a.by} approved G2, but the change clashes with another run already merged into main, in ${where}.`);
@@ -1604,6 +1792,7 @@ export type ParkedWay = "replan" | "resume" | "close";
  */
 export function parkedWays(r: RunState): readonly ParkedWay[] {
   if (r.parkCause === "projectNotLive") return ["close"];
+  if (r.product) return ["resume", "close"]; // asking for another plan is the approval's own "change"
   const deploy = (r.parkCause && DEPLOY_STOPS.includes(r.parkCause)) || (r.from != null && DEPLOY_STAGES.includes(r.from));
   return !deploy && r.triage?.path === "full" ? ["replan", "resume", "close"] : ["resume", "close"];
 }
@@ -1627,7 +1816,10 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
     return enter({ ...r, closed: true, closedWith: r.applying ?? null, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
   }
-  const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, ...(r.looks || r.lookReworks ? { looks: 0, lookReworks: 0 } : {}), replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  // Stopped by something that says nothing about the criteria (a usage limit, a refused file): what was counted stays, and the
+  // Solution Architect, when it was at work, still knows what it looks for.
+  const judged = d === "replan" || r.parkCause === "qaLimit" || r.parkCause === "inconclusive" || r.parkCause === "blocked", known = noted(r, "parked", v, reason, at);
+  const fresh: R = { ...(judged ? unstuck(known) : known), ci: 0, reworks: 0, ...(r.looks || r.lookReworks ? { looks: 0, lookReworks: 0 } : {}), replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
@@ -1642,14 +1834,14 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
       human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
-  const by = r.parkCause === "budget" || r.parkCause === "stepCostLimit" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
+  const by = r.parkCause === "budget" || r.parkCause === "stepCostLimit" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.product ? "planning" : r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
   // A run stopped while it was planned goes back to planning: code is never written before G1 (a gate refusal of the
   // Planner, Business Analyst or Solution Architect parks with RESUME "building", which would skip G1).
-  const back: Stage = r.from === "planning" && by === "building" ? "planning" : by;
+  const back: Stage = (r.from === "planning" || r.product) && by === "building" ? "planning" : by;
   // Back at G2 (a G2 timeout, a system stop while it waited there): QA's verdict on the same commit still stands, or the
   // final approval could never be given.
   const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict, ...(r.looks ? { looks: r.looks } : {}) } : {};
-  return enter({ ...fresh, ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  return enter({ ...(back === "planning" ? withWish(fresh, r.product?.result && r.parkCause !== "changed" ? reason : "") : fresh), ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
 /** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. */
 export function parkedAgain<R extends RunState>(r: R): R {

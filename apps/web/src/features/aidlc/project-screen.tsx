@@ -31,6 +31,8 @@ const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.Proje
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectCode = dynamic(() => import("./project-care").then((m) => m.ProjectCode), { ssr: false, loading: () => <LazyShape h={220} /> });
 const DeployKeys = dynamic(() => import("./project-deploy-keys").then((m) => m.DeployKeys), { ssr: false, loading: () => <LazyShape h={220} /> });
+/** Only a project that plans its product first shows it (PRD 19.2). */
+const ProjectProduct = dynamic(() => import("./project-product").then((m) => m.ProjectProduct), { ssr: false });
 const LiveAppLine = dynamic(() => import("./components/live-app-line").then((m) => m.LiveAppLine), { ssr: false });
 const ProjectCareDialog = dynamic(() => import("./project-care").then((m) => m.ProjectCareDialog), { ssr: false });
 import type { CareAction } from "./project-care";
@@ -179,6 +181,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
           {tabs.map((x) => <Link key={x} href={tabHref(x)} aria-current={x === tab ? "page" : undefined}>{t(`tab.${x}`)}</Link>)}
         </RouteTabs>
       )}
+      {tab === "runs" && !archived && p.setup.state === "ready" && <ChunkBoundary><ProjectProduct space={space} projectId={id} settingsHref={manage ? tabHref("settings") : null} /></ChunkBoundary>}
       {tab === "runs" && <ProjectRuns space={space} projectId={id} view={view} onView={setView} />}
       {tab !== "runs" && <ChunkBoundary>
         {tab === "members" && <ProjectMembers space={space} name={p.name} can={archived ? [] : can} myRoles={roles} />}

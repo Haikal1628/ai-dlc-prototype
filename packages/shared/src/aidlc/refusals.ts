@@ -85,6 +85,15 @@ export const REFUSALS = {
   "refusal.reviewNothing": "You haven't checked this result, so there is nothing to take back.",
   "refusal.reviewNotNow": "This result can't be checked now. Reload the page and try again.",
   "refusal.pushNothing": "This request has nothing to push or hold: its change reached its source, or it was never sent.",
+  "refusal.productOff": "This project doesn't plan the product first. Turn that on in the project's settings, then try again.",
+  "refusal.productAgents": "A product plan needs the Solution Architect and the UI/UX Designer. Turn both on, here and for every project, then try again.",
+  "refusal.productGoing": "Request #{n} is already making this project's product plan. Finish or close that one first.",
+  "refusal.productMade": "This project's product plan was approved with request #{n}. Send a request to change it.",
+  "refusal.productStarted": "A request is already at work in this project, so its plan can't start from the idea any more.",
+  "refusal.productFrom": "This project already has code, so its plan starts from the code.",
+  "refusal.productNoCode": "This project has no code yet, so its plan starts from the idea.",
+  "refusal.productRequestGone": "This request is not on the approved plan's list. Reload the page and try again.",
+  "refusal.productRequestSent": "This request of the plan was already sent as #{n}.",
   "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
 } as const;
 export type RefusalKey = keyof typeof REFUSALS;

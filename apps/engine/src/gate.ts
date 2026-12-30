@@ -3,7 +3,8 @@ import path from "node:path";
 import { git, gitRun, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
 import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
-import { SCREENS_FILE } from "./screens";
+import { PRODUCT_PRD, productMay } from "./product-files";
+import { EVIDENCE_SCREENS_FILE, SCREENS_FILE } from "./screens";
 
 /**
  * The deterministic gate between an agent and the run branch (PRD §8.2, local form). An agent edits files; it never
@@ -13,19 +14,19 @@ import { SCREENS_FILE } from "./screens";
  * anything unexpected refuses.
  */
 /**
- * `architect`, `designer`: their own file in the run folder only. `qa` stands for every read-only role (QA, Security).
+ * `architect`, `designer`: their own file in the run folder only; `causeFinder`: the Solution Architect while the change is built; `product`: the documents of a product plan, which the engine puts there. `qa` stands for every read-only role (QA, Security).
  * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it), and only this
  * run's own: one that main already holds is changed by a person alone (PRD 7.3).
  */
-export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
+export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "causeFinder" | "designer" | "product";
 /**
  * `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app.
  * `from`: the commit of main the run is measured against, whose locked tests are not this run's; absent: `base`.
  */
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area; from?: string }
 /** The UI/UX Designer also writes its rough sketch (pesanan C4 a). */
-const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
-const RESERVED = ["change.diff", "deploy-guide.md", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
+const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], causeFinder: ["root-cause.md"], designer: ["design.md", "sketch.svg"] };
+const RESERVED = ["change.diff", "deploy-guide.md", "requirements.md", "architecture-review.md", "root-cause.md", EVIDENCE_SCREENS_FILE, "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
  * `lines`: every line of the change, the run's documents included.
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
@@ -52,7 +53,7 @@ export function ticksOnly(before: string, after: string): boolean {
   });
 }
 
-const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
+export const under = (file: string, dirs: readonly string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
 /** Where the Software Engineer may write in this project (a run's area narrows it further). */
 export const builderMay = (file: string, cfg: Pick<ProjectConfig, "builderPaths" | "lockedPaths">) => under(file, cfg.builderPaths) && !under(file, cfg.lockedPaths) && !file.startsWith(".aidlc/");
 /** The run's own folder: its documents and sketches, never code. */
@@ -65,11 +66,12 @@ function allowed(role: GateRole, file: string, i: GateInput): boolean {
   // Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
   if (role === "replanner") return ["plan.md", "tasks.md", SCREENS_FILE].some((f) => file === `${own[0]}${f}`);
   if (role === "builder") return builderMay(file, i.cfg);
+  if (role === "product") return productMay(file, own[0]!);
   return (OWN_FILE[role] ?? []).some((f) => file === `${own[0]}${f}`);
 }
 const ROLE: Record<GateRole, string> = {
-  planner: "System Analyst", replanner: "System Analyst (replan)", builder: "Software Engineer", qa: "QA Engineer", architect: "Solution Architect",
-  designer: "UI/UX Designer",
+  planner: "System Analyst", replanner: "System Analyst (replan)", builder: "Software Engineer", qa: "QA Engineer", architect: "Solution Architect", causeFinder: "Solution Architect",
+  designer: "UI/UX Designer", product: "work on the product's plan",
 };
 
 /** The working copy as it was at `base`: nothing an agent wrote stays. */
@@ -107,6 +109,8 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Software Engineer may only tick boxes in tasks.md: ${file}.`);
         continue;
       }
+      // A request that changes a rule of the product changes its PRD too (PRD 19.2), when the project has one; approved with the plan.
+      if (i.role === "planner" && file === PRODUCT_PRD && existsSync(path.join(dir, file)) && (await gitRun(["cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0) continue;
       if (i.role === "builder" && file === PROJECT_FILE) {
         // Its deploy settings only, on a settings file main already has (kontrak G3 section 9).
         const was = await gitRun(["show", `${i.base}:${file}`], dir);
@@ -116,6 +120,7 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         }
         continue;
       }
+      if (i.role === "builder" && file === `${runFolder(i)}${EVIDENCE_SCREENS_FILE}`) continue; // states for QA to see, its own
       if (!allowed(i.role, file, i)) return await refuse(`The ${ROLE[i.role]} changed a path it is not allowed to touch: ${file}.`);
       // A run for one area (section 3.3): its own folders, or the shared ones; never another area's, nor code no area holds.
       if (i.role === "builder" && i.area && !under(file, i.area.paths)) {

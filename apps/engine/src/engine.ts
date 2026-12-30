@@ -1,35 +1,44 @@
 import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import { fieldsOf, planSummaryOf, shortPlan, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { PRODUCT_MAX, type ProductFrom, type ProductPiece } from "@starterkit/shared/aidlc/product";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, callFailed, planCheckDropped, type Meter, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, designsFirst, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  pieceAgent, productAsks, productDoing, productPiece, productReady,
+  clashWarning, designsFirst, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, findsCause, rootCauseReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, DesignFile, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { ciCommands, runCi } from "./ci";
+import { ciPlan, failedBefore, runCi, TEST_FILE } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import type { PortsFolder } from "./ports";
 import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, proofGiven, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
-import { apply, gate, undo, type GateRole } from "./gate";
+import { apply, builderMay, gate, under, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
-import { forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
+import { blobHash, forgetWorktree, freeLocks, git, gitRun, halfMade, head, lineCounts, names, ORCHESTRATOR, PLAIN } from "./git";
 import { afterChecks, cleanIgnored, dropIgnored, fileClock, ignoredIn } from "./leftovers";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv } from "./proc";
+import { bringFonts } from "./foundation";
+import { newAnswers, type ProductResult } from "./product";
+import { PRODUCT_PRD } from "./product-files";
+import { exportCode, placeProduct, productIdea, productMoved, takeCurrent } from "./product-step";
+import { rootCauseOf } from "./root-cause";
 import { planScreens, SCREENS_FILE } from "./screens";
+import { openOnServer, serverSettings } from "./server-pages";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, recordWith, StaleWrite, withoutOpen, type RunStore } from "@starterkit/shared/aidlc/store";
@@ -178,6 +187,10 @@ const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
 /** The project's main branch, always by its full name: a tag an agent names "main" never stands in for it. */
 const MAIN = "refs/heads/main";
+/** The scripts of the project's package.json; none when it has none that can be read. */
+const scriptsOf = (dir: string): Record<string, unknown> => {
+  try { const s = (JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { scripts?: unknown } | null)?.scripts; return s && typeof s === "object" ? (s as Record<string, unknown>) : {}; } catch { return {}; }
+};
 
 export class Engine {
   private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "approvedDesign" | "signal">;
@@ -338,7 +351,7 @@ export class Engine {
   // ------------------------------------------------------------ opening and moving a run
 
   /** `o.area`: the area the request names (contract 0.79 section 3.2), an id in the project's settings; absent or "app": the whole app. */
-  async submit(v: Viewer, title: string, text: string, o: { area?: string; designFirst?: boolean } = {}): Promise<RunState> {
+  async submit(v: Viewer, title: string, text: string, o: { area?: string; designFirst?: boolean; product?: ProductFrom } = {}): Promise<RunState> {
     if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
     if (this.o.project) {
       const problem = projectProblem(this.o.project);
@@ -350,7 +363,7 @@ export class Engine {
     if (asked && !(await readProject(this.o.dir)).areas.some((a) => a.id === asked)) throw new Error(`The area ${asked} is not in this project's settings.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(await lastRunOnMain(this.o.dir), ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
-    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}) }), applying: { kind: "start" as const } };
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}), ...(o.product ? { product: o.product } : {}) }), applying: { kind: "start" as const } };
     const s: State = {
       run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: {}, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
@@ -412,7 +425,10 @@ export class Engine {
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
     else if (r.stage === "ci") await this.ci(s);
-    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") {
+    else if (r.stage === "planning" && r.product) {
+      await this.productStep(s);
+      if (this.o.runCapUsd) s.run = costOverCap(s.run, await this.o.runCapUsd(s.run), this.o.now());
+    } else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") {
       await this.agentStep(s);
       // PRD 0.64: past the run's cap the run goes on; the log says so once (the worker tells the Owner and Admin).
       // Stamped after the step's own lines, so the log reads in time order.
@@ -460,13 +476,27 @@ export class Engine {
 
   private async ci(s: State) {
     const base = await head(this.wd(s.run.id)), read = await readProject(this.wd(s.run.id));
-    const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
+    const wd = this.wd(s.run.id), plan = ciPlan(read.ci, await this.acceptance(wd, read), await names(wd, "ls-files"), scriptsOf(wd)), cfg = { ...read, ci: plan.commands };
+    // What a check of its own ran is only seen in its output: the tests of this change it does not name are told to QA.
+    const mine = plan.unsure ? (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).filter((f) => TEST_FILE.test(f) && !isRunFile(f)) : [];
     const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
-      const ci = await runCi(this.wd(s.run.id), cfg, undefined, this.o.signal);
+      const ci = await runCi(wd, cfg, undefined, this.o.signal, mine), last = ci.commands.at(-1);
+      // Tests no check ran until now may have been broken for long: only what this change broke comes back for repair.
+      if (last && ci.failed && plan.extra && last.command === plan.extra.join(" ") && !this.stopped) {
+        const old = new Set(await failedBefore(wd, s.base, base, plan.extra, this.o.signal));
+        if (ci.failed.every((f) => old.has(f))) {
+          last.tail = `${last.tail}\nNOTE Failed before this change too, so no fault of it: ${ci.failed.slice(0, 20).join("; ")}${ci.failed.length > 20 ? ` and ${ci.failed.length - 20} more` : ""}.`;
+          last.exit = 0;
+          ci.pass = true;
+        }
+      }
+      if (last && ci.pass && ci.unseen?.length) last.tail = `${last.tail}\nNOTE The project's own check decides which tests run, and its output does not name these of this change: ${ci.unseen.slice(0, 20).join(", ")}. A test nobody saw run proves nothing.`;
+      delete ci.failed;
+      delete ci.unseen;
       if (!ci.pass) return { ci, stopped: null };
       // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
       // the Software Engineer. Both in one round, so one try can repair what both found.
-      const stopped = await this.openPages(s, ci, cfg.browser?.entry);
+      const stopped = await this.openPages(s, ci, base, cfg.browser?.entry);
       return { ci, stopped: stopped ?? (await this.tryDeploy(s, ci, base)) };
     });
     // What the checks left in the folder is no part of the change: it passed no gate.
@@ -495,11 +525,31 @@ export class Engine {
    * The change's pages in a real browser: what the project's settings name, else the page the change is tried on, and the
    * states its plan names. Adds its line to the round. Not null: why the run stops, when the settings ask for this check and
    * it cannot run here. On a page nobody named the round then stays green, and its line tells QA that nobody opened it.
+   * A project with a server of its own has them opened there (`server-pages.ts`), with the example data its start command puts in.
    */
-  private async openPages(s: State, ci: CiRun, named?: string): Promise<string | null> {
+  private async openPages(s: State, ci: CiRun, sha: string, named?: string): Promise<string | null> {
     const wd = this.wd(s.run.id), out = screensDir(this.o.home, s.run.id), to = await pagesToOpen(wd, s.base, named);
+    // Against the commit this run is measured by, as the deploy check does: main may have other settings by now.
+    const server = await serverSettings(this.o.dir, s.base, sha), said: string[] = [];
+    if (server) {
+      const plan = await planScreens(wd, runDir(s.run.id), true), guessed = !named;
+      const b = await openOnServer({ repo: this.o.dir, home: this.deployHome, id: s.run.id, dir: wd, out, pollMs: this.o.deployPollMs, signal: this.o.signal, check: this.o.browserCheck, sha, settings: server, before: s.base,
+        also: [...(to?.entry ? [to.entry] : []), ...(to?.also ?? [])], screens: plan.screens, notes: plan.problems, guessed });
+      if (!("instead" in b)) {
+        if (!b.shots.length) rmSync(out, { recursive: true, force: true });
+        ci.commands.push(b.command);
+        ci.ms += b.command.ms;
+        if (b.broken !== undefined && guessed) return null;
+        ci.pass = b.pass;
+        return b.broken === undefined ? null : browserStopped(b.broken);
+      }
+      if (b.instead) said.push(b.instead);
+    }
     if (!to?.entry) rmSync(out, { recursive: true, force: true }); // an earlier version's pictures are not this one's
-    if (!to) return null;
+    if (!to) {
+      if (said.length) ci.commands.push({ command: `${BROWSER_COMMAND} (the app on its own server)`, exit: 0, ms: 0, tail: said.map((n) => `NOTE ${n}`).join("\n") });
+      return null;
+    }
     const lost = to.lost && `The project's settings name ${to.lost} for the browser check, ${to.removed ? "and this change took that page away" : "and the project has no such page"}`;
     if (!to.entry) {
       ci.commands.push({ command: `${BROWSER_COMMAND} (${to.lost})`, exit: to.removed ? 1 : 0, ms: 0, tail: to.removed ? `PROBLEM ${lost}: put it back.` : `NOTE ${lost}, so nothing was opened.` });
@@ -507,7 +557,7 @@ export class Engine {
       return null;
     }
     const plan = await planScreens(wd, runDir(s.run.id));
-    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] }, this.o.signal);
+    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...said, ...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] }, this.o.signal);
     ci.commands.push(b.command);
     ci.ms += b.command.ms;
     if (b.broken !== undefined && to.guessed) return null;
@@ -521,7 +571,13 @@ export class Engine {
    * only help the design, so nothing here stops the run or counts against it.
    */
   private async pageNow(id: number, named?: string): Promise<string[]> {
-    const wd = this.wd(id), to = await pagesToOpen(wd, "HEAD", named, plannedFiles(this.planHere(id)));
+    const wd = this.wd(id), to = await pagesToOpen(wd, "HEAD", named, plannedFiles(this.planHere(id))), sha = await head(wd);
+    const server = await serverSettings(this.o.dir, MAIN, sha);
+    if (server) {
+      const b = await openOnServer({ repo: this.o.dir, home: this.deployHome, id, dir: wd, out: pageNowDir(this.o.home, id), pollMs: this.o.deployPollMs, signal: this.o.signal, check: this.o.browserCheck, sha, settings: server, before: null,
+        also: to?.entry ? [to.entry, ...to.also] : [], notes: [], guessed: true });
+      if ("shots" in b && b.shots.length) return b.shots;
+    }
     if (!to?.entry) return [];
     const b = await this.o.browserCheck(wd, to.entry, pageNowDir(this.o.home, id), { also: to.also, guessed: to.guessed }, this.o.signal);
     return b.broken === undefined ? b.shots : [];
@@ -567,13 +623,76 @@ export class Engine {
     s.handed = null;
   }
 
+  /**
+   * The product's plan (PRD 19.2): the whole phase in one step, each piece's cost saved as it comes back. It works in folders
+   * of its own beside the project; only the documents come in, through the gate, and wait for one person's approval.
+   */
+  private async productStep(s: State) {
+    const id = s.run.id, wd = this.wd(id), own = path.join(this.o.home, "product", `run-${id}`), at = (f: string) => path.join(own, f);
+    const last = at("last"), next = at("next"), parts = at("parts"), code = at("code"), asked = s.run.product!;
+    s.run = withModels(s.run, this.o.agents.models);
+    rmSync(next, { recursive: true, force: true });
+    // Nothing new was said since that version: it is handed over as it was, whatever lies in the project now.
+    if (existsSync(last) && newAnswers(last, asked.answers.length)) takeCurrent(wd, last);
+    if (asked.from === "code") await exportCode(wd, code);
+    const tell = this.o.onActivity, sent = path.join(wd, runDir(id), "attachments");
+    let r: ProductResult;
+    try {
+      if (!this.o.agents.product) throw new Error("This engine has no agents for a product plan.");
+      r = await this.o.agents.product({
+        idea: productIdea(s.run, PRODUCT_MAX.idea), answers: asked.answers, outDir: next, keep: parts, browser: this.o.browserCheck,
+        ...(existsSync(last) ? { before: last } : {}), ...(asked.from === "code" ? { code } : {}), ...(existsSync(sent) ? { attachments: sent } : {}), ...(this.o.signal ? { signal: this.o.signal } : {}),
+        ...(tell ? { onActivity: (piece: ProductPiece, line: string) => { try { tell(id, pieceAgent(piece), redactActivity(line)); } catch { /* a listener never fails a step */ } } } : {}),
+        // Saved before each call, as every agent's: a process that dies during it leaves the mark that its cost is unknown.
+        onStart: async (piece, round) => {
+          const agent = pieceAgent(piece), attempt = (s.attempts[agent] ?? 0) + 1;
+          s.attempts[agent] = attempt;
+          s.open = { agent, attempt };
+          s.run = productDoing(s.run, piece, round);
+          this.sync(s);
+          this.push(s, "Orchestrator", "step", "Step started", `${agent}, attempt ${attempt}.`);
+          await this.save(s, `${agent} started`);
+        },
+        onStep: async (step) => {
+          s.open = null;
+          const agent = pieceAgent(step.role), m = step.costLowerBound ? null : { cost: step.cost, ms: step.ms };
+          // What broke off is never told as done; its cost counts all the same.
+          s.run = step.failed ? callFailed(s.run, this.o.now(), agent, s.attempts[agent] ?? 1, m) : productPiece(s.run, step.role, this.o.now(), m);
+          await this.save(s, `${pieceAgent(step.role)} finished`);
+        },
+      });
+    } catch (e) {
+      if (e instanceof StaleWrite) throw e;
+      s.open = null;
+      s.run = gateFailed(s.run, `The product plan could not be made: ${(e as Error).message}`, this.o.now());
+      return;
+    } finally { rmSync(code, { recursive: true, force: true }); }
+    s.open = null;
+    if (!r.ok) {
+      s.run = r.reason === "stopped" && this.stopped ? stepCutOff(s.run, this.o.now(), null) : gateFailed(s.run, [r.message, ...(r.problems ?? []).slice(0, 5)].join(" "), this.o.now());
+      return;
+    }
+    if (r.state === "asks") { s.run = productAsks(s.run, r.plan.questions.filter((q) => q.blocking), this.o.now()); return; }
+    const { proposal, version } = await placeProduct(next, r, wd, runDir(id), (await git(wd, "merge-base", MAIN, "HEAD")).out.trim());
+    const base = s.head = await head(wd);
+    const g = await gate(wd, { role: "product", runId: id, cfg: await readProject(wd), base, killFile: this.killFile });
+    this.sync(s);
+    this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    if (!g.ok) { s.run = gateFailed(s.run, g.reason, this.o.now()); return; }
+    // The version a later change starts from; the parts of this try are no longer needed.
+    rmSync(last, { recursive: true, force: true });
+    renameSync(next, last);
+    rmSync(parts, { recursive: true, force: true });
+    s.run = productReady(s.run, proposal, version, this.o.now());
+  }
+
   private async agentStep(s: State) {
     // A run the app created records no models; the agents doing its work name theirs (evidence bundle, event lines).
     s.run = withModels(s.run, this.o.agents.models);
     let r = s.run;
     const cfg = await readProject(this.wd(r.id));
     const actor: Agent = turnOf(r) ?? "Builder";
-    const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
+    const cause = findsCause(r), role: GateRole = actor === "Planner" && r.replanning ? "replanner" : cause ? "causeFinder" : GATE_ROLE[actor];
     const base = await head(this.wd(s.run.id));
     const attempt = (s.attempts[actor] ?? 0) + 1;
     s.attempts[actor] = attempt;
@@ -588,16 +707,18 @@ export class Engine {
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
-    if (actor === "QA" || rework) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    if (actor === "QA" || rework || cause) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
     // The UI/UX Designer designs for the page there is, so it sees that page first.
     if (actor === "Designer") { const shots = await this.pageNow(r.id, cfg.browser?.entry); if (shots.length) input.screens = shots; }
     // A design approved with the plan is what is built, and what QA compares the page with.
     if ((actor === "Builder" || actor === "QA") && designsFirst(r) && this.o.approvedDesign) { const d = await this.o.approvedDesign(r.id); if (d.length) input.design = d; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
+    // An answer from an earlier round is not this one's.
+    if (cause) rmSync(this.file(r.id, ARTIFACTS.rootCause), { force: true });
     // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
     // settings with it (deploy commands run on this computer), the run's own documents not.
-    if (actor === "Security" || actor === "QA") {
+    if (actor === "Security" || actor === "QA" || cause) {
       const d = (await git(this.wd(s.run.id), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
@@ -655,6 +776,9 @@ export class Engine {
     const unseen = await dropIgnored(wd, had, began, !!this.o.worktrees);
     if (actor === "Builder") s.leftOut = unseen;
     placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
+    // A font is no text, so the agent only names it: the file and its license come from the foundation, where the agent may write.
+    const fonts = actor === "Builder" ? bringFonts(wd, [...await names(wd, "diff", "--name-only", base), ...await names(wd, "ls-files", "--others", "--exclude-standard")],
+      (f) => builderMay(f, cfg) && (!r.area || under(f, [...writable(r.area, r.alsoAreas).paths, ...cfg.sharedPaths]))) : [];
     let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, from: s.base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     // A plan whose photos cannot be put in the project is refused before a person reads it (B8), never found out after.
     if (g.ok && actor === "Planner" && !r.replanning) {
@@ -668,8 +792,8 @@ export class Engine {
     if (!g.ok && g.outsideArea) { s.findings = [g.reason]; s.run = areaRefused(r, g.reason, done, meter, this.o.policy); return; }
     if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
-    // Not for the photos: the engine put them there, not this agent.
-    for (const p of await patchesOf(this.wd(s.run.id), base, g.files.filter((f) => !photos.some((x) => x.to === f)), cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
+    // Not for the photos and fonts: the engine put them there, not this agent.
+    for (const p of await patchesOf(this.wd(s.run.id), base, g.files.filter((f) => !photos.some((x) => x.to === f) && !fonts.includes(f)), cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
     if (actor === "Planner" || actor === "Builder") await this.logTasks(s);
     // The step's result follows the gate's lines in the log, so it takes the time after them.
     done = this.o.now();
@@ -681,6 +805,9 @@ export class Engine {
       const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), done);
       s.run = planReady(planned, done, meter, defaults);
       s.run = lockedTestsNamed(s.run, await this.lockedNamed(this.wd(r.id), cfg, base, g.files, defaults), done);
+    } else if (cause) {
+      const f = this.file(r.id, ARTIFACTS.rootCause);
+      s.run = rootCauseReady(r, done, meter, existsSync(f) ? rootCauseOf(readFileSync(f, "utf8")) : null);
     } else if (actor === "Architect") s.run = reviewReady(r, done, meter);
     else if (actor === "Designer") s.run = designReady(r, done, meter);
     else if (actor === "Security") {
@@ -718,6 +845,7 @@ export class Engine {
       const said = out as QaOut, qa: QaOut = { ...said, findings: proofGiven(said.findings, input.screens?.length ?? 0) };
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
+      if (!s.findings.length && qa.verdict !== "PASS" && qa.note) s.findings = [qa.note];
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
       s.run = qaResult(r, qa.verdict, done, qa.meter.lost ? null : meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
@@ -1024,6 +1152,7 @@ export class Engine {
       const ref = `refs/heads/${branch(id)}`;
       const old = (await gitRun(["rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
       const main = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
+      let planAgain = false;
       if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
         const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
@@ -1031,15 +1160,19 @@ export class Engine {
         const own = [...await files("AM", runDir(id)), ...(cfg.lockedPaths.length ? await files("A", ...cfg.lockedPaths) : [])];
         // Made beside the branch, which moves in one step once the files are in: cut off before that, it still has its plan.
         await git(this.wd(s.run.id), "checkout", "-q", "--detach", MAIN);
-        if (own.length) {
-          await git(this.wd(s.run.id), "checkout", old, "--", ...own.map((f) => `:(literal)${f}`));
-          await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
+        if (own.length) await git(this.wd(s.run.id), "checkout", old, "--", ...own.map((f) => `:(literal)${f}`));
+        // The product's rules this request changes were approved with its plan: they come along, beside what main changed in
+        // them. When both changed the same lines, the plan is written again and a person approves it again.
+        const rules = !s.run.product && (await files("M", PRODUCT_PRD)).length > 0;
+        if (rules) planAgain = !(await this.keepRules(this.wd(id), from, old));
+        if (own.length || rules) {
+          await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`, "--allow-empty");
         }
         await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id));
       }
       s.base = main;
       s.head = s.lockedAt = await head(this.wd(s.run.id));
-      s.run = effectApplied(s.run, { kind: "rebase", sha: main }, now);
+      s.run = effectApplied(s.run, { kind: "rebase", sha: main }, now, { planAgain });
       return this.save(s, "branch restarted");
     }
     if (a.kind === "lock") {
@@ -1056,8 +1189,30 @@ export class Engine {
       s.run = effectApplied(s.run, { kind: "lock", sha: s.lockedAt }, now);
       return this.save(s, "acceptance tests locked");
     }
+    if (s.run.product) {
+      const wd = this.wd(id), moved = await productMoved(wd, (await git(wd, "merge-base", MAIN, "HEAD")).out.trim(), runDir(id), s.run.baselineVersion);
+      if (moved.length) { s.run = effectRefused(s.run, `These files are not what was approved: ${moved.join(", ")}.`, now); return this.save(s, "G1 approval not applied"); }
+    }
     // One merge at a time per repository (kontrak-agent-0.79 section 2): a second run's merge waits for the first.
     return withMergeLock(this.wd(s.run.id), () => this.mergeRun(s, a, now));
+  }
+
+  /** Puts a run's change of the product's PRD on the one main has now, staged; false, and main's stays, when they don't go together. */
+  private async keepRules(wd: string, from: string, old: string): Promise<boolean> {
+    const dir = mkdtempSync(path.join(tmpdir(), "aidlc-rules-"));
+    try {
+      const at = await Promise.all((["HEAD", from, old] as const).map(async (commit, i) => {
+        const r = await gitRun(["show", `${commit}:${PRODUCT_PRD}`], wd), file = path.join(dir, `${i}.md`);
+        if (r.exit === 0) writeFileSync(file, r.stdout ?? "");
+        return r.exit === 0 ? file : null;
+      }));
+      if (at.includes(null)) return false; // main has none any more
+      const merged = await gitRun(["merge-file", "-p", ...(at as string[])], wd);
+      if (merged.exit !== 0) return false;
+      writeFileSync(path.join(wd, PRODUCT_PRD), merged.stdout ?? "");
+      await git(wd, "add", "--", PRODUCT_PRD);
+      return true;
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   }
 
   /**
@@ -1084,7 +1239,7 @@ export class Engine {
       const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..${MAIN}`)).out.trim().split(/\r?\n/);
       const own = merges.map((l) => l.split(" ")).filter((p) => p[2] === tip).at(-1)?.[0];
       const main = own ?? (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
-      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, await this.deployAfter(s.run.id, main));
+      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, s.run.product ? {} : await this.deployAfter(s.run.id, main));
       await this.save(s, "merge recorded");
       // The push the crash cut short; pushing main again is harmless when it went through.
       if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -1125,6 +1280,12 @@ export class Engine {
     if (fork !== latest) {
       const onMain = await changed(fork, latest);
       const overlap = (await changed(fork, tip)).filter((f) => onMain.includes(f));
+      // Documents need no checks again: they go in beside what reached main, unless main changed the same ones.
+      if (s.run.product && overlap.length) { s.run = mergeConflicted(s.run, overlap, now); return this.save(s, "merge conflict"); }
+    }
+    if (fork !== latest && !s.run.product) {
+      const onMain = await changed(fork, latest);
+      const overlap = (await changed(fork, tip)).filter((f) => onMain.includes(f));
       await git(this.wd(s.run.id), ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Run ${id}: synced with main`, latest);
       // From here the run's own change is measured against the latest main (QA's diff, the evidence, the Security trigger).
       s.base = latest;
@@ -1138,7 +1299,7 @@ export class Engine {
     await git(this.wd(s.run.id), "update-ref", "-m", `Merge run ${id}`, "refs/heads/main", merged, latest);
     await this.mainMoved(latest, merged);
     // With deploy settings on main the run goes on to the test server (kontrak G3 section 1); without, it ends merged.
-    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, await this.deployAfter(s.run.id, merged));
+    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, s.run.product ? {} : await this.deployAfter(s.run.id, merged));
     await this.save(s, "merged");
     // G2 approved means merged and pushed (owner, 17 Dec 2026), also for a merge reached after a sync.
     if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -1442,7 +1603,7 @@ export class Engine {
     const r = s.run;
     if (d === "g1" && r.stage === "g1" && r.baselineVersion) {
       const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-      const now = existsSync(gb) ? sha256(readFileSync(gb)) : "missing";
+      const now = r.product ? (await blobHash(this.wd(r.id), `HEAD:${runDir(r.id)}${ARTIFACTS.product}`)) ?? "missing" : existsSync(gb) ? sha256(readFileSync(gb)) : "missing";
       if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
     }
     if (d === "g2" && r.stage === "verified" && r.reviewSha) {

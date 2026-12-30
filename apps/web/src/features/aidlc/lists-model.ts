@@ -56,9 +56,12 @@ export function stateWord(t: T, run: RunState): string {
   if (run.stage === "needsInput") return t("short.answer");
   // A decision taken, its git effect still to run (run.applying): the gate is decided, so say what is pending (run #5).
   // A deploy step (test server, release, rollback) has its own stage word.
-  if (run.applying && run.stage !== "parked" && !isDeployEffect(run.applying)) return t(`short.applying.${run.applying.kind}`);
+  if (run.applying && run.stage !== "parked" && !isDeployEffect(run.applying)) return t(run.product && run.applying.kind === "merge" ? "short.applying.mergePlan" : `short.applying.${run.applying.kind}`);
   // A person closed a stopped run: nobody rejected its work, which may be in the app already.
   if (run.stage === "rejected" && run.closed) return t("stage.closed");
+  // A product's plan (PRD 19.2): the piece at work, then documents in the project, no change of the app.
+  if (run.product && run.stage === "planning") return t(`stage.piece.${run.product.doing?.piece ?? "prd"}`);
+  if (run.product && run.stage === "merged") return t("stage.mergedPlan");
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`home4.kind.${gate}`) : t(`stage.${run.stage}`);
 }

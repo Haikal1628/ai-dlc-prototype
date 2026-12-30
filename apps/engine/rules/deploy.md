@@ -52,6 +52,10 @@ does not have. Plan the change by naming that file in tasks.md, with the start s
 4. Keep running. A command that starts a server and ends is refused, because the Orchestrator could never stop that server.
 5. Keep what the app saves in one folder of its own that `.gitignore` names. The live app's folder stays from version to version; a test
    server starts without data.
+6. When `AIDLC_RUN_ID` is set, and only then, put example data in before the server listens. Only the server of one request has it (`preview`): a
+   browser opens the app there for QA, and the person who gives the final approval tries it there. Enough records to fill each page, invented names,
+   and for each kind of user one account whose name starts with `contoh`. Its password may stand in the plan, since it opens nothing else: the live
+   app and the test server never make these accounts. `AIDLC_RUN_ID` changes data only, never a sign-in or a permission.
 
 Put the start script in a folder the Software Engineer may change, `src/serve.ts` where that is allowed. How the app looks and works stays
 as it is.
@@ -147,5 +151,5 @@ Software Engineer. NOTE: something the try could not settle.
 
 - QA Engineer: without a "deploy check" line nobody has started the app this way; say so in notChecked. The live app, its keys and a rollback are
   first tried when a person releases a version; that belongs in notChecked too.
-- Security Engineer: the app listens on `HOST` only, serves no hidden file, no test, no data folder and nothing under `.aidlc/`, and no file
+- Security Engineer: the example data and its accounts are made only when `AIDLC_RUN_ID` is set, and nothing else depends on it; the app listens on `HOST` only, serves no hidden file, no test, no data folder and nothing under `.aidlc/`, and no file
   holds the value of a key.

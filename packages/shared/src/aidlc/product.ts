@@ -4,7 +4,8 @@
  * that the requests cover the first version, and which of them may be built at the same time.
  * The PRD's form is Mega-SDD's seed PRD (apps/engine/rules/product-prd.md).
  */
-export const PRODUCT_MAX = { idea: 20_000, screens: 12, requests: 30, questions: 8, references: 10 } as const;
+/** `title` and `text`: a request of the list, as long as one a person sends (`SubmitAidlcRunBody`), so it can be sent as it stands. */
+export const PRODUCT_MAX = { idea: 20_000, screens: 12, requests: 30, questions: 8, references: 10, title: 120, text: 2000 } as const;
 /** How many screens are designed before the first request: the most important ones, the others follow DESIGN.md. */
 export const DESIGNED_SCREENS = 2;
 /** With fewer pictures than this the design rests on the rules alone, and whoever approves it is told. */
@@ -20,12 +21,54 @@ export interface ProductQuestion { text: string; options: string[]; suggested?: 
 export interface ProductPlan { kind: string; screens: ProductScreen[]; requests: ProductRequest[]; questions: ProductQuestion[] }
 export interface ProductAnswer { question: string; answer: string }
 
+/** The pieces of the product phase, by what each does; the web says which one is at work. `read` and `references`: "Finding references". */
+export const PRODUCT_PIECES = ["prd", "prdCode", "references", "read", "design", "style", "look", "fix", "guide"] as const;
+export type ProductPiece = (typeof PRODUCT_PIECES)[number];
+/** Where a product plan starts: the first sentence of a new app, or the code of one that exists. */
+export const PRODUCT_FROM = ["idea", "code"] as const;
+export type ProductFrom = (typeof PRODUCT_FROM)[number];
+/** A request of the approved list: what it says, what it needs first, and the wave it may be built in. */
+export interface PlacedRequest extends ProductRequest { wave: number }
+/** What a person reads when they approve a product plan, beside the documents themselves (which stay in git). */
+export interface ProductProposal {
+  kind: string;
+  /** Every screen, the most important first; `drawn`: one of those whose pictures are approved with the plan. */
+  screens: (ProductScreen & { drawn: boolean })[];
+  requests: PlacedRequest[];
+  /** What stays open; none of it kept the plan from being made. */
+  questions: string[];
+  /** By name and address only: pictures of other people's pages are never passed on. */
+  references: { title: string; url: string; field: "same" | "other" }[];
+  fewReferences?: string;
+  /** `open`: what still did not pass, never hidden; `unseen`: why nobody judged it (then `passed` says nothing). */
+  look: { passed: boolean; rounds: number; scores: { aspect: LookAspect; score: number }[]; open: { screen: string; what: string }[]; unseen?: string; cutShort?: string };
+  /** The pictures of the drawn screens, as files in the run's folder. */
+  pictures: string[];
+}
+/** A run that writes the product's plan instead of code (PRD 19.2, rancangan-agent-produk.md). */
+export interface ProductRun {
+  from: ProductFrom;
+  /** The piece at work, and the round of the look; absent between two. */
+  doing?: { piece: ProductPiece; round: number };
+  /** What people said since it began: answers, and what they asked to change. */
+  answers: ProductAnswer[];
+  /** Blocking questions that wait behind the one asked now. */
+  asks?: ProductQuestion[];
+  result?: ProductProposal;
+}
+
 export const PRD_SECTIONS = { A: "Product", B: "Target users", C: "Problem and motivation", D: "Goals", E: "In the first version", F: "Not in the first version", G: "Constraints", H: "User journeys", I: "Open questions" } as const;
+/** What a PRD written from a project's code has besides: what the code does not say for certain, kept apart from what it does. */
+export const GUESSES = "J. Guesses";
 type Section = keyof typeof PRD_SECTIONS;
 const SECTIONS = Object.keys(PRD_SECTIONS) as Section[];
 /** The sections whose every line is a claim and says where it comes from. */
 const CITED: readonly Section[] = ["A", "B", "C", "D", "E", "F", "G"];
-const SOURCE = "(?:brief|(?:Q&A )?§\\d+)", MARKER = new RegExp(`\\((unspecified|${SOURCE}(?:[;,] ?${SOURCE})*)\\)[.*_\`]*$`);
+const SOURCE = "(?:brief|(?:Q&A )?§\\d+)", FILE = "file [^\\s;,]+:\\d+(?:-\\d+)?";
+const marker = (source: string) => new RegExp(`\\((unspecified|${source}(?:[;,] ?${source})*)\\)[.*_\`]*$`);
+const MARKER = marker(SOURCE), CODE_MARKER = marker(`(?:${SOURCE}|${FILE})`);
+/** The project a PRD is written from: how many lines a file of it has, null when it has no such file. */
+export type CodeLines = (file: string) => number | null;
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 const text = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
@@ -55,14 +98,14 @@ export function parsePlan(x: unknown): ProductPlan | null {
 }
 
 /** The lines of each section. A heading, a quote or a code block among claims counts as a line too: it could hold a claim without a source. */
-function sectionsOf(prd: string): Map<Section, string[]> {
-  const out = new Map<Section, string[]>();
-  let at: Section | null = null, fence = false;
+function sectionsOf(prd: string): Map<Section | "J", string[]> {
+  const out = new Map<Section | "J", string[]>();
+  let at: Section | "J" | null = null, fence = false;
   for (const raw of prd.split(/\r?\n/)) {
-    const line = raw.trim(), head = /^## ([A-I])\. /.exec(line);
-    if (/^(```|~~~)/.test(line)) { if (at && !fence && CITED.includes(at)) out.get(at)!.push(line); fence = !fence; continue; }
+    const line = raw.trim(), head = /^## ([A-J])\. /.exec(line);
+    if (/^(```|~~~)/.test(line)) { if (at && !fence && (at === "J" || CITED.includes(at))) out.get(at)!.push(line); fence = !fence; continue; }
     if (fence) continue;
-    if (/^## /.test(line)) { at = head ? (head[1] as Section) : null; if (at && !out.has(at)) out.set(at, []); continue; }
+    if (/^## /.test(line)) { at = head ? (head[1] as Section | "J") : null; if (at && !out.has(at)) out.set(at, []); continue; }
     if (at && line && !/^(---|<!--)/.test(line)) out.get(at)!.push(line);
   }
   return out;
@@ -88,8 +131,10 @@ export const waitsForAnswers = (plan: ProductPlan): boolean => plan.questions.so
  * What is wrong with a PRD and its list, in words the System Analyst can work from; none: []. `answers`: how many of the
  * person's answers there are to point at. A claim that points at nothing the person said is never let through. While a
  * blocking question waits, the first version, its journeys and its requests may still be open: that is why it asks.
+ * `code`: the PRD of an app that exists. A claim may point at a line of its files, which has to be there; what is only guessed
+ * stands in a section of its own; section E is what the app does now, so no request has to build it.
  */
-export function planProblems(prd: string, plan: ProductPlan, answers: number): string[] {
+export function planProblems(prd: string, plan: ProductPlan, answers: number, code?: CodeLines): string[] {
   const out: string[] = [], found = sectionsOf(prd), M = PRODUCT_MAX, asks = waitsForAnswers(plan);
   const open = /\(unspecified\)/.test(prd) || plan.questions.length > 0;
   for (const s of SECTIONS) {
@@ -97,25 +142,38 @@ export function planProblems(prd: string, plan: ProductPlan, answers: number): s
     else if (!found.get(s)!.length && !(s === "I" && !open) && !(asks && (s === "E" || s === "H"))) out.push(`Section ${s} is empty.`);
   }
   for (const s of CITED) for (const line of found.get(s) ?? []) {
-    const m = MARKER.exec(line);
+    const m = (code ? CODE_MARKER : MARKER).exec(line);
     if (/^(#|>|```|~~~|\|)/.test(line)) { out.push(`Section ${s} holds one claim per line, no heading, quote, table or code block: "${short(line)}"`); continue; }
     if (!m) { out.push(`Section ${s}: this line does not end with where it comes from: "${short(line)}"`); continue; }
     for (const q of m[1]!.matchAll(/§(\d+)/g)) if (Number(q[1]) < 1 || Number(q[1]) > answers) out.push(`Section ${s}: there is no Q&A §${q[1]}: "${short(line)}"`);
+    for (const f of m[1]!.matchAll(/file ([^\s;,]+):(\d+)(?:-(\d+))?/g)) {
+      const has = code?.(f[1]!) ?? null, from = Number(f[2]), to = Number(f[3] ?? f[2]);
+      if (has === null) out.push(`Section ${s}: the project has no file ${short(f[1]!)}: "${short(line)}"`);
+      else if (from < 1 || to < from || to > has) out.push(`Section ${s}: ${short(f[1]!)} has ${has} lines, not ${f[3] ? `${from}-${to}` : from}: "${short(line)}"`);
+    }
     if (s === "E" && !asks && m[1] === "unspecified") out.push(`Section E: what nobody asked for is a question, not a part of the first version: "${short(line)}"`);
   }
+  if (code) {
+    if (!found.has("J")) out.push(`Section "## ${GUESSES}" is missing: leave it empty when nothing is guessed.`);
+    for (const line of found.get("J") ?? []) if (!/\(guess\)[.*_`]*$/.test(line)) out.push(`Section J: this line does not end with (guess): "${short(line)}"`);
+  } else if (found.has("J")) out.push("Section J is only for an app that exists: make it a question.");
   if (!asks && found.has("H") && !/^[ \t]*```mermaid\s*$/m.test(prd)) out.push("Section H has no Mermaid diagram.");
   const features = featuresOf(prd), ids = plan.requests.map((r) => r.id);
   if (!asks && found.get("E")?.length && features.length !== found.get("E")!.length) out.push('Section E: every line starts with its id, "- **E-1 Name**: ...".');
-  if (!asks && !plan.requests.length) out.push("The list of requests is empty.");
+  if (!asks && !code && !plan.requests.length) out.push("The list of requests is empty.");
   for (const [what, n, max] of [["screens", plan.screens.length, M.screens], ["requests", plan.requests.length, M.requests], ["questions", plan.questions.length, M.questions]] as const) if (n > max) out.push(`At most ${max} ${what}; there are ${n}.`);
   for (const id of twice([...features, ...ids, ...plan.screens.map((s) => s.id)])) out.push(`The id ${id} is used twice.`);
   for (const s of plan.screens) if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(s.id)) out.push(`The screen id "${short(s.id)}" may hold only small letters, digits and "-".`);
   for (const id of ids) if (!/^R-\d+$/.test(id)) out.push(`The request id "${short(id)}" is not of the form R-1.`);
+  for (const r of plan.requests) {
+    if (r.title.length > M.title) out.push(`${short(r.id)}: its title has ${r.title.length} characters, at most ${M.title}.`);
+    if (r.text.length > M.text || r.text.length < 20) out.push(`${short(r.id)}: its text has ${r.text.length} characters, not 20 to ${M.text}.`);
+  }
   if (asks) return out;
   const covered = new Set(plan.requests.flatMap((r) => r.covers));
-  for (const f of features) if (!covered.has(f)) out.push(`No request builds ${f}.`);
+  if (!code) for (const f of features) if (!covered.has(f)) out.push(`No request builds ${f}.`);
   for (const r of plan.requests) {
-    if (!r.covers.length) out.push(`${r.id} builds nothing of the first version.`);
+    if (!code && !r.covers.length) out.push(`${r.id} builds nothing of the first version.`);
     for (const c of r.covers) if (!features.includes(c)) out.push(`${r.id} says it builds ${c}, which section E does not have.`);
     for (const n of r.dependsOn) if (!ids.includes(n)) out.push(`${r.id} depends on ${n}, which is not on the list.`);
     for (const x of r.screens) if (!plan.screens.some((y) => y.id === x)) out.push(`${r.id} names the screen "${short(x)}", which is not among the screens.`);

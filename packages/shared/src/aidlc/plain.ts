@@ -1,4 +1,5 @@
 import { workLog } from "./human-review";
+import type { ProductPiece } from "./product";
 import { DEPLOY_STAGES, isDeployEffect, workStage, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
@@ -21,9 +22,11 @@ export function plainSteps(r: RunState): { key: PlainStepKey; state: PlainStepSt
   // The code is in the app from the merge on: the deploy stages come after the six plain steps, also for a run stopped there.
   const at = r.stage === "merged" || DEPLOY_STAGES.includes(r.stage) || (here && DEPLOY_STAGES.includes(here)) ? PLAIN_STEPS.length : (here && STEP_OF[here]) ?? 0;
   const lightPath = r.triage?.path === "light";
-  return PLAIN_STEPS.map((key, i) => {
-    if (lightPath && (key === "plan" || key === "planApproval")) return { key, state: "skipped" };
-    return { key, state: i < at ? "done" : i === at ? (ended ? "ended" : stopped ? "stopped" : "current") : "todo" };
+  // A product plan is documents only: nothing is built and there is one approval.
+  return PLAIN_STEPS.flatMap((key, i): { key: PlainStepKey; state: PlainStepState }[] => {
+    if (r.product && (key === "build" || key === "finalApproval")) return [];
+    if (lightPath && (key === "plan" || key === "planApproval")) return [{ key, state: "skipped" }];
+    return [{ key, state: i < at ? "done" : i === at ? (ended ? "ended" : stopped ? "stopped" : "current") : "todo" }];
   });
 }
 
@@ -50,10 +53,14 @@ export function plainSize(r: RunState): { size: "small" | "larger" | null; care:
   return { size, care: path ? { path } : {} };
 }
 
+/** The pieces of a product plan as a first-time reader tells them apart. */
+export type PlainPiece = "prd" | "references" | "design" | "look" | "guide";
+const PLAIN_PIECE: Record<ProductPiece, PlainPiece> = { prd: "prd", prdCode: "prd", references: "references", read: "references", design: "design", style: "design", fix: "design", look: "look", guide: "guide" };
+
 /** What the status sentence says, as a code each language words (the people's names come from the page). */
 export type PlainLine =
   | { kind: "sorting" }
-  | { kind: "planning"; rewriting: boolean }
+  | { kind: "planning"; rewriting: boolean; /** What of a product plan is being made. */ product?: PlainPiece }
   | { kind: "wait"; act: "planApproval" | "answer" | "finalApproval" | "releaseApproval" }
   | { kind: "testServer" }
   | { kind: "releasing"; rollingBack: boolean }
@@ -63,13 +70,13 @@ export type PlainLine =
   | { kind: "fixing"; attempt: number }
   | { kind: "checks" }
   | { kind: "review" }
-  | { kind: "added"; at: number }
+  | { kind: "added"; at: number; /** The product's documents, not a change of the app. */ product?: true }
   | { kind: "rejected"; at: "planApproval" | "finalApproval" | null }
   | { kind: "closed"; after?: "merge" | "release" }
   | { kind: "stopped" }
   | { kind: "paused"; cause: ParkCause | null }
   /** A decision taken, its effect (the merge, the test lock) not applied yet by the worker. */
-  | { kind: "applying"; effect: Exclude<Effect["kind"], "start" | DeployEffect["kind"]> };
+  | { kind: "applying"; effect: Exclude<Effect["kind"], "start" | DeployEffect["kind"]>; product?: true };
 
 /** Closed: before the merge nothing reached the app; after it, the change is in main; after a release, production may differ. */
 function closedLine(r: RunState): PlainLine {
@@ -77,17 +84,17 @@ function closedLine(r: RunState): PlainLine {
   return r.from && DEPLOY_STAGES.includes(r.from) ? { kind: "closed", after: "merge" } : { kind: "closed" };
 }
 export function plainLine(r: RunState): PlainLine {
-  if (r.applying && !isDeployEffect(r.applying) && r.applying.kind !== "start" && r.stage !== "parked") return { kind: "applying", effect: r.applying.kind };
+  if (r.applying && !isDeployEffect(r.applying) && r.applying.kind !== "start" && r.stage !== "parked") return { kind: "applying", effect: r.applying.kind, ...(r.product && r.applying.kind === "merge" ? { product: true as const } : {}) };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "sorting" };
-    case "planning": return { kind: "planning", rewriting: r.replanning };
+    case "planning": return { kind: "planning", rewriting: r.replanning, ...(r.product ? { product: PLAIN_PIECE[r.product.doing?.piece ?? "prd"] } : {}) };
     case "g1": return { kind: "wait", act: "planApproval" };
     case "needsInput": return { kind: "wait", act: "answer" };
     case "verified": return { kind: "wait", act: "finalApproval" };
     case "building": return r.reworks ? { kind: "fixing", attempt: r.reworks } : { kind: "building" };
     case "ci": return { kind: "checks" };
     case "qa": return { kind: "review" };
-    case "merged": return { kind: "added", at: workLog(r.log).at(-1)?.at ?? r.at };
+    case "merged": return { kind: "added", at: workLog(r.log).at(-1)?.at ?? r.at, ...(r.product ? { product: true as const } : {}) };
     case "staging": return { kind: "testServer" };
     case "g3": return { kind: "wait", act: "releaseApproval" };
     case "releasing": case "live": return { kind: r.stage, rollingBack: r.applying?.kind === "rollback" };

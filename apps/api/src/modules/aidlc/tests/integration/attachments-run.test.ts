@@ -55,7 +55,10 @@ async function runWithFile(att: { name: string; kind: "pdf" | "png"; bytes: Buff
   return { spaceId: out.spaceId, runId: run!.id, store, file: path.join(attachmentsRoot(), out.spaceId, id) };
 }
 
-/** Stub agents that note, at each call, whether the block names the file by the run folder's full path. */
+/**
+ * Stub agents that note, at each call, whether the block names the file by the run folder's full path. QA finds another
+ * criterion not met each time: the same one three times asks for its root cause instead of a new plan (PRD 19.1 Q-2).
+ */
 function watching(seen: string[]) {
   const s = stubAgents({ qa: [{ verdict: "FAIL" }] });
   const note = (role: string, i: AgentInput) => {
@@ -68,6 +71,12 @@ function watching(seen: string[]) {
     const real = s[role] as (i: AgentInput) => Promise<unknown>;
     (w as unknown as Record<string, unknown>)[role] = async (i: AgentInput) => { note(role, i); return real(i); };
   }
+  const judge = w.qa;
+  w.qa = async (i) => {
+    const out = await judge(i);
+    const judged = seen.filter((x) => x.startsWith("qa")).length;
+    return { ...out, findings: out.findings.map((x) => ({ ...x, criterion: `AC-${judged}` })) };
+  };
   return w;
 }
 
@@ -86,6 +95,7 @@ describe("a run with an attached file, through the worker", () => {
       }
       const more = (await advanceRun(db, { spaceId: r.spaceId, runId: r.runId }, deps)).more;
       if (!more && (await r.store.load(1))!.run.stage !== "g1") break;
+      if (seen.some((x) => x.startsWith("planner (re-plan)"))) break;
     }
     expect(seen.length).toBeGreaterThan(3);
     expect(seen.filter((x) => x.endsWith("none"))).toEqual([]);

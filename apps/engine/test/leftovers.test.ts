@@ -73,7 +73,7 @@ const n = require("./" + at); console.log("kopi is " + n); if (!existsSync("src/
     expect((await t.run()).stage).toBe("verified");
     // The agent finds the packages and no build; the checks after it run on the package as it was installed.
     expect(t.there.map((l) => [l.includes("node_modules"), l.includes("dist")])).toEqual([[false, false], [true, false]]);
-    expect((await t.engine.since(1, {})).events.filter((e) => e.kind === "command").map((e) => [e.exit, e.text])).toEqual([[1, "kopi is 1"], [0, "kopi is 1"]]);
+    expect((await t.engine.since(1, {})).events.filter((e) => e.kind === "command").map((e) => [e.exit, e.text?.trim().split("\n")[0]])).toEqual([[1, "kopi is 1"], [0, "kopi is 1"]]);
     // Once at first, once after the agent's own version of the package was thrown away.
     expect(readFileSync(`${t.dir}-installs.txt`, "utf8")).toBe("installed\ninstalled\n");
   });

@@ -9,12 +9,15 @@ import { scrubbedEnv, sh } from "./proc";
  * Chromium, plays the states its plan names, and fails on what a person sees at once (a script error, "null" on screen, a
  * page wider than a phone). It runs as a child process, like a CI command, so the engine itself never loads a browser or a
  * browser library (AGENTS.md §1). The page is the one `"browser": { "entry": "index.html" }` in `.aidlc/project.json` names,
- * else the plain page the change is tried on (`pagesToOpen`).
+ * else the plain page the change is tried on (`pagesToOpen`). A project with a server of its own has its pages opened there
+ * (`server-pages.ts`); the entry is then an address.
  */
 export interface BrowserRun {
   command: CiCommand; pass: boolean; shots: string[];
   /** Why the check itself could not run, in its own words: that says nothing about the change. */
   broken?: string;
+  /** The problems: `said` as the report words them, `what` without the pages and sizes they showed on. */
+  found?: { what: string; said: string }[];
 }
 export type BrowserCheck = (dir: string, entry: string, out: string, more?: With, signal?: AbortSignal) => Promise<BrowserRun>;
 
@@ -50,10 +53,11 @@ export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {},
     broken = r.stopped === "asked" ? "a person stopped the work" : r.stopped ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
     text = `${text}\nThe browser check could not run: ${broken}`.trim();
   }
-  const command = `${BROWSER_COMMAND} (${entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, desktop and phone, light and dark)`;
+  const command = `${BROWSER_COMMAND} (${more.server ? "the app on its own server" : entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, desktop and phone, light and dark)`;
   return {
     command: { command, exit: broken === undefined ? r.exit : r.exit || 3, ms: r.ms, tail: text.split("\n").slice(-30).join("\n") },
-    pass: broken === undefined && r.exit === 0, shots: pictures(out), ...(broken === undefined ? {} : { broken }),
+    pass: broken === undefined && r.exit === 0, shots: pictures(out),
+    ...(report?.faults?.length === report?.problems.length && report?.faults?.length ? { found: report.faults.map((what, n) => ({ what, said: report.problems[n]! })) } : {}), ...(broken === undefined ? {} : { broken }),
   };
 };
 

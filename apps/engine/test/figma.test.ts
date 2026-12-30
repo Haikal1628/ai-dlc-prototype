@@ -194,7 +194,9 @@ describe("every other agent stays as it was", () => {
         return { exit: 0, out: JSON.stringify({ result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { summary: "x", verdict: "PASS", findings: [], recommend: "approve", reasons: ["a", "b"], check: [] } }), ms: 1 };
       };
       const a = claudeAgents({ runner, model: "m", version: "x", noLimits });
-      const roles = Object.entries(a).filter(([, v]) => typeof v === "function") as [string, (x: AgentInput) => Promise<unknown>][];
+      // The product phase makes many calls of its own: `product.test.ts` holds each of them to the same flags.
+      expect(typeof a.product).toBe("function");
+      const roles = Object.entries(a).filter(([k, v]) => typeof v === "function" && k !== "product") as [string, (x: AgentInput) => Promise<unknown>][];
       expect(roles.map(([k]) => k).sort()).toEqual(["architect", "builder", "designer", "planCheck", "planner", "qa", "security"]);
       for (const [, go] of roles) await go(i);
       expect(seen).toHaveLength(roles.length);

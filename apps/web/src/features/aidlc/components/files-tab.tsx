@@ -12,7 +12,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ExportIcon, FileIcon } from "@starterkit/ui/ui/icons";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { docBlocks } from "../doc-model";
+import { DocWords } from "./doc-words";
 import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
@@ -59,22 +59,6 @@ function line(t: T, f: Files, key: FileKey, none: None, light: boolean): { sub: 
   }
 }
 
-/** A document's text as words and blocks (docBlocks): never HTML. */
-function Words({ text }: { text: string }) {
-  const blocks = useMemo(() => docBlocks(text), [text]);
-  return (
-    <div className="grid max-w-prose gap-2 text-body text-fg">
-      {blocks.map((b, n) => b.kind === "h"
-        ? <p key={n} className={cn("m-0 font-medium text-fg", b.level <= 2 && "mt-2")}>{b.text}</p>
-        : b.kind === "li"
-          ? <p key={n} className="m-0 flex gap-2 text-fg-2"><span aria-hidden="true" className="mt-2.5 size-1 shrink-0 rounded-full bg-fg-3" />{b.text}</p>
-          : b.kind === "code"
-            ? <pre key={n} className="m-0 overflow-x-auto font-mono text-body-sm text-fg-2 scroll-quiet">{b.text}</pre>
-            : <p key={n} className="m-0 text-fg-2">{b.text}</p>)}
-    </div>
-  );
-}
-
 /** Download a document's text as its file, made here from what the page shows. */
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
@@ -88,10 +72,11 @@ function download(name: string, text: string) {
  * and proof in three groups (the request, the plan, the proof), plain name over the file name, a mark as a word with a
  * dot. Right: the open item read on the page, with Download for a document. The open item is in the URL (?file=).
  * `light`: a light run has no plan (PRD 4.5), so its plan items say so instead of "not here yet". `ended`: the run is over
- * or only recorded, so nothing more comes.
+ * or only recorded, so nothing more comes. A product's plan (PRD 19.2) has none of the plan and proof files: its documents
+ * are read in the plan itself, higher on the page, and the tab says so.
  */
 export default function FilesTab({ space, id, run, ended, light, name }: {
-  space: string; id: string; run: Pick<RunState, "text" | "requester" | "log">; ended: boolean; light: boolean; name: (person: string) => string | undefined;
+  space: string; id: string; run: Pick<RunState, "text" | "requester" | "log" | "product">; ended: boolean; light: boolean; name: (person: string) => string | undefined;
 }) {
   const t = useT();
   const q = useRunEvents(space, id);
@@ -105,7 +90,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
   const [diff, setDiff] = useState(false);
   const pick = search.get("file");
   // Without ?file=, the first item with something to read: the plan's goal, else what changed, else the request.
-  const open: FileKey = (KEYS as readonly string[]).includes(pick ?? "") ? (pick as FileKey)
+  const open: FileKey = run.product ? "request" : (KEYS as readonly string[]).includes(pick ?? "") ? (pick as FileKey)
     : f.items.goal.text !== null ? "goal" : f.items.changed.changes.length ? "changed" : "request";
   const go = (k: FileKey) => {
     const next = new URLSearchParams(search.toString());
@@ -136,7 +121,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
         {k === "goal" && f.approved && (
           <p className="m-0 rounded-lg bg-tray p-3 text-body-sm text-fg-2">{t("files.approvedNote", { name: who(f.approved.person), date: formatDateTime(f.approved.at) })}</p>
         )}
-        <Words text={d.text} />
+        <DocWords text={d.text} />
         {d.cut && <p className="m-0 text-caption text-fg-3">{t("files.cut")}</p>}
       </>
     );
@@ -229,7 +214,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
     <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4 pt-4">
       <div className="col-span-2 empty:hidden"><EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} /></div>
       <nav aria-label={t("run.files")} className="grid content-start gap-4 border-r border-line pr-4">
-        {f.groups.map((g) => (
+        {(run.product ? f.groups.filter((g) => g.key === "request") : f.groups).map((g) => (
           <section key={g.key} className="grid gap-1">
             <h3 className="m-0 flex items-baseline justify-between gap-2 px-2 text-caption text-fg-3">
               {t(`files.group.${g.key}`)}
@@ -251,6 +236,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
             })}
           </section>
         ))}
+        {run.product && <p className="m-0 px-2 text-body-sm text-fg-2">{t("files.product")}</p>}
       </nav>
       <section aria-labelledby="files-open" className="grid gap-4">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">

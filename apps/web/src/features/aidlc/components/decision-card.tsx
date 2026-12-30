@@ -107,6 +107,8 @@ export type DecisionCardProps = {
    * it can be approved; `notes`: what this person wrote on its `screens`, sent only with "Ask for changes".
    */
   design?: { view: ReactNode; ready: boolean; notes: DesignNotes; screens: readonly DesignScreen[]; onRemove: (key: string) => void };
+  /** G1 of a product's plan (PRD 19.2): the plan itself, in place of one request's; `ready`: it can be seen, so it can be approved. */
+  product?: { view: ReactNode; ready: boolean };
   /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G1: parts this plan also changes where a request is at work (Q53): approved, this run starts after it. */
@@ -188,7 +190,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, due, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
+  const { variant, role, due, request, summary, plan, product, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -202,7 +204,7 @@ export function DecisionCard(p: DecisionCardProps) {
   const [shown, setShown] = useState(false);
   const markShown = useCallback(() => setShown(true), []);
   // Nobody approves what they could not see: Approve waits for the evidence, also when its part failed to load.
-  const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : null;
+  const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : product && !product.ready ? t("product.seeFirst") : null;
   const busy = pending != null;
   const readOnly = readOnlyProp && GATES.includes(variant);
   // A parked run this viewer may not decide (liveOff: an Admin): who decides comes first, and no way is offered to pick.
@@ -210,7 +212,7 @@ export function DecisionCard(p: DecisionCardProps) {
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
-    .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
+    .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : product && c === "approve" ? [c, "choice.g1.approveProduct"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
 
   // Q22: what each choice leads to, in one line.
@@ -220,6 +222,7 @@ export function DecisionCard(p: DecisionCardProps) {
       if (c === "approve") return !design.ready ? t("decision.needDesign") : n ? t("then.g1.unsent", { notes: counted }) : t("then.g1.approveDesign");
       return `${n ? `${counted}. ` : ""}${t("then.g1.changeDesign")}`;
     }
+    if (product && c !== "reject") return t(c === "approve" ? "then.g1.approveProduct" : "then.g1.changeProduct");
     return t(`then.${variant}.${c}` as "then.g1.approve");
   };
   const passed = checks?.filter((c) => c.ok === true).length ?? 0;
@@ -244,7 +247,7 @@ export function DecisionCard(p: DecisionCardProps) {
             </Link>
           )}
         </div>
-        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(design ? "decision.ask.g1Design" : variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
+        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(product ? "decision.ask.g1Product" : design ? "decision.ask.g1Design" : variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         {variant === "g3" ? <p className="m-0 text-body-sm text-fg-3">{t("g3.nothingYet")}</p> : <Clamped>{request}</Clamped>}
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
         {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
@@ -255,7 +258,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant !== "g3" && !readOnly && !blocked && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
 
-      {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} named={named} alsoChanges={alsoChanges} /></ChunkBoundary>}
+      {product?.view}
+      {variant === "g1" && !product && <ChunkBoundary><PlanFacts plan={plan} outside={outside} named={named} alsoChanges={alsoChanges} /></ChunkBoundary>}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
       {design?.view}

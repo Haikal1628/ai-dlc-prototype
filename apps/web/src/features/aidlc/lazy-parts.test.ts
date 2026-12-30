@@ -28,10 +28,16 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     for (const l of calls) expect(l).toMatch(l.includes("./decision-tip") ? /ssr: false, loading: \(\) => null/ : /ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
     for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "ParkedWays", "PickedNote", "NoteField", "G2Facts", "DecisionTip", "PlanFacts", "TermLine", "DueLine"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
+  it("a product's plan loads on the run page only for the request that writes one", () => {
+    const s = src("run-screen.tsx");
+    expect(staticFrom(s)).not.toContain("./components/product-plan");
+    expect(lazy(s, "./components/product-plan")).toBe(true);
+    expect(s).toMatch(/<ChunkBoundary><ProductPlan\b/);
+  });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");
     expect(staticFrom(s)).toContain("./project-runs");
-    for (const tab of ["./project-members", "./project-parts", "./project-settings-tab", "./project-care"]) {
+    for (const tab of ["./project-members", "./project-parts", "./project-settings-tab", "./project-care", "./project-product"]) {
       expect(staticFrom(s)).not.toContain(tab);
       expect(lazy(s, tab)).toBe(true);
     }

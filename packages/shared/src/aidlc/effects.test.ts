@@ -139,6 +139,8 @@ describe("merge conflict (PRD 0.17 section 7): the change no longer fits main", 
     const r = effectApplied(decideParked(conflicted(), EKO, "resume", "Again.", T + 2)!, { kind: "rebase", sha: HEAD }, T + 3);
     expect(r).toMatchObject({ stage: "building", applying: null });
     expect(r.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Run branch restarted from main", text: `aidlc/run-1 from main at ${HEAD.slice(0, 7)}; the run's own files kept.` });
+    // The rules of the product it changes were changed in main too: the plan first, and its approval.
+    expect(effectApplied({ ...r, applying: { kind: "rebase" } }, { kind: "rebase", sha: HEAD }, T, { planAgain: true })).toMatchObject({ stage: "planning", replanning: false, applying: null });
   });
 });
 

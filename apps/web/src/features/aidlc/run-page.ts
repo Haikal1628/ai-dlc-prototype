@@ -29,6 +29,8 @@ export function personNext(r: RunState, source: string | null | undefined, now: 
     return left === "due" ? "sending" : left ? null : "done";
   }
   if (gateOf(r)) return null;
+  // A product's plan (PRD 19.2) has one approval; its documents then go in without anyone.
+  if (r.product) return r.stage === "planning" ? "planApproval" : null;
   switch (r.stage) {
     // A plan rewritten inside the approved one goes back to the code without G1 (run.ts planReady).
     case "planning": return r.replanning ? "finalApproval" : "planApproval";

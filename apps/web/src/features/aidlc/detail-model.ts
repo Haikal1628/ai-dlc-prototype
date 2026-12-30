@@ -186,6 +186,8 @@ function principal(evs: readonly RunEvent[], key: FlowKey, state: StepState): Ru
 function statesOf(run: RunState): Partial<Record<FlowKey, StepState>> {
   const s = Object.fromEntries(steps(run).map((x) => [x.key, x.state])) as Record<StepKey, StepState>;
   const verified = s.verified, g2 = s.g2;
+  // A product plan: documents only, so nothing is built, checked or approved a second time.
+  if (run.product) return { request: s.request, triage: s.triage, plan: s.planning, planApproval: s.g1, added: s.merge };
   return {
     request: s.request, triage: s.triage, plan: s.planning, planApproval: s.g1, build: s.building, checks: s.ci, qa: s.qa,
     finalApproval: verified === "current" || verified === "stopped" ? verified : g2, added: s.merge,
@@ -210,9 +212,9 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
   const run = stood(at, recorded);
   const states = statesOf(run);
   const turn = turnOf(run);
-  const keys = states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS;
+  const keys = (states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS).filter((k) => states[k]);
   // Without the deploy rows nothing can sit on one: an event that names a deploy step stays with "Added to the app".
-  const all = placed(workLog(log)).map((x) => (keys.includes(x.step) ? x : { ...x, step: "added" as FlowKey }));
+  const all = placed(workLog(log)).map((x) => (keys.includes(x.step) ? x : { ...x, step: run.product ? "plan" as FlowKey : "added" as FlowKey })); // QA judges a product's design while it is planned
   const evsOf = (k: FlowKey) => all.filter((x) => x.step === k).map((x) => x.e);
   const byKey = new Map(keys.map((k) => [k, evsOf(k)] as const));
   // The end of the last step before `i` that has an event: where step `i` starts.
@@ -249,7 +251,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
 
 /** The run is over: merged (a project without deploy, or a cancelled release), live, rolled back, rejected or stopped. */
 export const runEnded = (stage: RunState["stage"]) => ENDED_STAGES.includes(stage);
-export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
+export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" | "documents" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
  * the last event of its work (a later check of QA's result is not one). `spent` and `checks`: the run's own, whatever part of its events is here. `done`: null when a recorded
@@ -264,7 +266,9 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
   const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, workLog(run.log).at(-1)?.at ?? 0) || now;
   let checks: ChecksKpi["code"] = "none";
   const passed = checksResult(run);
-  if (passed !== null) checks = passed ? "passed" : "failed";
+  // A product's plan has no code to check.
+  if (run.product) checks = "documents";
+  else if (passed !== null) checks = passed ? "passed" : "failed";
   else if (run.log.some((e) => e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
   return {
     done: placeKnown(at, recorded) ? states.filter((s) => s === "done").length : null, total: states.filter((s) => s !== "skipped").length,

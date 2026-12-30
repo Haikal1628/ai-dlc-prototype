@@ -67,3 +67,10 @@ export function agentSwitches(p: AidlcProjectDto): { agent: ProjectAgent; on: bo
 export function agentRolesWith(p: AidlcProjectDto, agent: ProjectAgent, on: boolean): ProjectAgent[] {
   return PROJECT_AGENTS.filter((a) => (a === agent ? on : p.agentRoles.includes(a)));
 }
+/** The agents a product plan can't be made without: its technical guide and its design are theirs. */
+export const PLAN_AGENTS: readonly ProjectAgent[] = ["Architect", "Designer"];
+/** What the "plan the product first" switch saves: turned on, the agents it needs come with it; turned off, they stay. */
+export function productPlanBody(p: AidlcProjectDto, on: boolean): { productPlan: boolean; agentRoles?: ProjectAgent[] } {
+  const roles = PROJECT_AGENTS.filter((a) => p.agentRoles.includes(a) || PLAN_AGENTS.includes(a));
+  return on && roles.length !== p.agentRoles.length ? { productPlan: on, agentRoles: roles } : { productPlan: on };
+}

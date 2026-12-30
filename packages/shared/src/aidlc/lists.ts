@@ -28,7 +28,9 @@ export function requestStatus(stage: string, source: string): RequestStatus {
  */
 export function listRun(r: RunState): RunState {
   const last = workLog(r.log).at(-1), card = [...r.log].reverse().find((e) => e.card);
-  return { ...r, log: [...(card && card !== last ? [card] : []), ...(last ? [last] : [])] };
+  // Of a product's plan a row says only what it starts from and what is being made: never the plan itself.
+  const plan = r.product && { product: { from: r.product.from, answers: [], ...(r.product.doing ? { doing: r.product.doing } : {}) } };
+  return { ...r, ...plan, log: [...(card && card !== last ? [card] : []), ...(last ? [last] : [])] };
 }
 
 export const DECISION_TABS = ["waitingForMe", "decidedByMe", "waitingForOthers"] as const;

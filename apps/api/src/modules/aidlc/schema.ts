@@ -1,3 +1,4 @@
+import type { ProductFrom } from "@starterkit/shared/aidlc/product";
 import { sql } from "drizzle-orm";
 import { DESIGN_LIMITS, DESIGN_PICTURES_MAX } from "@starterkit/shared/aidlc/figma";
 import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -78,6 +79,8 @@ export const aidlcProjects = pgTable(
      */
     figma: text("figma").notNull().default("unasked"),
     figmaFileKey: text("figma_file_key").unique(),
+    /** The product first, then its requests (PRD 19.2, rancangan-agent-produk.md): a plan of the whole product may be made here. Off: exactly as before. */
+    productPlan: boolean("product_plan").notNull().default(false),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -152,6 +155,10 @@ export const aidlcRuns = pgTable(
     figma: boolean("figma").notNull().default(false),
     /** Push or Hold was pressed and is not done yet. Beside the record, not in it: a deploy step at work on the run saves over the seq it read. */
     pushAsked: jsonb("push_asked").$type<PushAsked>(),
+    /** It writes the product's plan, from the idea or from the code, instead of code; null: an ordinary request. */
+    product: text("product").$type<ProductFrom>(),
+    /** The suggested request of the approved plan it was sent from ("R-1"); null: a person's own. */
+    productRequest: text("product_request"),
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },
@@ -161,6 +168,8 @@ export const aidlcRuns = pgTable(
     unique().on(t.spaceId, t.id),
     index("aidlc_runs_space_stage").on(t.spaceId, t.stage, t.updatedAt),
     check("aidlc_runs_source", sql`${t.source} in ('simulation', 'live', 'recorded')`),
+    check("aidlc_runs_product", sql`${t.product} in ('idea', 'code')`),
+    check("aidlc_runs_product_request", sql`${t.product} is null or ${t.productRequest} is null`),
   ],
 );
 

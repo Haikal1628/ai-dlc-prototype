@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
 import { decideG1, decideG2, decideParked, gateTimeout, systemStop, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
@@ -190,6 +190,43 @@ describe("merge conflict: two runs change the same file", () => {
     expect(ev.at(-1)!.card).toMatchObject({ what: "This change clashes with another run that is already in the app.", causedBy: "system" });
     expect(ev.at(-1)!.card!.cause).toMatch(/src\/farewell\.ts/);
   });
+
+  test.each([["another place", "Rule A: one.\n\nx\n\ny\n\nRule B: other.\n", true], ["the same place", "Rule A: 3.\n\nx\n\ny\n\nRule B: two.\n", false]] as const)(
+    "the product rule its plan changed comes along when main changed %s of the PRD", async (where, onMain, fits) => {
+      const PRD = "docs/product/prd.md", rules = (a: string, b: string) => `Rule A: ${a}.\n\nx\n\ny\n\nRule B: ${b}.\n`;
+      const { dir, store, engine } = await setup(`fx-rules-${fits}`), stub = stubAgents({ good: OTHER });
+      const commit = async (text: string) => {
+        mkdirSync(path.join(dir, "docs/product"), { recursive: true });
+        writeFileSync(path.join(dir, PRD), text);
+        await git(dir, "add", PRD);
+        await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "rules");
+      };
+      await commit(rules("one", "two"));
+      const second = new Engine({ dir, home: `${dir}-home`, store, agents: { ...stub, planner: async (i) => {
+        const done = await stub.planner(i);
+        if (i.attempt === 1) writeFileSync(path.join(i.dir, PRD), rules("2", "two"));
+        return done;
+      } } });
+      await apiSubmit(store, 1);
+      await apiSubmit(store, 2, FULL);
+      await engine.advance(1);
+      const asked = await second.advance(2);
+      await apiDecide(store, 2, (r) => decideG1(r, RINA, "approve", "", Date.now(), asked.baselineVersion!));
+      expect((await second.advance(2)).stage).toBe("verified");
+      await apiDecide(store, 1, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+      await apiDecide(store, 2, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+      expect((await engine.advance(1)).stage).toBe("merged");
+      const side = `${dir}-side`;
+      await git(dir, "worktree", "add", "-q", "--detach", side, "main");
+      writeFileSync(path.join(side, PRD), onMain);
+      await git(side, ...ORCHESTRATOR, "commit", "-q", "-am", `rules by hand in ${where}`);
+      await git(side, "update-ref", "refs/heads/main", "HEAD");
+      expect((await second.advance(2)).parkCause).toBe("mergeConflict");
+      await apiDecide(store, 2, (x) => decideParked(x, DIMAS, "resume", "", Date.now()));
+      const r = await second.advance(2), held = (await git(dir, "show", `aidlc/run-2:${PRD}`)).stdout;
+      // Both rules, or main's own and the plan asked again: never the code of a rule the PRD does not hold.
+      expect([r.stage, held]).toEqual(fits ? ["verified", rules("2", "other")] : ["g1", onMain]);
+    });
 
   test("trying again restarts the branch from the latest main, keeps the run's files, and can merge after a new G2", async () => {
     const { dir, store, second } = await twoRuns("fx-conflict-again");

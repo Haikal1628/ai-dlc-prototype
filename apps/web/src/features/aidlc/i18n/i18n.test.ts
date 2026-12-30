@@ -85,6 +85,8 @@ describe("AI-DLC message catalogs", () => {
       "user.reset", "user.methodPassword", "user.twoFactor", "form.username", "form.email", "form.password",
       "audit.title", "audit.activityLog", "audit.signInLog", "audit.type.project", "audit.type.workflow", "audit.type.space", "audit.target",
       "method.password", "method.google", "method.apple",
+      // The product plan's pictures: people say laptop in both.
+      "product.device.desktop",
       "change.field.username", "change.field.email", "change.field.isActive", "change.field.id",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);

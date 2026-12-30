@@ -21,7 +21,7 @@ page, lighter surfaces, a lighter main colour.
 
 ## 2. Type
 
-- A modern typeface with real weights, kept as a file in the project with its license when one is available there. Without one, use
+- A modern typeface with real weights, kept as a file in the project with its license: the project's own, else one of foundation.md. Without one, use
   `system-ui`. Never Arial, Helvetica or Times as the first choice.
 - Three clear levels: title, body, note. The title is at least 1.6 times the body. Notes use the second text colour, not bold.
 - Bold is for titles, names and key numbers. If most of a screen is bold, nothing leads.
