@@ -12,7 +12,7 @@ const project = (id: string, canRequest = true) => ({ id, spaceId: `space-${id}`
 let projects = [project(P), project(OTHER)];
 vi.mock("next/navigation", () => ({ usePathname: () => "/aidlc/requests/r1", useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "u1", roles: [] } }) }));
-vi.mock("@/lib/client/prefs-context", () => ({ usePrefs: () => ({ prefs: { project: OTHER }, update: () => undefined }) }));
+vi.mock("@/lib/client/prefs-context", async (real) => ({ ...(await real<object>()), usePrefs: () => ({ prefs: { project: OTHER }, update: () => undefined }) }));
 vi.mock("../use-aidlc-home", () => ({ useAidlcHomeData: () => ({ data: { projects } }) }));
 vi.mock("../use-aidlc", () => ({ useAidlcMemberFaces: () => ({ data: { items: [] } }), useAidlcPartMatch: () => ({ data: undefined }) }));
 const { NoDeploy } = await import("./no-deploy");

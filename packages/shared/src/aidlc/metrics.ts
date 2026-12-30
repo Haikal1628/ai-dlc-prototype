@@ -46,7 +46,9 @@ export interface Metrics {
 type Status = "merged" | "rejected" | "killed" | "parked" | "open";
 function status(evs: RunEvent[]): Status {
   if (evs.some((e) => e.title === "Merged")) return "merged";
-  if (evs.some((e) => /^(G1 rejected|G2 rejected|Parked run closed)$/.test(e.title))) return "rejected";
+  // A closed run that was reopened (PRD 1.38) is what it became since.
+  const last = (re: RegExp) => evs.findLastIndex((e) => re.test(e.title));
+  if (evs.some((e) => /^(G1 rejected|G2 rejected)$/.test(e.title)) || last(/^Parked run closed$/) > last(/^Request reopened$/)) return "rejected";
   if (evs.some((e) => e.title === "Kill switch")) return "killed";
   const park = evs.findLastIndex((e) => e.title === "Run parked");
   const back = evs.findLastIndex((e) => /^(Run resumed|Manual replan)$/.test(e.title));
@@ -96,7 +98,8 @@ function measure(logs: RunLog[]): Metrics {
     r.events.slice(0, merge).forEach((e, i, all) => {
       if (e.source !== "human" || e.review) return;
       decisions++;
-      if (i > 0) waitMs += e.at - all[i - 1]!.at;
+      // The time a request was closed (PRD 1.38) is nobody's wait.
+      if (i > 0 && e.title !== "Request reopened") waitMs += e.at - all[i - 1]!.at;
     });
   }
   const tasks = new Map<string, typeof runs>();

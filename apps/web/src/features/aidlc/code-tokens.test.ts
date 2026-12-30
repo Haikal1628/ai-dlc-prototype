@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeTokens, langOf, outputTone } from "./code-tokens";
+import { codeTokens, fileTint, langOf, outputTone, workKind } from "./code-tokens";
 
 /** See the work's neon editor (PRD 0.68): keywords pink, functions cyan, strings mint, comments grey italic. */
 const kinds = (line: string) => codeTokens(line, "js").filter((t) => t.kind !== "plain").map((t) => `${t.kind}:${t.text}`);
@@ -31,6 +31,13 @@ describe("codeTokens: one line of a script, coloured by kind", () => {
   it("an unclosed string runs to the end of the line; an identifier is a keyword only as a whole word", () => {
     expect(kinds('const s = "open')).toEqual(["keyword:const", 'string:"open']);
     expect(kinds("const returned = imports;")).toEqual(["keyword:const"]);
+  });
+  it("a block's opening word says what kind of work it is; any other is the answer being handed in (PRD 1.40)", () => {
+    expect(["", "Writing", "Editing", "Reading", "Listing", "Searching", "Thinking", "Says:", "Handing", "QA", "constructor"].map(workKind))
+      .toEqual(["look", "write", "write", "look", "look", "look", "think", "think", "answer", "answer", "answer"]);
+  });
+  it("a tab's dot goes by the file's ending", () => {
+    expect(["a/b.ts", "x.mjs", "index.HTML", "styles.css", "README.md", "data.json"].map(fileTint)).toEqual(["gold", "gold", "orange", "cyan", "pink", "mute"]);
   });
   it("a file that is not a script is plain text, one token", () => {
     expect(langOf("README.md")).toBe("plain");

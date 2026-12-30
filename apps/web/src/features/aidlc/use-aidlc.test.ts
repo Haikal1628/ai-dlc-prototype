@@ -27,7 +27,7 @@ const DETAIL: AidlcRunDetailDto = {
   id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "live", seq: 12,
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
   path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, rules: { ci: 2, rework: 2, replan: 1 }, run: parked as unknown as Record<string, unknown>,
-  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false, stop: false, review: null },
+  viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false, stop: false, reopen: false, review: null },
   waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
@@ -93,6 +93,16 @@ describe("actions", () => {
     await act(async () => { ok = await (out.act as ReturnType<typeof hooks.useAidlcActions>).stop(R, "Wrong page."); });
     expect(ok).toEqual(DETAIL);
     expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/stop`, init: { method: "POST", body: JSON.stringify({ reason: "Wrong page." }) } });
+    expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
+  });
+  it("opening a closed request again posts its reason to the reopen route, keeps the answer as the run and refreshes the run", async () => {
+    answer = (url, init) => (init?.method === "POST" ? DETAIL : ROUTES[url]);
+    await mount("en", () => ({ run: hooks.useAidlcRun(S, R), act: hooks.useAidlcActions(S) }));
+    calls.length = 0;
+    let ok: unknown;
+    await act(async () => { ok = await (out.act as ReturnType<typeof hooks.useAidlcActions>).reopen(R, "Needed after all."); });
+    expect(ok).toEqual(DETAIL);
+    expect(calls[0]).toMatchObject({ url: `${aidlcRun(S, R).url}/reopen`, init: { method: "POST", body: JSON.stringify({ reason: "Needed after all." }) } });
     expect(calls.slice(1).map((c) => c.url)).toContain(aidlcRun(S, R).url);
   });
   it("PRD 11.1: a check of QA's result posts to the run's review route with the verdict it read, keeps the answer as the run", async () => {

@@ -40,13 +40,14 @@ describe("the 3D office's clean navigation (PRD 12.12.7, 1.06)", () => {
     expect([needOf(en, question, { you: false, names: ["Rina"] }), needOf(en, release, { you: false, names: ["Rina"] })]).toEqual(["Waiting for Rina's answer", "Waiting for Rina's release approval"]);
     expect([asksLine(en, question), asksLine(en, release), asksLine(en, s("build"))]).toEqual([`Waiting for an answer from the ${who}`, `Waiting for the release approval from the ${who}`, null]);
   });
-  it("Esc takes back one thing at a time: the menu, Full view, the camera, the card, then the office", () => {
-    const o = { menu: true, full: true, camera: true, card: true };
+  it("Esc takes back one thing at a time: the menu, Full view, the camera, the card, the area looked at, then the office", () => {
+    const o = { menu: true, full: true, camera: true, card: true, area: true };
     expect(escStep(o)).toBe("menu");
     expect(escStep({ ...o, menu: false })).toBe("full");
     expect(escStep({ ...o, menu: false, full: false })).toBe("camera");
     expect(escStep({ ...o, menu: false, full: false, camera: false })).toBe("card");
-    expect(escStep({ menu: false, full: false, camera: false, card: false })).toBe("leave");
+    expect(escStep({ ...o, menu: false, full: false, camera: false, card: false })).toBe("area");
+    expect(escStep({ menu: false, full: false, camera: false, card: false, area: false })).toBe("leave");
   });
   it("the arrow keys go round the people", () => {
     const l = ["a", "b", "c"];

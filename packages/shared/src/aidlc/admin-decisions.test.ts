@@ -6,8 +6,8 @@ const DAY = 86_400_000;
 
 describe("decisionOutcome", () => {
   it("names each stored choice in the table's words", () => {
-    expect([..."approve change rework reject answer resume replan close release hold cancel rollback kill".split(" ")].map(decisionOutcome)).toEqual([
-      "approved", "sentBack", "sentBack", "rejected", "answered", "tryAgain", "newPlan", "closed", "released", "held", "cancelled", "rolledBack", "stopped",
+    expect([..."approve change rework reject answer resume replan close reopen release hold cancel rollback kill".split(" ")].map(decisionOutcome)).toEqual([
+      "approved", "sentBack", "sentBack", "rejected", "answered", "tryAgain", "newPlan", "closed", "reopened", "released", "held", "cancelled", "rolledBack", "stopped",
     ]);
   });
   it("an unknown choice is no outcome the table invents", () => expect(decisionOutcome("maybe")).toBeNull());

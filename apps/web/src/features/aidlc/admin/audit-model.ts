@@ -90,7 +90,7 @@ export function decisionSentence(t: T, d: Pick<AdminDecisionDto, "gate" | "outco
 
 /** What happened, as coloured text with its words (never colour alone). */
 export const OUTCOME_INK: Record<DecisionOutcome, string> = {
-  approved: "text-healthy-ink", released: "text-healthy-ink", answered: "text-progress-ink", tryAgain: "text-progress-ink", newPlan: "text-progress-ink",
+  approved: "text-healthy-ink", released: "text-healthy-ink", answered: "text-progress-ink", tryAgain: "text-progress-ink", newPlan: "text-progress-ink", reopened: "text-progress-ink",
   held: "text-degraded-ink", sentBack: "text-degraded-ink", rejected: "text-down-ink", cancelled: "text-down-ink", rolledBack: "text-down-ink",
   closed: "text-stopped-ink", stopped: "text-stopped-ink",
 };

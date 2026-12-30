@@ -38,9 +38,9 @@ describe("See the work: CI's full terminal", () => {
     expect(en).toMatch(/data-slot="ci-check" data-kind="build"[\s\S]*?Build/);
     expect(en).toMatch(/data-slot="ci-check" data-kind="test" data-status="fail"[\s\S]*?Tests[\s\S]*?exit 1/);
     // A failed test in red with its name; its output under it; passes mint.
-    expect(en).toMatch(/text-code-red glow[^"]*">\(fail\) keeps two decimals</);
+    expect(en).toMatch(/text-code-red[^"]*">\(fail\) keeps two decimals</);
     expect(en).toContain("expected 1.50, got 1.5");
-    expect(en).toMatch(/text-code-mint glow[^"]*">\(pass\) formats a date</);
+    expect(en).toMatch(/text-code-mint[^"]*">\(pass\) formats a date</);
     // The facts in the one bar (v4): started, time and cost; no Replay, no fix attempts.
     expect(en).toMatch(/data-slot="work-bar"[\s\S]*Started[\s\S]*<\/header>/);
     expect(en).not.toContain("Replay");

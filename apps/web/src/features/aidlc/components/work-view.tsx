@@ -1,7 +1,7 @@
 "use client";
 
 import type { TermBlock } from "../live-activity";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
@@ -22,10 +22,11 @@ import { QaColumns } from "./qa-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../title-words";
-import { outputTone } from "../code-tokens";
+import { fileTint, outputTone, workKind } from "../code-tokens";
 import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";
 import { useStick } from "../use-stick";
+import { WorkSplit } from "./work-split";
 import { patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
@@ -41,7 +42,9 @@ import { agoText } from "./status-line";
 import { Masked } from "./masked";
 import { blockFile, noLinesWhy } from "../hidden-model";
 
-const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
+const OUTPUT_TONE = { pass: "text-code-mint", fail: "text-code-red", plain: "text-code-mute" } as const;
+const KIND_INK = { write: "text-code-mint", look: "text-code-cyan", think: "text-code-pink", answer: "text-code-gold" } as const;
+const TAB_DOT = { gold: "bg-code-gold", orange: "bg-code-orange", cyan: "bg-code-cyan", pink: "bg-code-pink", mute: "bg-code-mute" } as const;
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 
 type Props = {
@@ -55,6 +58,8 @@ type Props = {
   reading?: WorkReading;
   /** Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; none, the Terminal shows the log's commands. */
   activity?: readonly TermBlock[];
+  /** False until the first of it was read: what that holds was typed before people came. */
+  activityRead?: boolean;
   /** Set when the last live read failed: the Terminal says so with Retry. */
   onActivityRetry?: () => void;
   /** Nobody is at work on this request (a sample, or one still queued): the rail does not move. */
@@ -69,7 +74,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], onActivityRetry, plan = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], activityRead = true, onActivityRetry, plan = null }: Props) {
   const t = useT();
   const docView = isDocRole(actor);
   // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
@@ -149,12 +154,9 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
               : <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => choose(f.file)} />)}</ul>}
           </section>
         </aside>
-        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a hairline with the
-            larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
-        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
-          <Editor file={open} tabs={tabs} onPick={choose} />
-          <Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />
-        </div>
+        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a line people drag; it
+            starts with the larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
+        <WorkSplit change={<Editor read={activityRead} file={open} tabs={tabs} onPick={choose} />} terminal={<Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />} />
       </div>
       </>}
     </div>
@@ -201,34 +203,64 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
 }
 
 /** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
-function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly WorkFile[]; onPick: (file: string) => void }) {
+function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly (WorkFile & { typed?: LiveFile })[]; onPick: (file: string) => void }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
   const typed = file?.typed, atWork = typed !== undefined && !typed.done;
-  const { ref, onScroll } = useStick<HTMLOListElement>(typed?.lines.length, typed !== undefined);
+  // What people have seen is not typed again: a file at work when they came, its change once the step ends, a tab they go back to.
+  const [seen] = useState(() => new Set<string>()), [before, setBefore] = useState<readonly string[] | null>(null);
+  if (!before && read) setBefore(tabs.filter((f) => f.typed).map((f) => f.file));
+  const name = file && (typed || patch) ? file.file : null;
+  useEffect(() => { if (name) seen.add(name); }, [name, seen]);
+  // The open file's tab is always in sight, also when the agent moves on to a file past the edge.
+  const strip = useRef<HTMLSpanElement>(null), open = file?.file;
+  useEffect(() => { strip.current?.querySelector("[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [open]);
+  const whole = name !== null && (before?.includes(name) || seen.has(name));
   return (
-    <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+    <section aria-label={t("work.editor")} className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
-        <Icon icon={CodeIcon} size={16} className="size-4 text-code-mute" />
+        <Icon icon={CodeIcon} size={16} className="size-4 shrink-0 text-code-mute" />
         {tabs.length === 0 ? <span className="truncate text-code-ink">{file?.file ?? t("work.editor")}</span> : (
-          <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
+          <span ref={strip} className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
             {tabs.map((f) => (
               <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === file?.file} onClick={() => onPick(f.file)}
                 className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-code-surface text-code-ink" : "text-code-mute hover:text-code-ink")}>
-                {f.file.split("/").pop()}
+                <span aria-hidden="true" className={cn("size-1.5 rounded-full", TAB_DOT[fileTint(f.file)])} />{f.file.split("/").pop()}
               </button>
             ))}
           </span>
         )}
         {atWork && <span data-slot="typing-now" className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-caption text-code-ink"><span aria-hidden="true" className="size-1.5 rounded-full bg-code-mint" />{t("work.editor.typing")}</span>}
-        {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
-        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines.map((x) => x.line)} steps={typed.lines.map((x) => x.step)} cursor={atWork} scrollRef={ref} onScroll={onScroll} file={file.file} lineWord={(n) => t("work.line", { n })} />
+        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines} live={{ typing: atWork }} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p data-slot="no-lines-why" className="text-code-mute">{t(`ui.run.noLines.${noLinesWhy(file.file, file.locked)}`)}</p></div>
-          : <Lines key={`${file.file}:${file.at}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
+          : <Lines key={`${file.file}:${file.at}`} lines={lines} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
+  );
+}
+
+/** A block's first line: its opening word in the colour of that kind of work, the rest plain; what follows an earlier block ("⎿ …") stays quiet. */
+function BlockHead({ head, turns }: { head: string; turns?: boolean }) {
+  if (/^\s/.test(head)) return <p className="text-code-mute">{head.trim()}</p>;
+  const [word = ""] = head.split(" ", 1), ink = KIND_INK[workKind(word)];
+  return <p className="text-code-ink"><span aria-hidden="true" className={cn("-ml-5 inline-block w-5", turns && "origin-left transition-transform duration-(--dur-fast) group-open:translate-x-1 group-open:rotate-90", ink)}>❯</span><span className={cn("font-medium", ink)}>{word}</span>{head.slice(word.length)}</p>;
+}
+
+/** An answer of this many lines or more, as the agent hands it in, stays folded: a wall of raw text over what it did (PRD 1.40). */
+const FOLD = 4;
+function Block({ b }: { b: TermBlock }) {
+  const t = useT();
+  const lines = b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>);
+  if (b.lines.length < FOLD || workKind(b.head.split(" ", 1)[0]!) !== "answer") return <><BlockHead head={b.head} />{lines}</>;
+  return (
+    <details data-slot="term-answer" className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+        <BlockHead head={b.head} turns /><span className="text-code-mute underline underline-offset-4 group-open:hidden">{t("work.terminal.answer")}</span>
+      </summary>
+      <div className="mt-1 grid gap-1">{lines}</div>
+    </details>
   );
 }
 
@@ -237,12 +269,12 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
   const last = activity.length ? `a${activity.at(-1)!.seq}` : commands.at(-1)?.seq;
   const { ref: scroller, onScroll } = useStick<HTMLDivElement>(last);
   return (
-    <section aria-label={t("work.terminal")} className={cn("grid min-h-0 border-t border-code-sep", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
+    <section aria-label={t("work.terminal")} className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)]", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
         <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
-        <span className="ml-auto text-code-mute">{t(activity.length ? "work.terminal.liveHint" : "work.terminal.hint")}</span>
+        {activity.length === 0 && <span className="ml-auto text-code-mute">{t("work.terminal.hint")}</span>}
       </div>
       {/* The live read failed (AGENTS §7: an error with retry): the blocks or the log's commands stay under it. */}
       {onRetry ? (
@@ -256,9 +288,8 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
         // Text in React nodes only, never HTML (AGENTS §3): a block may quote any file.
         <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
           {activity.map((b) => (
-            <div key={b.seq} data-slot="live-row" className="grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
-              <p className="text-code-ink"><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{b.head}</p>
-              {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>)}
+            <div key={b.seq} data-slot="live-row" className="grid gap-1 border-b border-code-sep py-2 pr-5 pl-10 last:border-b-0">
+              <Block b={b} />
             </div>
           ))}
         </div>
@@ -268,9 +299,9 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
             const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
             return (
               <div key={c.seq} data-slot="term-row" data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
-                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current dot-glow", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
+                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
                 <p className="flex flex-wrap gap-x-3 text-code-ink">
-                  <span><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{c.command}</span>
+                  <span><span aria-hidden="true" className="text-code-pink">{"❯ "}</span>{c.command}</span>
                   {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
                   {state === "ok" && <span className="sr-only">{t("work.exit", { code: 0 })}</span>}
                   {c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}

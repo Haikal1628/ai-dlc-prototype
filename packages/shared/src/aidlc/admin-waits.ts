@@ -7,13 +7,13 @@
  */
 import type { RunEvent } from "./events";
 import { WAIT_STEPS, type WaitStep } from "./admin-results";
-import { parseTitle, type EventTitleKey } from "./event-titles";
+import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 
 /**
  * The step a title puts the run in; "end" stops the count; "none" counts nothing until a later step (the test server
  * starting, production after a release); "back" returns to the step before a question or a pause.
  */
-const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back">> = {
+const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back" | "again">> = {
   requestSent: "request", requestSnapshot: "request", rosterSet: "request",
   triage: "plan", requirementsReady: "plan", reviewReady: "plan", rerouted: "plan", movedToFull: "plan", g1Change: "plan", replan: "plan", manualReplan: "plan",
   blockingQuestion: "question", questionAnswered: "back",
@@ -26,7 +26,7 @@ const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back">
   runParked: "paused", budgetReached: "paused", killSwitchOn: "paused", runResumed: "back",
   g2Approved: "adding",
   merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "releaseApproval", g3Cancelled: "none",
-  g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", killed: "end",
+  g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", requestReopened: "again", killed: "end",
 };
 
 /** "{gate} escalated" keeps the run waiting on the same gate, so it changes nothing; every other title not listed neither. */
@@ -44,7 +44,8 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
   for (let i = 0; i < evs.length; i++) {
     const key = parseTitle(evs[i]!.title)?.key;
     const to = key ? STEP_OF[key] : undefined;
-    if (to === "end") break;
+    // A closed request counts for no step while it is closed; reopened (PRD 1.38), it is in the pause it was closed in.
+    if (to === "end") { if (!evs.slice(i).some((e) => e.title === EVENT_TITLES.requestReopened)) break; step = null; continue; }
     if (key === "merged") merged = true;
     if (to === "back") {
       // A resume ends the pause, an answer the question, wherever it sits; the run goes back to the newest one still open.
@@ -52,7 +53,8 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
       const at = open.findLastIndex(([kind]) => kind === ends);
       if (at < 0) step = open.length ? open.at(-1)![0] : null;
       else { const [, prior] = open.splice(at, 1)[0]!; step = at === open.length ? prior : open.at(-1)![0]; if (at < open.length) open[at]![1] = prior; }
-    } else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = merged && step === null ? null : to; }
+    } else if (to === "again") step = open.at(-1)?.[0] ?? "paused";
+    else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = merged && step === null ? null : to; }
     else if (to === "none") step = null;
     else if (to) step = to;
     const next = evs[i + 1];

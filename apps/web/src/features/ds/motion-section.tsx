@@ -5,7 +5,7 @@ import { type Column, CountBadge, DataTable, Panel, Segmented, StatusChip } from
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { HEALTH, toStatusTone } from "@starterkit/ui/lib/status";
-import { CHART_STAGGER, cssEase, DUR, EASE, LOADING, NumberTween, OVERLAY_MOTION, ReducedMotionScope, Reveal, SPRING_FLIP, SPRING_INDICATOR, SPRING_SOFT, Stagger, STAGGER, StaggerItem, tweenDuration } from "@starterkit/ui/motion";
+import { CHART_STAGGER, cssEase, DUR, EASE, LOADING, NumberTween, OVERLAY_MOTION, ReducedMotionScope, Reveal, SPRING_FLIP, SPRING_INDICATOR, SPRING_SOFT, Stagger, STAGGER, StaggerItem, TYPING, tweenDuration } from "@starterkit/ui/motion";
 import { TextReveal } from "@starterkit/ui/motion/text-reveal";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
@@ -62,6 +62,7 @@ export const RULES_ONLY: readonly Pattern[] = [
   { id: "loading", name: "loading state", layer: "CSS", duration: `shows after ${fmtMs(LOADING.delay)}, stays at least ${fmtMs(LOADING.minVisible)}`, reduced: "Same timing", use: "Skeletons, busy dims and route loading shapes (useDelayedFlag): a fast load shows none, a slow one never blinks" },
   { id: "skeleton-shimmer", name: "skeleton shimmer", layer: "CSS", duration: `${fmtMs(DUR.flash)} loop`, reduced: "No sweep", use: "Placeholders while data loads; hands over with the reveal" },
   { id: "typed-bubble", name: "typed speech bubble", layer: "CSS", duration: `starts after ${fmtMs(DUR.pop)} · 70 ms per word (CSS token --type-step) · caret blinks 3 times over ${fmtMs(DUR.tween)} each`, reduced: "The whole line at once, no caret", use: "The 3D office's one bubble: a line of the run's log, typed once; the box keeps its size from the start" },
+  { id: "typed-code", name: "typed code", layer: "CSS", duration: `${TYPING.cps} letters a second or faster · done within ${fmtMs(TYPING.live)} live, ${fmtMs(TYPING.replay)} for a finished change`, reduced: "The whole change at once", use: "See the work: an agent's real edit, letter by letter; what people have already seen is never typed again" },
   { id: "state-art", name: "empty and error pictures", layer: "CSS", duration: "3600 ms loop (CSS token --art-dur)", reduced: "Stands still in its end state", use: "A small picture tells what happens on a page with nothing to show" },
   { id: "chart", name: "chart grow and line draw", layer: "CSS", duration: `${fmtMs(DUR.slow)} grow, ${fmtMs(CHART_STAGGER.step)} per bar up to ${fmtMs(CHART_STAGGER.max)} · ${fmtMs(DUR.draw)} draw`, reduced: REDUCED_FADE, use: "Plays once per chart; data-settled turns it off after, so a refresh re-renders without replaying" },
 ];

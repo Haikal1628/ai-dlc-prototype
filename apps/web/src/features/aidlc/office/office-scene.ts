@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { PLACES, type PlaceState } from "../office-idle";
 import { DESKS, GUARD, LIFTS, LOBBY, PILE, deskSeat, type Corner } from "../office-layout";
 import { GREET, greeting, guardAt, spillAt } from "../office-lobby";
+import { areaAt, areaMiddle, viewShot, type Area } from "../office-area";
 import { DASH, HEAD_CLEAR, OVERVIEW, autoShot, blend, boxOver, clearOf, dashShot, deskShot, easeOf, followShot, paperShot, type Label, type Shot } from "../office-camera";
 import type { Dash } from "../office-dash";
 import { autoDraw, drawOf, type Quality } from "../office-nav";
@@ -83,12 +84,15 @@ export interface Office {
   dispose(): void;
 }
 /** `auto`: the top view, or the table while people gather there; `desk`: that desk's POV; `follow`: behind the Owner walking in;
- * `dash`: in front of the wall screen. */
-export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "follow" } | { kind: "dash" };
-/** What a pointer can rest on: someone, their desk (by whose it is), or the wall screen. */
-export type Pickable = OfficeWho | "dash" | "pile";
+ * `dash`: in front of the wall screen; `wide` and `area`: where the viewer put it, whatever happens on the request. */
+export type Focus = { kind: "auto" } | { kind: "wide" } | { kind: "area"; at: Area } | { kind: "desk"; who: Agent } | { kind: "follow" } | { kind: "dash" };
+/** Where the camera rests, and goes back to from a desk, the wall screen or the Owner's way in. */
+type Rest = Extract<Focus, { kind: "auto" | "wide" | "area" }>;
+const rests = (f: { kind: string }): f is Rest => f.kind === "auto" || f.kind === "wide" || f.kind === "area";
+/** What a pointer can rest on: someone, their desk (by whose it is), the wall screen, or from the top view an area of the floor. */
+export type Pickable = OfficeWho | "dash" | "pile" | `area:${Area}`;
 /** Someone, not a thing in the room. */
-export const isWho = (w: Pickable | null): w is OfficeWho => w !== null && w !== "dash" && w !== "pile";
+export const isWho = (w: Pickable | null): w is OfficeWho => w !== null && w !== "dash" && w !== "pile" && !w.startsWith("area:");
 export interface OfficeEvents {
   /** The pointer is over someone or a desk (null: over nothing). */
   onHover?(who: Pickable | null): void;
@@ -297,8 +301,10 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const over = (el: HTMLElement, seen: boolean) => {
     placed.delete(el);
     if (seen) head.project(cam);
+    // Down in one area the rest of the room is out of the picture: nothing of it is pushed back in at the edge.
+    const out = focus.kind === "area" && (Math.abs(head.x) > 1 || Math.abs(head.y) > 1);
     const w = host.clientWidth, h = host.clientHeight, box = { w: el.offsetWidth, h: el.offsetHeight };
-    const at = seen && boxOver({ x: ((head.x + 1) / 2) * w, y: ((1 - head.y) / 2) * h, behind: head.z > 1 }, box, { w, h });
+    const at = seen && !out && boxOver({ x: ((head.x + 1) / 2) * w, y: ((1 - head.y) / 2) * h, behind: head.z > 1 }, box, { w, h });
     el.style.visibility = at ? "visible" : "hidden";
     if (!at) return;
     const to = clearOf({ ...at, ...box }, [...placed.values()], h);
@@ -320,7 +326,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   // The camera (§12.12.6): a move between two shots over DUR.flash on EASE.standard, or, while following the Owner in,
   // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
   const ease = easeOf(EASE.standard);
-  let focus: Focus | { kind: "intro" } = { kind: o.intro ? "intro" : "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
+  let focus: Focus | { kind: "intro" } = { kind: o.intro ? "intro" : "auto" }, home: Rest = { kind: "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
   /** The camera's own time goes on while the office stands still. */
   let real = 0, pace = 1;
   /** On a tour: when the scene was shown and since when nothing is left to play; null once that was said. */
@@ -332,7 +338,8 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   });
   /** From a desk or at the wall screen the picture is words to read: Auto takes no pixels away there. */
   const reading = () => focus.kind === "desk" || focus.kind === "dash";
-  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(seated());
+  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot()
+    : focus.kind === "wide" ? viewShot("wide") : focus.kind === "area" ? viewShot(focus.at) : autoShot(seated());
   const aimAt = (to: Shot) => {
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
     move = { from: shot, to, t0: real };
@@ -344,18 +351,19 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     const p = introAt(flown ?? 0);
     top?.show(p);
     put(shot = introShot(start, p));
-    if ((flown ?? 0) >= INTRO_SECONDS) { turnTo({ kind: "auto" }); aimAt(target()); o.onFollowEnd?.(); }
+    if ((flown ?? 0) >= INTRO_SECONDS) { turnTo(home); aimAt(target()); o.onFollowEnd?.(); }
   };
   /** Point somewhere else; the drone's way in ends where it would have, over the office. */
   const turnTo = (f: Focus) => {
     if (focus.kind === "intro") { top?.dispose(); top = null; put(shot = OVERVIEW); move = null; renderer.shadowMap.needsUpdate = true; }
     focus = f;
+    if (rests(f)) home = f;
   };
   const owner = people.get("owner")!;
   const camera = (dt: number) => {
     if (focus.kind === "intro") { drone(dt); return; }
     if (focus.kind === "follow") {
-      if (!owner.walk && (!owner.spot || owner.sit === 1)) { turnTo({ kind: "auto" }); aimAt(target()); o.onFollowEnd?.(); }
+      if (!owner.walk && (!owner.spot || owner.sit === 1)) { turnTo(home); aimAt(target()); o.onFollowEnd?.(); }
       else {
         const g = owner.rig.g;
         shot = blend(shot, followShot({ x: g.position.x, z: g.position.z }, g.rotation.y), Math.min(1, dt / DUR.slow));
@@ -398,12 +406,21 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     }
     return null;
   };
+  /** From the top view: the area of the floor under the pointer, where hit() left the ray. A little over the floor, about where things are looked at. */
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4), spot = new THREE.Vector3();
+  const areaHit = (): Pickable | null => {
+    if (move || !rests(focus) || (touring && focus.kind === "auto") || target() !== OVERVIEW) return null;
+    const a = ray.ray.intersectPlane(ground, spot) && areaAt(spot);
+    return a ? `area:${a}` : null;
+  };
   let label: HTMLElement | null = null, labelled: Pickable | null = null;
   const name = () => {
     if (!label) return;
-    const b = isWho(labelled) ? people.get(labelled)! : null, thing = labelled === "dash" || (labelled === "pile" && pile.g.visible);
+    const area = labelled?.startsWith("area:") ? areaMiddle(labelled.slice(5) as Area) : null;
+    const b = isWho(labelled) ? people.get(labelled)! : null, thing = !!area || labelled === "dash" || (labelled === "pile" && pile.g.visible);
     const g = b && (b.rig.g.visible ? b.rig.head : room.deskGroup.get(labelled as Agent));
-    if (labelled === "dash") head.set(DASH.x, DASH.y + DASH.h / 2, DASH.z);
+    if (area) head.set(area.x, 1.9, area.z);
+    else if (labelled === "dash") head.set(DASH.x, DASH.y + DASH.h / 2, DASH.z);
     else if (labelled === "pile") head.set(PILE.x, 1.05, PILE.z);
     else if (g) { g.getWorldPosition(head); head.y += 0.45; }
     over(label, thing || !!g);
@@ -428,7 +445,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   const onDown = (e: PointerEvent) => {
     swallow = false;
     letGo();
-    if (e.button !== 0 || focus.kind !== "auto" || o.mayDrag?.() === false) return;
+    if (e.button !== 0 || !rests(focus) || o.mayDrag?.() === false) return;
     const w = hit(e);
     if (!isWho(w) || w === "owner" || w === "approver") return;
     if (onBody || people.get(w)!.spot?.kind === "desk") press = { who: w, x: e.clientX, y: e.clientY, drag: false, over: null };
@@ -447,8 +464,9 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     }
     const w = hit(e);
     if (press?.drag) { press.over = rings.over(ray.ray); point(null, "grabbing"); return; }
-    const grab = isWho(w) && focus.kind === "auto" && crew.free(w) && (onBody || people.get(w)!.spot?.kind === "desk") && o.mayDrag?.() !== false;
-    point(w, grab ? "grab" : w ? "pointer" : "");
+    const grab = isWho(w) && rests(focus) && crew.free(w) && (onBody || people.get(w)!.spot?.kind === "desk") && o.mayDrag?.() !== false;
+    const area = w ? null : areaHit();
+    point(w ?? area, grab ? "grab" : w ? "pointer" : area ? "zoom-in" : "");
   };
   const onUp = () => {
     const { who, over = null, drag } = press ?? {};
@@ -464,7 +482,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     // hit() left the ray set: the dispenser, when nobody stands before it.
     if (!w && ray.intersectObject(cooler.root, true).length) { spilt ??= clock; return; }
     if (w === "owner" && owner.walk && owner.walk.wait <= 0 && owner.walk.to) { turnTo({ kind: "follow" }); move = null; o.onFollowStart?.(); return; }
-    o.onPick?.(w);
+    o.onPick?.(w ?? areaHit());
   };
   renderer.domElement.addEventListener("pointerdown", onDown);
   renderer.domElement.addEventListener("pointerup", onUp);
@@ -486,7 +504,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     guardTick(clock, dt);
     if (scene) { crew.tick(dt, clock, focus.kind === "desk" ? focus.who : null, spilt !== null); lift(dt); }
     // Work came for whoever was held up, or the camera moved off.
-    if (press?.drag && (!crew.free(press.who) || focus.kind !== "auto")) letGo();
+    if (press?.drag && (!crew.free(press.who) || !rests(focus))) letGo();
     carried.tick(dt);
     camera(step);
     if (touring && restAt !== null) {
@@ -542,7 +560,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       shownRun = run;
       said = speaker; told = story; shownAt = restAt = clock;
       crew.show(next, speaker, story, first || other, run);
-      if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
+      if (rests(focus)) { if (first) { move = null; put(shot = target()); } else aimAt(target()); }
       room.show(next);
       carried.mark({ stamp: tag?.tone ?? null, paused: next.stage === "parked" });
       const lit = next.release === "live" ? 0x5fe08a : next.release === "back" || next.release === "down" ? 0xff5a4a : null;

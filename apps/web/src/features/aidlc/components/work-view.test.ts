@@ -99,7 +99,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("&lt;b&gt;3&lt;/b&gt;"); // text, never HTML
     expect(en).not.toContain("<b>3</b>");
     expect(en).toMatch(/data-line="add"[^>]*>[\s\S]*?>2<[\s\S]*?const<\/span> b/);
-    expect(en).toContain("Animation of a real edit");
+    expect(en).not.toContain("Animation of a real edit"); // taken out, Alvien, 30 Dec 2026
     expect(en).toContain("bun test");
     expect(en).toContain("exit 1");
     expect(en).toContain("✗ keeps two decimals");
@@ -112,7 +112,8 @@ describe("See the work: the Software Engineer view", () => {
     seq = 0;
     const events = [ev({ actor: "Builder", kind: "edit", file: "a.ts", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 9, text: "ok" })];
     const { en } = both(body(events, { live: true }));
-    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,9fr\)_minmax\(0,11fr\)\]/);
+    // The change starts with 45 percent, the Terminal with 55 (0.9 to 1.1); people move the line between them.
+    expect(en).toMatch(/data-slot="work-split"[\s\S]*?flex:45 1 0px[\s\S]*?role="separator"[\s\S]*?flex:55 1 0px/);
     expect(en).not.toContain("max-h-72");
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
   });
@@ -127,11 +128,11 @@ describe("See the work: the Software Engineer view", () => {
     const { en } = both(body(events, { live: true }));
     // One panel: the split itself is the dark surface, and the editor and terminal draw no card of their own.
     expect(en).toMatch(/data-slot="work-split"[^>]*bg-code-panel/);
-    expect(en).toMatch(/aria-label="Terminal"[^>]*border-t border-code-sep/);
+    expect(en).toMatch(/role="separator"[^>]*aria-orientation="horizontal"[^>]*aria-label="Size of the change and the Terminal"/);
     expect(en).not.toMatch(/aria-label="(Editor|Terminal)"[^>]*bg-card/);
-    // Neon: a keyword pink, a string mint, both glowing; a comment grey italic.
-    expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*glow[^"]*">export<\/span>/);
-    expect(en).toMatch(/<span class="[^"]*text-code-mint[^"]*glow[^"]*">&quot;Nothing to do yet&quot;<\/span>/);
+    // A keyword pink, a string mint, flat (PRD 1.40: no glow); a comment grey italic.
+    expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*">export<\/span>/);
+    expect(en).toMatch(/<span class="[^"]*text-code-mint[^"]*">&quot;Nothing to do yet&quot;<\/span>/);
     expect(en).toMatch(/<span class="[^"]*text-code-mute[^"]*italic[^"]*">\/\/ labels<\/span>/);
     // Diff bands: added on the green band with +, removed on the red band struck through with − (U+2212), plain text.
     expect(en).toMatch(/data-line="add"[^>]*bg-code-add[\s\S]*?>\+</);
@@ -140,11 +141,11 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?uppercase[^>]*>[\s\S]*?Terminal/);
     expect(en).toMatch(/data-slot="term-row" data-status="ok"[\s\S]*?bun test[\s\S]*?2,100 ms/);
     expect(en).toMatch(/data-slot="term-row" data-status="fail"[\s\S]*?bun run lint[\s\S]*?exit 1/);
-    // The result stands out: a pass line mint and glowing, other output quiet (design review of 60618cf).
-    expect(en).toMatch(/<p class="[^"]*text-code-mint glow[^"]*">✓ 3 pass<\/p>/);
+    // The result stands out: a pass line mint, other output quiet (design review of 60618cf).
+    expect(en).toMatch(/<p class="[^"]*text-code-mint[^"]*">✓ 3 pass<\/p>/);
     expect(en).toMatch(/<p class="[^"]*text-code-mute[^"]*">1 problem<\/p>/);
-    // The caption sits in the editor's header beside the tabs, not under the code.
-    expect(en).toMatch(/data-slot="work-tab"[\s\S]*?Animation of a real edit[\s\S]*?data-line=/);
+    // The tabs sit over the code.
+    expect(en).toMatch(/data-slot="work-tab"[\s\S]*?data-line=/);
   });
 
   it("the role rail replaces the stage pills: every role in order with its icon and state (PRD 0.66, 0.69)", () => {
@@ -242,7 +243,10 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     seq = 0;
     const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
     expect(out).toContain('data-slot="live-row"');
-    expect(out).toContain("Reading src/a.js");
+    expect(out).not.toContain("What the agent does, as it does it"); // taken out, Alvien, 30 Dec 2026
+    // The opening word in its kind's colour, the rest plain: together the line as it was reported.
+    expect(out).toMatch(/<span class="[^"]*text-code-cyan[^"]*">Reading<\/span> src\/a\.js<\/p>/);
+    expect(out).toMatch(/<span class="[^"]*text-code-mint[^"]*">Writing<\/span> src\/b\.js \(1 line\)<\/p>/);
     // The typed line is in the editor in its syntax colours, still as text.
     expect(out).toContain("&lt;script&gt;");
     expect(out).toContain("(1)&lt;/script&gt;");
@@ -276,7 +280,7 @@ describe("live activity outside the editor views", () => {
     html(h(WorkBody, { actor, events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: rows }));
   it("the document roles and the Security Engineer show what they do while they do it", () => {
     for (const actor of ["Planner", "Architect", "Designer", "Security"] as const) {
-      expect(of(actor, activity), actor).toContain("Reading .aidlc/project.json");
+      expect(of(actor, activity), actor).toMatch(/>Reading<\/span> \.aidlc\/project\.json<\/p>/);
       expect(of(actor, []), `${actor}, nothing yet`).not.toContain('data-slot="live-terminal"');
     }
     // At work before its first log line: the title says so, never "Not started".
@@ -299,6 +303,13 @@ describe("live coding shows in the change, not in the Terminal (Alvien, 23 Dec 2
   });
   it("once the step is over the editor shows the change itself, never old typing", () => {
     expect(of("Builder", typing, false)).not.toContain('data-slot="typing-now"');
+  });
+  it("a long answer handed in stays folded with its text one press away; short ones and other work show at once (PRD 1.40)", () => {
+    const long = ["one", "two", "three", "four"];
+    const out = of("Builder", [{ seq: 1, head: "Searching for x", lines: long }, { seq: 2, head: "Handing in the answer", lines: long }, { seq: 3, head: "Handing in the answer", lines: ["short"] }, { seq: 4, head: "  ⎿ 21 results", lines: long }], false);
+    expect(out.match(/<details data-slot="term-answer"/g)).toHaveLength(1);
+    expect(out).not.toMatch(/<details data-slot="term-answer"[^>]* open/);
+    expect(out).toMatch(/<summary[^>]*>[\s\S]*?Show the answer[\s\S]*?<\/summary>[\s\S]*?>three</);
   });
   it("a document grows in its own place while it is written", () => {
     const out = of("Planner", [{ seq: 1, head: "Writing .aidlc/runs/5/plan.md", lines: ["+ # Plan", "+ Enam gambar"] }]);

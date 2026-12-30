@@ -9,7 +9,7 @@ const project = (id: string, live: boolean) => ({ id, spaceId: "s", name: live ?
 let path = "/aidlc", projects = [project(SAMPLE, false), project(MINE, true)];
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "u1", roles: [] } }) }));
-vi.mock("@/lib/client/prefs-context", () => ({ usePrefs: () => ({ prefs: {}, update: () => undefined }) }));
+vi.mock("@/lib/client/prefs-context", async (real) => ({ ...(await real<object>()), usePrefs: () => ({ prefs: {}, update: () => undefined }) }));
 vi.mock("./use-aidlc-home", () => ({ useAidlcHomeData: () => ({ data: { projects } }) }));
 const { NewRequest } = await import("./top-bar");
 

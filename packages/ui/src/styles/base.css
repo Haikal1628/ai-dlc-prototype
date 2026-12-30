@@ -241,10 +241,6 @@
 }
 
 /* Safe-area insets (notch, home indicator; app/layout.tsx sets viewport-fit=cover): 0 where there is none. */
-/* The neon glow of See the work's code panel (PRD 0.68): a thin text shadow in the text's own colour, never a gradient. */
-@utility glow { text-shadow: 0 0 6px currentColor; }
-@utility dot-glow { box-shadow: 0 0 8px currentColor; }
-
 /* See the work's role rail (PRD 0.66): each role's glyph moves its own way, transform only. `loop` while the role works,
    `once` when a done role appears, and its wrapper plays it again on hover. The progress ring draws in once; a dot
    travels the line into the role at work. Reduced motion: nothing moves. */

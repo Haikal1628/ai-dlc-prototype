@@ -11,7 +11,7 @@ import { outputTone } from "../code-tokens";
 import { ciRounds, type CiCheck } from "../work-model";
 import { Masked } from "./masked";
 
-const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
+const OUTPUT_TONE = { pass: "text-code-mint", fail: "text-code-red", plain: "text-code-mute" } as const;
 const DOT = { ok: "text-code-mint", fail: "text-code-red", running: "text-code-gold" } as const;
 
 /** One check as a section: status dot, its name and command, the mark and duration, then its output, results coloured. */
@@ -20,10 +20,10 @@ function Check({ c }: { c: CiCheck }) {
   const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
   return (
     <section data-slot="ci-check" data-kind={c.kind} data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-2 pr-5 pl-10 last:border-b-0">
-      <span aria-hidden="true" className={cn("absolute top-3.5 left-5 size-2 rounded-full bg-current dot-glow", DOT[state])} />
+      <span aria-hidden="true" className={cn("absolute top-3.5 left-5 size-2 rounded-full bg-current", DOT[state])} />
       <h4 className="flex flex-wrap items-baseline gap-x-3 font-sans text-body-sm text-code-ink">
         <span className="font-medium">{t(`work.ci.kind.${c.kind}`)}</span>
-        <span className="font-mono text-code-mute"><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{c.command}</span>
+        <span className="font-mono text-code-mute"><span aria-hidden="true" className="text-code-pink">{"❯ "}</span>{c.command}</span>
         {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
         {state === "ok" && <span className="text-code-mint"><span aria-hidden="true">✓</span><span className="sr-only">{t("work.exit", { code: 0 })}</span></span>}
         {c.ms != null && <span className="ml-auto font-mono text-code-mute">{formatNumber(c.ms)} ms</span>}

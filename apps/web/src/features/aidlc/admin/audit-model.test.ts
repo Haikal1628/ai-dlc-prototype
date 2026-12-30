@@ -82,12 +82,12 @@ describe("Audit / Run decisions (Q11)", () => {
     const say = (gate: Parameters<typeof decisionSentence>[1]["gate"], outcome: Parameters<typeof decisionSentence>[1]["outcome"]) => decisionSentence(t, { gate, outcome, personName: "Dimas Prakoso", number: 104 });
     expect([
       say("g1", "approved"), say("g2", "approved"), say("g2", "sentBack"), say("g1", "rejected"), say("answer", "answered"), say("parked", "tryAgain"),
-      say("parked", "newPlan"), say("parked", "closed"), say("g3", "released"), say("g3", "held"), say("g3", "cancelled"), say("rollback", "rolledBack"),
+      say("parked", "newPlan"), say("parked", "closed"), say("parked", "reopened"), say("g3", "released"), say("g3", "held"), say("g3", "cancelled"), say("rollback", "rolledBack"),
       say("kill", "stopped"), say("g2", null),
     ]).toEqual([
       "Dimas Prakoso approved the plan for #104", "Dimas Prakoso approved #104 to be added to the app", "Dimas Prakoso sent #104 back for changes",
       "Dimas Prakoso rejected #104", "Dimas Prakoso answered the AI's question on #104", "Dimas Prakoso had the AI try again on #104",
-      "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso chose to release #104 to production",
+      "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso reopened #104", "Dimas Prakoso chose to release #104 to production",
       "Dimas Prakoso held the release of #104", "Dimas Prakoso cancelled the release of #104", "Dimas Prakoso asked for #104 to be rolled back",
       "Dimas Prakoso stopped the AI on #104", "Dimas Prakoso decided on #104",
     ]);

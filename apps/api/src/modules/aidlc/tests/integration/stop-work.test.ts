@@ -14,7 +14,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { aidlcOrg, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun } from "../../worker";
+import { advanceRun, workHome } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -135,6 +135,22 @@ describe("a person stops the work while a step is under way", () => {
     expect((await titles()).filter((x) => x === CUT)).toHaveLength(1);
     // The step it was cut off in is the same try again: nothing counted against it.
     expect((await record()).run.totals).toEqual({ ci: 0, reworks: 0, replans: 0 });
+  });
+
+  it("closed and opened again (PRD 1.38): nothing starts by itself, and once it goes on its folder is made again from its branch, the work so far in it", async () => {
+    await until("ci");
+    const send = async (what: string, body: object) => expect((await call("POST", `${f.base}/runs/${id}/${what}`, { token: f.token.rina, body })).status).toBe(200);
+    const head = (await record()).head, before = (await titles()).length;
+    await send("stop", { reason: "" });
+    await send("decisions", { gate: "parked", choice: "close", reason: "" });
+    expect(await advance()).toEqual({ stepped: false, more: false, why: "The run has ended." });
+    rmSync(workHome(projectId), { recursive: true, force: true });
+    await send("reopen", { reason: "Needed after all." });
+    expect(await advance()).toEqual({ stepped: false, more: false, why: "The run is parked: a person decides what happens next." });
+    expect([(await record()).head, (await record()).run.from]).toEqual([head, "ci"]);
+    await send("decisions", { gate: "parked", choice: "resume", reason: "" });
+    await until("verified");
+    expect((await titles()).slice(before).filter((x) => x === "Run branch created")).toEqual([]);
   });
 
   it("nobody stops it: a step that outlasts a few looks, with saves of its own, runs to its end", async () => {

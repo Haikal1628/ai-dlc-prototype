@@ -63,6 +63,9 @@ describe("MotionSection patterns and rules", () => {
     expect(step).toBe("70");
     expect(RULES_ONLY.find((p) => p.id === "typed-bubble")?.duration).toBe(`starts after ${fmtMs(DUR.pop)} · ${step} ms per word (CSS token --type-step) · caret blinks 3 times over ${fmtMs(DUR.tween)} each`);
   });
+  it("the typed code row prints the TYPING tokens (PRD 12.11, 1.37)", () => {
+    expect(RULES_ONLY.find((p) => p.id === "typed-code")?.duration).toBe("90 letters a second or faster · done within 900 ms live, 1600 ms for a finished change");
+  });
   it("the empty and error pictures row prints --art-dur in tokens.css (PRD 12.7)", () => {
     const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8");
     expect(RULES_ONLY.find((p) => p.id === "state-art")?.duration).toBe(`${/--art-dur:\s*(\d+)ms;/.exec(css)?.[1]} ms loop (CSS token --art-dur)`);

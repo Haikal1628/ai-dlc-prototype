@@ -78,6 +78,7 @@ export const REFUSALS = {
   "refusal.designChanged": "The design changed since you opened it. Reload the page, look at the new one, then decide.",
   "refusal.pathNotNow": "This request can't change its path now. Reload the page and try again.",
   "refusal.stopNotNow": "This request can't be stopped now. Reload it and try again.",
+  "refusal.reopenNotNow": "This request can't be reopened now. Reload it and try again.",
   "refusal.reviewWorking": "The AI is working on this request now. Check QA's result once it waits for a person or has ended.",
   "refusal.reviewNotJudged": "QA hasn't judged this request yet. Check the result once QA has.",
   "refusal.reviewStale": "QA judged this request again since you opened it. Reload the page and check the latest result.",

@@ -113,6 +113,11 @@ it("Stop AI lifted is in it for the project's people, but not for who lifted it;
   expect(await of("rina")).toMatchObject([{ body: "Tasks app: 1 request closed, AI turned on again." }]);
 });
 
+it("a request closed and opened again since the last summary is not told as closed (PRD 1.38)", async () => {
+  await run({ stage: "parked", log: [{ title: "Parked run closed", at: END - 2 * H, person: "ana" }, { title: "Request reopened", at: END - H, person: "ana" }] });
+  expect(await sendDigests(db, END)).toBe(0);
+});
+
 it("someone who left the project before it was delivered gets nothing", async () => {
   await run({ log: [{ title: "Merged", at: END - H }] });
   await sendDigests(db, END);

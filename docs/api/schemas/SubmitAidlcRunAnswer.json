@@ -782,6 +782,9 @@
         "stop": {
           "type": "boolean"
         },
+        "reopen": {
+          "type": "boolean"
+        },
         "review": {
           "anyOf": [
             {
@@ -830,6 +833,7 @@
         "blocked",
         "moveFull",
         "stop",
+        "reopen",
         "review"
       ],
       "additionalProperties": false

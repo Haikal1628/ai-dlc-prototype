@@ -198,9 +198,9 @@ export function useAidlcActions(space: string) {
   const t = useT();
   const qc = useQueryClient();
   const running = useRef(false);
-  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "stop" | "review" | null>(null);
+  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "stop" | "reopen" | "review" | null>(null);
   const [problem, setProblem] = useState<Words | null>(null);
-  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "stop" | "review", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "stop" | "reopen" | "review", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
     if (running.current) return false;
     running.current = true;
     setBusy(kind); setProblem(null);
@@ -236,6 +236,13 @@ export function useAidlcActions(space: string) {
     return run("stop", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ reason }) }),
       (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
   }, [qc, run, space]);
+  // PRD 1.38: opens a closed request again, paused where it was closed; the route checks who may again.
+  const reopen = useCallback((id: string, reason: string) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/reopen` as const;
+    return run("reopen", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ reason }) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
   // PRD 11.1: a person's check of QA's result; the route checks the seat and the verdict again.
   const review = useCallback((id: string, body: AidlcReviewBody) => {
     const { key } = aidlcRun(space, id);
@@ -246,5 +253,5 @@ export function useAidlcActions(space: string) {
   const submit = useCallback((body: SubmitAidlcRunBody) =>
     run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
-  return { decide, moveFull, stop, review, submit, busy, problem, clearProblem: () => setProblem(null) };
+  return { decide, moveFull, stop, reopen, review, submit, busy, problem, clearProblem: () => setProblem(null) };
 }

@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { DirectionalLight, Mesh, PlaneGeometry, Raycaster, Vector3, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Scene } from "three";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { OVERVIEW, deskShot } from "../office-camera";
+import { steps } from "@starterkit/shared/aidlc/run";
+import { networkOfRun } from "../network";
+import { viewShot } from "../office-area";
+import { OVERVIEW, deskShot, type Shot } from "../office-camera";
 import { INTRO_SECONDS } from "../office-intro";
 import { DESKS, DESK_SCREENS, TOWER } from "../office-layout";
-import { restScene } from "../office-model";
+import { officeOf, restScene } from "../office-model";
 import type { Quality } from "../office-nav";
+import { atG1 } from "../office-story.test-util";
 import { createOffice, type Office, type OfficeEvents } from "./office-scene";
 
 /** What the scene asks of the graphics card, in order: the card itself is a stand-in, everything else is the real scene. */
@@ -151,5 +155,33 @@ describe("the drone's way in (§12.12.7a)", () => {
   it("without it, the floors above are never made", async () => {
     await open(); await settled(); run(0.2);
     expect([signs(), over()]).toEqual([0, true]);
+  });
+
+  it("stays where the viewer put it, whatever happens on the request, and goes back there from a desk", async () => {
+    const at = (s: Shot) => eye().every((v, i) => Math.abs(v - s.pos[i]!) < 0.01), { office: o } = await open();
+    const turn = officeOf(steps(atG1()), networkOfRun(atG1()));
+    await settled(); o.show(turn, { run: "a" }); run(3);
+    expect(over(), "down at the table by itself").toBe(false);
+    o.aim({ kind: "wide" }); run(2); expect(over()).toBe(true);
+    o.show({ ...turn, stage: "planning", chair: null }, { run: "a" }); run(3); expect(over()).toBe(true);
+    o.aim({ kind: "area", at: "glass" }); run(2); expect(at(viewShot("glass"))).toBe(true);
+    o.show(turn, { run: "b" }); run(3); expect(at(viewShot("glass"))).toBe(true);
+    o.aim({ kind: "auto" }); run(2); expect(at(viewShot("glass")) || over()).toBe(false);
+  });
+  it("from above, a click on the floor names its area; from down in one it names nothing", async () => {
+    const onPick = vi.fn(), onHover = vi.fn(), { office: o, host } = await open({ onPick, onHover });
+    await settled(); run(0.2);
+    const canvas = host.querySelector("canvas")!;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1440, height: 900 }) as DOMRect;
+    /** The pointer over a point of the floor. */
+    const point = (type: string, x: number, z: number) => {
+      const eyeNow = card.eye as PerspectiveCamera; eyeNow.aspect = 1.6; eyeNow.updateProjectionMatrix(); eyeNow.updateMatrixWorld();
+      const p = new Vector3(x, 0.4, z).project(eyeNow);
+      canvas.dispatchEvent(Object.assign(new Event(type), { clientX: ((p.x + 1) / 2) * 1440, clientY: ((1 - p.y) / 2) * 900, button: 0 }));
+    };
+    point("pointermove", 11, 2); expect([onHover.mock.lastCall, canvas.style.cursor]).toEqual([["area:break"], "zoom-in"]);
+    point("click", 11, 2); expect(onPick.mock.lastCall).toEqual(["area:break"]);
+    o.aim({ kind: "area", at: "break" }); run(2);
+    point("click", 11, 3.4); expect(onPick.mock.lastCall).toEqual([null]);
   });
 });

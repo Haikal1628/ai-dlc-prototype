@@ -2,9 +2,10 @@
 import type { ComponentProps } from "react";
 import CheckQaDialog from "./check-qa-dialog";
 import MoveFullDialog from "./move-full-dialog";
+import ReopenDialog from "./reopen-dialog";
 import StopDialog from "./stop-dialog";
 
-export type RunDialog = "path" | "stop" | "review";
+export type RunDialog = "path" | "stop" | "reopen" | "review";
 type Review = Pick<ComponentProps<typeof CheckQaDialog>, "verdictSeq" | "pass" | "mine">;
 
 /**
@@ -15,5 +16,6 @@ type Review = Pick<ComponentProps<typeof CheckQaDialog>, "verdictSeq" | "pass" |
 export default function RunDialogs({ open, space, id, own, review, onClose }: { open: RunDialog; space: string; id: string; own: boolean; review: Review | null; onClose: () => void }) {
   if (open === "path") return <MoveFullDialog space={space} id={id} onClose={onClose} />;
   if (open === "stop") return <StopDialog space={space} id={id} own={own} onClose={onClose} />;
+  if (open === "reopen") return <ReopenDialog space={space} id={id} onClose={onClose} />;
   return review ? <CheckQaDialog space={space} id={id} {...review} onClose={onClose} /> : null;
 }

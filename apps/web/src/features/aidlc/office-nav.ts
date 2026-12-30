@@ -36,10 +36,10 @@ export function needOf(t: T, s: Now, who: WaitingFor): string | null {
   return t(!who.you && names === 1 ? "office.need.one" : "office.need.many", { act, who: people(t, who) });
 }
 
-/** What is open over the plain office. `camera`: at a desk, at the wall screen, or following the Owner in. */
-export interface Open { menu: boolean; full: boolean; camera: boolean; card: boolean }
+/** What is open over the plain office. `camera`: at a desk, at the wall screen, or following the Owner in; `area`: down in a part of the room. */
+export interface Open { menu: boolean; full: boolean; camera: boolean; card: boolean; area: boolean }
 /** What Esc (and the browser leaving full screen, which is the same key) takes back: one thing at a time, then the office. */
-export const escStep = (o: Open): keyof Open | "leave" => (o.menu ? "menu" : o.full ? "full" : o.camera ? "camera" : o.card ? "card" : "leave");
+export const escStep = (o: Open): keyof Open | "leave" => (o.menu ? "menu" : o.full ? "full" : o.camera ? "camera" : o.card ? "card" : o.area ? "area" : "leave");
 
 /** The arrow keys go round the people in the room; Home and End to the first and the last. Null: another key. */
 export function arrowTo<W>(list: readonly W[], at: W, key: string): W | null {
