@@ -33,12 +33,11 @@ const ProjectCode = dynamic(() => import("./project-care").then((m) => m.Project
 const DeployKeys = dynamic(() => import("./project-deploy-keys").then((m) => m.DeployKeys), { ssr: false, loading: () => <LazyShape h={220} /> });
 /** Only a project that plans its product first shows it (PRD 19.2). */
 const ProjectProduct = dynamic(() => import("./project-product").then((m) => m.ProjectProduct), { ssr: false });
-/** Only a project whose folder is being made, or could not be, has it. */
-const SetupNotice = dynamic(() => import("./setup-notice").then((m) => m.SetupNotice), { ssr: false, loading: () => <LazyShape h={44} /> });
 const LiveAppLine = dynamic(() => import("./components/live-app-line").then((m) => m.LiveAppLine), { ssr: false });
 const ProjectCareDialog = dynamic(() => import("./project-care").then((m) => m.ProjectCareDialog), { ssr: false });
 import type { CareAction } from "./project-care";
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace, useLiveSwitch } from "./use-aidlc";
+import { SetupNotice } from "./setup-notice";
 import { stateArt } from "./components/state-art";
 import { NoOwnerNotice } from "./components/no-owner-notice";
 
@@ -100,9 +99,6 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
   const [restoring, setRestoring] = useState(false);
   const [starting, setStarting] = useState(false);
   const switchLive = useLiveSwitch(space);
-  // Once its setup showed here the notice stays until the page goes: it is what says the project is ready.
-  const [settingUp, setSettingUp] = useState(false);
-  if (!settingUp && q.data && q.data.setup.state !== "ready") setSettingUp(true);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const manage = can.includes("aidlc.manage");
   // An archived project is read only (PRD 1.31): its Settings go, its members and parts show without their actions.
@@ -173,7 +169,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
           {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
           {!archived && <NewRequest />}
         </>} />
-      {settingUp && <ChunkBoundary><SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} /></ChunkBoundary>}
+      <SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} />
       {archived && <Notice>{t("projectManage.archivedNotice")}</Notice>}
       {app && <ChunkBoundary><LiveAppLine app={app} always={archived} /></ChunkBoundary>}
       {care && <ChunkBoundary><ProjectCareDialog space={space} project={p} action={care} onClose={() => setCare(null)} /></ChunkBoundary>}
