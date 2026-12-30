@@ -51,7 +51,8 @@ describe("a security check never touches the source (PRD 19.9, K-10)", () => {
     expect((await scanSecrets(scanners, c)).blanked).toBe(true);
     await scanCode(scanners, c.code, c.files);
     // The copy was changed: the secret is gone from it.
-    expect(readFileSync(path.join(c.code, "src/mail.ts"), "utf8")).not.toContain(SECRET);
+    // It still reads as code, so the code scanner can go through it.
+    expect(readFileSync(path.join(c.code, "src/mail.ts"), "utf8")).toBe(`export const key = "${"x".repeat(SECRET.length)}";\n`);
     expect(readFileSync(path.join(c.code, ".env"), "utf8")).not.toContain("short1");
     // No scanner was started in the source, or told its address.
     expect(started.length).toBeGreaterThan(3);

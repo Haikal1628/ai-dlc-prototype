@@ -19,7 +19,7 @@ export interface RepoSource {
   signIn?: boolean;
 }
 export interface RepoCopy {
-  /** The bare clone, and the files. */
+  /** The bare clone, which still holds every secret of the history, and the files, in a folder of their own the agent works in. */
   git: string;
   code: string;
   branch: string;
@@ -31,6 +31,8 @@ export interface RepoCopy {
   submodules: string[];
   exceptions: CheckException[];
 }
+/** The agent works in `REVIEW`, where the files lie under `CODE`: the clone beside it is out of its reach. */
+export const REVIEW = "review", CODE = "code";
 export const COPY_MAX_FILES = 50_000;
 const CLONE_MS = 10 * 60_000;
 /** Files that tell a scanner what to leave out, and comments that do. */
@@ -58,7 +60,7 @@ export async function writeTree(bare: string, commit: string, to: string, only?:
 }
 
 export async function copyRepo(s: RepoSource, dir: string, signal?: AbortSignal): Promise<RepoCopy | { failure: CheckFailure }> {
-  const bare = path.join(dir, "repo.git"), code = path.join(dir, "code");
+  const bare = path.join(dir, "repo.git"), code = path.join(dir, REVIEW, CODE);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const env = { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ALLOW_PROTOCOL: s.kind === "folder" ? "file" : "https" };
@@ -98,8 +100,10 @@ export function blankSecrets(code: string, spots: readonly SecretSpot[]): void {
     if (!existsSync(at)) continue;
     const lines = readFileSync(at, "utf8").split("\n");
     for (const s of spots) if (s.file === file) for (let n = s.line; n <= Math.min(s.endLine, lines.length); n++) {
-      const l = lines[n - 1]!, from = n === s.line ? Math.max(0, s.column - 1 - SLACK) : 0, to = n === s.endLine ? s.endColumn + SLACK : l.length;
-      lines[n - 1] = (l.slice(0, from) + l.slice(from, to).replace(/[^\s"'`]/g, "x") + l.slice(to)).replace(/[A-Za-z0-9+/_=-]{20,}/g, (w) => "x".repeat(w.length));
+      const l = lines[n - 1]!, from = n === s.line ? s.column - 1 : 0, to = n === s.endLine ? s.endColumn : l.length, before = Math.max(0, from - SLACK);
+      // Around it only letters and digits go: the sign that ends the statement is no part of the secret.
+      const around = (t: string) => t.replace(/[A-Za-z0-9]/g, "x");
+      lines[n - 1] = (l.slice(0, before) + around(l.slice(before, from)) + l.slice(from, to).replace(/[^\s"'`]/g, "x") + around(l.slice(to, to + SLACK)) + l.slice(to + SLACK)).replace(/[A-Za-z0-9+/_=-]{20,}/g, (w) => "x".repeat(w.length));
     }
     writeFileSync(at, lines.join("\n"));
   }
