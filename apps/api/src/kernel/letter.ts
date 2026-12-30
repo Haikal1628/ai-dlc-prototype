@@ -1,5 +1,4 @@
 import path from "node:path";
-import { BRAND } from "@starterkit/shared/brand";
 import type { MailImage } from "./mailer";
 
 /**
@@ -38,9 +37,6 @@ export function writeLetter(to: string, l: Letter): { text: string; html: string
 <body style="margin:0;padding:0;background:#f1f1f3">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f1f3"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;${FONT}">
-<tr><td style="padding:0 4px 16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td><img src="cid:mark" width="32" height="32" alt="" style="display:block;border-radius:9px"></td>
-<td style="padding-left:10px;font-size:16px;font-weight:600;color:#16181d">${escape(BRAND.name)}</td></tr></table></td></tr>
 <tr><td style="background:#ffffff;border:1px solid #dedee3;border-radius:20px;overflow:hidden">
 <img src="cid:picture" width="560" alt="${ALT[l.picture]}" style="display:block;width:100%;height:auto;border-radius:19px 19px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:28px 28px 30px">
@@ -56,5 +52,5 @@ ${l.button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="
 <tr><td style="padding:16px 4px 0;font-size:13px;line-height:20px;color:#636b7c">${escape(l.note)}</td></tr>
 </table></td></tr></table></body></html>
 `;
-  return { text, html, images: [{ cid: "mark", path: path.join(FILES, "mark.png") }, { cid: "picture", path: path.join(FILES, `${l.picture}.jpg`) }] };
+  return { text, html, images: [{ cid: "picture", path: path.join(FILES, `${l.picture}.jpg`) }] };
 }

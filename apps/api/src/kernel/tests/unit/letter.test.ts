@@ -22,7 +22,7 @@ it("says the same as text and as HTML, and what people wrote stays text", () => 
 it("every picture exists and travels in the email: nothing is fetched from elsewhere", () => {
   for (const picture of ["team", "gate", "office"] as const) {
     const { html, images } = letter(picture);
-    expect(images.map((x) => [x.cid, existsSync(x.path)])).toEqual([["mark", true], ["picture", true]]);
-    expect([...html.matchAll(/src="([^"]+)"/g)].map((x) => x[1])).toEqual(["cid:mark", "cid:picture"]);
+    expect(images.map((x) => [x.cid, existsSync(x.path)])).toEqual([["picture", true]]);
+    expect([...html.matchAll(/src="([^"]+)"/g)].map((x) => x[1])).toEqual(["cid:picture"]);
   }
 });

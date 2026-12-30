@@ -109,7 +109,7 @@ it("a letter goes out as text, HTML and pictures shown inside it", async () => {
   const words = writeLetter("Hi Rina,", { picture: "gate", heading: "A break", text: ["It is paused."], note: "Bye." });
   await deliver({ to: "rina@example.com", subject: "A break", ...words }, { transport: smtpTransport(smtp.url), from: "Starterkit <noreply@example.test>" });
   const sent = smtp.got.data.join("\n");
-  for (const part of ["text/plain", "text/html", "Content-Id: <mark>", "Content-Id: <picture>"]) expect(sent.toLowerCase()).toContain(part.toLowerCase());
-  expect(sent.match(/Content-Disposition: inline/gi)).toHaveLength(2);
+  for (const part of ["text/plain", "text/html", "Content-Id: <picture>"]) expect(sent.toLowerCase()).toContain(part.toLowerCase());
+  expect(sent.match(/Content-Disposition: inline/gi)).toHaveLength(1);
   expect(sent).not.toContain("src/kernel/mail");
 });
