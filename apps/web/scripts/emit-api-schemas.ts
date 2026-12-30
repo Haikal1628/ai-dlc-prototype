@@ -14,6 +14,7 @@ import { z } from "zod";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
 import * as aidlc from "@starterkit/shared/contracts/aidlc";
 import * as aidlcAdmin from "@starterkit/shared/contracts/aidlc-admin";
+import * as aidlcSecurity from "@starterkit/shared/contracts/aidlc-security";
 import * as approvals from "@starterkit/shared/contracts/approvals";
 import * as audit from "@starterkit/shared/contracts/audit";
 import * as auth from "@starterkit/shared/contracts/auth";
@@ -77,6 +78,8 @@ const COMPOSED = {
   AidlcRunPage: pageOf(aidlc.AidlcRunRowDto),
   AidlcEventPage: pageOf(aidlc.AidlcEventDto),
   AidlcActivityPage: pageOf(aidlc.AidlcActivityDto),
+  SecurityCheckPage: pageOf(aidlcSecurity.SecurityCheckRowDto),
+  SecurityActivityPage: pageOf(aidlcSecurity.SecurityActivityDto),
   AidlcAwayPage: pageOf(aidlc.AidlcAwayDto),
   AidlcMemberPermissionsPage: pageOf(aidlc.AidlcMemberPermissionsDto),
   OkDto: z.object({ ok: z.literal(true) }),
@@ -85,7 +88,7 @@ const COMPOSED = {
 
 /** File name → file text, for every zod schema the contract modules export plus the composed ones. */
 export function apiSchemas(): Record<string, string> {
-  const named = [aidlc, aidlcAdmin, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
+  const named = [aidlc, aidlcAdmin, aidlcSecurity, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
   const out: Record<string, string> = {};
   for (const [name, schema] of named) {
     if (!(schema instanceof z.ZodType)) continue;
@@ -143,6 +146,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.run_push": ["aidlc_run", "–", "again"],
   "aidlc.run_hold": ["aidlc_run", "–", "held"],
   "aidlc.run_design": ["aidlc_run", "–", "attempt"],
+  "aidlc.security_check": ["aidlc_security_check", "–", "kind (project, github or folder), location"],
+  "aidlc.security_remove": ["aidlc_security_check", "kind, location, state", "–"],
   "aidlc.setup_push": ["aidlc_project", "–", "source folder"],
   "aidlc.project_remove": ["aidlc_project", "name and where the code came from", "–"],
   "aidlc.project_connect": ["aidlc_project", "–", "GitHub repository"],

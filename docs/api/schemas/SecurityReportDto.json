@@ -1,0 +1,488 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SecurityReportDto",
+  "type": "object",
+  "properties": {
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "id",
+        "en"
+      ]
+    },
+    "branch": {
+      "type": "string"
+    },
+    "commit": {
+      "type": "string"
+    },
+    "files": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "findings": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "keys": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High",
+              "Critical"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "code",
+              "secret",
+              "library"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "places": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "morePlaces": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refs": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exempted": {
+            "type": "boolean"
+          },
+          "effect": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "scanner",
+              "agent"
+            ]
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fixedIn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "fixedIn"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rotateSecret",
+                  "noFixYet",
+                  "majorUpgrade"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "keys",
+          "level",
+          "kind",
+          "title",
+          "places",
+          "morePlaces",
+          "tool",
+          "refs",
+          "exempted",
+          "effect",
+          "fix",
+          "source",
+          "library",
+          "needs",
+          "reviewed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dismissed": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "keys": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High",
+              "Critical"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "code",
+              "secret",
+              "library"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "places": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "commit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "morePlaces": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refs": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exempted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "keys",
+          "level",
+          "kind",
+          "title",
+          "places",
+          "morePlaces",
+          "tool",
+          "refs",
+          "exempted",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "leftOut": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "Low",
+          "Medium",
+          "High",
+          "Critical"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "required": [
+        "Low",
+        "Medium",
+        "High",
+        "Critical"
+      ]
+    },
+    "unchecked": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "secrets",
+              "code",
+              "libraries",
+              "review"
+            ]
+          },
+          "why": {
+            "type": "string",
+            "enum": [
+              "notInstalled",
+              "failed",
+              "timeout",
+              "offline",
+              "language",
+              "noLockfile",
+              "packageManager",
+              "unreadable",
+              "tooMany",
+              "bundled",
+              "secretsOpen",
+              "aiOff"
+            ]
+          },
+          "what": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "why",
+          "what",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "exceptions": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "what"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "scans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "secrets",
+              "code",
+              "libraries",
+              "review"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "partly",
+              "unchecked"
+            ]
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "step",
+          "state",
+          "tool",
+          "version",
+          "ms"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "v",
+    "language",
+    "branch",
+    "commit",
+    "files",
+    "findings",
+    "dismissed",
+    "leftOut",
+    "unchecked",
+    "exceptions",
+    "scans"
+  ],
+  "additionalProperties": false
+}

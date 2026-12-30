@@ -864,7 +864,7 @@ async function openAidlcSpaces(user: Ctx["user"]): Promise<string[]> {
   if (!ids.length) return ids;
   return (await db.select({ id: spaceTable.id }).from(spaceTable).where(and(inArray(spaceTable.id, ids), ne(spaceTable.status, "archived")))).map((x) => x.id);
 }
-async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
+export async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
   const mine = await memberships(db, user);
   if (isSuperadmin(user.roles)) return [...mine.keys()];
   const access = await spaceAccessById(db, user.id, [...mine.keys()]);

@@ -16,6 +16,9 @@ import { Engine } from "@starterkit/engine/src/engine";
 import { checkLive } from "@starterkit/engine/src/live-watch";
 import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
+import { checkRepository } from "@starterkit/engine/src/security-check";
+import { osvDev } from "@starterkit/engine/src/security-libraries";
+import { realScanners } from "@starterkit/engine/src/security-scan";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { aidlcLive } from "../../kernel/config";
@@ -42,6 +45,7 @@ import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
 import { approvedPictures } from "./designs";
 import { designAfterMerge, designBeforePlan, designSweep, figmaHandlers, type FigmaTools } from "./figma-job";
+import { securityHandlers, securitySweep, type SecurityTools } from "./security-job";
 import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
@@ -102,12 +106,15 @@ const FIGMA_TOOLS: FigmaTools = {
   screens: (j) => changedScreens({ runner: claudeCli, ...j }), draw: (j) => drawDesign({ runner: claudeCli, download, ...j }),
 };
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive | typeof QUEUES.aidlcFigma, JobHandler> => ({
+/** What a security check asks of the engine: the scanners on this computer, and the Security Engineer when it may be called. */
+const SECURITY_TOOLS: SecurityTools = { check: ({ agent, ...j }) => checkRepository({ ...j, scanners: realScanners, osv: osvDev, runner: agent ? claudeCli : null }) };
+
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush | typeof QUEUES.aidlcLive | typeof QUEUES.aidlcFigma | typeof QUEUES.aidlcSecurity, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
   [QUEUES.aidlcStart]: async () => {
-    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on), designSweep(on)]);
+    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on), designSweep(on), securitySweep(on)]);
     const failed = out.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   },
@@ -120,6 +127,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   ...pushHandlers(on),
   ...liveHandlers(on, look),
   ...figmaHandlers(on, FIGMA_TOOLS),
+  ...securityHandlers(on, SECURITY_TOOLS),
 });
 
 /**

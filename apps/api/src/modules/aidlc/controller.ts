@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { NewSecurityCheckBody, SecurityActivityListQuery, SecurityCheckAgainBody, SecurityCheckListQuery } from "@starterkit/shared/contracts/aidlc-security";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { designPicture, runDesign } from "./designs";
@@ -25,6 +26,7 @@ import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
 import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, submitRun, updateProject } from "./service";
+import { checkActivity, checkAgain, checkPage, newCheck, removeCheck, securityCheck } from "./security-checks";
 import { productOf, productPicture, runProduct } from "./product";
 import { workerSeen } from "./worker-seen";
 
@@ -62,6 +64,13 @@ export const aidlcController = () =>
     .get("/v1/aidlc/runs/:id", (c) => runPlace(c.ctx, idParam(c.params.id, "run")), { guard: null })
     // Where a project lives, for the project page's address (PRD 12.4), read the same way.
     .get("/v1/aidlc/projects/:id", (c) => projectPlace(c.ctx, idParam(c.params.id, "AI-DLC project")), { guard: null })
+    // Security checks (PRD 19.9) are of a project or of a repository without one, so who may is decided in security-checks.ts.
+    .get("/v1/aidlc/security-checks", (c) => checkPage(c.ctx, c.query), { query: SecurityCheckListQuery, guard: null })
+    .post("/v1/aidlc/security-checks", async (c) => { const x = await newCheck(c.ctx, await body(c, NewSecurityCheckBody)); c.set.status = 201; return x; }, { guard: null })
+    .get("/v1/aidlc/security-checks/:id", (c) => securityCheck(c.ctx, idParam(c.params.id, "security check")), { guard: null })
+    .get("/v1/aidlc/security-checks/:id/activity", (c) => checkActivity(c.ctx, idParam(c.params.id, "security check"), c.query), { query: SecurityActivityListQuery, guard: null })
+    .post("/v1/aidlc/security-checks/:id/again", async (c) => { const b = await body(c, SecurityCheckAgainBody), x = await checkAgain(c.ctx, idParam(c.params.id, "security check"), b); c.set.status = 201; return x; }, { guard: null })
+    .delete("/v1/aidlc/security-checks/:id", async (c) => { await removeCheck(c.ctx, idParam(c.params.id, "security check")); c.set.status = 204; }, { guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
     // Parts (PRD 0.85): every member reads them and asks a request's part; the PO and the Admin (aidlc.parts) change them.
     .get("/v1/spaces/:spaceId/aidlc/parts", (c) => partsOf(c.ctx), { guard: { space: "aidlc.view" } })

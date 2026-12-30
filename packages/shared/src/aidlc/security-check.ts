@@ -87,6 +87,7 @@ export interface CheckScan { step: Exclude<CheckStep, "copy">; state: Extract<St
 /**
  * What happens during a check, for its terminal: codes and values the web puts in the page's language; only `says` and `thinks` are
  * the agent's own words. No line of the code and no secret is in any of them. `found`: how many places the last search gave.
+ * `shortened`: the last one; so much happened that the rest is not kept.
  */
 export type CheckActivity =
   | { kind: "copied"; files: number; branch: string; commit: string }
@@ -97,7 +98,8 @@ export type CheckActivity =
   | { kind: "found"; count: number }
   | { kind: "refused" }
   | { kind: "says" | "thinks"; text: string }
-  | { kind: "answering" };
+  | { kind: "answering" }
+  | { kind: "shortened" };
 
 /** Exceptions written in the repository (".semgrepignore", "nosemgrep"): the check ignores them, and says they are there. */
 export interface CheckException { file: string; what: string }

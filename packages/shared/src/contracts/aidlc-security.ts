@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   CHECK_FAILURES, CHECK_LANGUAGES, CHECK_MAX, CHECK_STATES, CHECK_STEPS, CHECK_WAITS, FINDING_KINDS, FINDING_SOURCES, PERSON_NEEDS, STEP_STATES, UNCHECKED_WHY,
-  type SecurityReport,
+  type CheckActivity, type SecurityReport,
 } from "../aidlc/security-check";
 import { SEVERITIES, type Severity } from "../aidlc/run";
 import { ListQuery, sortParam } from "./common";
@@ -90,6 +90,25 @@ export const SecurityCheckDto = SecurityCheckRowDto.extend({
   cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
 });
 export type SecurityCheckDto = z.infer<typeof SecurityCheckDto>;
+
+/** What happened during a check, for its terminal, in order (`aidlc/security-check.ts` says what each means). Codes and values; only `says` and `thinks` are words, the agent's. */
+const what = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("copied"), files: z.int(), branch: z.string(), commit: z.string() }),
+  z.object({ kind: z.literal("scanned"), step: scanned, tool: z.string(), version: z.string().nullable(), count: z.int() }),
+  z.object({ kind: z.literal("notScanned"), step: scanned, tool: z.string().nullable(), why: z.enum(UNCHECKED_WHY) }),
+  z.object({ kind: z.literal("reading"), file: z.string() }),
+  z.object({ kind: z.enum(["listing", "searching"]), pattern: z.string() }),
+  z.object({ kind: z.literal("found"), count: z.int() }),
+  z.object({ kind: z.literal("refused") }),
+  z.object({ kind: z.enum(["says", "thinks"]), text: z.string() }),
+  z.object({ kind: z.literal("answering") }),
+  z.object({ kind: z.literal("shortened") }),
+]) satisfies z.ZodType<CheckActivity>;
+export const SecurityActivityDto = z.object({ seq: z.int(), at: z.string(), step: z.enum(CHECK_STEPS), what });
+export type SecurityActivityDto = z.infer<typeof SecurityActivityDto>;
+/** `after`: only what came after that number, which is how the terminal of a running check asks for the rest. */
+export const SecurityActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional() });
+export type SecurityActivityListQuery = z.infer<typeof SecurityActivityListQuery>;
 
 /** Check a project, or a GitHub address or folder without one. `language`: what the report is written in (the page's). */
 export const NewSecurityCheckBody = z.strictObject({
