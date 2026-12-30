@@ -368,24 +368,28 @@ describe("GET/PATCH /v1/users/{id}", () => {
     expect((await patch(me, { name: "Renamed Admin" }, admin)).status).toBe(200);
   });
 
-  it("the last active Superadmin can't lose the role, be deactivated or deleted; a second Superadmin frees it", async () => {
-    // Actor rank means only someone holding every permission can act on a Superadmin. The seed Superadmin sets that
-    // up through the API: a role with every permission a role may carry for Admin User, and later a second Superadmin.
+  it("nobody but a Superadmin takes the role, deactivates, resets or deletes a Superadmin, whatever permissions they hold", async () => {
+    // Only a Superadmin acts on a Superadmin: a role with every permission there is changes nothing about that.
     const sa = await signIn("superadmin");
     expect((await call("POST", "/v1/roles", { token: sa, body: { name: "Operators", permissions: PERMISSIONS.filter((x) => !GRANT_ONLY.includes(x)) } })).status).toBe(201);
-    // No role carries a grant-only permission through the API, so only a Superadmin outranks a Superadmin; set here directly
-    // to reach the rule behind the rank check.
+    // No role carries a grant-only permission through the API: set here directly, so the permissions alone would let them.
     await setPerms("Operators", [...PERMISSIONS]);
     expect((await patch(await idOf("admin"), { roles: ["Admin", "Operators"] }, sa)).status).toBe(200);
     const admin = await signIn("admin");
     const sup = await idOf("superadmin");
-    expect(await code(await patch(sup, { roles: ["Admin"] }, admin))).toBe("last_superadmin");
-    expect(await code(await patch(sup, { isActive: false }, admin))).toBe("last_superadmin");
-    expect(await code(await setStatus(sup, { active: false }, admin))).toBe("last_superadmin");
-    expect(await code(await del(sup, admin))).toBe("last_superadmin");
-    expect(await (await bulk({ action: "deactivate", ids: [sup] }, admin)).json()).toEqual({ done: [], skipped: [{ id: sup, code: "last_superadmin" }] });
+    const refused = async () => {
+      expect(await code(await patch(sup, { roles: ["Admin"] }, admin))).toBe("forbidden");
+      expect(await code(await patch(sup, { isActive: false }, admin))).toBe("forbidden");
+      expect(await code(await setStatus(sup, { active: false }, admin))).toBe("forbidden");
+      expect(await code(await resetPassword(sup, admin))).toBe("forbidden");
+      expect(await code(await del(sup, admin))).toBe("forbidden");
+      expect(await (await bulk({ action: "deactivate", ids: [sup] }, admin)).json()).toEqual({ done: [], skipped: [{ id: sup, code: "forbidden" }] });
+    };
+    await refused();
+    // Another Superadmin frees nothing for them; that one may.
     expect((await patch(await idOf("viewer"), { roles: ["Viewer", "Superadmin"] }, sa)).status).toBe(200);
-    expect((await setStatus(sup, { active: false }, admin)).status).toBe(200);
+    await refused();
+    expect((await setStatus(sup, { active: false }, await signIn("viewer"))).status).toBe(200);
   });
 
   it("deactivating through PATCH ends the user's sessions", async () => {
@@ -562,19 +566,19 @@ describe("POST /v1/users/bulk", () => {
     expect((await bulk({ action: "deactivate", ids: [apple] }, viewer)).status).toBe(200);
   });
 
-  it("bulk deactivate of every Superadmin leaves one active: self_action for the actor, last_superadmin for the last", async () => {
+  it("bulk deactivate of every Superadmin leaves the actor: self_action for them; one who is no Superadmin is refused for each", async () => {
     const superRole = await roleIdOf("Superadmin");
     const [a, b, c] = [await idOf("superadmin"), await idOf("viewer"), await idOf("apple")];
     await db.insert(userRoles).values([{ userId: b, roleId: superRole }, { userId: c, roleId: superRole }]);
     // A (a Superadmin) on A, B and C: A is skipped as self, so A stays and B and C go
     expect(await (await bulk({ action: "deactivate", ids: [a, b, c] }, await signIn("superadmin"))).json()).toEqual({ done: [b, c], skipped: [{ id: a, code: "self_action" }] });
     expect(await activeSupers()).toBe(1);
-    // an actor holding every permission without being a Superadmin: the second of the last two is refused
+    // an actor holding every permission without being a Superadmin touches none
     await db.update(users).set({ isActive: true }).where(inArray(users.id, [b, c]));
     await giveOnlyRole("admin", [...PERMISSIONS]);
     const r = await bulk({ action: "deactivate", ids: [a, b, c] }, await signIn("admin"));
-    expect(await r.json()).toEqual({ done: [a, b], skipped: [{ id: c, code: "last_superadmin" }] });
-    expect(await activeSupers()).toBe(1);
+    expect(await r.json()).toEqual({ done: [], skipped: [a, b, c].map((id) => ({ id, code: "forbidden" })) });
+    expect(await activeSupers()).toBe(3);
   });
 
   it("filter instead of ids: acts on every user the list's search and filters match; ids and filter together, neither, or a bad filter is 400", async () => {

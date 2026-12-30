@@ -64,7 +64,7 @@ export const REFUSALS = {
   "refusal.workerLooks": "The worker is looking at the live app of this project. Try again in a minute.",
   "refusal.aiStarts": "The AI is starting work in this project. Try again in a minute.",
   "refusal.aiAllAdmin": "Only an Admin can stop or turn on AI in every project.",
-  "refusal.superadminRole": "A Superadmin needs an AI-DLC role on this project to do this.",
+  "refusal.superadminOnly": "Only a Superadmin can change a Superadmin's role or permissions.",
   "refusal.noOwner": "This project has no Product Owner yet. Add one on its Members tab first.",
   "refusal.queueFull": "This project already has 5 requests waiting for their turn. Send this one once one of them starts.",
   "refusal.queueFullPart": "This part of the app already has 5 requests waiting for their turn. Send this one once one of them starts.",

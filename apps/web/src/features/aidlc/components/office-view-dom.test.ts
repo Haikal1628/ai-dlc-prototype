@@ -164,6 +164,18 @@ describe("the drone's way in, once a session", () => {
     await act(async () => el("office-intro-skip")!.click());
     expect([two.got.get("aim"), el("office-intro-skip")]).toEqual([[{ kind: "auto" }], null]);
   });
+  it("Replay intro flies it again though it was seen, once: a new theme after it goes straight to the office", async () => {
+    mount(); await put(flying()); await later(2.5); await part();
+    expect(at.built[0]!.intro).toBe(false);
+    await act(async () => el("office-intro-again")!.click()); await later(2.5);
+    expect([at.built[0]!.disposed, at.built[1]!.intro, el("office-intro-again")]).toEqual([true, true, null]);
+    await part();
+    expect([at.built[1]!.got.has("fly"), el("office-intro-skip")!.textContent]).toEqual([true, t("office.intro.skip")]);
+    await act(async () => at.built[1]!.land());
+    expect(el("office-intro-again")).not.toBeNull();
+    at.theme = "dark"; await put(flying()); await later(2.5);
+    expect([at.built[2]!.dark, at.built[2]!.intro]).toEqual([true, false]);
+  });
 });
 
 describe("Still, the lowest quality (PRD 12.12.7)", () => {

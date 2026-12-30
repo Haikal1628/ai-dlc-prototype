@@ -259,6 +259,7 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     const events = [ev({ actor: "Builder", kind: "command", command: "bun test", exit: 0, text: "3 pass" })];
     const out = html(h(WorkBody, { actor: "Builder", events, steps, limits, live: false, now: T, summary: false, onSummary: () => {}, rail, activity: [] }));
     expect(out).not.toContain('data-slot="live-row"');
+    expect(out).not.toContain("Commands the system ran on this change"); // taken out, Alvien, 30 Dec 2026
     expect(out).toContain("bun test");
   });
   it("a live read that failed says so with Retry, in the Terminal, and the run log's commands stay under it", () => {

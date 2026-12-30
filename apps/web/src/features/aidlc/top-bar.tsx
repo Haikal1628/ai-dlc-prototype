@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { BlockedButton, CountBadge } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -145,10 +146,11 @@ export function ProjectsBadge() {
   return n ? <span aria-hidden="true" className="text-caption text-fg-3 tabular">{n}</span> : null;
 }
 
-/** The role on the sidebar's name card: the viewer's highest AI-DLC role, else their account's own roles. */
+/** The role on the sidebar's name card: Superadmin, which stands above all, then the viewer's highest AI-DLC role, else their account's own roles. */
 export function AidlcRole() {
   const t = useT();
   const { user } = useAuth();
   const role = cardRole(useBar().projects);
+  if (isSuperadmin(user.roles)) return <>{SUPERADMIN_ROLE}</>;
   return <>{role ? t(`projectRole.${role}`) : user.roles.join(", ") || t("bar.noRole")}</>;
 }

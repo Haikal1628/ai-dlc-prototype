@@ -168,13 +168,13 @@ describe("decide on a run", () => {
     expect((await decide("ana", three, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
   });
 
-  it("a Superadmin without an AI-DLC role decides nothing and sends no request (fail-closed until the owner rules)", async () => {
+  it("a Superadmin without an AI-DLC role decides and sends requests, as an Admin does (keputusan 21, 30 Dec 2026)", async () => {
     const id = await place(1, atG1);
     const r = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.superadmin, body: { gate: "g1", choice: "approve", reason: "", version: BASELINE } });
-    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
+    expect(r.status).toBe(200);
     const s = await call("POST", `${f.base}/runs`, { token: f.superadmin, body: NEED });
-    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to do this."]);
-    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+    expect(s.status).toBe(201);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(1);
   });
 
   it("two deciders at once (the Product Owner and the Admin): exactly one decision wins, the other is told it is being applied", async () => {
@@ -296,10 +296,10 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
     expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" },
       g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" }, release: { code: "notAt", d: "g3" } });
     expect((await viewer("dimas", id)).blocked.g1).toEqual({ code: "needsRole", act: "g1", role: "Owner", escalated: false });
-    // a space member with no AI-DLC role never reads the run; a Superadmin reads it as a non-member
+    // a space member with no AI-DLC role never reads the run; a Superadmin reads it as an Admin does
     expect((await call("GET", `${f.base}/runs/${id}`, { token: f.token.mira })).status).toBe(403);
     const sa = (await json(await call("GET", `${f.base}/runs/${id}`, { token: f.superadmin }))).viewer;
-    expect(sa).toMatchObject({ roles: [], blocked: { g1: { code: "notMember" } } });
+    expect(sa).toMatchObject({ roles: ["Admin"], blocked: { g1: null } });
     expect(JSON.stringify(owen)).not.toContain(f.ids.owen);
   });
 

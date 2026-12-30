@@ -67,7 +67,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Apa:** sisa aturan lama "Approver yang bukan peminta", "satu Owner dan dua Approver", dan pemisahan tugas:
   `cli.ts:6`, `cli.ts:38` (teks bantuan g2), `engine.ts:58`, `project.ts:48-58` (`soloDeveloper` tetap dibaca sebagai
   no-op supaya `project.json` lama tetap jalan). Aturan sekarang: peminta boleh memutuskan G1 dan G2 request-nya sendiri,
-  Product Owner project dan Admin boleh memutuskan request mana pun; Superadmin tanpa peran project ditolak.
+  Product Owner project dan Admin boleh memutuskan request mana pun; Superadmin juga (sejak 30 Des 2026).
 - **Sumber:** PRD 0.78, bagian 4.3 dan 4.4; kontrak-agent-0.79 butir 1.
 - **Selesai bila:** tidak ada tes yang mengharapkan penolakan lama; teks bantuan CLI sesuai aturan baru.
 - **Web:** tidak ada.

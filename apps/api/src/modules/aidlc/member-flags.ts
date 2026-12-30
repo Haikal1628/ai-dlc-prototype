@@ -5,6 +5,7 @@ import { notFound } from "../../kernel/errors";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
+import { mayActOn } from "../rbac";
 import { spaceMembers, withSpace } from "../spaces";
 import { users } from "../users";
 import { refuse } from "./refuse";
@@ -58,6 +59,7 @@ export function setMemberPermissions(ctx: Ctx, userId: string, b: AidlcMemberPer
     if (!before) throw notFound("Member");
     const after = { canRequest: b.canRequest ?? before.canRequest, canApproveOwn: b.canApproveOwn ?? before.canApproveOwn };
     if (after.canRequest === before.canRequest && after.canApproveOwn === before.canApproveOwn) return before;
+    if (!(await mayActOn(tx, actor.user.id, userId))) throw refuse("forbidden", "refusal.superadminOnly");
     await tx.insert(fl).values({ spaceId: ctx.space!.id, userId, ...after })
       .onConflictDoUpdate({ target: [fl.spaceId, fl.userId], set: after });
     await recordActivity(tx, actor, {

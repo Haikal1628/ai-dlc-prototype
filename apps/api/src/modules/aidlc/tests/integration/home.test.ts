@@ -157,7 +157,8 @@ describe("GET /v1/aidlc/home", () => {
   it("a Superadmin reads every space; a member with no AI-DLC role anywhere sees an empty Home; no session is 401", async () => {
     const s = await json(await home(f.superadmin));
     expect(s.projects.map((p: { name: string }) => p.name).sort()).toEqual(["Other app", "Tasks app"]);
-    expect(s.needsAction.total).toBe(0);
+    // What waits for an Admin waits for them too: they may decide it (keputusan 21).
+    expect(s.needsAction.total).toBe((await json(await home(f.token.ana))).needsAction.total);
     const mira = await json(await home(f.token.mira));
     expect(mira).toMatchObject({ needsAction: { total: 0 }, projects: [], tiles: { projects: { active: 0, total: 0 } } });
     expect((await home("")).status).toBe(401);

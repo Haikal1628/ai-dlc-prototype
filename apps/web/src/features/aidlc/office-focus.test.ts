@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { officeFocus, pickAuto, pickNext, pickOf, pickRun, urgentOf, walkOf, PICK_START, type FocusRun } from "./office-focus";
-import { officeRowShown } from "./office-screen";
 import { restScene, OFFICE_WHO } from "./office-model";
 
 const card = (runId: string, gate: "g1" | "g2" | "answer" | "parked", waitingMs: number, o: { blocker?: boolean; projectId?: string } = {}) =>
@@ -32,10 +31,6 @@ describe("the run the sidebar's View in 3D opens (PRD 0.93, §12.12.5)", () => {
     for (const w of OFFICE_WHO) expect(s.who[w].doing, w).toBe(w === "owner" || w === "approver" ? "idle" : "idle");
     expect(s.who.owner.place).toBe("out");
     expect(s.who.builder.place).toBe("desk");
-  });
-  it("the row shows for everyone who may view runs: anyone with a project", () => {
-    expect(officeRowShown([])).toBe(false);
-    expect(officeRowShown([{ id: "p" }])).toBe(true);
   });
 });
 

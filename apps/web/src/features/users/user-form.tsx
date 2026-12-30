@@ -26,10 +26,13 @@ import { useAuth } from "@/lib/client/auth-context";
 import type { UserDetailDto, UserDto } from "@starterkit/shared/contracts/users";
 import { BRAND } from "@starterkit/shared/brand";
 import { rankBlock, USERS_KEY, useRoleNames, useUserDetail } from "./use-users";
+import { useAfterMembershipChange } from "@/lib/client/use-after-membership-change";
+import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useDebounced } from "@/lib/client/use-debounced";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { generatePassword, PASSWORD_MIN, passwordChecks } from "@/lib/shared/password";
 import { ADMIN_ROLE, mayGiveAdmin, withAdmin } from "./admin-role";
+import { type ProjectJoin, ProjectPick } from "./project-pick";
 import { EDIT_USER_SHAPE } from "./shapes";
 import { useScreenT, type ScreenT } from "@/components/screen-words";
 import { USER_FORM_WORDS } from "@/lib/shared/words/user-words";
@@ -41,10 +44,10 @@ const CHECK = "size-4 cursor-pointer accent-primary";
 const EDIT_STARTER = { title: "Edit user", description: "Change name, sign-in names, roles or status." };
 
 
-/** /users/new: the page header and an empty form. `projectRoles`: the product's line about project roles. */
-export function CreateUser({ projectRoles }: { projectRoles?: ReactNode }) {
+/** /users/new: the page header and an empty form. */
+export function CreateUser() {
   const t = useScreenT(USER_FORM_WORDS);
-  return <div className="grid gap-section"><PageHeader title={t("form.newTitle")} description={t("form.newText")} /><UserForm projectRoles={projectRoles} /></div>;
+  return <div className="grid gap-section"><PageHeader title={t("form.newTitle")} description={t("form.newText")} /><UserForm /></div>;
 }
 
 /** A Superadmin is shown in the product's form, never given or taken there (PRD decision 31). */
@@ -83,6 +86,10 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   const firstRoles = user?.roles ?? (starter ? ["Viewer"] : []);
   const [roles, setRoles] = useState<string[]>(firstRoles);
   const [isActive, setActive] = useState(user?.isActive ?? true);
+  // The product's new person may join a project at once; an Admin needs none, they have every project.
+  const [picked, setJoin] = useState<ProjectJoin | null>(null);
+  const join = roles.includes(ADMIN_ROLE) ? null : picked;
+  const memberChanged = useAfterMembershipChange();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const self = !!user && user.id === me.id;
@@ -97,7 +104,7 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   const startRoles = firstRoles;
   const dirty = f.values.name !== (user?.name ?? "") || f.values.username !== (user?.username ?? "") || f.values.email !== (user?.email ?? "")
     || f.values.password !== "" || isActive !== (user?.isActive ?? true) || method !== (user ? "" : "password")
-    || roles.length !== startRoles.length || roles.some((r) => !startRoles.includes(r));
+    || !!join || roles.length !== startRoles.length || roles.some((r) => !startRoles.includes(r));
   const guard = useLeaveGuard(dirty && !busy);
 
   const save = f.submit(async (v) => {
@@ -114,8 +121,14 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
         const isLdap = v.method === "directory";
         const body = { ...profile, roles, isActive, isLdap, ...(isLdap ? {} : v.method === "invite" ? { invite: true } : { password: v.password }) };
         const created = await api<UserDto>("/api/users", { method: "POST", body: JSON.stringify(body) });
-        toast(t("form.created", { name: created.name }), { description: v.method === "invite" ? t("form.inviteNote") : undefined });
         id = created.id;
+        // The account stands whatever the project answers: a refusal says where to add them, it never sends the form again.
+        const refused = join && await api(`/api/spaces/${encodeURIComponent(join.space)}/members/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ roles: [join.role] }) })
+          .then(() => null, (e: unknown) => errorText(e));
+        const names = { name: created.name, project: join?.name ?? "" };
+        if (refused) toast.error(t("form.addFailed", names), { description: refused });
+        else toast(t(join ? "form.createdIn" : "form.created", names), { description: v.method === "invite" ? t("form.inviteNote") : undefined });
+        if (join && !refused) await Promise.all([memberChanged(), qc.invalidateQueries({ queryKey: AIDLC_KEY })]);
       }
       await qc.invalidateQueries({ queryKey: USERS_KEY });
       router.push(`/users/${id}`);
@@ -165,7 +178,7 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
             <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
           </FormSection> : <FormSection title={t("form.access")} description={t("form.accessText")}>
             <ProductAccess roles={roles} self={self} mayGive={mayGiveAdmin(me.roles)} onAdmin={(on) => setRoles((cur) => withAdmin(cur, on))} />
-            {projectRoles}
+            {user ? projectRoles : !roles.includes(ADMIN_ROLE) && <ProjectPick value={picked} onChange={setJoin} />}
             <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
           </FormSection>}
 

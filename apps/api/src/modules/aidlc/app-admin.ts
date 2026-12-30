@@ -11,8 +11,8 @@ import { aidlcMemberFlags, aidlcProjects as p } from "./schema";
 
 /**
  * Q17 (PRD 4.3, 1.18; design's ruling 21 Dec 2026): the app's Admin is an app role, not a project row. A holder of the
- * global role Admin (only that role: a Superadmin opens every space already and decides only with a project role,
- * FR-UI-03) gets the AI-DLC capabilities, and only those, in every space that holds an AI-DLC project.
+ * global role Admin gets the AI-DLC capabilities, and only those, in every space that holds an AI-DLC project. A Superadmin
+ * holds every capability in every space already; in the rules both are "Admin" in every project (Alvien, 30 Dec 2026).
  * The role is found by its name, which rbac keeps on it (checkAdminName).
  */
 export { APP_ADMIN_CAPS, APP_ADMIN_ROLE };
@@ -51,17 +51,17 @@ export async function allProjectSpaces(on: Tx): Promise<string[]> {
   return withSpace({ spaceIds: all, userId: null }, async (tx) => [...new Set((await tx.select({ s: p.spaceId }).from(p)).map((x) => x.s))], on);
 }
 
-/** Whom a gate past its time is told to (Q2): every active holder of the app's Admin roles, a Superadmin included. */
-export async function overdueIds(tx: InTx): Promise<string[]> {
+/**
+ * The app's Admins: every active holder of the global role Admin or Superadmin. The rules read them as "Admin" in every
+ * project, and a gate past its time is told to them (Q2).
+ */
+export const appAdminIds = (tx: InTx) => holders(tx, APP_ADMIN_ROLES);
+/** The role Admin alone: whom a notice of every request goes to. A Superadmin may decide, but is told only of escalations. */
+export const adminRoleIds = (tx: InTx) => holders(tx, [APP_ADMIN_ROLE]);
+async function holders(tx: InTx, names: readonly string[]): Promise<string[]> {
   return [...new Set((await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
-    .where(and(inArray(roles.name, [...APP_ADMIN_ROLES]), eq(users.isActive, true)))).map((x) => x.id))];
+    .where(and(inArray(roles.name, [...names]), eq(users.isActive, true)))).map((x) => x.id))];
 }
-/** The active holders of the global role Admin: the rules read them as "Admin" in every project. */
-export async function appAdminIds(tx: InTx): Promise<string[]> {
-  return [...new Set((await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
-    .where(and(inArray(roles.name, [APP_ADMIN_ROLE]), eq(users.isActive, true)))).map((x) => x.id))];
-}
-
 /** The team as the rules read it, with every app Admin as "Admin" beside any project role they hold. */
 export function withAppAdmins(team: Team, admins: readonly string[]): Team {
   if (!admins.length) return team;

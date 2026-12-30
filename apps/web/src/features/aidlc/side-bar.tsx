@@ -18,7 +18,6 @@ import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { DOT_FILL } from "./dot-tone";
-import { officeRowShown } from "./office-screen";
 import { useOfficeScreen } from "./components/office-screen";
 
 /** The office and three.js load only once the row is pressed (AGENTS.md §9). */
@@ -94,15 +93,15 @@ const ROW_WIDE = "xl:h-10.5 xl:justify-start xl:px-3.5";
 
 /**
  * "View in 3D" right above the kill switch (PRD 0.93, §12.12.5): a menu row, no box. It opens the 3D office full screen
- * at once on the run in focus, in the picker's scope; leaving it puts the focus back on the row.
+ * at once on the run in focus, in the picker's scope; leaving it puts the focus back on the row. Everyone signed in has it,
+ * also without a project (PRD 1.41): their office rests, since the API lists them no run.
  */
 function OfficeRow() {
   const t = useT();
   const wide = useWide();
-  const { projects, selected } = useBar();
+  const { selected } = useBar();
   const row = useRef<HTMLButtonElement>(null);
   const screen = useOfficeScreen(row);
-  if (!officeRowShown(projects)) return null;
   return (
     <>
       <button ref={row} type="button" data-slot="office-row" onClick={screen.open} aria-label={t("office.open")} title={t("office.open")}

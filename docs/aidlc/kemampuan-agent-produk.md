@@ -2,7 +2,7 @@
 
 Keputusan owner, 30 Desember 2026: alurnya mengikuti [`rancangan-agent-produk.md`](rancangan-agent-produk.md) (PRD 1.40 bagian 19.2,
 P-1 sampai P-4; laporannya di bagian 18.9), dengan tiga hal yang tetap milik owner: skill tiap agent, bentuk PRD dari Mega-SDD, dan 5 putaran perbaikan tampilan.
-Sejak PRD 1.42 alur ini terpasang di mesin dan website, dengan sakelar per project. Selama sakelarnya mati, alur request sehari-hari tidak berubah.
+Sejak PRD 1.48 alur ini terpasang di mesin dan website, dengan sakelar per project. Selama sakelarnya mati, alur request sehari-hari tidak berubah.
 
 Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** sebuah aplikasi baru punya request, repo, atau kode.
 

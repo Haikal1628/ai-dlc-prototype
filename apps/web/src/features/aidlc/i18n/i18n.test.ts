@@ -63,7 +63,7 @@ describe("AI-DLC message catalogs", () => {
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
       "work.live", "work.terminal", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage",
-      "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
+      "projectRole.Owner", "projectRole.Approver", "projectRole.Admin", "form.project", "form.roleOwner",
       "members.col.status", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "out.triage", "out.file", "act.doc.request",
       "act.doc.spec", "hstep.request.name", "hstep.live.name", "hstep.who.ai",

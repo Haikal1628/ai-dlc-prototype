@@ -73,7 +73,6 @@ describe("open a closed request again", () => {
       if (who !== "mira") expect((await detail(who, id)).viewer.reopen).toBe(false);
     }
     expect((await call("POST", `${f.base}/runs/${mine}/reopen`, { body: { reason: "" } })).status).toBe(401);
-    expect((await call("POST", `${f.base}/runs/${mine}/reopen`, { token: f.superadmin, body: { reason: "" } })).status).toBe(403);
     expect([(await record(mine)).run.stage, (await entries()).length]).toEqual(["rejected", 0]);
     expect((await reopen("ana", owens)).status).toBe(200);
     expect((await reopen("owen", mine)).status).toBe(200);

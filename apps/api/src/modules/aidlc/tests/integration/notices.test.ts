@@ -23,6 +23,7 @@ import { users } from "../../../users";
 import { startNoticeSweep, sweepNotices } from "../../notice-sweep";
 import { NOTICES_FROM } from "../../notice-types";
 import { aidlcNotifications } from "../../notifications";
+import { adminRoleIds } from "../../app-admin";
 import { people } from "../../service";
 import { teamsOf } from "../../teams";
 import { aidlcAway, aidlcDelegations, aidlcMemberFlags, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
@@ -712,7 +713,7 @@ it("many projects' teams read at once are the team each one reads by itself", as
   await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
     const all = await teamsOf(tx, ids);
     const sorted = (t: { members: { person: string }[] }) => ({ ...t, members: [...t.members].sort((a, b) => a.person.localeCompare(b.person)) });
-    for (const id of ids) expect(sorted(all.get(id)!)).toEqual(sorted((await people(tx, id)).project));
+    for (const id of ids) expect(sorted(all.get(id)!)).toEqual(sorted((await people(tx, id, adminRoleIds)).project));
     expect(all.get(f.spaceId)!.delegations).toHaveLength(1);
   });
 });

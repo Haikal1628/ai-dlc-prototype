@@ -20,8 +20,8 @@ const ME = "me", OTHER = "other", AT = 0;
 const PROJECT_ROLE: Record<MatrixRole, ProjectRole> = { admin: "Admin", owner: "Owner", member: "Member" };
 const SPACE_ROLE: Record<Exclude<MatrixRole, "admin">, AidlcSpaceRole> = { owner: "aidlc_owner", member: "aidlc_member" };
 /**
- * The column's global roles: the Admin column is the global role Admin; a project role gives none. (A Superadmin opens the
- * admin pages but holds no project capability without the role Admin: they decide through a project role.)
+ * The column's global roles: the Admin column is the global role Admin; a project role gives none. (A Superadmin does
+ * all of it in every project, and more; the page says so in the line under the table.)
  */
 const globalRoles = (role: MatrixRole): readonly string[] => (role === "admin" ? [APP_ADMIN_ROLE] : []);
 
