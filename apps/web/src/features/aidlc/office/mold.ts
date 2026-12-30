@@ -4,7 +4,7 @@ import type { Shapes } from "./shapes";
 /**
  * What the office's people are made with (rig.ts, face.ts, clothes.ts, hand.ts): curved surfaces written as grids of points
  * and gathered by what they are made of, so a whole person is a handful of meshes; and the few materials everybody shares,
- * each with a fine surface of its own (weave, stitches, pores, strands). The colours are in the points, never in a material.
+ * each with a fine surface of its own (weave, stitches, pores, strands). The colours are in the points, not in the materials (but for the hands, whose shapes everybody shares).
  */
 export type P3 = [number, number, number];
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -43,7 +43,7 @@ export const ink = (hex: number) => new THREE.Color(hex);
 export const flesh = (hex: number) => { const c = new THREE.Color(hex), pale = smooth(0.12, 0.7, c.g); return c.multiply(new THREE.Color(mix(1, 0.95, pale), mix(0.92, 0.66, pale), mix(0.86, 0.5, pale))); };
 export const tint = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
-export interface GridOpts {
+interface GridOpts {
   /** The first column is the last one's neighbour. */
   wrap?: boolean;
   /** Turned inside out: as it is, it faces the side from which u runs left to right with v going up. */
@@ -148,11 +148,11 @@ export class Mold {
     return g;
   }
 }
-export const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const unit = (a: P3): P3 => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: P3): P3 => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
 
 export type Stuff = "skin" | "cotton" | "pique" | "knit" | "twill" | "wool" | "leather" | "hair" | "gloss" | "plain";
-export type Stuffs = Record<Stuff, THREE.MeshStandardMaterial>;
+type Stuffs = Record<Stuff, THREE.MeshStandardMaterial>;
 
 const SIZE = 64;
 /** A height that repeats at its edges, as a normal map. */
@@ -193,9 +193,9 @@ function makeStuffs(): Stuffs {
     leather: S(0.46, hide, { normalScale: new THREE.Vector2(0.3, 0.3) }), hair: S(0.62, strands, { normalScale: new THREE.Vector2(0.18, 0.18) }), gloss: S(0.08, pores, { normalScale: new THREE.Vector2(0, 0) }), plain: S(0.5, pores, { normalScale: new THREE.Vector2(0, 0) }),
   };
 }
-const made = new WeakMap<Shapes, Stuffs>();
+const made = new WeakMap<Shapes["sphere"], Stuffs>();
 export function stuffs(shapes: Shapes): Stuffs {
-  const had = made.get(shapes) ?? makeStuffs();
-  made.set(shapes, had);
+  const had = made.get(shapes.sphere) ?? makeStuffs();
+  made.set(shapes.sphere, had);
   return had;
 }

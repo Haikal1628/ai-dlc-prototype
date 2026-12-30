@@ -3,11 +3,11 @@ import { bump, clamp, gridFaces, gridNormals, mix, noise, smooth, type P3 } from
 
 /**
  * Arms and legs (PRD §12.12.6: one shape without seams, bent at the elbow and the knee). A limb is a root, a target and the
- * way its middle joint points; the bones keep their length, so nothing stretches between two poses. What is worn on it are
+ * way its middle joint points; the bones keep their length unless a target is out of reach. What is worn on it are
  * layers over the same line: the trouser legs, the sleeves, the bare arm. Each layer is one mesh for both sides, its points
  * moved in place, with folds that press up inside a bend.
  */
-export interface Line { root: P3; joint: P3; end: P3; /** Which way the joint points, square to the limb. */ out: P3; bend: number }
+interface Line { root: P3; joint: P3; end: P3; /** Which way the joint points, square to the limb. */ out: P3; bend: number }
 
 /** The middle joint of a limb of `l0` + `l1` from `root` to `end`, on the side of `hint`; `rest` decides where a straight limb would bend. */
 export function solve(root: P3, end: P3, hint: P3, rest: P3, l0: number, l1: number): Line {
@@ -30,9 +30,9 @@ export interface Layer {
   fold?(t: number, a: number): number;
   /** Closed with a round end at the root (a shoulder, a hip). */
   cap?: boolean;
-  /** Sewn to the trunk instead: where on it this side's edge starts, by the angle, in the trunk's own frame, and how far down the limb it has become round. */
-  seat?: { at(side: -1 | 1, a: number): P3; to: number };
-  /** Its end turned in: a hem, a cuff. */
+  /** Sewn to the trunk instead: where on it this side's edge starts, by the angle, in the trunk's own frame, and how far down the limb it has become round; `under`: how far ahead it may come there beneath a jacket, when it doesn't sit. */
+  seat?: { at(side: -1 | 1, a: number): P3; to: number; under?(x: number, y: number): number };
+  /** Its end turned in as far as what comes out of it, so nobody sees through: a hem, a cuff. */
   hem?: boolean;
   uv: [number, number];
   colour(t: number, a: number): THREE.Color;
@@ -51,9 +51,9 @@ export function layer(L: Layer, joint: number) {
     const t = j < first ? start : j > first + along ? L.to : spread((j - first) / along);
     T[j] = t;
     for (let i = 0; i <= nu; i++) {
-      const o = j * W + i, a = i / nu * Math.PI * 2, c = L.colour(t, a);
-      R[o] = L.r(t, a) * (j > first + along ? 0.82 : 1); fold[o] = j < first ? 0 : L.fold?.(t, a) ?? 0;
-      for (const s of [0, N]) { col[(s + o) * 3] = c.r; col[(s + o) * 3 + 1] = c.g; col[(s + o) * 3 + 2] = c.b; uv[(s + o) * 2] = i / nu * L.uv[0]; uv[(s + o) * 2 + 1] = t * L.uv[1] + (j < first ? (j - first) * (L.seat ? start * L.uv[1] / first : 0.032 * L.uv[1]) : 0); }
+      const o = j * W + i, a = i / nu * Math.PI * 2, inside = j > first + along, c = L.colour(t, a), dim = inside ? 0.45 : 1;
+      R[o] = L.r(t, a) * (inside ? 0.42 : 1); fold[o] = j < first ? 0 : L.fold?.(t, a) ?? 0;
+      for (const s of [0, N]) { col[(s + o) * 3] = c.r * dim; col[(s + o) * 3 + 1] = c.g * dim; col[(s + o) * 3 + 2] = c.b * dim; uv[(s + o) * 2] = i / nu * L.uv[0]; uv[(s + o) * 2 + 1] = t * L.uv[1] + (j < first ? (j - first) * (L.seat ? start * L.uv[1] / first : 0.032 * L.uv[1]) : 0); }
     }
   }
   gridFaces(idx, 0, nu, nv, true); gridFaces(idx, N, nu, nv, false);
@@ -80,10 +80,10 @@ export function layer(L: Layer, joint: number) {
         const n = Math.hypot(tx, ty, tz) || 1; tx /= n; ty /= n; tz /= n;
       }
       // Where the joint points, square to the limb here.
-      const s2 = side, nx = (sy * tz - sz * ty) * s2, ny = (sz * tx - sx * tz) * s2, nz = (sx * ty - sy * tx) * s2;
+      const nx = (sy * tz - sz * ty) * side, ny = (sz * tx - sx * tz) * side, nz = (sx * ty - sy * tx) * side;
       let ring = 1;
       if (j < first && !seats) { const f = j / first * Math.PI / 2, r = R[j * W]!; ring = Math.sin(f); const back = -Math.cos(f) * r; x += tx * back; y += ty * back; z += tz * back; }
-      if (j > first + along) { x -= tx * 0.012; y -= ty * 0.012; z -= tz * 0.012; }
+      if (j > first + along) { x -= tx * 0.02; y -= ty * 0.02; z -= tz * 0.02; }
       for (let i = 0; i <= nu; i++) {
         const o = j * W + i, r = (R[o]! + fold[o]! * tight) * ring, c = cos[i]! * r, s = sin[i]! * r, w = (at + o) * 3;
         pos[w] = x + nx * c + sx * s; pos[w + 1] = y + ny * c + sy * s; pos[w + 2] = z + nz * c + sz * s;
@@ -100,6 +100,14 @@ export function layer(L: Layer, joint: number) {
         }
       }
     }
+    const stands = L.seat?.under ? 1 - smooth(0.45, 0.8, -az) : 0;
+    if (stands > 0) {
+      const cl = Math.cos(on.lean), sl = Math.sin(on.lean);
+      for (let w = at * 3, to = (at + W * (first + (along >> 1))) * 3; w < to; w += 3) {
+        const dy = pos[w + 1]! - on.y, dz = pos[w + 2]! - on.z, y = dy * cl - dz * sl, z = dy * sl + dz * cl, d = (L.seat!.under!(pos[w]!, y) - z) * stands;
+        if (d > 0) { pos[w + 1] = pos[w + 1]! + d * sl; pos[w + 2] = pos[w + 2]! + d * cl; }
+      }
+    }
     gridNormals(pos, nor, at * 3, nu, nv, true, side < 0);
     P.needsUpdate = M.needsUpdate = true;
   };
@@ -110,6 +118,6 @@ export function layer(L: Layer, joint: number) {
 export function creases(joint: number, seed: number, still: number, bent: number) {
   return {
     still: (t: number, a: number) => still * 0.6 * (0.7 * noise(Math.cos(a) * 1.9 + seed, t * 7 + Math.sin(a) * 0.9, Math.sin(a) * 1.9) + 0.45 * noise(Math.cos(a) * 1.7, t * 17 + seed + Math.cos(a) * 1.4, Math.sin(a) * 1.7)) * smooth(0.02, 0.14, t),
-    bent: (t: number, a: number) => bent * (bump(t, joint, 0.13) * (0.5 - 0.5 * Math.cos(a)) * (0.7 + 0.9 * Math.cos((t - joint) * 105 + Math.sin(a) * 0.8 + seed)) + 1.15 * bump(t, joint, 0.055) * Math.max(0, Math.cos(a)) ** 2),
+    bent: (t: number, a: number) => bent * (bump(t, joint, 0.13) * (0.5 - 0.5 * Math.cos(a)) * (0.7 + 0.9 * Math.cos((t - joint) * 62 + Math.sin(a) * 0.8 + seed)) + 1.15 * bump(t, joint, 0.055) * Math.max(0, Math.cos(a)) ** 2),
   };
 }

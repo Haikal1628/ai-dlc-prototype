@@ -26,7 +26,7 @@ function bones(c: number): Bone[] {
     });
   });
   // The thumb lies beside the palm, and closes over the fingers.
-  const T: P3[] = [[-0.018, -0.04, -0.006], [mix(-0.046, -0.038, c), mix(-0.006, -0.002, c), mix(-0.012, -0.034, c)], [mix(-0.064, -0.04, c), mix(0.03, 0.03, c), mix(-0.018, -0.058, c)], [mix(-0.07, -0.022, c), mix(0.058, 0.044, c), mix(-0.022, -0.07, c)]];
+  const T: P3[] = [[-0.018, -0.04, -0.006], [mix(-0.046, -0.038, c), mix(-0.006, -0.002, c), mix(-0.012, -0.034, c)], [mix(-0.064, -0.04, c), 0.03, mix(-0.018, -0.058, c)], [mix(-0.07, -0.022, c), mix(0.058, 0.044, c), mix(-0.022, -0.07, c)]];
   out.push({ a: T[0]!, b: T[1]!, r0: 0.019, r1: 0.0165 }, { a: T[1]!, b: T[2]!, r0: 0.0152, r1: 0.0132 }, { a: T[2]!, b: T[3]!, r0: 0.0132, r1: 0.0108 });
   return out;
 }
@@ -47,8 +47,8 @@ function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
       s = Math.min(s, e) - h * h * K * 0.25;
     }
     // The wrist, flatter than round, open towards the arm.
-    const k = mix(0.76, 1, smooth(-0.088, -0.045, y)), w = (Math.sqrt((x / 0.0335) ** 2 + (z / 0.0245) ** 2) - k) * 0.0265, e = Math.max(w, y + 0.03, -0.085 - y), h = Math.max(0.02 - Math.abs(s - e), 0) / 0.02;
-    return Math.min(s, e) - h * h * 0.005;
+    const k = mix(0.76, 1, smooth(-0.088, -0.045, y)), w = (Math.sqrt((x / 0.0335) ** 2 + (z / 0.0245) ** 2) - k) * 0.0265, e = Math.max(w, y + 0.018, -0.085 - y), h = Math.max(0.03 - Math.abs(s - e), 0) / 0.03;
+    return Math.min(s, e) - h * h * 0.0075;
   };
   const lo: P3 = [1, 1, 1], hi: P3 = [-1, -1, -1];
   for (const { a, b, r0 } of B) for (const p of [a, b]) for (const k of [0, 1, 2] as const) { lo[k] = Math.min(lo[k], p[k] - r0 - 0.012); hi[k] = Math.max(hi[k], p[k] + r0 + 0.012); }
@@ -87,17 +87,18 @@ function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
   return { pos, nor, idx };
 }
 
-export type Hands = Record<-1 | 1, THREE.BufferGeometry[]>;
-const made = new WeakMap<Shapes, Hands>();
-/** Both hands in every shape. The nails and the knuckles are only a little lighter and redder: the skin's own colour is in the mesh's material. */
+type Hands = Record<-1 | 1, THREE.BufferGeometry[]>;
+/** By the office they belong to: the shapes themselves are copied into its kit, their functions are not. */
+const made = new WeakMap<Shapes["sphere"], Hands>();
+/** Both hands in every shape. The skin's colour is in the mesh's material, since everybody wears the same shapes. */
 export function hands(shapes: Shapes): Hands {
   for (const shape of handShapes(shapes)) shape();
-  return made.get(shapes)!;
+  return made.get(shapes.sphere)!;
 }
 /** The shapes that are still to be made, one to a call. */
 export function handShapes(shapes: Shapes): (() => void)[] {
-  const out: Hands = made.get(shapes) ?? { [-1]: [], 1: [] };
-  made.set(shapes, out);
+  const out: Hands = made.get(shapes.sphere) ?? { [-1]: [], 1: [] };
+  made.set(shapes.sphere, out);
   return Array.from({ length: STEPS + 1 - out[1].length }, (_, n) => n + out[1].length).map((i) => () => {
     const { pos, nor, idx } = skinOver(bones(i / STEPS));
     for (const s of [-1, 1] as const) {

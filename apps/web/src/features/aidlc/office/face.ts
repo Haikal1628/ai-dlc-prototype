@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { Mold, bump, clamp, ink, mix, noise, smooth, through, tint, type P3 } from "./mold";
+import { Mold, bump, clamp, ink, mix, smooth, through, tint, type P3 } from "./mold";
 
 /**
  * A head (PRD §12.12.6) in the friendly clay look the owner chose on 30 Dec 2026: big and round, dots for eyes, thick brows,
- * a small nose, a thin smile and hair in soft thick clumps. Nothing in it tries to be a real person's skin or features: a
+ * a small nose, a thin smile and hair in one tidy thick shape. Nothing in it tries to be a real person's skin or features: a
  * nearly real face at this size looked eerie. Its origin is where the bubble above the head measures from; −z is ahead.
  */
 export interface Face {
@@ -74,67 +74,64 @@ export function mouth(m: Mold, inside: Mold, skin: THREE.Color, f: Face): (pos: 
 
 // Where the hair starts over the head's middle, by the angle round it: the forehead, the sideburn, over the ear, the nape.
 const LINE = through([[0, 0.112], [0.5, 0.108], [0.85, 0.084], [1.12, 0.036], [1.3, -0.026], [1.44, -0.03], [1.56, 0.034], [1.78, 0.04], [1.98, -0.02], [2.3, -0.105], [2.75, -0.142], [3.15, -0.148]]);
-/** The hair: a thick soft cap with a round edge, and clumps of clay laid over it by style. `over`: worn under a cap, so it stays flat. */
+/** Soft ridges side by side, `n` of them: 1 on a ridge, 0 in the groove between two. */
+const comb = (n: number) => (0.5 - 0.5 * Math.cos(n * Math.PI * 2)) ** 0.6;
+/**
+ * The hair, as a sculptor would model it: one thick smooth shape by style, combed one way by a few soft ridges, its edge
+ * rounded. No loose strands: they made it look unkempt. `over`: worn under a cap, so it stays flat.
+ */
 export function coif(m: Mold, style: Hair, colour: THREE.Color, f: Face, over = false) {
-  const c = new THREE.Color(), pale = colour.clone().lerp(ink(0xffd9a8), 0.05), low = tint(colour, 0.78), seed = { bun: 3, short: 11, long: 23, curly: 37, quiff: 51 }[style] + (f.wide ?? 1) * 40;
-  const shade = (k: number) => { const n = noise(k * 1.7, 4, seed); return (n > 0 ? colour.clone().lerp(pale, n) : colour.clone().lerp(low, -n)); };
-  const thick = over ? 0.012 : { bun: 0.02, short: 0.022, long: 0.024, curly: 0.03, quiff: 0.024 }[style];
-  /** On the outside of the cap: `v` from the hairline to the crown, `h` off it. */
+  const c = new THREE.Color(), groove = tint(colour, 0.7), way = (f.jaw ?? 1) > 1.05 ? -1 : 1, turned = (th: number) => Math.atan2(Math.sin(th), Math.cos(th));
+  const line = (th: number) => MID + LINE(Math.min(3.15, Math.abs(turned(th))), 1);
+  const thick = over ? 0.012 : { bun: 0.021, short: 0.02, long: 0.026, curly: 0.016, quiff: 0.02 }[style];
+  /** On the outside of the hair: `v` from the hairline to the crown, `h` off it. */
   const cap = (th: number, v: number, h = 0): P3 => {
-    const y0 = MID + LINE(Math.min(3.15, Math.abs(Math.atan2(Math.sin(th), Math.cos(th)))), 1), y = v < 0 ? y0 + v * 0.3 : mix(y0, MID + H, v), p = skull(th, y, f), up = p[1] - MID, n = Math.hypot(p[0], up, p[2]) || 1;
+    const p = skull(th, mix(line(th), MID + H, v), f), up = p[1] - MID, n = Math.hypot(p[0], up, p[2]) || 1;
     const e = 1 + (thick * Math.sqrt(smooth(-0.02, 0.16, v)) - 0.004 * (1 - smooth(0, 0.03, v)) + h) / n;
     return [p[0] * e, MID + up * e, p[2] * e];
   };
-  m.grid(48, 16, (u, v) => cap((u - 0.5) * Math.PI * 2, v ** 1.5), { wrap: true, flip: true, uv: [5, 1], colour: (u, v) => c.copy(low).lerp(colour, 0.6 + 0.2 * Math.sin(u * 40) * smooth(0.95, 0.6, v)) });
+  // How each style lies: which ridge a place is on (n), how deep the grooves are there (deep), and how much it stands up (up).
+  const KNOT = Math.atan2(0.212, 0.112), kc = Math.cos(KNOT), ks = Math.sin(KNOT);
+  const lie = (th: number, v: number): { n: number; deep: number; up: number } => {
+    const p = cap(th, v), y = p[1] - MID, edge = smooth(0, 0.14, v), a = turned(th);
+    if (over || style === "curly") return { n: 0, deep: 0, up: 0 };
+    // Every ridge runs to the knot.
+    if (style === "bun") { const near = y * kc - p[2] * ks, r = Math.hypot(p[0], near); return { n: (Math.atan2(p[0], near) / (Math.PI * 2)) * 22, deep: 0.007 * edge * smooth(0.02, 0.09, r), up: 0 }; }
+    // The top is thick and combed; the sides and the back are cropped close and smooth.
+    const top = smooth(0.075, 0.125, y + 0.03 * Math.cos(a));
+    if (style === "short") { const q = Math.atan2(y - 0.35 * way * p[0], -p[2] + 0.12); return { n: q * 3.4, deep: 0.014 * top * edge, up: top * (0.012 + 0.016 * smooth(0.02, -0.14, p[2])) * edge }; }
+    if (style === "quiff") return { n: (p[0] / 0.24 + 0.5) * 6, deep: 0.013 * top * edge, up: top * edge * (0.008 + 0.055 * smooth(0.05, -0.13, p[2]) * smooth(0.19, 0.08, Math.abs(p[0]))) };
+    // Long: from a parting over one eye across the forehead, and straight down everywhere else.
+    const x = p[0] + 0.045 * way, front = smooth(1.35, 0.95, Math.abs(a)), parting = bump(x, 0, 0.012) * smooth(0.06, -0.02, p[2]);
+    return front > 0.5 ? { n: Math.atan2(y, -p[2] + 0.02) * 3.2, deep: 0.007 * edge * smooth(0.5, 0.9, front) * smooth(0.01, 0.05, Math.abs(x)), up: 0.006 * edge - 0.012 * parting } : { n: 0, deep: 0, up: 0.006 * edge - 0.012 * parting };
+  };
+  const NU = over || style === "curly" ? 48 : 120, NV = over || style === "curly" ? 16 : 34, dips = new Float32Array((NU + 1) * (NV + 1));
+  const shade = (dip: number) => c.copy(colour).lerp(groove, dip);
+  m.grid(NU, NV, (u, v, i, j) => { const th = (u - 0.5) * Math.PI * 2, w = v ** 1.4, l = lie(th, w), r = comb(l.n); dips[j * (NU + 1) + i] = (1 - r) * Math.min(1, l.deep / 0.007); return cap(th, w, l.up - l.deep * (1 - r)); },
+    { wrap: true, flip: true, uv: [5, 1], colour: (u, v) => shade(style === "curly" && !over ? 0.4 : dips[Math.round(v * NV) * (NU + 1) + Math.round(u * NU)]!) });
   if (over) return;
-  const out = (_t: number, p: P3): P3 => [p[0], p[1] - MID, p[2]];
-  /** More rings near both ends, which are round. */
-  const ends = (t: number) => 0.5 - 0.5 * Math.cos(t * Math.PI);
-  /** A clump, round and blunt, along `path`. */
-  const clump = (path: (t: number) => P3, wide: number, deep: number, k: number, along = 10, tip = 0.35) => m.strand((t) => path(ends(t)), along, 8, (q) => {
-    const t = ends(q), end = Math.sqrt(clamp(1 - (2 * t - 1) ** 8)) * mix(1, tip, smooth(0.45, 1, t));
-    return [wide * end, deep * end];
-  }, out, shade(k), [0.6, 1]);
-  /** A clump combed over the head from one place on it to another, standing off it by up to `high`. */
-  const comb = (a: [number, number], b: [number, number], high: number, wide: number, deep: number, k: number, tip = 0.35) => clump((t) => cap(mix(a[0], b[0], t), mix(a[1], b[1], t), high * Math.sin(Math.min(1, t * 0.95 + 0.05) * Math.PI)), wide, deep, k, 10, tip);
-  if (style === "short") {
-    // Back and sides lie flat; the top is swept over to one side.
-    const way = seed % 2 > 1 ? -1 : 1;
-    for (let i = 0; i < 11; i++) { const u = i / 10, th = mix(2.5, 3.9, u); comb([th * way, 0.97], [(th + (u - 0.5) * 1.6) * way, 0.5 + 0.06 * noise(i, 3, seed)], 0.006, 0.027, 0.013, i); }
-    for (let i = 0; i < 9; i++) { const u = i / 8; comb([mix(-1.5, 0.7, u) * way, 0.92 - 0.12 * u], [mix(-0.75, 1.2, u) * way, 0.3 + 0.05 * noise(i, 9, seed)], 0.014, 0.027, 0.017, i + 20); }
-    for (let i = 0; i < 8; i++) { const u = i / 7; comb([mix(-1.25, 0.45, u) * way, 0.6], [mix(-0.72, 0.98, u) * way, -0.02 + 0.04 * noise(i, 5, seed)], 0.02, 0.025, 0.017, i + 40, 0.5); }
-  } else if (style === "quiff") {
-    // Up off the forehead and back over the crown.
-    for (let i = 0; i < 9; i++) { const x = (i / 8 - 0.5) * 2; comb([x * 1.25, 0.45], [x * 2.1 + 0.2, 0.62], 0.02 * (1 - x * x) + 0.008, 0.029, 0.016, i); }
-    for (let i = 0; i < 9; i++) { const x = (i / 8 - 0.5) * 2; comb([x * 0.86, 0.02], [x * 1.5 + 0.25, 0.9], 0.058 * (1 - 0.6 * x * x), 0.027, 0.021, i + 20, 0.5); }
-  } else if (style === "bun") {
-    // Combed back into a knot wound on itself.
-    const at: P3 = [0, MID + 0.212, 0.112], ball = 0.074;
-    for (let i = 0; i < 18; i++) { const th = ((i + 0.5) / 18 - 0.5) * 2 * 3; comb([th, 0.03], [th + Math.sign(th) * (Math.PI - Math.abs(th)) * 0.7, 0.84], 0.006, 0.027, 0.011, i, 0.7); }
-    m.grid(32, 18, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI, r = ball * (1 + 0.075 * Math.cos(a * 5 + b * 3.2)); return [at[0] + r * 1.08 * Math.sin(b) * Math.sin(a), at[1] - r * 0.94 * Math.cos(b), at[2] - r * Math.sin(b) * Math.cos(a)]; }, { wrap: true, flip: true, uv: [2, 1], colour: (u, v) => c.copy(low).lerp(pale, 0.5 + 0.5 * Math.cos(u * Math.PI * 10 + v * Math.PI * 3.2)) });
+  if (style === "bun") {
+    // The knot, wound on itself.
+    const ball = 0.07, wind = (u: number, v: number) => comb(u * 5 + v * 1.6);
+    m.grid(60, 22, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI, r = ball - 0.007 * (1 - wind(u, v)) * Math.sin(b); return [r * 1.08 * Math.sin(b) * Math.sin(a), MID + 0.222 - r * 0.92 * Math.cos(b), 0.105 - r * Math.sin(b) * Math.cos(a)]; }, { wrap: true, flip: true, uv: [2, 1], colour: (u, v) => shade((1 - wind(u, v)) * Math.sin(v * Math.PI)) });
   } else if (style === "long") {
-    // Parted on one side; thick locks fall to the shoulders round the back.
-    const END = -0.27;
-    m.grid(40, 8, (u, v) => { const th = mix(1.3, Math.PI * 2 - 1.3, u), p = cap(th, 0.3), y = mix(p[1], END + 0.03, v), k = 1 - 0.05 * v; return [p[0] * k, y, p[2] * k + 0.01 * v]; }, { flip: true, uv: [3, 2], colour: low });
-    for (let i = 0; i < 21; i++) {
-      const u = i / 20, th = mix(1.2, Math.PI * 2 - 1.2, u), ear = 0.02 * bump(Math.abs(th - Math.PI), Math.PI - 1.6, 0.4), w = cap(th, 0.22, 0.008 + ear), j = noise(i * 1.9, 6, seed), end = END + 0.022 * j + 0.03 * Math.abs(2 * u - 1) ** 4;
-      clump((t) => {
-        if (t < 0.42) return cap(th, mix(0.96, 0.22, t / 0.42), (0.008 + ear) * t / 0.42);
-        const q = (t - 0.42) / 0.58, close = 0.12 * smooth(0.35, 1, q);
-        return [w[0] * (1 - close * 0.7), mix(w[1], end, q), w[2] * (1 - close * 0.4) + 0.004 * Math.sin(q * 5 + i) * q];
-      }, 0.031, 0.019, i, 18, 0.62);
-    }
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const u = i / 5; comb([-0.42 + s * 0.05, mix(0.05, 1, u)], [s * mix(1.24, 1.9, u), mix(0.1, 0.5, u)], 0.013, 0.03, 0.017, i + 30 + s * 8, 0.75); }
-  } else {
-    // Curls: fat springs all over, as many to a patch at the back as in front.
-    const many = 215;
+    // One curtain from ear to ear, cut straight, turned in a little at its end, with an inside.
+    const END = -0.215, FROM = 1.02, nu = 132, rows = 30, down = (i: number) => clamp(i / 10), fall = (i: number) => clamp((i - 10) / 12);
+    m.grid(nu, rows, (u, _v, i, j) => {
+      const th = mix(FROM, Math.PI * 2 - FROM, u), side = Math.sqrt(clamp(1 - Math.abs(2 * u - 1) ** 14)), r = comb(th * 2.7), ear = 0.026 * bump(Math.abs(th - Math.PI), Math.PI - 1.62, 0.5);
+      if (j <= 10) { const v = mix(0.9, 0.24, down(j)); return cap(th, v, (mix(-0.006, 0.017, smooth(0, 0.7, down(j))) + ear * smooth(0.45, 1, down(j))) * side - 0.007 * (1 - r) * smooth(0.75, 0.5, v)); }
+      const w = cap(th, 0.24, (0.017 + ear) * side - 0.007 * (1 - r)), q = j <= 22 ? fall(j) : 1 - (j - 26) / 4, round = j <= 22 ? 0 : clamp((j - 22) / 4), k = 1 - 0.05 * smooth(0.6, 1, q), thin = 1 - 0.16 * side * (0.5 - 0.5 * Math.cos(round * Math.PI));
+      const y = j <= 22 ? mix(w[1], END, q) : j <= 26 ? END - 0.013 * Math.sin(round * Math.PI) : mix(END, w[1], (j - 26) / 4);
+      return [w[0] * k * thin, y, w[2] * k * thin];
+    }, { uv: [3, 2], colour: (u, v) => (v * rows > 24 ? groove : shade((1 - comb(mix(FROM, Math.PI * 2 - FROM, u) * 2.7)) * smooth(3, 8, v * rows))) });
+  } else if (style === "curly") {
+    // Round curls of one size, close together.
+    const many = 120;
     for (let i = 0; i < many; i++) {
-      const th = i * 2.39996, y0 = LINE(Math.abs(Math.atan2(Math.sin(th), Math.cos(th))), 1), v = (mix(H * 0.985, -0.15, (i + 0.5) / many) - y0) / (H - y0);
+      const th = i * 2.39996, y0 = line(th) - MID, v = (mix(H * 0.99, -0.15, (i + 0.5) / many) - y0) / (H - y0);
       if (v < 0.03) continue;
-      const p = cap(th, v, -0.004), n = Math.hypot(p[0], p[1] - MID, p[2]) || 1, o: P3 = [p[0] / n, (p[1] - MID) / n, p[2] / n];
-      const l = Math.hypot(o[0], o[2]) || 1, a: P3 = [o[2] / l, 0, -o[0] / l], b: P3 = [-o[1] * a[2], o[0] * a[2] - o[2] * a[0], o[1] * a[0]], spin = i % 2 ? 1 : -1, r = 0.0155 + 0.003 * noise(i * 1.3, 8, seed), s = shade(i), dark = tint(s, 0.72);
-      m.strand((t) => { const q = spin * t * Math.PI * 3.1 + i * 1.7, h = 0.03 * t, x = Math.cos(q) * r, y = Math.sin(q) * r; return [p[0] + o[0] * h + a[0] * x + b[0] * y, p[1] + o[1] * h + b[1] * y, p[2] + o[2] * h + a[2] * x + b[2] * y]; },
-        11, 6, (t) => { const end = Math.sqrt(clamp(1 - (2 * t - 1) ** 8)); return [0.0125 * end, 0.0125 * end]; }, () => o, (_u, t) => c.copy(dark).lerp(s, smooth(0, 0.6, t)), [0.5, 1]);
+      const p = cap(th, v, -0.006), r = 0.042;
+      m.grid(10, 7, (a, b) => { const s = a * Math.PI * 2, t = b * Math.PI; return [p[0] + r * Math.sin(t) * Math.sin(s), p[1] - r * Math.cos(t), p[2] - r * Math.sin(t) * Math.cos(s)]; }, { wrap: true, flip: true, colour });
     }
   }
 }

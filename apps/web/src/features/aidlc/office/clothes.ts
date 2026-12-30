@@ -20,13 +20,17 @@ const SLIGHT = through([
   [-0.05, 0.12, 0.082, 0.1], [0, 0.196, 0.115, 0.145], [0.06, 0.214, 0.125, 0.162], [0.13, 0.209, 0.129, 0.16], [0.22, 0.183, 0.128, 0.134], [0.3, 0.165, 0.124, 0.115], [0.4, 0.162, 0.125, 0.113],
   [0.5, 0.172, 0.134, 0.124], [0.6, 0.186, 0.146, 0.136], [0.68, 0.196, 0.136, 0.141], [0.76, 0.2, 0.113, 0.135], [0.8, 0.194, 0.098, 0.125], [0.838, 0.163, 0.083, 0.111], [0.872, 0.111, 0.074, 0.098], [0.892, 0.084, 0.07, 0.086], [0.92, 0.073, 0.067, 0.078],
 ]);
+/** Well filled out, as a clay figure is: how much wider and deeper than those tables, the middle most, the neck not at all. */
+const FULL = through([[-0.05, 1.18, 1.14], [0.1, 1.22, 1.18], [0.28, 1.33, 1.32], [0.45, 1.36, 1.4], [0.62, 1.27, 1.26], [0.76, 1.17, 1.14], [0.84, 1.1, 1.06], [0.89, 1, 1]]);
+/** The middle of a leg, to the side. */
+export const HIP_X = 0.124;
 export const slight = (o: Look) => o.style === "bun" || o.style === "long";
 const HEM = 0.27, COLLAR = 0.914;
 
 function trunk(o: Look): Surface {
   const T = slight(o) ? SLIGHT : BROAD, bust = slight(o) ? 0.017 : 0.005;
   return (th, y, off = 0) => {
-    const s = Math.sin(th), c = Math.cos(th), n = 2.35, k = (Math.abs(s) ** n + Math.abs(c) ** n) ** (-1 / n), w = T(y, 1) + off, f = T(y, 2) + off, b = T(y, 3) + off;
+    const s = Math.sin(th), c = Math.cos(th), n = 2.35, k = (Math.abs(s) ** n + Math.abs(c) ** n) ** (-1 / n), full = FULL(y, 1), deep = FULL(y, 2), w = T(y, 1) * full + off, f = T(y, 2) * deep + off, b = T(y, 3) * mix(1, deep, 0.6) + off;
     let z = c > 0 ? -f * c * k : -b * c * k;
     const x = w * s * k;
     if (c > 0) z -= bust * bump(Math.abs(x), 0.078, 0.052) * bump(y, 0.605, 0.07);
@@ -67,33 +71,40 @@ const button = (m: Mold, S: Surface, x: number, y: number, r: number, colour: TH
 export function legSeat(o: Look): (side: -1 | 1, a: number) => P3 {
   const B = trunk(o);
   return (side, a) => {
-    const out = Math.sin(a), ahead = Math.cos(a), up = smooth(-1, -0.62, out), y = mix(-0.05, ahead > 0 ? 0.185 : mix(0.185, 0.13, -ahead), up), x = 0.102 + (out > 0 ? 0.104 * out : -0.1 * Math.sin(Math.min(1, -out / 0.72) * Math.PI / 2));
+    const out = Math.sin(a), ahead = Math.cos(a), up = smooth(-1, -0.62, out), y = mix(-0.05, ahead > 0 ? 0.185 : mix(0.185, 0.13, -ahead), up), x = HIP_X + (out > 0 ? 0.13 * out : -0.122 * Math.sin(Math.min(1, -out / 0.72) * Math.PI / 2));
     const wide = B(Math.PI / 2, y, 0.004)[0], p = x >= wide * 0.995 ? B(Math.PI / 2, y, 0.006) : B(toward(B, x, y, ahead < 0), y, 0.006);
     return [side * Math.min(x, wide), y, p[2] * (out < 0 ? Math.min(1, Math.abs(ahead) * 1.5) : 1)];
   };
 }
 
+/** What a jacket leaves for the legs under it: how far ahead they may come at (x, y) of the trunk's frame, so a step stays under the hem. */
+export function under(o: Look): ((x: number, y: number) => number) | undefined {
+  if (!o.jacket) return undefined;
+  const B = trunk(o), hem = o.knitJ ? 0.07 : 0.005, rows = through(Array.from({ length: 12 }, (_, i) => { const y = hem - 0.02 + i * 0.03; return [y, B(Math.PI / 2, y, 0.012)[0], -B(0, y, 0.012)[2]]; }));
+  return (x, y) => { const at = Math.max(hem, y), w = rows(at, 1), low = Math.max(0, hem - y); return -rows(at, 2) * clamp(1 - Math.abs(x / w) ** 2.35) ** (1 / 2.35) - 1.1 * low; };
+}
+
 function trousers(o: Look, M: Molds, B: Surface) {
   // Smooth: the legs start on this very surface, and a fold here would cut a ragged line across them.
-  const P = B, c = ink(o.pants), top = 0.302, worn = new THREE.Color();
+  const c = ink(o.pants), top = 0.302, worn = new THREE.Color();
   M.twill.grid(48, 16, (u, v) => {
-    const th = (u - 0.5) * Math.PI * 2, y = v < 0.12 ? mix(-0.058, -0.03, v / 0.12) : mix(-0.03, top, (v - 0.12) / 0.88), p = P(th, y, 0.004 - 0.006 * smooth(0.2, 0.18, y) * smooth(-0.75, -0.3, Math.cos(th)) - smooth(0.02, 0.09, Math.abs(Math.sin(th))) * (0.008 * smooth(0.16, 0.12, y) + (Math.cos(th) < 0 ? 0.032 : 0.022) * smooth(0.13, 0.04, y)) - 0.04 * smooth(0.05, -0.03, y));
+    const th = (u - 0.5) * Math.PI * 2, y = v < 0.12 ? mix(-0.058, -0.03, v / 0.12) : mix(-0.03, top, (v - 0.12) / 0.88), p = B(th, y, 0.004 - 0.006 * smooth(0.2, 0.18, y) * smooth(-0.75, -0.3, Math.cos(th)) - (0.008 * smooth(0.16, 0.12, y) + ((Math.cos(th) < 0 ? 0.032 : 0.022) + 0.06 * bump(Math.sin(th), 0, 0.3)) * smooth(0.15, 0.07, y)) - 0.04 * smooth(0.05, -0.03, y));
     return v === 0 ? [0, -0.06, 0.01] : p;
   }, { wrap: true, flip: true, uv: [16, 5], colour: (u, v) => worn.copy(c).multiplyScalar(1 + 0.05 * noise(u * 20, v * 7, 3) - (v > 0.86 ? 0.1 : 0)) });
-  if (!o.knit) sewn(M.twill, P, 2, 6, (u, v) => mix(-0.006, 0.02 * smooth(0, 0.25, v), u), (_u, v) => mix(0.1, 0.262, v), 0.0095, c);
+  if (!o.knit) sewn(M.twill, B, 2, 6, (u, v) => mix(-0.006, 0.02 * smooth(0, 0.25, v), u), (_u, v) => mix(0.1, 0.262, v), 0.0095, c);
   if (!o.belt) return;
   // The slanted front pockets, and the two behind; under a hem they would show through it.
   for (const s of [-1, 1]) {
-    sewn(M.twill, P, 2, 6, (u, v) => s * (mix(0.166, 0.118, v) + (u - 0.5) * 0.011), (_u, v) => mix(0.14, 0.262, v), 0.0095, tint(c, 0.86), { edge: 0.45 });
-    sewn(M.twill, P, 5, 1, (u) => s * mix(0.055, 0.135, u), (_u, v) => mix(0.176, 0.188, v), 0.0095, tint(c, 0.8), { back: true, edge: 0.45 });
+    sewn(M.twill, B, 2, 6, (u, v) => s * (mix(0.166, 0.118, v) + (u - 0.5) * 0.011), (_u, v) => mix(0.14, 0.262, v), 0.0095, tint(c, 0.86), { edge: 0.45 });
+    sewn(M.twill, B, 5, 1, (u) => s * mix(0.055, 0.135, u), (_u, v) => mix(0.176, 0.188, v), 0.0095, tint(c, 0.8), { back: true, edge: 0.45 });
   }
   const leather = ink(o.belt), wide = 0.0185, at = 0.284;
-  M.leather.grid(48, 4, (u, v) => P((u - 0.5) * Math.PI * 2, at + wide * [-1, -0.9, 0, 0.9, 1][Math.round(v * 4)]!, [0.004, 0.0125, 0.0135, 0.0125, 0.004][Math.round(v * 4)]!), { wrap: true, flip: true, uv: [14, 0.5], colour: leather });
+  M.leather.grid(48, 4, (u, v) => B((u - 0.5) * Math.PI * 2, at + wide * [-1, -0.9, 0, 0.9, 1][Math.round(v * 4)]!, [0.004, 0.0125, 0.0135, 0.0125, 0.004][Math.round(v * 4)]!), { wrap: true, flip: true, uv: [14, 0.5], colour: leather });
   for (const th of [0.62, -0.62, 1.75, -1.75, Math.PI]) {
-    const back = Math.cos(th) < 0, x = P(th, at)[0];
-    if (Math.abs(x) < 0.17) sewn(M.twill, P, 1, 3, (u) => x + (u - 0.5) * 0.013, (_u, v) => mix(at - 0.026, at + 0.026, v), 0.017, c, { back });
+    const back = Math.cos(th) < 0, x = B(th, at)[0];
+    if (Math.abs(x) < 0.17) sewn(M.twill, B, 1, 3, (u) => x + (u - 0.5) * 0.013, (_u, v) => mix(at - 0.026, at + 0.026, v), 0.017, c, { back });
   }
-  const b = P(0, at, 0.017), brass = ink(0xc9bfa6), gold = tint(brass, 0.75);
+  const b = B(0, at, 0.017), brass = ink(0xc9bfa6), gold = tint(brass, 0.75);
   for (const s of [-1, 1]) { M.plain.add(BAR, brass, b[0] + s * 0.024, b[1], b[2], 0, 0, 0, [0.006, 0.044, 0.006]); M.plain.add(BAR, brass, b[0], b[1] + s * 0.02, b[2], 0, 0, 0, [0.054, 0.006, 0.006]); }
   M.plain.add(BAR, gold, b[0] + 0.004, b[1], b[2] - 0.002, 0, 0, 0, [0.036, 0.0045, 0.005]);
 }
@@ -128,13 +139,13 @@ function top(o: Look, M: Molds, B: Surface, seed: number): Surface {
   const under = !!o.jacket, S = draped(B, o.knit ? 0.75 : under ? 0.4 : 1, !o.knit, seed), c = ink(o.shirt), slim = slight(o), worn = new THREE.Color();
   const cloth = o.knit ? M.knit : o.collar === "polo" ? M.pique : M.cotton, from = o.knit ? 0.2 : HEM - 0.012;
   const neck = (th: number) => (o.collar === "crew" ? COLLAR - 0.02 * smooth(1.6, 0, Math.abs(th)) : COLLAR - 0.046 * smooth(0.75, 0.1, Math.abs(th)));
-  cloth.grid(under ? 44 : 56, 34, (u, v) => { const th = (u - 0.5) * Math.PI * 2; return S(th, mix(from, neck(th), v), o.knit ? 0.011 : 0.007); }, {
+  cloth.grid(under ? 44 : 56, 34, (u, v) => { const th = (u - 0.5) * Math.PI * 2; const y = mix(from, neck(th), v); return S(th, y, o.knit ? 0.011 + 0.01 * smooth(0.3, 0.2, y) : 0.007); }, {
     wrap: true, flip: true, uv: o.knit ? [36, 19] : [19, 11], colour: (u, v) => worn.copy(c).multiplyScalar(1 + 0.035 * noise(u * 22, v * 14, seed)),
   });
   if (o.knit) {
     // The hem's ribs draw in over the belt line.
     const rib = tint(c, 0.92);
-    ribs(cloth, (u, v) => { const th = (u - 0.5) * Math.PI * 2, y = mix(0.148, 0.208, v); return S(th, y, 0.0125 - 0.004 * bump(v, 0, 0.3) + 0.0015 * Math.cos(u * Math.PI * 2 * 72)); }, rib, 72, 108);
+    ribs(cloth, (u, v) => { const th = (u - 0.5) * Math.PI * 2, y = mix(0.148, 0.208, v); return S(th, y, 0.0225 - 0.004 * bump(v, 0, 0.3) + 0.0015 * Math.cos(u * Math.PI * 2 * 72)); }, rib, 72, 108);
   }
   if (o.collar === "crew") ribs(o.knit ? M.knit : M.cotton, (u, v) => {
     const th = (u - 0.5) * Math.PI * 2, y = neck(th) + 0.001, a = mix(-0.6, 2.7, v), p = S(th, y, 0.002), k = 0.0095;
@@ -159,7 +170,7 @@ function top(o: Look, M: Molds, B: Surface, seed: number): Surface {
 function jacket(o: Look, M: Molds, B: Surface, seed: number): Surface {
   const knit = !!o.knitJ, S0 = draped(B, knit ? 0.9 : 0.55, false, seed + 4), c = ink(o.jacket!), m = knit ? M.knit : M.wool, worn = new THREE.Color();
   const low = knit ? 0.1 : 0.005, close = knit ? 0.46 : 0.39, thick = 0.021;
-  const S: Surface = (th, y, off = 0) => S0(th, y, off + thick + 0.012 * smooth(0.28, 0, y) + 0.01 * smooth(0.5, 0.36, y) * smooth(0.2, 0.36, y));
+  const S: Surface = (th, y, off = 0) => S0(th, y, off + thick + 0.034 * smooth(0.28, 0.06, y) + 0.01 * smooth(0.5, 0.36, y) * smooth(0.2, 0.36, y));
   const slit = (y: number) => (y < close ? 0.017 + (knit ? 0.05 : 0.2) * (close - y) ** 1.35 : 0.017 + (knit ? 0.17 : 0.18) * (y - close));
   const at = (u: number, y: number): P3 => { const a = toward(S, slit(y), y); return S(mix(a, Math.PI * 2 - a, clamp(u)), y, 0); };
   m.grid(60, 32, (_u, v, i) => {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { dress, legSeat, shoe, slight, type Molds } from "./clothes";
+import { HIP_X, dress, legSeat, shoe, slight, under, type Molds } from "./clothes";
 import { EYE, brow, coif, eye, eyeAt, faceZ, mouth, sculpt, skull, type Face, type Hair } from "./face";
 import { STEPS, handShapes, hands } from "./hand";
 import { creases, layer, solve, type Layer, type Stance } from "./limbs";
@@ -11,7 +11,7 @@ import type { Shapes } from "./shapes";
  * The office's people (PRD §12.12.6): clay figures with big round heads (2.23 tall, between five and six heads, against a desk 0.96 high),
  * a round clay face, hands of their own shape, smart casual in real cloth, agents in their role's colour with an ID badge, people
  * neutral. Trunk and clothes are clothes.ts, the head face.ts, the hands hand.ts, arms and legs limbs.ts. Poses are pure
- * functions of time (`pose`), so a still frame is always the same picture; the rig keeps the bones' lengths whatever a pose asks.
+ * functions of time (`pose`), so a still frame is always the same picture; the rig keeps the bones' lengths wherever a pose can be reached.
  */
 type V3 = [number, number, number];
 type Side = -1 | 1;
@@ -53,26 +53,26 @@ export const CAST: Record<CastKey, Look> = {
 export interface Rig { g: THREE.Group; /** The trunk, its origin where the hips turn. */ body: THREE.Group; head: THREE.Group; neck: THREE.Object3D; apply(J: Joints): void; hand: THREE.Group; handL: THREE.Group }
 
 /** Where the limbs start on the trunk, and the length of their bones. */
-const HIP = { x: 0.102, y: 0.115 } as const, SHOULDER = 0.748;
+const HIP = { x: HIP_X, y: 0.115 } as const, SHOULDER = 0.748;
 const UPPER = 0.4, FORE = 0.345, THIGH = 0.512, SHANK = 0.498, ELBOW = UPPER / (UPPER + FORE), KNEE = THIGH / (THIGH + SHANK);
 const HEAD = { y: 1.09, z: -0.012, nape: -0.13, back: 0.025 } as const;
 
-const BARE = through([[0, 0.056], [0.15, 0.058], [0.3, 0.054], [0.45, 0.046], [0.54, 0.043], [0.63, 0.0475], [0.73, 0.045], [0.86, 0.035], [1, 0.0295]]);
+const BARE = through([[0, 0.056], [0.15, 0.058], [0.3, 0.054], [0.45, 0.046], [0.54, 0.043], [0.63, 0.0475], [0.73, 0.045], [0.86, 0.035], [0.94, 0.031], [1, 0.018]]);
 const SLEEVE = through([[0, 0.07], [0.09, 0.076], [0.25, 0.071], [0.45, 0.063], [0.54, 0.061], [0.7, 0.058], [0.88, 0.05], [0.94, 0.044], [1, 0.042]]);
 const SHORT = through([[0, 0.071], [0.1, 0.077], [0.24, 0.076], [0.35, 0.078]]);
 const LEG = through([[0, 0.091], [0.06, 0.1], [0.12, 0.1055], [0.3, 0.096], [0.45, 0.083], [0.507, 0.079], [0.62, 0.077], [0.78, 0.072], [0.92, 0.069], [1.05, 0.07]]);
 
 /** What covers the arms and the legs, by what it is made of. */
 function covers(o: Look): { stuff: Stuff; arm: boolean; L: Layer }[] {
-  const k = slight(o) ? 0.87 : 1, seed = (o.shirt % 89) / 5, skin = flesh(o.skin), shirt = ink(o.shirt), out: { stuff: Stuff; arm: boolean; L: Layer }[] = [], c = new THREE.Color();
-  const pants = ink(o.pants), P = creases(KNEE, seed, 0.0042, 0.013), leg = slight(o) ? 0.95 : 1;
+  const k = slight(o) ? 1.18 : 1.34, seed = (o.shirt % 89) / 5, skin = flesh(o.skin), shirt = ink(o.shirt), out: { stuff: Stuff; arm: boolean; L: Layer }[] = [], c = new THREE.Color();
+  const pants = ink(o.pants), P = creases(KNEE, seed, 0.0042, 0.007), leg = slight(o) ? 1.24 : 1.3;
   out.push({ stuff: "twill", arm: false, L: {
-    from: 0, to: 1.035, along: 27, around: 22, seat: { at: legSeat(o), to: 0.15 }, hem: true, uv: [6, 16],
+    from: 0, to: 1.035, along: 27, around: 22, seat: { at: legSeat(o), to: 0.15, under: under(o) }, hem: true, uv: [6, 16],
     // The calf at the back, the crease pressed in front, the slack that lies on the shoe.
     r: (t, a) => LEG(t, 1) * leg + 0.004 * bump(t, 0.68, 0.1) * Math.max(0, -Math.cos(a)) + 0.016 * bump(t, 0.16, 0.1) * Math.max(0, -Math.cos(a)) + 0.016 * bump(t, 0.07, 0.11) * Math.max(0, Math.cos(a)) + 0.0028 * bump(Math.sin(a / 2), 0, 0.16) * smooth(0.12, 0.3, t) + P.still(t, a) * (0.8 + 1.4 * smooth(0.8, 1, t)) + 0.0035 * smooth(0.88, 0.95, t) * Math.cos(t * 150 + Math.cos(a)) * (t < 1.02 ? 1 : 0),
     fold: P.bent, colour: (t, a) => c.copy(pants).multiplyScalar(1 + 0.05 * noise(t * 9, Math.cos(a) * 2, seed) - (t > 1.02 ? 0.12 : 0)),
   } });
-  const A = creases(ELBOW, seed + 2, 0.0036, 0.0115), knit = !!(o.jacket ? o.knitJ : o.knit), cloth: Stuff = o.jacket ? (o.knitJ ? "knit" : "wool") : o.knit ? "knit" : o.collar === "polo" ? "pique" : "cotton";
+  const A = creases(ELBOW, seed + 2, 0.0036, 0.007), knit = !!(o.jacket ? o.knitJ : o.knit), cloth: Stuff = o.jacket ? (o.knitJ ? "knit" : "wool") : o.knit ? "knit" : o.collar === "polo" ? "pique" : "cotton";
   if (o.long) {
     const main = ink(o.sleeve ?? o.shirt), thick = o.jacket ? 0.012 : o.knit ? 0.005 : 0, end = o.jacket && !o.knitJ ? 0.94 : 0.985, cuffAt = end - (knit ? 0.085 : 0.075);
     out.push({ stuff: cloth, arm: true, L: {
@@ -120,14 +120,14 @@ function gear(o: Look, m: Mold) {
   }
 }
 
-const ready = new WeakMap<Shapes, Map<Look, Rig>>();
+const ready = new WeakMap<Shapes["sphere"], Map<Look, Rig>>();
 /**
  * Everybody of an office made ahead, one to a turn of the page, so that no single wait is long: together they take most of a
  * second. `left` gives the page its turn and says whether nobody waits for the office any more; then this answers true too.
  */
 export async function prepareRigs(shapes: Shapes, left: () => Promise<boolean>): Promise<boolean> {
   const done = new Map<Look, Rig>();
-  ready.set(shapes, done);
+  ready.set(shapes.sphere, done);
   stuffs(shapes);
   if (await left()) return true;
   for (const shape of handShapes(shapes)) { shape(); if (await left()) return true; }
@@ -136,8 +136,8 @@ export async function prepareRigs(shapes: Shapes, left: () => Promise<boolean>):
 }
 /** One person, or the one made ahead for this office, who is given out once. */
 export function makeRig(o: Look, shapes: Shapes): Rig {
-  const had = ready.get(shapes)?.get(o);
-  ready.get(shapes)?.delete(o);
+  const had = ready.get(shapes.sphere)?.get(o);
+  ready.get(shapes.sphere)?.delete(o);
   return had ?? build(o, shapes);
 }
 function build(o: Look, shapes: Shapes): Rig {
@@ -159,7 +159,8 @@ function build(o: Look, shapes: Shapes): Rig {
   mesh(head, face.build(), S.skin).name = "face";
   mesh(head, smile.build(), S.plain, false);
   const open = mesh(head, inside.build(), S.plain, false), eyes: { m: THREE.Mesh; at: P3 }[] = [], brows: { m: THREE.Mesh; at: P3; s: Side }[] = [], ballG = ball.build();
-  open.visible = false;
+  // Measured wide open, as it is now.
+  open.geometry.computeBoundingSphere(); open.visible = false;
   for (const s of SIDES) {
     const e = mesh(head, ballG, S.gloss, false), eAt = eyeAt(s, f);
     e.position.set(...eAt); e.rotation.y = -s * 0.3; eyes.push({ m: e, at: eAt });
@@ -172,16 +173,16 @@ function build(o: Look, shapes: Shapes): Rig {
   // Limbs: each layer is one mesh for both sides.
   const arms: ReturnType<typeof layer>[] = [], legs: ReturnType<typeof layer>[] = [];
   for (const c of covers(o)) { const l = layer(c.L, c.arm ? ELBOW : KNEE); (c.arm ? arms : legs).push(l); mesh(g, l.geo, S[c.stuff]); }
-  const palms = hands(shapes), hand = {} as Record<Side, THREE.Group>, worn = {} as Record<Side, THREE.Mesh>, feet = {} as Record<Side, THREE.Mesh>, handSkin = S.skin.clone(), size = slight(o) ? 0.9 : 1;
+  const palms = hands(shapes), hand = {} as Record<Side, THREE.Group>, worn = {} as Record<Side, THREE.Mesh>, feet = {} as Record<Side, THREE.Mesh>, handSkin = S.skin.clone(), size = slight(o) ? 1.12 : 1.24;
   handSkin.color.copy(skin);
   for (const s of SIDES) {
     hand[s] = new THREE.Group(); g.add(hand[s]);
     worn[s] = mesh(hand[s], palms[s][2]!, handSkin); worn[s].scale.setScalar(size);
-    const m = new Mold(); shoe(o, m, s); feet[s] = mesh(g, m.build(), S.leather); feet[s].scale.setScalar(slight(o) ? 0.92 : 1);
+    const m = new Mold(); shoe(o, m, s); feet[s] = mesh(g, m.build(), S.leather); feet[s].scale.setScalar(slight(o) ? 1.08 : 1.18);
   }
 
   const last: Partial<Record<string, string>> = {}, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), basis = new THREE.Matrix4(), pivot = new THREE.Vector3();
-  const wide = slight(o) ? 0.183 : 0.212;
+  const wide = slight(o) ? 0.208 : 0.242;
   let said = 0;
   /** Lay a limb's layers along it, only when it moved. */
   const lay = (key: string, s: Side, ls: ReturnType<typeof layer>[], line: Parameters<ReturnType<typeof layer>["bend"]>[1], on: Stance) => {
@@ -203,7 +204,7 @@ function build(o: Look, shapes: Shapes): Rig {
       feet[s].position.set(...ank); feet[s].rotation.set(tip, s * -0.09, 0);
       // The shoulder comes up with a raised arm and forward with a reaching one.
       const w = J.wr[s], e = J.el[s], sy = J.hipY + HIP.y + (SHOULDER - HIP.y) * cl, sz = -(SHOULDER - HIP.y) * sl, up = smooth(-0.1, 0.35, e[1] - sy), reach = smooth(0.25, 0.7, sz - w[2]);
-      const root: P3 = [s * (wide - 0.03 * up - 0.012 * reach), sy + 0.065 * up, sz - 0.03 * reach], grip = J.grip?.[s] ?? 0.35, turn = J.turn?.[s] ?? 0, rest: P3 = [s * 0.35, -0.3, 1];
+      const root: P3 = [s * (wide - 0.03 * up - 0.012 * reach), sy + 0.065 * up, sz - 0.03 * reach], grip = J.grip?.[s] ?? 0.35, turn = o.handle && s > 0 ? 1.5 : J.turn?.[s] ?? 0, rest: P3 = [s * 0.35, -0.3, 1];
       let line = solve(root, w, e, rest, UPPER, FORE);
       const n = Math.hypot(w[0] - line.joint[0], w[1] - line.joint[1], w[2] - line.joint[2]) || 1;
       Y.set((w[0] - line.joint[0]) / n, (w[1] - line.joint[1]) / n, (w[2] - line.joint[2]) / n);
@@ -437,9 +438,9 @@ export function makeGuard(k: Kit): Rig {
   for (const under of [false, true]) peak.grid(20, 4, (u, v) => { const a = (u - 0.5) * 2.1, r = part(1, 1 + 0.5 * Math.cos(a * 0.75) ** 2, v); return [Math.sin(a) * 0.192 * part(1, 1.06, v), 0.196 - 0.034 * v * v - (under ? 0.006 : 0), -Math.cos(a) * 0.194 * r + 0.012]; }, { flip: under, colour: ink(0x0b0c0f) });
   rig.head.add(new THREE.Mesh(peak.build(), cloth.gloss));
   put(rig.head, rb(0.044, 0.046, 0.01, 0.008), brass, 0, 0.252, -0.212, -0.25);
-  put(rig.body, rb(0.036, 0.044, 0.008, 0.007), brass, 0.095, 0.655, -0.16, 0.1, -0.3);
-  put(rig.body, rb(0.05, 0.1, 0.032, 0.01), blk, 0.176, 0.27, -0.085, 0, -1.0);
-  put(rig.body, new THREE.CylinderGeometry(0.005, 0.005, 0.07, 8), blk, 0.19, 0.35, -0.08);
+  put(rig.body, rb(0.036, 0.044, 0.008, 0.007), brass, 0.095, 0.655, -0.19, 0.1, -0.3);
+  put(rig.body, rb(0.05, 0.1, 0.032, 0.01), blk, 0.225, 0.27, -0.115, 0, -1.0);
+  put(rig.body, new THREE.CylinderGeometry(0.005, 0.005, 0.07, 8), blk, 0.24, 0.35, -0.11);
   s.add(rig.g);
   return rig;
 }
