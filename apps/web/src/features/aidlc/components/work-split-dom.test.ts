@@ -95,6 +95,18 @@ describe("the change is typed letter by letter", () => {
     wait(1000);
     expect(seen()).toEqual(["const old = 1;", "const fresh = 2;"]);
   });
+  it("the open file's tab is brought into sight, also when the agent moves on to the next file (PRD 1.40)", () => {
+    const shown: (string | null)[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { shown.push(this.textContent); };
+    try {
+      const body = (files: string[]) => h(TooltipProvider, null, h(WorkBody, { actor: "Builder", events: [], steps: [], limits: { rework: { used: 0, max: null } }, live: true, now: 0, summary: false, onSummary: () => {},
+        activity: files.map((f, i) => ({ seq: i + 1, head: `Writing src/${f}`, lines: ["+ x"] })), activityRead: true }));
+      show(body(["a.ts"]));
+      show(body(["a.ts", "b.css"]));
+      expect(shown).toEqual(["a.ts", "b.css"]);
+    } finally { Element.prototype.scrollIntoView = was; }
+  });
   it("lines coming faster than the scroll's own event keep the newest in view; scrolling up stops it", () => {
     const some = (n: number) => Array.from({ length: n }, (_, i) => add(`line ${i}`, i + 1));
     const file = (n: number) => h(Lines, { lines: some(n), lineWord: word, live: { typing: true }, whole: true });

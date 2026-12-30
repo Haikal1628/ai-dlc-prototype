@@ -1,7 +1,7 @@
 "use client";
 
 import type { TermBlock } from "../live-activity";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
@@ -22,7 +22,7 @@ import { QaColumns } from "./qa-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../title-words";
-import { outputTone } from "../code-tokens";
+import { fileTint, outputTone, workKind } from "../code-tokens";
 import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";
 import { useStick } from "../use-stick";
@@ -42,7 +42,9 @@ import { agoText } from "./status-line";
 import { Masked } from "./masked";
 import { blockFile, noLinesWhy } from "../hidden-model";
 
-const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
+const OUTPUT_TONE = { pass: "text-code-mint", fail: "text-code-red", plain: "text-code-mute" } as const;
+const KIND_INK = { write: "text-code-mint", look: "text-code-cyan", think: "text-code-pink", answer: "text-code-gold" } as const;
+const TAB_DOT = { gold: "bg-code-gold", orange: "bg-code-orange", cyan: "bg-code-cyan", pink: "bg-code-pink", mute: "bg-code-mute" } as const;
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 
 type Props = {
@@ -211,17 +213,20 @@ function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile &
   if (!before && read) setBefore(tabs.filter((f) => f.typed).map((f) => f.file));
   const name = file && (typed || patch) ? file.file : null;
   useEffect(() => { if (name) seen.add(name); }, [name, seen]);
+  // The open file's tab is always in sight, also when the agent moves on to a file past the edge.
+  const strip = useRef<HTMLSpanElement>(null), open = file?.file;
+  useEffect(() => { strip.current?.querySelector("[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [open]);
   const whole = name !== null && (before?.includes(name) || seen.has(name));
   return (
     <section aria-label={t("work.editor")} className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
         <Icon icon={CodeIcon} size={16} className="size-4 shrink-0 text-code-mute" />
         {tabs.length === 0 ? <span className="truncate text-code-ink">{file?.file ?? t("work.editor")}</span> : (
-          <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
+          <span ref={strip} className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
             {tabs.map((f) => (
               <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === file?.file} onClick={() => onPick(f.file)}
                 className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-code-surface text-code-ink" : "text-code-mute hover:text-code-ink")}>
-                {f.file.split("/").pop()}
+                <span aria-hidden="true" className={cn("size-1.5 rounded-full", TAB_DOT[fileTint(f.file)])} />{f.file.split("/").pop()}
               </button>
             ))}
           </span>
@@ -235,6 +240,13 @@ function Editor({ file, tabs, onPick, read }: { read: boolean; file: (WorkFile &
           : <Lines key={`${file.file}:${file.at}`} lines={lines} whole={whole} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
   );
+}
+
+/** A block's first line: its opening word in the colour of that kind of work, the rest plain; what follows an earlier block ("⎿ …") stays quiet. */
+function BlockHead({ head }: { head: string }) {
+  if (/^\s/.test(head)) return <p className="text-code-mute">{head.trim()}</p>;
+  const [word = ""] = head.split(" ", 1), ink = KIND_INK[workKind(word)];
+  return <p className="text-code-ink"><span aria-hidden="true" className={cn("-ml-5 inline-block w-5", ink)}>❯</span><span className={cn("font-medium", ink)}>{word}</span>{head.slice(word.length)}</p>;
 }
 
 function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[]; onRetry?: () => void }) {
@@ -261,8 +273,8 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
         // Text in React nodes only, never HTML (AGENTS §3): a block may quote any file.
         <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
           {activity.map((b) => (
-            <div key={b.seq} data-slot="live-row" className="grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
-              <p className="text-code-ink"><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{b.head}</p>
+            <div key={b.seq} data-slot="live-row" className="grid gap-1 border-b border-code-sep py-2 pr-5 pl-10 last:border-b-0">
+              <BlockHead head={b.head} />
               {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>)}
             </div>
           ))}
@@ -273,9 +285,9 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
             const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
             return (
               <div key={c.seq} data-slot="term-row" data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
-                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current dot-glow", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
+                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
                 <p className="flex flex-wrap gap-x-3 text-code-ink">
-                  <span><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{c.command}</span>
+                  <span><span aria-hidden="true" className="text-code-pink">{"❯ "}</span>{c.command}</span>
                   {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
                   {state === "ok" && <span className="sr-only">{t("work.exit", { code: 0 })}</span>}
                   {c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}

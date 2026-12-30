@@ -130,9 +130,9 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/data-slot="work-split"[^>]*bg-code-panel/);
     expect(en).toMatch(/role="separator"[^>]*aria-orientation="horizontal"[^>]*aria-label="Size of the change and the Terminal"/);
     expect(en).not.toMatch(/aria-label="(Editor|Terminal)"[^>]*bg-card/);
-    // Neon: a keyword pink, a string mint, both glowing; a comment grey italic.
-    expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*glow[^"]*">export<\/span>/);
-    expect(en).toMatch(/<span class="[^"]*text-code-mint[^"]*glow[^"]*">&quot;Nothing to do yet&quot;<\/span>/);
+    // A keyword pink, a string mint, flat (PRD 1.40: no glow); a comment grey italic.
+    expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*">export<\/span>/);
+    expect(en).toMatch(/<span class="[^"]*text-code-mint[^"]*">&quot;Nothing to do yet&quot;<\/span>/);
     expect(en).toMatch(/<span class="[^"]*text-code-mute[^"]*italic[^"]*">\/\/ labels<\/span>/);
     // Diff bands: added on the green band with +, removed on the red band struck through with − (U+2212), plain text.
     expect(en).toMatch(/data-line="add"[^>]*bg-code-add[\s\S]*?>\+</);
@@ -141,8 +141,8 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?uppercase[^>]*>[\s\S]*?Terminal/);
     expect(en).toMatch(/data-slot="term-row" data-status="ok"[\s\S]*?bun test[\s\S]*?2,100 ms/);
     expect(en).toMatch(/data-slot="term-row" data-status="fail"[\s\S]*?bun run lint[\s\S]*?exit 1/);
-    // The result stands out: a pass line mint and glowing, other output quiet (design review of 60618cf).
-    expect(en).toMatch(/<p class="[^"]*text-code-mint glow[^"]*">✓ 3 pass<\/p>/);
+    // The result stands out: a pass line mint, other output quiet (design review of 60618cf).
+    expect(en).toMatch(/<p class="[^"]*text-code-mint[^"]*">✓ 3 pass<\/p>/);
     expect(en).toMatch(/<p class="[^"]*text-code-mute[^"]*">1 problem<\/p>/);
     // The caption sits in the editor's header beside the tabs, not under the code.
     expect(en).toMatch(/data-slot="work-tab"[\s\S]*?Animation of a real edit[\s\S]*?data-line=/);
@@ -243,7 +243,9 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     seq = 0;
     const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
     expect(out).toContain('data-slot="live-row"');
-    expect(out).toContain("Reading src/a.js");
+    // The opening word in its kind's colour, the rest plain: together the line as it was reported.
+    expect(out).toMatch(/<span class="[^"]*text-code-cyan[^"]*">Reading<\/span> src\/a\.js<\/p>/);
+    expect(out).toMatch(/<span class="[^"]*text-code-mint[^"]*">Writing<\/span> src\/b\.js \(1 line\)<\/p>/);
     // The typed line is in the editor in its syntax colours, still as text.
     expect(out).toContain("&lt;script&gt;");
     expect(out).toContain("(1)&lt;/script&gt;");
@@ -277,7 +279,7 @@ describe("live activity outside the editor views", () => {
     html(h(WorkBody, { actor, events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: rows }));
   it("the document roles and the Security Engineer show what they do while they do it", () => {
     for (const actor of ["Planner", "Architect", "Designer", "Security"] as const) {
-      expect(of(actor, activity), actor).toContain("Reading .aidlc/project.json");
+      expect(of(actor, activity), actor).toMatch(/>Reading<\/span> \.aidlc\/project\.json<\/p>/);
       expect(of(actor, []), `${actor}, nothing yet`).not.toContain('data-slot="live-terminal"');
     }
     // At work before its first log line: the title says so, never "Not started".

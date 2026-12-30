@@ -187,8 +187,9 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(contrast(t["story-mute"]!, t.story!)).toBeGreaterThanOrEqual(3);
     expect(t["story-accent"]).toBe("#8b80ff");
   });
-  it("See the work code panel (PRD 0.68): one dark panel in both themes; its text and neon inks 4.5:1 on the panel and on the diff bands", () => {
-    expect(t["code-panel"]).toBe("#15131f");
+  it("See the work code panel (PRD 0.68): one dark panel in both themes, the dark theme's card grey (PRD 1.40); its text and inks 4.5:1 on the panel and on the diff bands", () => {
+    expect(t["code-panel"]).toBe("#1f1f23");
+    if (dark) expect(t["code-panel"]).toBe(t.card);
     const inks = ["code-ink", "code-mute", "code-pink", "code-mint", "code-cyan", "code-red", "code-gold", "code-orange", "code-del-ink"];
     for (const s of ["code-panel", "code-surface"]) for (const k of inks) expect(contrast(t[k]!, t[s]!), `${k} on ${s}`).toBeGreaterThanOrEqual(4.5);
     // An added line keeps its syntax colours on the green band; a removed line is plain del-ink with the red − mark.

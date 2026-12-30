@@ -10,14 +10,14 @@ import { lettersOf, useTyped } from "../use-typed";
 import type { PatchLine } from "../work-model";
 import { Masked } from "./masked";
 
-/** The neon panel (PRD 0.68): a removed line is plain and struck through; every other line keeps its syntax colours. */
+/** A changed line carries a thin bar at its edge over a faint band (PRD 1.40); a removed one is plain and struck through, every other keeps its syntax colours. */
 const LINE_TONE: Record<PatchLine["kind"], string> = {
-  add: "bg-code-add", del: "bg-code-del", ctx: "", hunk: "text-code-mute", note: "text-code-mute italic",
+  add: "border-code-mint bg-code-add", del: "border-code-red bg-code-del", ctx: "border-transparent", hunk: "text-code-mute", note: "text-code-mute italic",
 };
 // The removed mark is the minus sign (U+2212): a hyphen reads as part of the code.
 const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "\u2212", ctx: " ", hunk: "", note: "" };
 const INK: Record<CodeKind, string> = {
-  keyword: "text-code-pink glow", fn: "text-code-cyan glow", string: "text-code-mint glow", comment: "text-code-mute italic", plain: "",
+  keyword: "text-code-pink", fn: "text-code-cyan", string: "text-code-mint", comment: "text-code-mute italic", plain: "",
 };
 type CodeLang = ReturnType<typeof langOf>;
 
@@ -49,9 +49,9 @@ const Row = memo(function Row({ l, n, lang }: { l: PatchLine; n: number | null; 
   const changed = l.kind === "add" || l.kind === "del";
   const no = l.kind === "add" ? l.new : l.kind === "del" ? l.old : l.kind === "ctx" ? l.new : null;
   return (
-    <li data-line={l.kind} className={cn("grid grid-cols-[3rem_1.25rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], n === -1 && "opacity-0")}>
+    <li data-line={l.kind} className={cn("grid grid-cols-[3rem_1.25rem_minmax(0,1fr)] border-l-2 pr-2 pl-1.5", LINE_TONE[l.kind], n === -1 && "opacity-0")}>
       <span className={cn("pr-2 text-right tabular select-none", changed ? "text-code-ink" : "text-code-mute")}>{no || ""}</span>
-      <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint glow" : "text-code-red")}>{MARK[l.kind]}</span>
+      <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint" : "text-code-red")}>{MARK[l.kind]}</span>
       {l.kind === "del"
         ? <span className="whitespace-pre-wrap break-all text-code-del-ink line-through decoration-code-del-ink/40"><Masked line={l.text} /></span>
         : <span className="whitespace-pre-wrap break-all">{n === null || n === -1 ? <Code text={l.text} lang={lang} /> : <Typing text={l.text} lang={lang} n={n} />}</span>}

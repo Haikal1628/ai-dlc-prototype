@@ -1,5 +1,5 @@
 /**
- * See the work's neon editor (PRD 0.68): one line of code split into coloured pieces. A diff shows lines one by one, so a
+ * See the work's editor (PRD 0.68): one line of code split into coloured pieces. A diff shows lines one by one, so a
  * line is read alone: a line that starts with `*` is taken as inside a block comment, an unclosed string runs to its end.
  * Only scripts are coloured; any other file is one plain piece. The pieces joined are the line, every character kept.
  */
@@ -50,6 +50,18 @@ export function codeTokens(line: string, lang: CodeLang): CodeToken[] {
     push("plain", c); i += 1;
   }
   return out;
+}
+
+/** What an agent's block is about, by the word the engine opens it with: it writes, looks, thinks, or hands its answer in. */
+export type WorkKind = "write" | "look" | "think" | "answer";
+const KIND: Record<string, WorkKind> = { Writing: "write", Editing: "write", Reading: "look", Listing: "look", Searching: "look", Thinking: "think", "Thinking:": "think", "Says:": "think" };
+export const workKind = (word: string): WorkKind => (Object.hasOwn(KIND, word) ? KIND[word]! : "answer");
+
+/** The colour a file's tab carries, by its ending, as editors do. */
+export type FileTint = "gold" | "orange" | "cyan" | "pink" | "mute";
+export function fileTint(file: string): FileTint {
+  if (langOf(file) === "js") return "gold";
+  return /\.html?$/i.test(file) ? "orange" : /\.css$/i.test(file) ? "cyan" : /\.md$/i.test(file) ? "pink" : "mute";
 }
 
 /** A terminal line's result (design review of 60618cf): a pass or a count of passes, a failure or a count above 0. */
