@@ -1061,7 +1061,6 @@ export const en = {
   "work.editor.empty": "The change shows here once the agent edits a file.",
   "work.terminal": "Terminal",
   "work.terminal.answer": "Show the answer", "work.terminal.hint": "Commands the system ran on this change",
-  "work.terminal.liveHint": "What the agent does, as it does it",
   "work.terminal.liveFailed": "Live activity didn't load, so what shows here comes from the request log. Try again to see what the agent does now.",
   "work.terminal.empty": "Commands show here once the automatic checks run on this change.",
   "work.exit": "exit {code}",

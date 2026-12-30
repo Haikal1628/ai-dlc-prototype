@@ -274,7 +274,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
         <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
-        <span className="ml-auto text-code-mute">{t(activity.length ? "work.terminal.liveHint" : "work.terminal.hint")}</span>
+        {activity.length === 0 && <span className="ml-auto text-code-mute">{t("work.terminal.hint")}</span>}
       </div>
       {/* The live read failed (AGENTS §7: an error with retry): the blocks or the log's commands stay under it. */}
       {onRetry ? (

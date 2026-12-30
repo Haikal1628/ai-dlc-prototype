@@ -243,6 +243,7 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     seq = 0;
     const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
     expect(out).toContain('data-slot="live-row"');
+    expect(out).not.toContain("What the agent does, as it does it"); // taken out, Alvien, 30 Dec 2026
     // The opening word in its kind's colour, the rest plain: together the line as it was reported.
     expect(out).toMatch(/<span class="[^"]*text-code-cyan[^"]*">Reading<\/span> src\/a\.js<\/p>/);
     expect(out).toMatch(/<span class="[^"]*text-code-mint[^"]*">Writing<\/span> src\/b\.js \(1 line\)<\/p>/);
