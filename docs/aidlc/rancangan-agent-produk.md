@@ -1,6 +1,7 @@
-# Rancangan produk dulu, lalu request (belum dibangun)
+# Rancangan produk dulu, lalu request
 
-Status: arahnya disetujui Alvien, 29 Desember 2026 ("boleh, lengkapi kemampuan agent agent itu"). Uji coba (langkah 1) boleh jalan.
+Status 30 Desember 2026: **langkah 2 sampai 6 sudah dibangun** dan diuji dengan agent tiruan (PRD bagian 18.10), sesudah Alvien menyetujui
+pemasangannya (disampaikan Haikal). Uji coba nyata (langkah 1 dan 7) belum dijalankan. Status sebelumnya: arahnya disetujui Alvien, 29 Desember 2026 ("boleh, lengkapi kemampuan agent agent itu"). Uji coba (langkah 1) boleh jalan.
 Pemasangan ke mesin agent (langkah 2 dan seterusnya) menunggu hasil uji coba dinilai Alvien. Dikerjakan Haikal (Alvien, 30 Desember 2026;
 PRD bagian 19.2).
 

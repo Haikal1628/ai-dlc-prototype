@@ -25,6 +25,7 @@ import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
 import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, submitRun, updateProject } from "./service";
+import { productOf, productPicture, runProduct } from "./product";
 import { workerSeen } from "./worker-seen";
 
 /**
@@ -191,6 +192,14 @@ export const aidlcController = () =>
     .get(
       "/v1/spaces/:spaceId/aidlc/designs/:id/pictures/:pictureId",
       (c) => designPicture(c.ctx, idParam(c.params.id, "design"), idParam(c.params.pictureId, "picture")),
+      { guard: { space: "aidlc.view" } },
+    )
+    // The product plan (PRD 19.2): what can be planned and the approved list; a plan's own documents and pictures.
+    .get("/v1/spaces/:spaceId/aidlc/product", (c) => productOf(c.ctx), { guard: { space: "aidlc.view" } })
+    .get("/v1/spaces/:spaceId/aidlc/runs/:id/product", (c) => runProduct(c.ctx, idParam(c.params.id, "run")), { guard: { space: "aidlc.view" } })
+    .get(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/product/pictures/:name",
+      (c) => productPicture(c.ctx, idParam(c.params.id, "run"), c.params.name),
       { guard: { space: "aidlc.view" } },
     )
     .post(

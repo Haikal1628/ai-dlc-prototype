@@ -4,6 +4,7 @@ import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } fro
 import { DESIGN_BASES, DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FIGMA_CHOICES } from "../aidlc/figma";
 import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
 import { LIVE_WHY } from "../aidlc/live-check";
+import { PRIORITIES, PRODUCT_FROM, PRODUCT_MAX } from "../aidlc/product";
 import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
 import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -46,6 +47,8 @@ export const AidlcProjectDto = z.object({
    * `beforePlan`: nothing is built in the app yet, so a new request's design is drawn before its plan is approved.
    */
   figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable(), beforePlan: z.boolean() }),
+  /** The product is planned first (PRD 19.2): its PRD, design, technical guide and list of requests, approved once. Absent or false: off. */
+  productPlan: z.boolean().optional(),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
   /**
@@ -116,6 +119,8 @@ export const UpdateAidlcProjectBody = z.strictObject({
   agentRoles: z.array(z.enum(PROJECT_AGENTS)).refine((a) => new Set(a).size === a.length, "Each agent once.").optional(),
   /** Keep the design in Figma or not, for the requests sent from now on; it can't go back to "unasked". */
   figma: z.enum(["on", "off"]).optional(),
+  /** Plan the product first; on, it needs the Solution Architect and the UI/UX Designer. */
+  productPlan: z.boolean().optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
@@ -248,7 +253,11 @@ export const SubmitAidlcRunBody = z.strictObject({
   part: z.string().trim().min(1).max(80).optional(),
   /** Files the sender staged first (POST .../aidlc/attachments), at most 5 (F-A7). */
   attachments: z.array(z.uuid()).max(5, "Attach at most 5 files to one request.").optional(),
-});
+  /** It writes the product's plan instead of code: from this idea, or from the project's code (PRD 19.2). */
+  product: z.enum(PRODUCT_FROM).optional(),
+  /** The suggested request of the approved plan this one was sent from. */
+  productRequest: z.string().regex(/^R-\d{1,4}$/).optional(),
+}).refine((b) => !(b.product && b.productRequest), { message: "A plan of the product is not one of its requests.", path: ["productRequest"] });
 /** A file staged for a request, or attached to a run (F-A7): its cleaned name, kind and size in bytes. */
 export const AidlcAttachmentDto = z.strictObject({
   id: z.uuid(),
@@ -258,6 +267,35 @@ export const AidlcAttachmentDto = z.strictObject({
 });
 export type AidlcAttachmentDto = z.infer<typeof AidlcAttachmentDto>;
 export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
+
+/** Where a request sent from the plan stands. `done`: its change is in the app. */
+const SentRequest = z.object({ runId: z.uuid(), number: z.int(), done: z.boolean() });
+/**
+ * A project's product plan (PRD 19.2). `from`: what a plan can be made from now, null when none can; `why` says why then.
+ * `agentsOff`: the agents a plan needs that are off here, or by an Admin in every project. `plan`: the newest plan that was
+ * not closed. `requests`: the approved plan's list; nothing on it starts by itself.
+ */
+export const AidlcProductDto = z.object({
+  on: z.boolean(),
+  from: z.enum(PRODUCT_FROM).nullable(),
+  why: z.enum(["off", "going", "made", "started"]).nullable(),
+  agentsOff: z.array(z.enum(PROJECT_AGENTS)),
+  plan: z.object({ runId: z.uuid(), number: z.int(), from: z.enum(PRODUCT_FROM), approved: z.boolean() }).nullable(),
+  requests: z.array(z.object({
+    id: z.string(), title: z.string(), text: z.string(), priority: z.enum(PRIORITIES), wave: z.int(),
+    /** The run it was sent as, unless that one was closed; null: not sent. */
+    sent: SentRequest.nullable(),
+    /** What it needs in the app first and that is not there yet, by id. */
+    waitsFor: z.array(z.string()),
+  })).max(PRODUCT_MAX.requests),
+});
+export type AidlcProductDto = z.infer<typeof AidlcProductDto>;
+/**
+ * The documents of a product plan as text, as they lie on the run's branch: what an approval of the version puts in the
+ * project. `version`: product.json's sha256, the one the approval is bound to; null: the plan is not written yet.
+ */
+export const AidlcRunProductDto = z.object({ version: z.string().nullable(), prd: z.string().nullable(), guide: z.string().nullable(), design: z.string().nullable() });
+export type AidlcRunProductDto = z.infer<typeof AidlcRunProductDto>;
 
 /** Places in one picture ("cart/loading-dark") that a check noticed. */
 const spots = z.array(z.object({ key: z.string(), count: z.int() }));

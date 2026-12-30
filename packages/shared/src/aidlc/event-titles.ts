@@ -37,6 +37,13 @@ export const EVENT_TITLES = {
   ciFailedN: "CI failed ({n})",
   retryHigh: "Retry at high effort",
   qaVerdict: "QA verdict: {verdict}",
+  // the agents get past a standstill in QA by themselves (PRD 19.1)
+  evidenceAsked: "Evidence asked for",
+  evidenceShort: "Evidence still not enough",
+  qaAgain: "QA judges again",
+  causeAsked: "Root cause asked for",
+  causeFound: "Root cause found",
+  anotherWay: "Another way asked for",
   rework: "Rework {n}/{max}",
   replan: "Replan {n}/{max}",
   reworkOpen: "Rework {n}",
@@ -91,6 +98,14 @@ export const EVENT_TITLES = {
   previewNotStopped: "Test server of this run did not stop",
   previewNotStarted: "Test server not started",
   notApplied: "{applied} approval not applied",
+  // a run that writes the product's plan (PRD 19.2)
+  productPrd: "Product PRD ready",
+  productReferences: "References looked up",
+  productDesign: "Product design ready",
+  productStyle: "Look of the app written down",
+  productJudged: "Product design judged",
+  productFixed: "Product design improved",
+  productGuide: "Technical guide ready",
   // the conditional agents (PRD §4.5)
   rosterSet: "Agents for this run",
   rosterChanged: "Agents for this run changed",

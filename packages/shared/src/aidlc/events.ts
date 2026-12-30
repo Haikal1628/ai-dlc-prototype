@@ -333,10 +333,14 @@ export const ARTIFACTS = {
   qaVerdict: "qa-verdict.json",
   requirements: "requirements.md",
   architectureReview: "architecture-review.md",
+  /** Why one criterion kept failing and another way to do it, by the Solution Architect (PRD 19.1 Q-2). */
+  rootCause: "root-cause.md",
   design: "design.md",
   /** The UI/UX Designer's rough wireframe (pesanan C4 a); checked by `safeSketch`. */
   sketch: "sketch.svg",
   securityReview: "security-review.md",
+  /** A product plan (PRD 19.2): what is approved, each document with its sha256, and its pictures beside it. */
+  product: "product.json",
   evidence: "evidence.md",
   events: "events.jsonl",
 } as const;

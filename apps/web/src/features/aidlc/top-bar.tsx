@@ -35,7 +35,7 @@ export function useBar() {
   return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
 }
 
-type Fix = { label: string; project: string | null; text: () => string };
+type Fix = { label: string; project: string | null; text: () => string; title?: string; /** A request of the product's approved plan (PRD 19.2): sent as that one. */ productRequest?: string };
 
 /** What New request needs wherever it is offered: why it can't be used now, how to open it, and its modal. */
 export function useNewRequest(fix?: Fix, onClosed?: () => void) {
@@ -52,7 +52,7 @@ export function useNewRequest(fix?: Fix, onClosed?: () => void) {
   return {
     home: q.data, block, reason: block.reason && t(block.reason), start: () => setOpen(true),
     dialog: open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
-      initial={defaultProject(allowed.map((p) => p.id), here, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
+      initial={defaultProject(allowed.map((p) => p.id), here, selected)} initialText={fix?.text()} initialTitle={fix?.title} productRequest={fix?.productRequest} onClose={() => { setOpen(false); onClosed?.(); }} />,
   };
 }
 

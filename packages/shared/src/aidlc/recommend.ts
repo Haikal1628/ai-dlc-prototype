@@ -33,6 +33,8 @@ export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Part
     if (i.files === 0) return { choice: null, because: "noChange" };
     return { choice: "approve", because: "allChecks" };
   }
+  // A product's plan has no way named "a new plan" (`parkedWays`): going on writes it again from what the project has now.
+  if (r.product && r.parkCause === "mergeConflict") return null;
   const replanLeft = r.triage?.path === "full" && (policy.noLimits || r.replans < policy.replan);
   const replan = (because: RecommendWhy): Recommendation => (replanLeft ? { choice: "replan", because } : { choice: null, because: "noReplanLeft" });
   const cause = r.parkCause;

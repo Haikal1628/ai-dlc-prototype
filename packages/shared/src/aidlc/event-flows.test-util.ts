@@ -4,8 +4,10 @@ import {
   callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, stopRun, reopenRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  LOOK_CHECK, LOOK_ROUNDS, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
+  rootCauseReady, QA_NO_ANSWER, LOOK_CHECK, LOOK_ROUNDS, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
+  productAsks, productDoing, productPiece, productReady,
 } from "./run";
+import { PRODUCT_PIECES, type ProductProposal } from "./product";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
 
@@ -58,11 +60,25 @@ export function eventFlows(): RunState[] {
   const open = { ...POLICY, noLimits: true };
   w(ciResult(buildReady(building(), T, M), false, T, 500, open));
   let sentBack = building();
-  for (let i = 0; i < 3; i++) sentBack = w(qaResult(ciResult(buildReady(sentBack, T, M), true, T, 500, open), "FAIL", T, M, open));
+  for (let i = 1; i <= 3; i++) sentBack = w(qaResult(ciResult(buildReady(sentBack, T, M), true, T, 500, open), "FAIL", T, M, open, undefined, undefined, [{ criterion: `AC-${i} it works`, met: false, evidence: "It does not." }]));
   w(decideG2(verified(), DIMAS, "rework", "Once more.", T, open));
   // Only the look comes back: its rounds, then G2 with what is still open
   let look = building();
   for (let i = 0; i <= LOOK_ROUNDS; i++) look = w(qaResult(ciResult(buildReady(look, T, M), true, T, 500, open), "FAIL", T, M, open, undefined, undefined, [{ criterion: LOOK_CHECK, met: false, evidence: "M-01 on screen-1.png." }]));
+  // A standstill in QA (PRD 19.1): evidence asked for, asked in vain, the root cause and other ways, then a person
+  const judge = (r: RunState, verdict: "FAIL" | "INCONCLUSIVE" | "BLOCKED", criterion = "AC-1 the file has a header row") =>
+    w(qaResult(r.stage === "qa" ? r : ciResult(buildReady(r, T, M), true, T, 500, open), verdict, T, M, open, verdict === "BLOCKED" ? "technical" : undefined, undefined, [{ criterion, met: false, evidence: "No picture shows it." }]));
+  const withArchitect = (): RunState => ({ ...building(), roles: [...CONDITIONAL_AGENTS] });
+  judge(judge(judge(withArchitect(), "INCONCLUSIVE"), "BLOCKED"), "INCONCLUSIVE");
+  let failing = withArchitect();
+  for (const found of [{ cause: "The list is read before it is saved.", way: "Save first. Then read it back." }, null]) {
+    while (failing.turn !== "Architect") failing = judge(failing, "FAIL");
+    failing = w(rootCauseReady(failing, T, M, found));
+  }
+  judge(failing, "FAIL");
+  let alone = building();
+  for (let i = 0; i < 3; i++) alone = judge(alone, "FAIL");
+  judge(judge(building(), "INCONCLUSIVE", QA_NO_ANSWER), "INCONCLUSIVE", QA_NO_ANSWER);
   // CI failing to its limit, QA failing to rework and replan limits, inconclusive and blocked, then resume, replan, close
   const ciPark = w(ciResult(buildReady(ciResult(buildReady(building(), T, M), false, T, 500), T, M), false, T, 500));
   w(decideParked(ciPark, DIMAS, "resume", "Try again.", T));
@@ -192,5 +208,23 @@ export function eventFlows(): RunState[] {
   const back = decideRollback(live, OWNER, "Users report errors.", T)!;
   w(effectApplied(back, { kind: "rollback", sha: "" }, T));
   w(effectApplied(back, { kind: "rollback", sha: "" }, T, { nothingBefore: true }));
+  // A product plan (PRD 19.2): from an idea and from code, with questions, a wish, and its documents moved meanwhile
+  const product = (from: "idea" | "code") => w(triaged(intakeDone(newRun({ id: 3, ...FULL, requester: "Rina", at: T, product: from }), T), T));
+  let idea = product("idea");
+  for (const piece of PRODUCT_PIECES) idea = w(productPiece(productDoing(idea, piece, 0), piece, T, piece === "fix" ? null : M));
+  const twice = w(productAsks(idea, [{ text: "Who pays?", options: ["Seller", "Buyer"], blocking: true }, { text: "Which city?", options: ["Banjarmasin", "Banjarbaru"], blocking: true, suggested: 0, suggestedWhy: "Named in your idea." }], T));
+  w(answerQuestion(w(answerQuestion(twice, OWNER, "Seller", T)), OWNER, "Banjarmasin", T));
+  const offer = w(productReady(idea, PROPOSAL, "f".repeat(64), T));
+  w(decideG1(offer, ANA, "change", "Fewer screens.", T));
+  w(decideG1(offer, ANA, "reject", "Not now.", T));
+  const agreed = w(decideG1(offer, ANA, "approve", "", T));
+  w(effectApplied(agreed, { kind: "merge", sha: "d".repeat(40) }, T));
+  parked(mergeConflicted(agreed, ["DESIGN.md"], T), "resume");
+  w(productPiece(product("code"), "prdCode", T, M));
   return out;
 }
+export const PROPOSAL: ProductProposal = {
+  kind: "A stock list for small shops", screens: [{ id: "stock", name: "Stock", drawn: true }, { id: "help", name: "Help", drawn: false }], questions: ["Which rules apply?"],
+  requests: [{ id: "R-1", title: "Stock list", text: "Show every item with its count.", priority: "Must", covers: ["E-1"], screens: ["stock"], dependsOn: [], wave: 1 }, { id: "R-2", title: "Help", text: "Explain the list on a page of its own.", priority: "Could", covers: ["E-2"], screens: ["help"], dependsOn: ["R-1"], wave: 2 }],
+  references: [{ title: "Stockly", url: "https://stockly.example.com/", field: "same" }], look: { passed: true, rounds: 1, scores: [{ aspect: "type", score: 4 }], open: [] }, pictures: ["stock-desktop-light.png"],
+};

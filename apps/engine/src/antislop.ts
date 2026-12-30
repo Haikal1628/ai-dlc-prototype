@@ -65,23 +65,32 @@ export const PARTS: Record<string, Readonly<Record<string, "all" | readonly stri
 const CUT = "\n(Shortened by the Orchestrator: the parts left out are covered by your other files.)\n";
 const CREDIT = /^Part of unslop by .*$/m;
 
+/** Real fonts, icons and working parts (vendor/foundation, PRD 19.2) for whoever designs or builds a screen; foundation.md says how to use them. */
+const FOUNDATION: Record<string, string> = {
+  "foundation.md": "../rules/foundation.md", "foundation-icons.txt": "foundation/icons/icons.txt",
+  "foundation-parts.html": "foundation/components/components.html", "foundation-parts.css": "foundation/components/components.css",
+};
+
 /** Which files each role gets. The Security Engineer judges no screen and no copy: its skill alone, none of antislop. */
 export const SLOP_FILES: Record<PromptRole, readonly string[]> = {
   planner: ["core.md", MODERN],
   architect: ["core.md"],
-  designer: ["core.md", "ui.md", "layoutmobile.md", "human.md", MODERN, ...Object.keys(ROLE_SKILLS.designer)],
-  builder: ["core.md", "copywriting.md", "layoutmobile.md", "human.md", "code.md", MODERN, ...Object.keys(ROLE_SKILLS.builder)],
+  designer: ["core.md", "ui.md", "layoutmobile.md", "human.md", MODERN, ...Object.keys(ROLE_SKILLS.designer), ...Object.keys(FOUNDATION)],
+  builder: ["core.md", "copywriting.md", "layoutmobile.md", "human.md", "code.md", MODERN, ...Object.keys(ROLE_SKILLS.builder), ...Object.keys(FOUNDATION)],
   qa: ["core.md", "ui.md", MODERN],
   security: Object.keys(ROLE_SKILLS.security),
   planCheck: [],
 };
+
+/** What the Solution Architect gets instead while it looks for why the same criterion keeps failing: how to find a cause. */
+const CAUSE_FILES: readonly string[] = ["superpowers-debugging.md", "superpowers-root-cause.md"];
 
 /** Parts for a person at a chat: an agent would stop and wait for an answer nobody gives. The prompts cover the direction. */
 const FOR_A_CHAT = ["Already installed, and the user asks how to update", "Two Usage Modes", "Direction before layout"];
 const MODE_LINE = /^> Apply these rules only when the task generates.*\n/m;
 
 export function slopRules(file: string): string {
-  const skill = SKILL_FILES[file];
+  const skill = SKILL_FILES[file] ?? FOUNDATION[file];
   const text = readFileSync(skill ? path.join(SKILLS, skill) : path.join(file === MODERN ? OWN : VENDOR, file), "utf8").replace(/\r\n/g, "\n");
   const parts = PARTS[file];
   if (parts) {
@@ -98,8 +107,8 @@ export function slopRules(file: string): string {
 }
 
 /** Puts the role's rules in the run folder and names them. None without a working copy or for a role without rules. */
-export function placeSlopRules(role: PromptRole, dir: string, runDir: string): string[] {
-  const files = SLOP_FILES[role];
+export function placeSlopRules(role: PromptRole, dir: string, runDir: string, findsCause = false): string[] {
+  const files = findsCause ? CAUSE_FILES : SLOP_FILES[role];
   if (!files.length || !existsSync(dir)) return [];
   const at = path.join(dir, runDir, SLOP_DIR);
   rmSync(at, { recursive: true, force: true });

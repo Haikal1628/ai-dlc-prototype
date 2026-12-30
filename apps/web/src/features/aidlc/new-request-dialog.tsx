@@ -16,6 +16,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ChevronLeftIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
 import { Select } from "@starterkit/ui/ui/select";
+import { Switch } from "@starterkit/ui/ui/switch";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { toast } from "@starterkit/ui/ui/toast";
 import { formatTime } from "@starterkit/ui/lib/format";
@@ -27,6 +28,7 @@ import { useT } from "./i18n/lang";
 import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
 import { TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
+import { useProduct } from "./use-product";
 import { useGiveBack } from "./use-give-back";
 import { RequestAttachments, useRequestAttachments } from "./request-attachments";
 import { filesNote } from "./request-attachments-model";
@@ -49,10 +51,12 @@ type Option = { id: string; spaceId: string; name: string; decidesOwn: boolean }
  * at once with its own progress, error and Remove; the draft keeps their names only, so a restored draft asks to attach
  * them again; the request waits while one uploads.
  */
-export function NewRequestDialog({ projects, initial, initialText = "", onClose }: {
+export function NewRequestDialog({ projects, initial, initialText = "", initialTitle, productRequest, onClose }: {
   projects: readonly Option[]; initial: string | null;
   /** Words to start from (a fix request, PRD 8.6); the person edits and sends them. */
-  initialText?: string; onClose: () => void;
+  initialText?: string;
+  /** A request of the product's approved plan (PRD 19.2): its own title, and which one it is. */
+  initialTitle?: string; productRequest?: string; onClose: () => void;
 }) {
   const t = useT();
   const kit = useKitT();
@@ -90,8 +94,18 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   /** The names a restored draft had attached: they are attached again by hand. */
   const again = filesNote(first.draft?.files ?? []);
   const trimmed = text.trim();
-  const shownTitle = title ?? titleFrom(trimmed);
+  const shownTitle = title ?? initialTitle ?? titleFrom(trimmed);
   const read = useMemo(() => triage(shownTitle, trimmed), [shownTitle, trimmed]);
+  // PRD 19.2: a project that plans its product first offers it for its first idea, on until the person turns it off.
+  const planQ = useProduct(chosen?.spaceId ?? "", !productRequest), product = planQ.data;
+  const mayPlanNow = product?.from === "idea" && product.agentsOff.length === 0;
+  // Once offered in the check step it stays on screen: someone else's request must not turn a plan into a build unseen.
+  // The server then says why it can't be planned any more, and the person decides.
+  const [offered, setOffered] = useState<string | null>(null);
+  if (step === 2 && mayPlanNow && offered !== project) setOffered(project);
+  const mayPlan = mayPlanNow || (!productRequest && step === 2 && !!project && offered === project);
+  const [planFirst, setPlanFirst] = useState(true);
+  const plans = mayPlan && planFirst;
   const faces = useAidlcMemberFaces(chosen?.spaceId ?? "");
   // The part of the app read from the words (PRD 0.85); a project without parts shows no part line.
   /** The part chosen by hand in the check step; it belongs to its project only. */
@@ -100,9 +114,9 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const match = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, pickedPart, step === 2);
   const part = match.data;
   // Whether the viewer decides their own request: the server's answer ("Can approve own requests" included, PRD 1.18).
-  const who = whoDecides({ members: faces.data?.items ?? [], decidesOwn: chosen?.decidesOwn ?? true, viewer: user.id, path: read.path });
+  const who = whoDecides({ members: faces.data?.items ?? [], decidesOwn: chosen?.decidesOwn ?? true, viewer: user.id, path: plans ? "full" : read.path });
   const whoLines = [
-    t(`req.who${who.you ? "You" : "Po"}.${who.plan ? "full" : "light"}`),
+    t(`req.who${who.you ? "You" : "Po"}.${plans ? "product" : who.plan ? "full" : "light"}`),
     who.you
       ? (who.owners.length ? t("req.whoBackup", { names: who.owners.join(", ") }) : t("req.whoBackupAdmin"))
       : (who.owners.length ? t("req.whoOwners", { names: who.owners.join(", ") }) : t("req.whoOwnersNone")),
@@ -166,7 +180,8 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
     setBusy(true); setError(null);
     try {
       const run = await api<SubmitAidlcRunAnswer>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
-        method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed, ...(files.ids.length ? { attachments: files.ids } : {}), ...(pickedPart ? { part: pickedPart } : {}) }),
+        method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed, ...(files.ids.length ? { attachments: files.ids } : {}), ...(pickedPart && !plans ? { part: pickedPart } : {}),
+          ...(plans ? { product: "idea" } : {}), ...(productRequest ? { productRequest } : {}) }),
       });
       files.sent();
       dropAll();
@@ -248,15 +263,22 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                         {titleError && <span id={`${id}-title-note`} className="text-body-sm text-down-ink">{titleError}</span>}
                       </dd>
                     </div>
-                    <div className={ROW}>
+                    {mayPlan && (
+                      <div className={ROW} data-slot="request-product">
+                        <dt className="text-body-sm text-fg-3">{t("req.planFirst")}</dt>
+                        <dd id={`${id}-plan-first`} className="m-0 text-body-sm text-fg">{t(plans ? "req.planFirstOn" : "req.planFirstOff")}</dd>
+                        <Switch checked={planFirst} label={t("req.planFirst")} describedBy={`${id}-plan-first`} disabled={busy} onChange={setPlanFirst} />
+                      </div>
+                    )}
+                    {!plans && <div className={ROW}>
                       {/* U16 (PRD 12, "New request langkah 2"): one row for the type; the rule that read it is behind the ⓘ. */}
                       <dt className="text-body-sm text-fg-3">{t("req.type")}</dt>
                       <dd className="col-span-2 flex items-center gap-1">
                         <PathLine path={read.path} />
                         <InfoTip label={t("req.type")}><span className="grid gap-1.5"><span>{ruleWords(t, read.rule).text}</span><span>{t("req.readAsNote")}</span></span></InfoTip>
                       </dd>
-                    </div>
-                    {part && part.parts > 0 && (
+                    </div>}
+                    {part && part.parts > 0 && !plans && (
                       <div className={ROW} data-slot="request-part">
                         <dt className="text-body-sm text-fg-3">{t("req.part")}</dt>
                         <RequestPart match={part} chosen={!!pickedPart} disabled={busy} onChoose={(p) => setPicked({ project, part: p })} />
@@ -269,7 +291,9 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                       </dd>
                     </div>
                   </dl>
-                  {part ? <RequestWhen match={part} /> : match.isError && <p role="status" className="m-0 text-body-sm text-fg-2">{t("req.when.failed")}</p>}
+                  {product?.from === "idea" && product.agentsOff.length > 0 && <p role="status" className="m-0 text-body-sm text-fg-2">{t("product.agentsOff", { names: product.agentsOff.map((a) => t.actor(a)).join(" & ") })}</p>}
+                  {planQ.isError && <p role="status" className="m-0 text-body-sm text-fg-2">{t("req.planFailed")}</p>}
+                  {plans ? null : part ? <RequestWhen match={part} /> : match.isError && <p role="status" className="m-0 text-body-sm text-fg-2">{t("req.when.failed")}</p>}
                 </>
               )}
               {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
@@ -282,7 +306,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                 <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>{t("dialog.cancel")}</Button>
                 {step === 1
                   ? <Button type="submit">{t("req.continue")}</Button>
-                  : <BlockedButton type="submit" variant="create-solid" pending={busy} reason={files.busy ? t("req.attachWait") : null}>{t("req.send")}</BlockedButton>}
+                  : <BlockedButton type="submit" variant="create-solid" pending={busy} reason={files.busy ? t("req.attachWait") : planQ.isLoading ? t("req.planLoading") : null}>{t(plans ? "req.sendPlan" : "req.send")}</BlockedButton>}
               </div>
             </DialogFooter>
           </form>

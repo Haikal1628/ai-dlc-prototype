@@ -19,7 +19,7 @@ export function PlainStepper({ t, steps }: { t: T; steps: readonly { key: PlainS
   const spoken = steps.map((s) => `${t(`plain.step.${s.key}`)}: ${t(`plain.state.${s.state}`)}`).join(", ");
   return (
     <span role="img" aria-label={t("plain.stepsLabel", { label, steps: spoken })} className="grid min-w-36 gap-1.5">
-      <span aria-hidden="true" className="grid grid-cols-6 gap-1">
+      <span aria-hidden="true" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s) => <span key={s.key} data-state={s.state} className={cn("h-1 rounded-full", BAR[s.state])} />)}
       </span>
       <span aria-hidden="true" className="text-caption text-fg-3">{label}</span>

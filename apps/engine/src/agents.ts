@@ -3,6 +3,8 @@ import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { CiRun } from "./ci";
 import type { PortsFolder } from "./ports";
+import type { ProductResult } from "./product";
+import type { ProductInput } from "./product-step";
 
 /**
  * One function per agent role (PRD §4.2, §4.5). Each works in the target project's working copy (`dir`): the Planner writes
@@ -73,6 +75,8 @@ export interface Agents {
   architect?(i: AgentInput): Promise<WorkOut>;
   designer?(i: AgentInput): Promise<WorkOut>;
   security?(i: AgentInput): Promise<SecurityOut>;
+  /** The product phase (PRD 19.2): the same six agents, writing the product's plan instead of a change. Absent: no such run. */
+  product?(i: ProductInput): Promise<ProductResult>;
   /** Compares the request with the plan before its approval; not one of the six agents, it only reads. Absent: no check. */
   planCheck?(i: AgentInput): Promise<PlanCheckOut>;
 }

@@ -6,13 +6,15 @@ import { gitRun } from "./git";
  * calculator nobody had typed in. The System Analyst writes them beside the plan, the gate keeps the Software Engineer off
  * them, and the browser check plays each one after green CI (`tools/screen-steps.ts`).
  */
-export const SCREENS_FILE = "screens.json";
+export const SCREENS_FILE = "screens.json", EVIDENCE_SCREENS_FILE = "evidence-screens.json";
 export const SCREENS_MAX = { screens: 6, steps: 30, chars: 64 * 1024 } as const;
 export const SCREEN_KEYS = ["Enter", "Escape", "Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Backspace", "Delete"] as const;
 const ACTIONS = ["fill", "choose", "click", "press"] as const;
 
 /** A page of the project: `#...` on the first page, or a file such as `shop/index.html`, with a `#...` or `?...` of its own. */
 const PAGE = /^(?:[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*(?:\/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*)*\.html?(?:\?[^#\s]*)?)?(?:#\S*)?$/iu;
+/** An address of an app with a server of its own, after its first "/": `jobs/12`, `admin?tab=open`. */
+const ROUTE = /^[\p{L}\p{N}._~%-]+(?:\/[\p{L}\p{N}._~%-]+)*\/?(?:\?[^#\s]*)?(?:#\S*)?$/iu;
 const line = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x).replace(/\s+/g, " ").trim() : "");
 
 /** One step, or what is wrong with it. */
@@ -35,14 +37,15 @@ function stepOf(x: unknown): ScreenStep | string {
 /**
  * The screens of the file. One that cannot be played is left out and named in `problems`: a mistake in the plan's file is
  * no fault of the Software Engineer's, who cannot change it, so it never fails the checks.
+ * `server`: the project has a server of its own, so a page may also be an address such as /jobs/12.
  */
-export function screensOf(text: string): { screens: Screen[]; problems: string[] } {
+export function screensOf(text: string, server = false, file = SCREENS_FILE): { screens: Screen[]; problems: string[] } {
   const none = (why: string) => ({ screens: [], problems: [`${why}, so no screen was tried.`] });
-  if (text.length > SCREENS_MAX.chars) return none(`${SCREENS_FILE} is too long`);
+  if (text.length > SCREENS_MAX.chars) return none(`${file} is too long`);
   let raw: unknown;
-  try { raw = JSON.parse(text.replace(/^\ufeff/, "")); } catch { return none(`${SCREENS_FILE} could not be read as JSON`); }
+  try { raw = JSON.parse(text.replace(/^\ufeff/, "")); } catch { return none(`${file} could not be read as JSON`); }
   const list = Array.isArray(raw) ? raw : (raw as { screens?: unknown } | null)?.screens;
-  if (!Array.isArray(list)) return none(`${SCREENS_FILE} has no "screens" list`);
+  if (!Array.isArray(list)) return none(`${file} has no "screens" list`);
   const screens: Screen[] = [], problems: string[] = [];
   for (const [n, x] of list.slice(0, SCREENS_MAX.screens).entries()) {
     const o = (x && typeof x === "object" ? x : null) as Record<string, unknown> | null;
@@ -50,7 +53,7 @@ export function screensOf(text: string): { screens: Screen[]; problems: string[]
     const out = (why: string) => problems.push(`Screen ${n + 1}${line(o?.name) ? ` "${name}"` : ""} was left out: ${why}.`);
     if (!o) { out("it is no description of a screen"); continue; }
     const page = line(o.page).replace(/^(?:\.?\/)+/, "");
-    if (!PAGE.test(page)) { out("its page is not one of the project (a file such as about.html, or #/part on the first page)"); continue; }
+    if (!PAGE.test(page) && !(server && ROUTE.test(page) && !page.split("/").includes(".."))) { out(`its page is not one of the project (${server ? "an address such as /jobs, " : ""}a file such as about.html, or #/part on the first page)`); continue; }
     const given = o.steps ?? [];
     if (!Array.isArray(given)) { out("its steps are not a list"); continue; }
     if (given.length > SCREENS_MAX.steps) { out(`it has more than ${SCREENS_MAX.steps} steps`); continue; }
@@ -63,8 +66,13 @@ export function screensOf(text: string): { screens: Screen[]; problems: string[]
   return { screens, problems };
 }
 
-/** The plan's screens as the run branch holds them, never as a working copy an agent left; none without the file. */
-export async function planScreens(dir: string, runDir: string): Promise<{ screens: Screen[]; problems: string[] }> {
-  const r = await gitRun(["show", `HEAD:${runDir}${SCREENS_FILE}`], dir);
-  return r.exit === 0 ? screensOf(r.stdout ?? "") : { screens: [], problems: [] };
+/**
+ * The states QA gets to see, as the run branch holds them, never as a working copy an agent left: the plan's, then those the
+ * Software Engineer added as evidence (PRD 19.1 Q-1), in a file of its own so that it can correct them and never the plan's.
+ */
+export async function planScreens(dir: string, runDir: string, server = false): Promise<{ screens: Screen[]; problems: string[] }> {
+  const read = async (file: string) => { const r = await gitRun(["show", `HEAD:${runDir}${file}`], dir); return r.exit === 0 ? screensOf(r.stdout ?? "", server, file) : { screens: [], problems: [] }; };
+  const [plan, own] = [await read(SCREENS_FILE), await read(EVIDENCE_SCREENS_FILE)], n = plan.screens.length;
+  const said = own.screens.length ? [`Not in the plan, added by the Software Engineer as evidence: screen ${n + 1}${own.screens.length > 1 ? ` to ${n + own.screens.length}` : ""}.`] : [];
+  return { screens: [...plan.screens, ...own.screens], problems: [...plan.problems, ...own.problems, ...said] };
 }

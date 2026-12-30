@@ -105,7 +105,7 @@ function StepIcon({ row }: { row: FlowRow }) {
  * is the row's tooltip (and screen reader text). The current row: a tray fill, a halo on its icon, the file being
  * written (static), a ticking time and "See the work". A step still to do: a dashed icon and its name only.
  */
-export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]; now: number; onSeeWork?: (actor: Actor) => void }) {
+export function FlowStepper({ rows, now, onSeeWork, documents }: { rows: readonly FlowRow[]; now: number; onSeeWork?: (actor: Actor) => void; /** A product's plan (PRD 19.2): documents go in, no change of the app. */ documents?: boolean }) {
   const t = useT();
   return (
     <div className="grid gap-2">
@@ -113,7 +113,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
         {rows.map((row, i) => {
           const prev = rows[i - 1], next = rows[i + 1];
           const actor: Actor | null = row.who?.kind === "agent" ? row.who.actor : row.key === "checks" ? "CI" : row.key === "qa" ? "QA" : null;
-          const name = t(`flow.${row.key}`);
+          const name = t(documents && row.key === "added" ? "flow.addedPlan" : `flow.${row.key}`);
           const state = row.state === "current" ? t("flow.now") : row.state === "skipped" ? t("flow.skipped") : row.state === "stopped" ? t("flow.stopped") : row.state === "todo" ? t("flow.todo") : null;
           const style = { "--flow-i": i } as CSSProperties;
           // Fixed columns (run-rapi): icon 36 px | name | result 220 px, right | actor 28 px | time, right.

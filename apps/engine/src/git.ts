@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { scrubbedEnv, sh, type Ran, type ShOptions } from "./proc";
@@ -34,6 +35,15 @@ export async function lineCounts(dir: string, ...args: string[]): Promise<{ path
     const [added, removed, ...file] = row.split("\t") as [string, string, ...string[]];
     return { path: file.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
   });
+}
+/**
+ * The sha256 of a file as git holds it (`at`: "HEAD:file", or ":file" for what is staged), byte for byte; null when it holds
+ * none. Never of the file on disk: git may write that one with other line ends.
+ */
+export async function blobHash(dir: string, at: string): Promise<string | null> {
+  const p = Bun.spawn(["git", ...OWN, "cat-file", "blob", at], { cwd: dir, env: scrubbedEnv(), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 120_000 });
+  const [bytes, exit] = await Promise.all([new Response(p.stdout).bytes(), p.exited]);
+  return exit === 0 ? createHash("sha256").update(bytes).digest("hex") : null;
 }
 export const head = async (dir: string) => (await git(dir, "rev-parse", "HEAD")).out.trim();
 /** The Orchestrator's own identity: every commit on a run branch is made by it, never by an agent. */

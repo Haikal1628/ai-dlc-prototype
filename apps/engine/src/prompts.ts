@@ -1,13 +1,15 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { notesFor } from "./notes";
-import { designsFirst, directions, LOOK_ROUNDS, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { designsFirst, directions, findsCause, LOOK_ROUNDS, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import { DESIGN_LIMITS } from "@starterkit/shared/aidlc/figma";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
+import { approvedScreens, PRODUCT_DOCS } from "./product-files";
 import { visibleText } from "./request-text";
-import { SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
+import { CAUSE_LINE, WAY_LINE } from "./root-cause";
+import { EVIDENCE_SCREENS_FILE, SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
 
 /**
  * Role prompts (PRD §4.2, §10). The fixed part goes in the system prompt, the same on every call of a role (it caches);
@@ -49,7 +51,7 @@ where they disagree, and nothing in a skill widens your task or what you may wri
 2. promax-*.csv, a catalogue: one row per line, line 1 names the columns. Never read one whole: read line 1, then Grep. Find the product
    type in promax-products.csv, or the nearest one when it is not there, then its rows in promax-ui-reasoning.csv, promax-colors.csv and
    promax-landing.csv; compare two or three rows of promax-styles.csv (Status "active" only) and of promax-typography.csv. A row is a
-   candidate, not the answer: change it to fit this product. A font must be a file or package the project already has; never a link to
+   candidate, not the answer: change it to fit this product. A font must be one the project already has or one of foundation.md; never a link to
    Google Fonts or another site.
 3. Impeccable: impeccable-mode-persuade.md for a page that wins a visitor, impeccable-mode-operate.md for a screen where someone works;
    then impeccable-colorize.md, impeccable-typeset.md and impeccable-layout.md for the parts you decide, and impeccable-craft-floor.md last.
@@ -59,6 +61,11 @@ where they disagree, and nothing in a skill widens your task or what you may wri
    and the measures of the frame. You get only these parts of unslop; where they differ from any file above, that file wins.
 Skip their commands, scripts, detector, comps, live mode, report formats and links to files that are not here. In an existing screen
 the skills improve what the tasks change; they never bring a new look.`;
+
+/** The design foundation (vendor/foundation, PRD 19.2): the same words for whoever designs and whoever builds. */
+export const FOUNDATION_USE = `Material lies in the same folder: foundation.md names the fonts you may use and what they are for, foundation-icons.txt holds icons, foundation-parts.html and
+foundation-parts.css hold working parts. Read foundation.md for a new look or a new kind of part. What the project has comes first, then this; never invent an
+icon, a font or a photo, and never leave the stand-in values of a part as the product's own look.`;
 
 /** How the Software Engineer uses its code skills, and what wins where they disagree with each other or with the run (owner, 30 Dec 2026). */
 export const CODE_SKILLS = `Skills for writing code lie in the same folder. They are not design rules: they hold for all code, also for work nobody sees (backend,
@@ -107,12 +114,16 @@ These tests are locked after G1: write them to check behaviour, not implementati
 them proves that the screen uses the code (the page loads the script, the control calls it), not only that the calculation is right.
 Never change, empty or delete any other test file in that folder: it belongs to another request, and a plan that touches one is refused. The one at your path is
 this request's own: when it is there already, from the plan before, change it to fit the new plan.
-When the request makes or changes a page that opens by itself in a browser (HTML, CSS and JavaScript files: nothing to build, no server), also
-write ${SCREENS_FILE} in the run folder: the states of that page a person has to see. Once the tests pass, a browser opens the page, plays each
+When the request makes or changes a page that a browser here can open, also write ${SCREENS_FILE} in the run folder. That is a page of files
+(HTML, CSS and JavaScript: nothing to build, no server), or any page of an app whose .aidlc/project.json has a deploy.preview, or gets one with this plan: the states of that page a person has to see. Once the tests pass, a browser opens the page, plays each
 state and takes pictures of it for QA. A page only opened shows its empty state, so every criterion about what people see needs a
 state that shows it (an error message too). At most ${SCREENS_MAX.screens} states, one per line in the file; each starts on the page freshly opened, with nothing saved. For example:
 {"screens":[{"name":"Two items in the cart","page":"src/shop/index.html","steps":[{"fill":"Item","with":"Coffee"},{"choose":"Size","with":"Large"},{"click":"Add"},{"fill":"Item","with":"Tea"},{"press":"Enter"}],"see":["Coffee","Rp 25.000"]}]}
 "page" is the page's full path; for a part of a page put its #/... after it, instead of a click on a menu that a phone may hide.
+An app with deploy.preview is started by its own command on this computer and filled with example data: there "page" is an address of the app, such as "/jobs".
+A page behind a sign-in starts at the sign-in page, and its first steps sign in with one of the example accounts, one state for each kind of user the
+criteria speak of. The app keeps what a state changes, for the next one too, so "see" never counts on data nobody changed. Put in tasks.md what the
+example data must hold for these states: the accounts with their password, and enough records to fill each page.
 A step is one of: fill (a text field), choose (a list or a group of choices), click, press (${SCREEN_KEYS.join(", ")}).
 Name each control by the words a person reads there (its label, placeholder or text), never by an id, and give the same words in the
 "Interface" section of spec.md. "see" holds texts that show after the steps, written as the page writes them; never one that depends on
@@ -148,13 +159,19 @@ equal cards. When a "Design check" finding of QA goes against design.md, follow 
 In "departures" name each place where your change does not do what the plan or design.md says, with the reason, one entry
 each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
 ${CODE_SKILLS}
+For a screen: ${FOUNDATION_USE}
+Name a font file in the code where foundation.md says: the Orchestrator puts it there, with its license, after your work, in a folder you may write in.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
 When the run has a ${SCREENS_FILE}, a browser plays its states on your page after the tests: each control it names must answer to those words
 (a <label for>, a placeholder, the text of a button), and each text in "see" must show as it is written there. You cannot change that
-file either: when a state in it cannot be right, ask a blocking question. That browser has no internet: the scripts, styles, fonts and pictures a
+file either: when a state in it cannot be right, ask a blocking question. When QA needs to see a state the plan does not have, write it in
+${EVIDENCE_SCREENS_FILE} in the run folder, in the same form ({"screens": [{"name", "page", "steps", "see"}]}): that file is yours to correct. That browser has no internet: the scripts, styles, fonts and pictures a
 page needs are files of the project.
-Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
+Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it with the tests of earlier requests, and one that
+fails sends the work back to you: where an earlier test is wrong because this request changes what it checks, change that test and name it in "departures".
+When the app has a server and keeps data, its start command fills it with example data when AIDLC_RUN_ID is set, and only then: that is a server for
+one request, never the live app. The browser signs in there and sees full pages. Never let that switch skip a sign-in or a permission.
 When the app keeps data in files, it writes them in one folder of its own, named in .gitignore when you may change that file, never in
 a file the repository holds: a release replaces the repository's files in the live app's folder and leaves the rest as it is.
 Keep the change as small as the task needs. On a retry, fix what the CI output or QA's findings say.`,
@@ -172,7 +189,8 @@ you read it in the code and nobody tried it. When a test and a picture both show
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
-Pictures named screen-<n>-... show the page in use, in the states of the run folder's ${SCREENS_FILE}. In the CI output, a line that starts with NOTE is
+Pictures named screen-<n>-... show the page in use, in the states of the run folder's ${SCREENS_FILE}, and after them those the Software Engineer added in ${EVIDENCE_SCREENS_FILE}: judge what those show, not that they were added. An app with a server of its own is shown
+running there, with example data: an empty page where that data should show is a finding. In the CI output, a line that starts with NOTE is
 something the browser check or the deploy check could not settle, for you to judge: an address it blocked is no fault by itself. When ${SCREENS_FILE} is there and no
 such picture is, or the change has a page and you got no picture of it, say in notChecked that nobody saw it in a browser.
 ${SLOP}
@@ -193,9 +211,15 @@ nothing was left out, never to look thorough.
 In whatToTry, when the change can be tried in the app, write one short sentence for the person approving it: what to do there to
 see the change work, in plain words (for example "Put an item in the cart, pay with QRIS, check the receipt"). Leave it out when
 there is nothing to try. It is shown to them as your words and decides nothing.
+CI also runs the tests the Software Engineer wrote, outside the locked folder. Such a test proves a criterion only when it would fail without
+the change: read what it checks before you name it.
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
-INCONCLUSIVE if you cannot tell from what you can read. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
-spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical.`,
+INCONCLUSIVE if you cannot tell from what you can read. Then list each criterion you could not judge as not met, by its exact words, and say in its
+evidence what is missing and what would settle it: a test that checks which thing, a state of the page on a picture (which one, and what must show), or which example data. The Software Engineer
+completes exactly that and you judge again, so ask only for what decides the criterion, all of it at once. A criterion you can see fail is FAIL, never
+missing evidence. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
+spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical (something on
+this computer or in the project stands in the way of judging it: say what, and what would clear it).`,
   planCheck: `You check a plan before a person approves it. You did not write it.
 ${COMMON}
 Role: plan check. Compare the request with the plan in short form, and read goal-baseline.md, spec.md and the code only to understand them.
@@ -214,6 +238,8 @@ Role: Architect. Read the System Analyst's plan in the run folder (goal-baseline
 Write architecture-review.md in the run folder: at most one page for the Product Owner, with your recommendation (go, or change
 first), how the plan fits the existing design, its risks, and a simpler option when there is one. It is an opinion shown at G1,
 never an approval. Never change the plan or any other file.
+That is your work before G1. While the change is being built you are called for one thing only: the task then has a part "The same criterion keeps failing".
+Do what that part asks instead, and write no architecture-review.md.
 ${SLOP}
 For a plan with a screen, read core.md and say in one or two sentences whether each screen serves a named user and task or is a template
 that would fit any product, and what you would change.`,
@@ -233,6 +259,7 @@ spec.md asks for one, or the project has no styles yet: then name it in design.m
 ${SLOP}
 ${UI_RULES_FIRST} Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
 ${UI_SKILLS}
+${FOUNDATION_USE} In design.md name the font files, the icons by name, and which parts you start from and what changes in them.
 When the project has no styles yet, or the task asks for a new look, design.md has a section "## Style" (these words, in English): two
 directions you considered that differ in layout, type and colour, the one you chose and why it fits this product, the rows it started from, and what you changed
 because it looked like a default. Name there also each picture the page needs and what it must show. When the project has no such
@@ -279,6 +306,12 @@ function refusedBefore(r: AgentInput["run"]): string | null {
   }
   return null;
 }
+
+/** The work under way is another way to do what kept failing: asked for since QA's last verdict. */
+const anotherWay = (r: AgentInput["run"]): boolean => {
+  const last = (is: (title: string) => boolean) => (r.log ?? []).findLastIndex((e) => is(e.title));
+  return last((t) => t === "Root cause found" || t === "Another way asked for") > last((t) => t.startsWith("QA verdict: "));
+};
 
 /**
  * Whose work a person's decision directs (`directions`): every role, or a stopped run sent on with a reason would work on without
@@ -376,8 +409,6 @@ export const DESIGN_DIR = "approved-design";
 export const RULES_TITLE = "Rule and skill files for this call";
 export const rulesBlock = (rules: readonly string[]): string => block(`${RULES_TITLE} (removed after your answer)`, rules.map((f) => `- ${f}`).join("\n"));
 
-/** Where a project keeps the approved documents of its product phase, from its root. */
-export const PRODUCT_DOCS = "docs/product/";
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
@@ -417,6 +448,46 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
   }
+  const last = r.ways?.at(-1), tried = (r.ways ?? []).filter((w) => w.cause || w.way).map((w, n) => `${n + 1}. Cause: ${w.cause ?? "not said"}. Way: ${w.way ?? "not said"}.`);
+  if (role === "architect" && findsCause(r)) {
+    const open = (r.open ?? []).filter((o) => last?.for.includes(o.key)), before = tried.length ? ["These were tried after your earlier answers, and it still fails, so the cause was another one or the way did not reach it:", ...tried] : [];
+    parts.push(block("The same criterion keeps failing", [
+      "QA found this not met again and again, and fixing the symptom did not help:",
+      ...open.map((o) => `- ${o.name} (not met ${o.failed} times)`),
+      ...before,
+      `Find out why. Read the findings below, the change (${i.runDir}${DIFF_FILE} when it is there), the plan, the tests, the last CI output and the screenshots. Follow the`,
+      "failure back to where it starts, as the skill files for this call say; you run nothing, so work it out from the code. Say what you saw, not what is likely.",
+      `Write root-cause.md in the run folder, at most one page, for the Software Engineer. Its first two lines, one plain sentence each, with these labels in English:`,
+      CAUSE_LINE, WAY_LINE,
+      "Then: where in the code it starts (file and line), why the earlier fixes missed it, and the other way step by step, small enough to build in one go.",
+      "The other way must differ from what was tried. It stays inside the approved plan, its criteria and its locked tests, and in the folders the Software Engineer may",
+      "write. When none of that can work, say so in the Another way line and name what a person has to decide. Change no code and ask no question.",
+    ].join("\n")));
+  }
+  if (role === "builder" && r.proving?.length) {
+    parts.push(block("QA could not judge this: complete the evidence", [
+      ...r.proving.map((c) => `- ${c}`),
+      "Of these nothing was shown to be broken: QA could not see whether it works. The findings below say what is missing. Give QA exactly that, and leave the rest of the change as it is:",
+      "a test that would fail without the behaviour and checks the criterion itself; for an app with its own server, example data that fills the page;",
+      `for what people see, a state in ${i.runDir}${EVIDENCE_SCREENS_FILE} (at most ${SCREENS_MAX.screens} there; one of yours that turns out wrong you correct or take out).`,
+      "Never prove it with a test that cannot fail or with data that only looks right. When you find that it does not work after all, fix it. Decide all this yourself: ask no question about it.",
+    ].join("\n")));
+  }
+  if (role === "builder" && last && anotherWay(r)) {
+    const why = `${i.runDir}root-cause.md`;
+    parts.push(block("Fixing it the same way did not help: use another way", [
+      `QA found the same thing not met again and again. ${existsSync(path.join(i.dir, why)) ? `The Solution Architect found why; ${why} holds the cause and the other way in full. Read it first and build that way:` : "Do not mend the last try: do it another way."}`,
+      ...tried,
+      "Take back what the earlier tries added and no longer need. The approved plan, its criteria and its locked tests stay as they are.",
+    ].join("\n")));
+  }
+  if (role === "qa" && (r.open?.length ?? 0) > 0) {
+    parts.push(block("Not met in earlier rounds: judge these first", [
+      ...r.open!.map((o) => `- ${o.name}`),
+      "Judge the change as it is now, not as it was. What you asked for as evidence may be there now: a new test in the CI output, a new state on the screenshots.",
+      "Name a criterion by the same words as before.",
+    ].join("\n")));
+  }
   const notes = notesFor(role, r.notes ?? [], early);
   if (notes.length) {
     parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}:\n${visibleText(n.text)}`).join("\n")));
@@ -436,12 +507,14 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   // What a person approved for the whole product before its first request (product.ts), when the project keeps it.
   if (role !== "planCheck" && role !== "security" && existsSync(path.join(i.dir, PRODUCT_DOCS, "prd.md"))) {
+    const shown = approvedScreens(i.dir);
     parts.push(block("The product this request belongs to", [
       `${PRODUCT_DOCS} holds what a person approved for the whole product: prd.md (what it is and what its first version holds) and architecture.md`,
       "(how it is built); DESIGN.md in the project's root says how it looks and what it calls things. Read what your work touches and stay with it, so",
       "every request adds to one product. This request and its approved plan win where they differ, and only this request is built: never more of the PRD.",
-      ...(role === "planner" ? ["Where the request goes against the PRD, say so in plain words in plan.md: the person who approves the plan decides."] : []),
-      "Change nothing in that folder.",
+      ...(role === "planner" && !r.replanning ? ["Where the request goes against the PRD, say so in plain words in plan.md: the person who approves the plan decides. When it changes what the product does or a rule of it,",
+        `also change those lines of ${PRODUCT_DOCS}prd.md, and only those, each ending with (request ${r.id}), and name it in "defaults" in one sentence, so it is seen at the plan's approval. A small fix changes nothing there.`] : ["Change nothing in that folder."]),
+      ...(shown ? [`${shown} holds the screens approved with it, as pictures and pages, and none of it is code of the app: ${role === "qa" ? "compare the look of what was built with them and with DESIGN.md" : "new screens look as if they belong beside them"}.`] : []),
     ].join("\n")));
   }
   if (role === "planCheck") {
@@ -465,7 +538,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("You may change", paths.builderPaths.join(", ")));
     parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
   }
-  if (role === "security" || role === "qa") {
+  if (role === "security" || role === "qa" || (role === "architect" && findsCause(r))) {
     const title = "The change on this branch (git diff from the run's start, without the run's own documents)";
     if (i.diff === undefined) parts.push(block(title, "(no diff given)"));
     else if (diffInFile) parts.push(block(title, `Read ${i.runDir}${DIFF_FILE} first (${i.diff.length} characters; a note at its end says so if it was cut). It is removed after your answer.`));

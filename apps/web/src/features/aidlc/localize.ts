@@ -1,6 +1,6 @@
 import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { blockText, failureCode, impactCode, pieceAgent, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
@@ -64,12 +64,13 @@ export function lineWords(t: T, r: RunState, waiting?: AidlcRunDetailDto["waitin
   const c = lineCode(r), a = t.actor, an = (x: Role) => article(t, x);
   const text = ((): string => {
     // A conditional agent at work in the stage is named, not the stage's own agent.
+    if ("rootCause" in c && c.rootCause) return t("line.rootCause", { actor: a("Architect") });
     if ("turn" in c && c.turn) return t(`line.turn.${c.turn}`, { actor: a(c.turn) });
     switch (c.stage) {
-      case "applying": return t(`line.applying.${c.effect}`);
-      case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
+      case "applying": return t(c.product ? "line.applying.mergePlan" : `line.applying.${c.effect}`);
+      case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t(c.product ? "line.mergedPlan" : "line.merged");
       case "intake": case "triage": case "ci": case "killed": return t(`line.${c.stage}`);
-      case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
+      case "planning": return c.piece ? t(`line.piece.${c.piece}`, { actor: a(pieceAgent(c.piece)) }) : t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
       case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { who: people ?? t("line.deciders", { owner: an("Owner"), admin: an("Admin") }) });
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });

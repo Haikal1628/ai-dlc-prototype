@@ -28,7 +28,7 @@ flowchart LR
 `;
 const plan = (over: Partial<ProductPlan> = {}): ProductPlan => ({
   kind: "A stock list for small shops", screens: [{ id: "stock", name: "Stock" }], questions: [],
-  requests: [{ id: "R-1", title: "Stock list", text: "Show it.", priority: "Must", covers: ["E-1"], screens: ["stock"], dependsOn: [] }, { id: "R-2", title: "Low stock", text: "Mark it.", priority: "Should", covers: ["E-2"], screens: ["stock"], dependsOn: ["R-1"] }], ...over,
+  requests: [{ id: "R-1", title: "Stock list", text: "Show every item with its count.", priority: "Must", covers: ["E-1"], screens: ["stock"], dependsOn: [] }, { id: "R-2", title: "Low stock", text: "Mark every item that runs out.", priority: "Should", covers: ["E-2"], screens: ["stock"], dependsOn: ["R-1"] }], ...over,
 });
 
 describe("a product PRD in Mega-SDD's form", () => {
@@ -55,6 +55,18 @@ describe("a product PRD in Mega-SDD's form", () => {
     expect(planProblems(PRD, plan({ requests: [one, { ...two, id: "R-1", dependsOn: [] }] }), 1)).toEqual(["The id R-1 is used twice."]);
     expect(planProblems(PRD, plan({ screens: Array.from({ length: PRODUCT_MAX.screens + 1 }, (_, i) => ({ id: `s${i}`, name: "S" })) }), 1).join()).toContain("At most 12 screens");
     expect(planProblems(PRD, plan({ screens: [{ id: "../x", name: "S" }] }), 1).join()).toContain("may hold only");
+  });
+  it("of an app that exists: a fact names a line the project has, a guess stands apart, and nothing has to be built", () => {
+    const files: Record<string, number> = { "src/app/(shop)/page.tsx": 40, "README.md": 9 }, lines = (f: string) => files[f] ?? null;
+    const code = PRD.replace("every item with its count. (brief)", "every item with its count. (file src/app/(shop)/page.tsx:12-20; file README.md:3)") + "## J. Guesses\n- The owner prints it on Friday. (guess)\n";
+    const none = plan({ requests: [] }), said = (prd: string) => planProblems(prd, none, 1, lines);
+    expect(said(code)).toEqual([]);
+    expect(said(code.replace("page.tsx:12-20", "page.tsx:12-41")).join()).toContain("page.tsx has 40 lines, not 12-41");
+    expect(said(code.replace("README.md:3", "docs/NO.md:3")).join()).toContain("the project has no file docs/NO.md");
+    expect(said(code.replace("(guess)", "(brief)")).join()).toContain("does not end with (guess)");
+    expect(said(code.replace("Selling online. (brief)", "Selling online. (guess)")).join()).toContain("does not end with where it comes from");
+    expect(said(PRD).join()).toContain('Section "## J. Guesses" is missing');
+    expect(planProblems(code, plan(), 1).join()).toMatch(/does not end with where it comes from[\s\S]*Section J is only for an app that exists/);
   });
   it("a vague idea ends in its questions, not in a refusal: the first version may wait for the answer", () => {
     const vague = PRD.replace(/(## E\..*\n)[^#]*/, "$1").replace(/(## H\..*\n)[\s\S]*(?=## I)/, "$1").replaceAll("Q&A §1", "brief");

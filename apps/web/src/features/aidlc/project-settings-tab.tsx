@@ -18,7 +18,7 @@ import { api, errorText } from "@/lib/client/api";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { useT } from "./i18n/lang";
 import type { ProjectAgent } from "@starterkit/shared/aidlc/settings";
-import { agentRolesWith, agentSwitches, settingsBody, settingsSchema, settingsValues, type SettingsValues } from "./project-settings";
+import { agentRolesWith, agentSwitches, PLAN_AGENTS, productPlanBody, settingsBody, settingsSchema, settingsValues, type SettingsValues } from "./project-settings";
 import { AIDLC_KEY } from "./use-aidlc";
 
 /**
@@ -59,6 +59,7 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
     }
   })(e);
 
+  const agentSaving: Saving = useState<Saving[0]>(null);
   const rule = (key: keyof SettingsValues, name: string, sentence: string, org: string, input: React.ReactElement<Record<string, unknown>>, unit?: { after: string }) =>
     <Rule id={f.id(key)} name={name} sentence={sentence} org={org} error={f.error(key)} unit={unit}>{input}</Rule>;
   return (
@@ -85,7 +86,8 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
           </div>
         </Panel>
       </fieldset>
-      <AiTeam space={space} project={project} />
+      <AiTeam space={space} project={project} saving={agentSaving} />
+      <ProductFirst space={space} project={project} saving={agentSaving} />
       {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
       <FormFooter
         primary={<Button type="submit" pending={busy}>{busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("settings.save")}</Button>}
@@ -100,16 +102,18 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
   );
 }
 
+/** What of the two panels below is being saved: one at a time, since both send the project's whole list of agents. */
+type Saving = [ProjectAgent | "figma" | "product" | null, (now: ProjectAgent | "figma" | "product" | null) => void];
+
 /**
  * The agents this project adds to its new requests (owner, 22 Dec 2026): saved at once, like the org's switches on the
  * AI helpers page, so they sit outside the form's Save. An agent an Admin turned off in every project shows the
  * project's choice, cannot be pressed, and says why under its name. Under the UI/UX Designer stands whether its design is
  * kept in Figma (mockup pilihan-figma): it can be chosen while that agent is off, and then says nothing is drawn.
  */
-function AiTeam({ space, project }: { space: string; project: AidlcProjectDto }) {
+function AiTeam({ space, project, saving: [busy, setBusy] }: { space: string; project: AidlcProjectDto; saving: Saving }) {
   const t = useT();
   const qc = useQueryClient();
-  const [busy, setBusy] = useState<ProjectAgent | "figma" | null>(null);
   async function turn(agent: ProjectAgent, on: boolean) {
     // The pressed switch keeps its focus while the change runs (only the others are disabled); a second press waits.
     if (busy) return;
@@ -176,6 +180,45 @@ function AiTeam({ space, project }: { space: string; project: AidlcProjectDto })
           );
         })}
       </ul>
+    </Panel>
+  );
+}
+
+/**
+ * Whether this project plans its product before it builds (PRD 19.2), saved at once like the agents above. Off, every
+ * request goes the way it always did. Turning it on also adds the two agents a plan can't be made without.
+ */
+function ProductFirst({ space, project, saving: [now, setBusy] }: { space: string; project: AidlcProjectDto; saving: Saving }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const busy = now === "product";
+  const missing = agentSwitches(project).filter((s) => PLAN_AGENTS.includes(s.agent) && s.orgOff).map((s) => t.actor(s.agent));
+  async function turn(on: boolean) {
+    if (now) return;
+    setBusy("product");
+    try {
+      await api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project`, { method: "PATCH", body: JSON.stringify(productPlanBody(project, on)) });
+      toast.success(t(on ? "settings.productOn" : "settings.productOff"));
+    } catch (e) {
+      toast.error(`${t("settings.productFailed")} ${errorText(e)}`);
+    } finally {
+      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      setBusy(null);
+    }
+  }
+  return (
+    <Panel size="roomy" title={t("settings.product")}>
+      <div data-product-first aria-busy={busy || undefined} className="flex items-start justify-between gap-6">
+        <div id="aidlc-product-why" className="grid min-w-0 max-w-prose gap-0.5">
+          <span className="text-body-sm font-medium text-fg">{t("settings.productName")}</span>
+          <span className="text-body-sm text-fg-2">{t("settings.productText")}</span>
+          {missing.length > 0 && <span className="text-body-sm text-fg-2">{t("settings.productOrgOff", { names: missing.join(" & ") })}</span>}
+        </div>
+        <span className="flex shrink-0 items-center gap-2">
+          {busy && <><Icon icon={SpinnerIcon} className="size-4 text-fg-3 motion-safe:animate-spin" /><span role="status" className="sr-only">{t("settings.productSaving")}</span></>}
+          <Switch checked={project.productPlan ?? false} label={t("settings.productName")} describedBy="aidlc-product-why" disabled={now !== null && !busy} onChange={(on) => void turn(on)} />
+        </span>
+      </div>
     </Panel>
   );
 }

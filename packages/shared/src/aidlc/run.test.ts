@@ -43,7 +43,9 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
   describe("no limits (Alvien, 29 Dec 2026): no loop parks a real run", () => {
     const OPEN = { ...POLICY, noLimits: true };
     const red = (r: RunState) => ciResult(buildReady(r, T, M), false, T, 500, OPEN);
-    const fail = (r: RunState) => qaResult(ciResult(buildReady(r, T, M), true, T, 500, OPEN), "FAIL", T, M, OPEN);
+    /** Another criterion each time: the same one failing again is a standstill (`standstill.test.ts`). */
+    let ac = 0;
+    const fail = (r: RunState) => qaResult(ciResult(buildReady(r, T, M), true, T, 500, OPEN), "FAIL", T, M, OPEN, undefined, undefined, [{ criterion: `AC-${++ac} it works`, met: false, evidence: "It does not." }]);
     it("red checks always go back to the Software Engineer", () => {
       let r = ciResult(atCi(), false, T, 500, OPEN);
       for (let i = 0; i < 6; i++) r = red(r);
@@ -70,7 +72,7 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     it("the light path, which has no plan, is reworked each time", () => {
       let r: RunState = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
       for (let i = 0; i < 5; i++) r = fail(r);
-      expect(r).toMatchObject({ stage: "building", reworks: 5, replans: 0 });
+      expect(r).toMatchObject({ stage: "building", reworks: 5, replans: 0, parkCause: null });
     });
     describe("only the look is left (owner, 30 Dec 2026): five rounds, then a person decides", () => {
       const goal = { criterion: "AC-1 the list shows the tasks", met: true, evidence: "test" }, look = { criterion: LOOK_CHECK, met: false, evidence: "M-01 on screen-1.png" };

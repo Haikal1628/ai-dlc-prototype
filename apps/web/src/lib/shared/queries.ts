@@ -268,6 +268,9 @@ export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project",
 /** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */
 /** A run's attached files (F-A7), at most 5, for its Files tab. */
 export const aidlcRunAttachments = (space: string, id: string) => ({ key: [...AIDLC_KEY, "attachments", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/attachments` });
+/** Where a project's product plan stands with its list of requests (PRD 19.2), and the documents of one plan as text. */
+export const aidlcProduct = (space: string) => ({ key: [...AIDLC_KEY, "product", space] as const, url: `${aidlcRoot(space)}/product` });
+export const aidlcRunProduct = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run-product", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/product` });
 export const aidlcParts = (space: string) => ({ key: [...AIDLC_KEY, "parts", space] as const, url: `${aidlcRoot(space)}/parts` });
 export const aidlcDeployKeys = (space: string) => ({ key: [...AIDLC_KEY, "deploy-keys", space] as const, url: `${aidlcRoot(space)}/project/deploy-keys` });
 export const aidlcPartMatch = (space: string, text: string, part: string | null = null) => ({ key: [...AIDLC_KEY, "parts", space, "match", text, part] as const, url: `${aidlcRoot(space)}/parts/match` });

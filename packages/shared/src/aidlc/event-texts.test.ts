@@ -35,7 +35,7 @@ describe("event texts", () => {
       ["Broken page", "The page crashes."], ["Broken page", "The page crashes. Steps to reproduce: open it."], ["Something", "Make it better."],
     ].map(([a, b]) => readText(triage(a!, b!).rule));
     for (const p of said) expect(p).toHaveLength(1);
-    expect(said.map((p) => (p[0] as { rule: string }).rule).sort()).toEqual(Object.keys(TRIAGE_RULES).filter((k) => k !== "bugOld").sort());
+    expect(said.map((p) => (p[0] as { rule: string }).rule).sort()).toEqual(Object.keys(TRIAGE_RULES).filter((k) => k !== "bugOld" && k !== "product").sort());
     expect(readText('A bug without clear reproduction steps is unclear: mentions "crash". When in doubt, the full path.')).toEqual([{ rule: "bug", vars: { word: "crash" } }]);
   });
   it("the deploy's readiness and health sentences are read in every form", () => {

@@ -43,6 +43,7 @@ import { delegationsIn } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { attachToRun } from "./attachments";
 import { drawnSince, mergeOf, planDesign, projectFigma } from "./designs";
+import { planCheck, reopenCheck, suggestedCheck } from "./product";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { lastRunOnMain, readSettings } from "./parts-git";
@@ -89,6 +90,7 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, reason: keptReason(x.setupError), source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
     figma: { ...(await projectFigma(tx, x)), beforePlan: await notBuiltYet(tx, x) },
+    productPlan: x.productPlan,
     archived: await isSpaceArchived(tx, x.spaceId),
     liveApp: await liveAppOf(tx, x),
     createdAt: iso(x.createdAt),
@@ -134,7 +136,7 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const x = await projectRow(tx, ctx.space!.id, true);
     const now: Record<keyof UpdateAidlcProjectBody, unknown> = {
       name: x.name, slaHours: x.slaHours, highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
-      agentRoles: projectAgents(conditionalAgents(x)), figma: x.figma,
+      agentRoles: projectAgents(conditionalAgents(x)), figma: x.figma, productPlan: x.productPlan,
     };
     if (b.agentRoles) b = { ...b, agentRoles: projectAgents(b.agentRoles) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
@@ -532,13 +534,13 @@ export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; proj
 }
 
 /** Whether a request's change is in the app already, also one that stopped or ended after that: the project is no new app any more. */
-const BUILT: readonly string[] = ["merged", "staging", "g3", "releasing", "live", "rolledBack"], ENDED = ["parked", "rejected", "killed"];
-/** A new app with nothing in it yet: a request's design comes before the code and is approved with the plan (step 6). */
-async function notBuiltYet(tx: InTx, x: Project): Promise<boolean> {
+export const BUILT: readonly string[] = ["merged", "staging", "g3", "releasing", "live", "rolledBack"], ENDED = ["parked", "rejected", "killed"];
+/** A new app with nothing in it yet (a product plan is documents, not the app): a request's design comes before the code and is approved with the plan (step 6). */
+export async function notBuiltYet(tx: InTx, x: Project): Promise<boolean> {
   if (x.setupSource === null || !isNewApp(x.setupSource as Source)) return false;
-  const [built] = await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), inArray(r.stage, [...BUILT]))).limit(1);
+  const [built] = await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), isNull(r.product), inArray(r.stage, [...BUILT]))).limit(1);
   // An ended request may have been added to the app first; only its log says so.
-  return !built && !(await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, x.id), inArray(r.stage, ENDED)))).some((e) => mergeOf((e.record as { run: RunState }).run));
+  return !built && !(await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, x.id), isNull(r.product), inArray(r.stage, ENDED)))).some((e) => mergeOf((e.record as { run: RunState }).run));
 }
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
@@ -556,7 +558,11 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     if (projectProblem(project)) throw refuse("invalid_state", "refusal.noOwner");
     // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
     // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
-    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
+    // A plan of the product (PRD 19.2) is about the whole app, whatever words its idea holds.
+    const org = await latestOrgPolicy(tx), roles = agentsFor(conditionalAgents(x), org);
+    if (b.product) await planCheck(tx, x, b.product);
+    if (b.productRequest) await suggestedCheck(tx, x, b.productRequest);
+    const area = b.product ? null : await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
     // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
     const waiting = await slotRuns(tx, x.id);
     const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
@@ -565,12 +571,10 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
     const number = Math.max(last?.n ?? 0, "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
-    // A new request works under the newest ground rules (Q12) to its end.
-    const org = await latestOrgPolicy(tx);
-    const roles = agentsFor(conditionalAgents(x), org);
-    const figma = usesFigma(x, roles);
+    // A new request works under the newest ground rules (Q12) to its end. A plan of the product has its own pictures.
+    const figma = !b.product && usesFigma(x, roles);
     const designFirst = figma && (await notBuiltYet(tx, x));
-    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}) });
+    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}) });
     // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
     const out = aiStopped ? (() => {
       const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
@@ -578,11 +582,11 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     })() : asked;
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
-    if (area || figma) await tx.update(r).set({ area, figma }).where(eq(r.id, made!.id));
+    if (area || figma || b.product || b.productRequest) await tx.update(r).set({ area, figma, product: b.product ?? null, productRequest: b.productRequest ?? null }).where(eq(r.id, made!.id));
     // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
     await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
-    await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
+    await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}) } });
     return { ...(await detailFor(tx, ctx, made!)), aiStopped };
   });
 }
@@ -749,9 +753,10 @@ export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
 export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
+    // The project's lock first, as a send takes it: the plan or the suggested request may be sent again at this moment.
+    const x = await projectRow(tx, ctx.space!.id, true);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
     if (!locked) throw notFound("request");
-    const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     const { project, words } = await people(tx, ctx.space!.id);
@@ -760,6 +765,7 @@ export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = reopenProblem(rec.run);
     if (problem) throw new ApiError("invalid_state", problem);
+    await reopenCheck(tx, x, locked);
     const run = reopenRun(rec.run, v, b.reason, now);
     if (!run) throw refuse("invalid_state", "refusal.reopenNotNow");
     const out = recordWith(rec, run);

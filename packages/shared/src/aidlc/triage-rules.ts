@@ -10,6 +10,8 @@ export const TRIAGE_RULES = {
   bugOld: 'Small bug fix: mentions "{word}", no high-risk category.',
   bug: 'A bug without clear reproduction steps is unclear: mentions "{word}". When in doubt, the full path.',
   unclear: "Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1.",
+  /** No request of the rubric: a run that writes the product's plan (PRD 19.2). */
+  product: "This request writes the product's plan: documents, no code.",
 } as const;
 export type TriageRuleKey = keyof typeof TRIAGE_RULES;
 export const triageRuleAt = sentences(TRIAGE_RULES);
