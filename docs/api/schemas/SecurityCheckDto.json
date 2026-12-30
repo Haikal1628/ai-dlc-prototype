@@ -177,6 +177,12 @@
     "createdAt": {
       "type": "string"
     },
+    "startedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "finishedAt": {
       "type": [
         "string",
@@ -844,6 +850,7 @@
     "unchecked",
     "startedByName",
     "createdAt",
+    "startedAt",
     "finishedAt",
     "steps",
     "report",

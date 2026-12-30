@@ -61,11 +61,11 @@ export const SecurityCheckRowDto = z.object({
   failure: z.enum(CHECK_FAILURES).nullable(),
   /** Findings by level; null until the report is there. */
   counts: counts.nullable(),
-  /** Parts not looked at. Above 0, "no findings" is never shown as clean. */
-  /** Parts that could not be checked; a kind nobody chose is not one of them (`kinds`). */
+  /** Parts that could not be checked; a kind nobody chose is not one of them (`kinds`). Above 0, "no findings" is never shown as clean. */
   unchecked: z.int().nullable(),
   startedByName: z.string().nullable(),
-  createdAt: z.string(), finishedAt: z.string().nullable(),
+  /** `startedAt`: when the worker began; null while it waits. */
+  createdAt: z.string(), startedAt: z.string().nullable(), finishedAt: z.string().nullable(),
 });
 export type SecurityCheckRowDto = z.infer<typeof SecurityCheckRowDto>;
 
@@ -94,12 +94,14 @@ export const SecurityCheckDto = SecurityCheckRowDto.extend({
 });
 export type SecurityCheckDto = z.infer<typeof SecurityCheckDto>;
 
+const code = z.object({ from: z.int().min(1), lines: z.array(z.string().max(CHECK_MAX.codeLine)).min(1).max(CHECK_MAX.codeLines) }).nullable();
 /** What happened during a check, for its terminal, in order (`aidlc/security-check.ts` says what each means). Codes and values; only `says` and `thinks` are words, the agent's. */
 const what = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("copied"), files: z.int(), branch: z.string(), commit: z.string() }),
   z.object({ kind: z.literal("scanned"), step: scanned, tool: z.string(), version: z.string().nullable(), count: z.int() }),
   z.object({ kind: z.literal("notScanned"), step: scanned, tool: z.string().nullable(), why: z.enum(UNCHECKED_WHY) }),
-  z.object({ kind: z.literal("reading"), file: z.string() }),
+  z.object({ kind: z.literal("flagged"), step: scanned.exclude(["review"]), tool: z.string(), rule: z.string().nullable(), file: z.string(), line: z.int().nullable(), code }),
+  z.object({ kind: z.literal("reading"), file: z.string(), from: z.int().nullable(), to: z.int().nullable(), code }),
   z.object({ kind: z.enum(["listing", "searching"]), pattern: z.string() }),
   z.object({ kind: z.literal("found"), count: z.int() }),
   z.object({ kind: z.literal("refused") }),

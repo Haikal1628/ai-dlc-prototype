@@ -56,7 +56,7 @@ const rowDto = (x: Shown, allStopped: boolean): SecurityCheckRowDto => ({
   kinds: x.check.kinds as FindingKind[], state: x.check.state as SecurityCheckRowDto["state"], failure: x.check.failure as SecurityCheckRowDto["failure"],
   waits: x.check.state !== "pending" ? null : allStopped ? "orgStopped" : x.project?.killedAt ? "projectStopped" : null,
   counts: x.check.counts as SecurityCheckRowDto["counts"], unchecked: x.check.unchecked,
-  startedByName: x.by, createdAt: iso(x.check.createdAt), finishedAt: x.check.finishedAt ? iso(x.check.finishedAt) : null,
+  startedByName: x.by, createdAt: iso(x.check.createdAt), startedAt: x.check.startedAt ? iso(x.check.startedAt) : null, finishedAt: x.check.finishedAt ? iso(x.check.finishedAt) : null,
 });
 /** What the list shows of a report: every finding by level, the ones left out counted too, and the parts not looked at. */
 export const summaryOf = (x: SecurityReport) => {
