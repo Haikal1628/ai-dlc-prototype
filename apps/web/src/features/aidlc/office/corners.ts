@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CORNERS, READING_LAMP } from "../office-layout";
+import { clay } from "./clay";
 import type { Kit } from "./outside";
 import { BATS, makeBat } from "./props";
 
@@ -21,8 +22,8 @@ export interface Small {
   mug(p: THREE.Object3D, x: number, y: number, z: number, c?: number): void;
 }
 
-export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
-  const { s, M, E, rb, sphere, put, G, dark } = k;
+export function buildCorners(kit: Kit, { plant, mug }: Small): Corners {
+  const k = clay(kit), { s, M, E, rb, sphere, put, G, dark } = k;
   const cyl = (a: number, b: number, h: number, n = 16) => new THREE.CylinderGeometry(a, b, h, n);
   const wood = M(0xc8763a, { roughness: 0.5 }), ink = M(0x2a2b30, { roughness: 0.4 }), steel = M(0xc9ccd4, { metalness: 0.6, roughness: 0.3 });
 
@@ -179,28 +180,28 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     [0xf4f1ec, 0xe8573f, 0x4a7fd4, 0xf2c14e, 0x5fae5a, 0xf4f1ec].forEach((c, i) => mug(s, 12.95 + i * 0.2, 1.74, -4.86, c));
     mug(s, 13.55, 0.97, -4.54, 0xe8573f); mug(s, 13.72, 0.97, -4.6, 0x4a7fd4);
     put(s, rb(0.68, 1.8, 0.64, 0.04), M(dark ? 0xc9ced6 : 0xeef0f3, { roughness: 0.35, metalness: 0.2 }), 15.42, 0.9, z);
-    put(s, rb(0.66, 0.012, 0.012, 0.004), ink, 15.42, 1.18, -4.33);
+    put(s, rb(0.62, 0.014, 0.014, 0.005), ink, 15.42, 1.18, -4.34);
     for (const [y, h] of [[1.45, 0.4], [0.75, 0.3]] as const) put(s, rb(0.03, h, 0.03, 0.01), ink, 15.16, y, -4.31);
     put(s, rb(2.4, 0.05, 0.4, 0.02), wood, 13.8, 1.05, -2.75);
     for (const lx of [12.75, 14.85]) put(s, rb(0.06, 1.03, 0.3, 0.01), ink, lx, 0.52, -2.75);
     const seat = M(dark ? 0xd06a3a : 0xe8794a, { roughness: 0.6 });
     for (const lx of [13, 13.8, 14.6]) {
-      put(s, cyl(0.17, 0.16, 0.06, 24), seat, lx, 0.76, -2.2);
-      put(s, cyl(0.025, 0.025, 0.72, 10), steel, lx, 0.37, -2.2);
-      put(s, cyl(0.18, 0.18, 0.03, 24), ink, lx, 0.015, -2.2);
-      put(s, new THREE.TorusGeometry(0.13, 0.012, 8, 24), steel, lx, 0.3, -2.2, Math.PI / 2);
+      put(s, k.lathe([[0, 0], [0.15, 0], [0.19, 0.03], [0.2, 0.06], [0.185, 0.095], [0.13, 0.11], [0, 0.11]]), seat, lx, 0.685, -2.2);
+      put(s, cyl(0.035, 0.035, 0.72, 14), steel, lx, 0.37, -2.2);
+      put(s, cyl(0.17, 0.2, 0.05, 24), ink, lx, 0.025, -2.2);
+      put(s, new THREE.TorusGeometry(0.13, 0.02, 10, 24), steel, lx, 0.3, -2.2, Math.PI / 2);
     }
   }
   // Table tennis: a blue top with white lines, the net, two bats and a ball at rest.
   {
     const { x: tx, z: tz } = CORNERS.pingpong, g = G(tx, 0, tz), line = M(0xf4f5f7, { roughness: 0.6 });
-    put(g, rb(2.2, 0.05, 1.2, 0.01), M(dark ? 0x1f5a8a : 0x2f72b8, { roughness: 0.55 }), 0, 0.74, 0);
+    put(g, rb(2.24, 0.07, 1.24, 0.03), M(dark ? 0x1f5a8a : 0x2f72b8, { roughness: 0.55 }), 0, 0.74, 0);
     for (const z of [-0.59, 0.59]) put(g, rb(2.2, 0.006, 0.02, 0.002), line, 0, 0.767, z);
     for (const lx of [-1.09, 1.09]) put(g, rb(0.02, 0.006, 1.2, 0.002), line, lx, 0.767, 0);
     put(g, rb(2.2, 0.006, 0.012, 0.002), line, 0, 0.767, 0);
     put(g, rb(0.012, 0.13, 1.3, 0.004), M(0xf4f5f7, { roughness: 0.9, transparent: true, opacity: 0.75 }), 0, 0.83, 0);
     for (const z of [-0.65, 0.65]) put(g, rb(0.03, 0.16, 0.03, 0.01), ink, 0, 0.82, z);
-    for (const lx of [-0.9, 0.9]) for (const z of [-0.45, 0.45]) put(g, rb(0.06, 0.7, 0.06, 0.01), ink, lx, 0.35, z);
+    for (const lx of [-0.9, 0.9]) for (const z of [-0.45, 0.45]) put(g, rb(0.1, 0.7, 0.1, 0.03), ink, lx, 0.35, z);
     put(g, rb(1.9, 0.05, 0.05, 0.01), ink, 0, 0.25, 0);
     // Put down between games, in a player's hand during one.
     rest.position.set(tx, 0, tz);
@@ -230,15 +231,15 @@ export function buildCorners(k: Kit, { plant, mug }: Small): Corners {
     put(g, rb(0.3, 0.05, 0.21, 0.01), books[2]!, 0.37, 0.94, -0.02);
     plant(g, -0.38, 0.86, 0, 0.55);
     const seat = c.spots[0], a = G(seat.x, 0, seat.z, seat.ry), soft = M(dark ? 0x56658a : 0x6a86b8, { roughness: 0.85 }), firm = M(dark ? 0x4a5878 : 0x5a76a8, { roughness: 0.85 });
-    put(a, rb(0.78, 0.2, 0.7, 0.06), firm, 0, 0.3, 0.05);
+    put(a, rb(0.78, 0.2, 0.7, 0.08), firm, 0, 0.3, 0.05);
     put(a, rb(0.6, 0.1, 0.56, 0.05), soft, 0, 0.44, 0);
     put(a, rb(0.78, 0.56, 0.16, 0.06), firm, 0, 0.66, 0.36);
     put(a, rb(0.62, 0.4, 0.08, 0.04), soft, 0, 0.7, 0.27);
     for (const sd of [-1, 1]) put(a, rb(0.14, 0.26, 0.7, 0.05), firm, sd * 0.39, 0.5, 0.05);
-    for (const lx of [-0.32, 0.32]) for (const lz of [-0.25, 0.36]) put(a, rb(0.05, 0.2, 0.05, 0.01), wood, lx, 0.1, lz);
+    for (const lx of [-0.32, 0.32]) for (const lz of [-0.25, 0.36]) put(a, rb(0.08, 0.2, 0.08, 0.03), wood, lx, 0.1, lz);
     const l = G(READING_LAMP.x, 0, READING_LAMP.z);
-    put(l, cyl(0.16, 0.18, 0.03, 24), ink, 0, 0.015, 0);
-    put(l, cyl(0.014, 0.014, 1.5, 8), ink, 0, 0.77, 0);
+    put(l, cyl(0.17, 0.2, 0.05, 24), ink, 0, 0.025, 0);
+    put(l, cyl(0.022, 0.022, 1.5, 12), ink, 0, 0.77, 0);
     put(l, new THREE.CylinderGeometry(0.13, 0.2, 0.24, 24, 1, true), dark ? E(0xffe2b0, 1.2) : M(0xf4efe2, { side: THREE.DoubleSide }), 0, 1.55, 0);
     put(l, sphere(0.05, 10, 8), E(0xffe0a0, 2), 0, 1.5, 0);
   }
