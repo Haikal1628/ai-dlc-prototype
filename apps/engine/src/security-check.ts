@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { SEVERITIES } from "@starterkit/shared/aidlc/run";
-import { CHECK_MAX, NO_COUNTS, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
+import { CHECK_MAX, NO_COUNTS, type CheckActivity, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import type { Runner } from "./claude";
 import { copyRepo, type RepoSource } from "./security-copy";
 import { scanLibraries, type Osv } from "./security-libraries";
@@ -22,7 +22,7 @@ export interface CheckJob {
   runner: Runner | null;
   onStep?: (step: CheckStep, state: StepState) => void | Promise<void>;
   /** What happens, for the terminal of the check; never a line of the code or a secret. */
-  onActivity?: (step: CheckStep, block: string) => void;
+  onActivity?: (step: CheckStep, a: CheckActivity) => void;
   /** The check itself is not wanted any more: it throws the signal's reason. */
   signal?: AbortSignal;
   /** AI was switched off meanwhile: the agent stops, the report is still made. */
@@ -64,13 +64,14 @@ export function findingsOf(raw: readonly Raw[], r: Pick<Reviewed, "weighed" | "a
 
 export async function checkRepository(j: CheckJob): Promise<CheckResult> {
   const step = async (s: CheckStep, state: StepState) => { j.signal?.throwIfAborted(); await j.onStep?.(s, state); }, spent: CheckCost = { cost: 0, ms: 0, costLowerBound: false };
-  const tell = ({ raw, unchecked, scan: s }: ScanOut) => j.onActivity?.(s.step, s.state === "unchecked" ? `${s.tool ?? unchecked[0]?.what ?? s.step} did not run: ${unchecked[0]?.why ?? "failed"}` : `${s.tool}${s.version ? ` ${s.version}` : ""}: ${raw.length} finding${raw.length === 1 ? "" : "s"}`);
+  const tell = ({ raw, unchecked, scan: s }: ScanOut) => j.onActivity?.(s.step, s.state !== "unchecked" && s.tool ? { kind: "scanned", step: s.step, tool: s.tool, version: s.version, count: raw.length }
+    : { kind: "notScanned", step: s.step, tool: s.tool ?? unchecked[0]?.what ?? null, why: unchecked[0]?.why ?? "failed" });
   try {
     await step("copy", "running");
     const c = await copyRepo(j.source, j.dir, j.signal);
     j.signal?.throwIfAborted();
     if ("failure" in c) return { failure: c.failure, ...spent };
-    j.onActivity?.("copy", `Copied ${c.files.length} files of ${c.branch} at ${c.commit.slice(0, 7)}`);
+    j.onActivity?.("copy", { kind: "copied", files: c.files.length, branch: c.branch, commit: c.commit });
     await step("copy", "done");
     // Secrets first and alone: the next steps read files it has blanked.
     await step("secrets", "running");
@@ -93,7 +94,7 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     await step("review", "running");
     const t0 = performance.now(), stops = [j.signal, j.aiOff].filter((s) => s !== undefined);
     const review = !j.runner || j.aiOff?.aborted ? none("aiOff") : !secrets.blanked ? none("secretsOpen")
-      : await reviewCode({ runner: j.runner, copy: c, raw, language: j.language, onActivity: (b) => j.onActivity?.("review", b), unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
+      : await reviewCode({ runner: j.runner, copy: c, raw, language: j.language, onActivity: (a) => j.onActivity?.("review", a), unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
     Object.assign(spent, { cost: review.cost, ms: review.ms, costLowerBound: review.costLowerBound });
     const did = review.weighed.size > 0 || review.added.length > 0 || !review.unchecked.length;
     const looked: CheckScan = { step: "review", state: !did ? "unchecked" : review.unchecked.length ? "partly" : "done", tool: null, version: null, ms: Math.round(performance.now() - t0) };

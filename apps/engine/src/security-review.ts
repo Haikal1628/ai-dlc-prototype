@@ -2,10 +2,10 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Severity } from "@starterkit/shared/aidlc/run";
-import { CHECK_MAX, type CheckLanguage, type CheckPlace, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
+import { CHECK_MAX, type CheckActivity, type CheckLanguage, type CheckPlace, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import { maskText } from "@starterkit/shared/log-redact";
 import { placeSlopRules, removeSlopRules } from "./antislop";
-import { agentWatcher, type Runner } from "./claude";
+import type { Runner } from "./claude";
 import { readToolLog } from "./figma-log";
 import { CODE, type RepoCopy } from "./security-copy";
 import { CHECK_HOME, CHECK_SYSTEM, checkPrompt, FINDINGS_FILE } from "./security-prompts";
@@ -71,12 +71,42 @@ function valuesAt(code: string, places: readonly CheckPlace[]): string[] {
 }
 
 /**
- * What the agent does, as the terminal of the check shows it: which file it reads, what it looks for, what it says. The code a
- * search found and the answer it hands in stay out: a password no scanner knows may stand in them.
+ * What the agent does, for the terminal of the check: which file it reads, what it looks for, what it says. The code a search
+ * found and the answer it hands in stay out: a password no scanner knows may stand in them. Its own rule files are not shown.
  */
-export function watchCheck(cwd: string, show: (block: string) => void): (line: string) => void {
-  const see = agentWatcher(cwd);
-  return (line) => { for (const b of see(line)) show(cleanText(/^( {2}⎿|Handing in)/.test(b) ? b.split("\n", 1)[0]! : b, CHECK_MAX.text)); };
+export function watchCheck(cwd: string, show: (a: CheckActivity) => void): (line: string) => void {
+  const asked = new Map<string, string>(), said = (x: unknown) => cleanText(x, CHECK_MAX.text);
+  const parts = (line: string): { type?: string; content: Record<string, unknown>[] } => {
+    try {
+      const j = JSON.parse(line) as { type?: string; message?: { content?: unknown } } | null;
+      return { type: j?.type, content: Array.isArray(j?.message?.content) ? j.message.content as Record<string, unknown>[] : [] };
+    } catch { return { content: [] }; }
+  };
+  return (line) => {
+    const { type, content } = parts(line);
+    for (const c of content) {
+      if (type === "assistant" && c.type === "tool_use") {
+        const x = (c.input ?? {}) as Record<string, unknown>, name = String(c.name);
+        asked.set(String(c.id), name);
+        if (name === "Read") {
+          const file = path.relative(cwd, path.resolve(cwd, String(x.file_path ?? ""))).replaceAll("\\", "/");
+          if (file.startsWith(`${CODE}/`)) show({ kind: "reading", file: said(file.slice(CODE.length + 1)) });
+        } else if (name === "Glob" || name === "Grep") show({ kind: name === "Glob" ? "listing" : "searching", pattern: said(x.pattern) });
+        else if (name === "StructuredOutput") show({ kind: "answering" });
+      } else if (type === "assistant" && (c.type === "text" || c.type === "thinking")) {
+        const text = said(c.type === "text" ? c.text : c.thinking);
+        if (text) show({ kind: c.type === "text" ? "says" : "thinks", text });
+      } else if (type === "user" && c.type === "tool_result") {
+        const tool = asked.get(String(c.tool_use_id));
+        if (c.is_error === true) show({ kind: "refused" });
+        else if (tool === "Glob" || tool === "Grep") {
+          const text = typeof c.content === "string" ? c.content : Array.isArray(c.content) ? (c.content as { text?: unknown }[]).map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n") : "";
+          const lines = text.split("\n").filter((l) => l.trim());
+          show({ kind: "found", count: /^No (files|matches) found/i.test(lines[0] ?? "") ? 0 : lines.length });
+        }
+      }
+    }
+  };
 }
 
 interface Answer { weighed: Map<number, Weighed>; added: Added[]; problems: string[] }
@@ -137,7 +167,7 @@ export interface ReviewJob {
   language: CheckLanguage;
   /** Parts no scanner could read, by name. */
   unread: readonly string[];
-  onActivity?: (block: string) => void;
+  onActivity?: (a: CheckActivity) => void;
   /** AI was switched off, or the check is not wanted any more: the call ends within seconds. */
   signal?: AbortSignal;
 }

@@ -72,7 +72,7 @@ describe("a whole security check (PRD 19.9)", () => {
         { kind: "secret", level: "High", title: `Kata sandi ${PASSWORD} tertulis di kode`, effect: `Yang punya kode tahu ${PASSWORD}.`, fix: "Pindahkan.", places: [{ file: "src/admin.ts", line: 2 }] },
       ],
     }));
-    const j = job(from, a.runner, { onStep: (s, x) => { steps.push(`${s} ${x}`); }, onActivity: (s, b) => { shown.push(`${s}| ${b}`); } }), r = await report(j);
+    const j = job(from, a.runner, { onStep: (s, x) => { steps.push(`${s} ${x}`); }, onActivity: (s, b) => { shown.push(`${s} ${JSON.stringify(b)}`); } }), r = await report(j);
     expect(r.report.findings.map((f) => [f.id, f.kind, f.source, f.level, f.reviewed, f.needs])).toEqual([
       ["F-1", "code", "agent", "Critical", true, null], ["F-2", "secret", "scanner", "High", true, "rotateSecret"], ["F-3", "code", "scanner", "High", true, null],
       ["F-4", "library", "scanner", "High", true, null], ["F-5", "secret", "agent", "High", true, "rotateSecret"],
@@ -84,7 +84,8 @@ describe("a whole security check (PRD 19.9)", () => {
     expect(r.report).toMatchObject({ branch: "master", files: 5, dismissed: [], unchecked: [] });
     expect(r.cost).toBeCloseTo(0.2);
     expect(steps).toEqual(["copy", "secrets", "code", "libraries", "review"].flatMap((s) => [`${s} running`, `${s} done`]));
-    expect(shown).toContain("code| Semgrep 1.2.3: 2 findings");
+    expect(shown).toContain(`code ${JSON.stringify({ kind: "scanned", step: "code", tool: "Semgrep", version: "1.2.3", count: 2 })}`);
+    expect(shown.at(-1)).toBe(`review ${JSON.stringify({ kind: "says", text: "Membaca kode." })}`);
     // No secret in what the agent was given, in what is shown, or in the report; not the history either.
     const all = [a.calls[0]!.code, a.calls[0]!.prompt, JSON.stringify(r.report), shown.join("\n")];
     for (const t of all) expect(t).not.toContain(SECRET);
@@ -172,10 +173,11 @@ describe("what the Security Engineer may decide", () => {
   });
   test("a key in the agent's words is masked, a path and a sentence are not", () => {
     expect(cleanText(`see ${SECRET} in src/features/permissions/very-long-file-name2.ts`, 500)).toBe("see [redacted] in src/features/permissions/very-long-file-name2.ts");
-    const shown: string[] = [], see = watchCheck(root, (b) => shown.push(b));
+    const shown: unknown[] = [], see = watchCheck(root, (b) => shown.push(b));
+    for (const f of ["code/src/a.ts", "check/antislop/attack-classes.md"]) see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "0", name: "Read", input: { file_path: path.join(root, f) } }] } }));
     see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Grep", input: { pattern: "password" } }] } }));
     see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "1", content: `src/a.ts:2: password = "${PASSWORD}"` }] } }));
-    expect(shown.join("\n")).toContain("1 result");
-    expect(shown.join("\n")).not.toContain(PASSWORD);
+    see("not json");
+    expect(shown).toEqual([{ kind: "reading", file: "src/a.ts" }, { kind: "searching", pattern: "password" }, { kind: "found", count: 1 }]);
   });
 });

@@ -84,6 +84,21 @@ export interface UncheckedPart { step: Exclude<CheckStep, "copy">; why: Unchecke
 /** A scanner's own run. `tool` null: none could start. */
 export interface CheckScan { step: Exclude<CheckStep, "copy">; state: Extract<StepState, "done" | "partly" | "unchecked">; tool: string | null; version: string | null; ms: number }
 
+/**
+ * What happens during a check, for its terminal: codes and values the web puts in the page's language; only `says` and `thinks` are
+ * the agent's own words. No line of the code and no secret is in any of them. `found`: how many places the last search gave.
+ */
+export type CheckActivity =
+  | { kind: "copied"; files: number; branch: string; commit: string }
+  | { kind: "scanned"; step: UncheckedPart["step"]; tool: string; version: string | null; count: number }
+  | { kind: "notScanned"; step: UncheckedPart["step"]; tool: string | null; why: UncheckedWhy }
+  | { kind: "reading"; file: string }
+  | { kind: "listing" | "searching"; pattern: string }
+  | { kind: "found"; count: number }
+  | { kind: "refused" }
+  | { kind: "says" | "thinks"; text: string }
+  | { kind: "answering" };
+
 /** Exceptions written in the repository (".semgrepignore", "nosemgrep"): the check ignores them, and says they are there. */
 export interface CheckException { file: string; what: string }
 
