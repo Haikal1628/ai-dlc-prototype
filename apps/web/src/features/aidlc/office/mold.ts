@@ -11,18 +11,20 @@ export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 export const smooth = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 /** A hump of height 1 at `at`, `wide` to each side. */
-export const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
+export const bump = (x: number, at: number, wide: number) => { const d = (x - at) / wide, q = d * d; return q > 14 ? 0 : Math.exp(-q); };
 
 const hash = (x: number, y: number, z: number) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1440662683);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+const plane = (i: number, j: number, k: number, u: number, v: number) => { const a = hash(i, j, k), b = hash(i, j + 1, k), p = a + (hash(i + 1, j, k) - a) * u; return p + (b + (hash(i + 1, j + 1, k) - b) * u - p) * v; };
 /** Smooth noise from -1 to 1, the same for the same place. */
 export function noise(x: number, y: number, z = 0): number {
-  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = (t: number) => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k);
-  const at = (c: number) => mix(mix(hash(i, j, k + c), hash(i + 1, j, k + c), u), mix(hash(i, j + 1, k + c), hash(i + 1, j + 1, k + c), u), v);
-  return mix(at(0), at(1), w) * 2 - 1;
+  // Written out flat: a person asks for it tens of thousands of times while they are made.
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), w = c * c * (3 - 2 * c);
+  const layer = plane(i, j, k, u, v);
+  return (w === 0 ? layer : layer + (plane(i, j, k + 1, u, v) - layer) * w) * 2 - 1;
 }
 /** A curve through the rows of a table (its first column is the key, in rising order), read one column at a time. */
 export function through(rows: readonly (readonly number[])[]): (x: number, col: number) => number {
@@ -37,8 +39,8 @@ export function through(rows: readonly (readonly number[])[]): (x: number, col: 
 }
 
 export const ink = (hex: number) => new THREE.Color(hex);
-/** Skin as it looks in this office's warm light: the cast's colour is what it should come out as, so it goes in a little deeper and redder. */
-export const flesh = (hex: number) => { const c = new THREE.Color(hex), pale = smooth(0.15, 0.75, c.g); return c.multiply(new THREE.Color(mix(0.96, 0.88, pale), mix(0.9, 0.74, pale), mix(0.86, 0.64, pale))); };
+/** Skin as it looks in this office's light, which bleaches it: the cast's colour goes in warmer, the paler the more. */
+export const flesh = (hex: number) => { const c = new THREE.Color(hex), pale = smooth(0.12, 0.7, c.g); return c.multiply(new THREE.Color(mix(1, 0.95, pale), mix(0.92, 0.66, pale), mix(0.86, 0.5, pale))); };
 export const tint = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
 export interface GridOpts {
@@ -187,8 +189,8 @@ function makeStuffs(): Stuffs {
   const S = (roughness: number, normalMap: THREE.Texture | null, x: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness, normalMap, ...x });
   // The smooth ones wear a surface too, turned down to nothing: with it they share one shader with the rest, and each shader more is a wait.
   return {
-    skin: S(0.6, pores, { normalScale: new THREE.Vector2(0.4, 0.4) }), cotton: S(0.86, cotton), pique: S(0.88, pique), knit: S(0.96, knit, { normalScale: new THREE.Vector2(0.7, 0.7) }), twill: S(0.9, twill, { normalScale: new THREE.Vector2(0.5, 0.5) }), wool: S(0.94, wool, { normalScale: new THREE.Vector2(0.3, 0.3) }),
-    leather: S(0.46, hide, { normalScale: new THREE.Vector2(0.3, 0.3) }), hair: S(0.58, strands, { normalScale: new THREE.Vector2(0.6, 0.6) }), gloss: S(0.08, pores, { normalScale: new THREE.Vector2(0, 0) }), plain: S(0.5, pores, { normalScale: new THREE.Vector2(0, 0) }),
+    skin: S(0.6, pores, { normalScale: new THREE.Vector2(0.06, 0.06) }), cotton: S(0.88, cotton, { normalScale: new THREE.Vector2(0.2, 0.2) }), pique: S(0.9, pique, { normalScale: new THREE.Vector2(0.35, 0.35) }), knit: S(0.96, knit, { normalScale: new THREE.Vector2(0.6, 0.6) }), twill: S(0.9, twill, { normalScale: new THREE.Vector2(0.12, 0.12) }), wool: S(0.94, wool, { normalScale: new THREE.Vector2(0.14, 0.14) }),
+    leather: S(0.46, hide, { normalScale: new THREE.Vector2(0.3, 0.3) }), hair: S(0.62, strands, { normalScale: new THREE.Vector2(0.18, 0.18) }), gloss: S(0.08, pores, { normalScale: new THREE.Vector2(0, 0) }), plain: S(0.5, pores, { normalScale: new THREE.Vector2(0, 0) }),
   };
 }
 const made = new WeakMap<Shapes, Stuffs>();

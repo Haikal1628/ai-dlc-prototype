@@ -31,14 +31,17 @@ function bones(c: number): Bone[] {
   return out;
 }
 
-const CELL = 0.0072;
+const CELL = 0.0072, FAR = 0.022;
 /** The skin round some bones, as a surface through the cells it crosses (surface nets), smooth-shaded from the distance itself. */
 function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
-  const pre = B.map(({ a, b, r0, r1 }) => { const d: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return { a, d, l: 1 / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), r0, dr: r1 - r0 }; });
+  const pre = B.map(({ a, b, r0, r1 }) => { const d: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return { a, d, l: 1 / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), r0, dr: r1 - r0, y0: Math.min(a[1], b[1]) - r0 - FAR, y1: Math.max(a[1], b[1]) + r0 + FAR, z0: Math.min(a[2], b[2]) - r0 - FAR, z1: Math.max(a[2], b[2]) + r0 + FAR }; });
   const K = 0.0062;
+  /** The bones that can matter along one row of cells: the others are too far off to touch its skin. */
+  let near = pre;
+  const row = (j: number, k: number) => { const y = lo[1] + j * CELL, z = lo[2] + k * CELL; near = pre.filter((b) => y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1); return near.length > 0 || y < 0; };
   const dist = (x: number, y: number, z: number) => {
     let s = 1;
-    for (const { a, d, l, r0, dr } of pre) {
+    for (const { a, d, l, r0, dr } of near) {
       const px = x - a[0], py = y - a[1], pz = z - a[2], t = clamp((px * d[0] + py * d[1] + pz * d[2]) * l), qx = px - d[0] * t, qy = py - d[1] * t, qz = pz - d[2] * t;
       const e = Math.sqrt(qx * qx + qy * qy + qz * qz) - r0 - dr * t, h = Math.max(K - Math.abs(s - e), 0) / K;
       s = Math.min(s, e) - h * h * K * 0.25;
@@ -52,6 +55,7 @@ function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
   lo[1] = Math.min(lo[1], -0.093); lo[0] = Math.min(lo[0], -0.045); hi[0] = Math.max(hi[0], 0.045); lo[2] = Math.min(lo[2], -0.036); hi[2] = Math.max(hi[2], 0.036);
   const n = [0, 1, 2].map((k) => Math.ceil((hi[k as 0]! - lo[k as 0]!) / CELL) + 1) as P3, [nx, ny, nz] = n, F = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1);
   for (let k = 0, o = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+    if (!row(j, k)) { F.fill(1, o, o + nx); o += nx; continue; }
     // Far from the skin the distance says how many cells can be passed over.
     for (let i = 0; i < nx;) { const d = dist(lo[0] + i * CELL, lo[1] + j * CELL, lo[2] + k * CELL), n = Math.min(nx - i, Math.max(1, Math.floor((Math.abs(d) - 0.012) / CELL))); for (let q = 0; q < n; q++) F[o++] = d; i += n; }
   }
@@ -59,6 +63,8 @@ function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
   const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const;
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const o = i + j * sy + k * sz;
+    if (!i) row(j, k);
+    if (Math.abs(F[o]!) > 2 * CELL) continue;
     let c = 0, x = 0, y = 0, z = 0;
     for (const [p, q] of EDGES) {
       const u = F[o + at[p]!]!, v = F[o + at[q]!]!;
@@ -85,10 +91,14 @@ export type Hands = Record<-1 | 1, THREE.BufferGeometry[]>;
 const made = new WeakMap<Shapes, Hands>();
 /** Both hands in every shape. The nails and the knuckles are only a little lighter and redder: the skin's own colour is in the mesh's material. */
 export function hands(shapes: Shapes): Hands {
-  const had = made.get(shapes);
-  if (had) return had;
-  const out: Hands = { [-1]: [], 1: [] };
-  for (let i = 0; i <= STEPS; i++) {
+  for (const shape of handShapes(shapes)) shape();
+  return made.get(shapes)!;
+}
+/** The shapes that are still to be made, one to a call. */
+export function handShapes(shapes: Shapes): (() => void)[] {
+  const out: Hands = made.get(shapes) ?? { [-1]: [], 1: [] };
+  made.set(shapes, out);
+  return Array.from({ length: STEPS + 1 - out[1].length }, (_, n) => n + out[1].length).map((i) => () => {
     const { pos, nor, idx } = skinOver(bones(i / STEPS));
     for (const s of [-1, 1] as const) {
       const g = new THREE.BufferGeometry(), P = new Float32Array(pos), N = new Float32Array(nor), n = pos.length / 3, uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
@@ -105,7 +115,5 @@ export function hands(shapes: Shapes): Hands {
       g.setIndex(t);
       out[s].push(g);
     }
-  }
-  made.set(shapes, out);
-  return out;
+  });
 }

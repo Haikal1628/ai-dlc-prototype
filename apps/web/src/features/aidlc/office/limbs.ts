@@ -109,7 +109,7 @@ export function layer(L: Layer, joint: number) {
 /** Folds of cloth at a joint: ridges across the inside of the bend, slack above the hem. */
 export function creases(joint: number, seed: number, still: number, bent: number) {
   return {
-    still: (t: number, a: number) => still * (0.7 * noise(Math.cos(a) * 1.9 + seed, t * 7 + Math.sin(a) * 0.9, Math.sin(a) * 1.9) + 0.45 * noise(Math.cos(a) * 1.7, t * 17 + seed + Math.cos(a) * 1.4, Math.sin(a) * 1.7)) * smooth(0.02, 0.14, t),
+    still: (t: number, a: number) => still * 0.6 * (0.7 * noise(Math.cos(a) * 1.9 + seed, t * 7 + Math.sin(a) * 0.9, Math.sin(a) * 1.9) + 0.45 * noise(Math.cos(a) * 1.7, t * 17 + seed + Math.cos(a) * 1.4, Math.sin(a) * 1.7)) * smooth(0.02, 0.14, t),
     bent: (t: number, a: number) => bent * (bump(t, joint, 0.13) * (0.5 - 0.5 * Math.cos(a)) * (0.7 + 0.9 * Math.cos((t - joint) * 105 + Math.sin(a) * 0.8 + seed)) + 1.15 * bump(t, joint, 0.055) * Math.max(0, Math.cos(a)) ** 2),
   };
 }

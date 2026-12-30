@@ -2,242 +2,139 @@ import * as THREE from "three";
 import { Mold, bump, clamp, ink, mix, noise, smooth, through, tint, type P3 } from "./mold";
 
 /**
- * A head (PRD §12.12.6): a grown person's skull, jaw, brow, nose, lips and ears as one surface, in head units of the office
- * (0.31 from the chin to the top, its middle at the origin, looking to −z). Everybody has the same bones; `Face` moves them
- * a little, so nobody looks like anybody real. The lips part (`open`), lids and eyes are their own meshes because they move.
+ * A head (PRD §12.12.6) in the friendly clay look the owner chose on 30 Dec 2026: big and round, dots for eyes, thick brows,
+ * a small nose, a thin smile and hair in soft thick clumps. Nothing in it tries to be a real person's skin or features: a
+ * nearly real face at this size looked eerie. Its origin is where the bubble above the head measures from; −z is ahead.
  */
 export interface Face {
-  /** Wider or narrower than most (1), and the same for the jaw, the nose and the lips. */
-  wide?: number; jaw?: number; nose?: number; lips?: number;
-  /** A heavier brow and a shadow where the beard is shaved. */
-  brow?: number; shadow?: number; eye?: number;
+  /** Wider or narrower than most (1), and the same for the jaw, the nose and the brows. */
+  wide?: number; jaw?: number; nose?: number; brow?: number;
 }
 export type Hair = "bun" | "short" | "long" | "curly" | "quiff";
-export const EYE = { x: 0.0385, y: 0.002, z: -0.0795, r: 0.0168 } as const;
-const MOUTH = { y: -0.082, half: 0.031 } as const;
-const TOP = 0.158;
+/** The middle of the head over its origin, and half its height, width and depth. */
+const MID = 0.075, H = 0.212, W = 0.19, D = 0.186;
+export const EYE = { x: 0.063, y: MID + 0.004 } as const;
+const MOUTH = { y: MID - 0.098, half: 0.034 } as const;
+const N = 2.2;
 
-// Half the width, how far the front and the back are out, by height.
-const BONE = through([
-  [-0.152, 0.02, 0.085, -0.028], [-0.147, 0.032, 0.094, -0.012], [-0.136, 0.047, 0.1, 0.01], [-0.118, 0.061, 0.101, 0.04], [-0.095, 0.073, 0.101, 0.071],
-  [-0.07, 0.081, 0.103, 0.095], [-0.04, 0.0875, 0.105, 0.112], [0, 0.0925, 0.107, 0.122], [0.04, 0.096, 0.109, 0.126], [0.07, 0.0955, 0.107, 0.124],
-  [0.1, 0.088, 0.096, 0.114], [0.125, 0.073, 0.077, 0.095], [0.143, 0.052, 0.053, 0.069], [0.154, 0.026, 0.025, 0.037], [0.158, 0, -0.006, 0.006],
-]);
-
-/** What the front of the face adds to the bone at (x, y): more than 0 is out. */
-function relief(x: number, y: number, f: Face): number {
-  const a = Math.abs(x), n = f.nose ?? 1, l = f.lips ?? 1;
-  let d = 0;
-  // The bridge runs down from between the eyes to the tip; the wings sit beside it.
-  const down = smooth(0.026, -0.04, y) * smooth(-0.066, -0.05, y);
-  d += (0.006 + 0.026 * smooth(0.012, -0.043, y) ** 1.2) * down * Math.exp(-((a / (mix(0.0085, 0.0125, smooth(0.01, -0.045, y)) * n)) ** 2.2));
-  d += 0.0115 * bump(a, 0.0155 * n, 0.0075) * bump(y, -0.0485, 0.0085);
-  d -= 0.017 * bump(a, 0.0395, 0.0205) * bump(y, 0.001, 0.0155);
-  d -= 0.005 * bump(a, 0.02, 0.009) * bump(y, 0.006, 0.013);
-  d += 0.0065 * (f.brow ?? 1) * bump(a, 0.036, 0.026) * bump(y, 0.03, 0.011);
-  d += 0.0055 * bump(a, 0.056, 0.022) * bump(y, -0.028, 0.02);
-  d -= 0.0035 * bump(a, 0.05, 0.016) * bump(y, -0.082, 0.024);
-  // Lips: the upper with its bow, the lower fuller, a crease between them, the corners drawn in.
-  const w = clamp(1 - (a / 0.034) ** 2), bow = 0.0022 * bump(a, 0.009, 0.007) - 0.0014 * bump(a, 0, 0.004);
-  d += 0.0078 * l * Math.sqrt(w) * bump(y, MOUTH.y + 0.0062 + bow, 0.0062);
-  d += 0.0092 * l * Math.sqrt(clamp(1 - (a / 0.029) ** 2)) * bump(y, MOUTH.y - 0.0078, 0.0072);
-  d -= 0.0052 * Math.sqrt(w) * bump(y, MOUTH.y, 0.0018);
-  d -= 0.003 * bump(a, 0.0345, 0.006) * bump(y, MOUTH.y, 0.008);
-  d += 0.004 * bump(a, 0, 0.034) * bump(y, MOUTH.y, 0.024);
-  d -= 0.0022 * bump(a, 0, 0.0035) * bump(y, -0.0655, 0.007);
-  // The fold from the nose to the mouth, the dip over the chin, the chin.
-  d -= 0.0022 * bump(a, 0.026 + (-0.05 - y) * 0.32, 0.004) * smooth(-0.045, -0.055, y) * smooth(-0.088, -0.074, y);
-  d -= 0.0045 * bump(a, 0, 0.022) * bump(y, -0.104, 0.007);
-  d += 0.0075 * bump(a, 0, 0.021) * bump(y, -0.127, 0.015);
-  return d;
-}
-
+const round = (t: number) => clamp(1 - Math.abs(t) ** N) ** (1 / N);
+const across = (y: number, f: Face) => { const t = (y - MID) / H; return W * (f.wide ?? 1) * round(t) * mix(1, 0.96 * (f.jaw ?? 1), smooth(0, -0.8, t)); };
 /** The skull at an angle round it (0 is straight ahead, right is positive) and a height. */
 export function skull(th: number, y: number, f: Face = {}): P3 {
-  const jaw = mix(1, f.jaw ?? 1, smooth(-0.03, -0.1, y)), w = BONE(y, 1) * (f.wide ?? 1) * jaw, s = Math.sin(th), c = Math.cos(th);
-  const front = BONE(y, 2), back = BONE(y, 3);
-  // Fuller than an ellipse, so the temples and the cheeks turn a corner.
-  const n = c > 0 ? 2.35 : 2.1, k = (Math.abs(s) ** n + Math.abs(c) ** n) ** (-1 / n);
-  return [w * s * k, y, c > 0 ? -front * c * k : -back * c * k];
+  const s = Math.sin(th), c = Math.cos(th), k = (Math.abs(s) ** N + Math.abs(c) ** N) ** (-1 / N);
+  return [across(y, f) * s * k, y, -D * round((y - MID) / H) * c * k];
 }
 /** The face's own z over (x, y), its front only. */
-export function faceZ(x: number, y: number, f: Face): number {
-  const jaw = mix(1, f.jaw ?? 1, smooth(-0.03, -0.1, y)), w = BONE(y, 1) * (f.wide ?? 1) * jaw, r = clamp(1 - (Math.abs(x) / w) ** 2.35);
-  return -BONE(y, 2) * r ** (1 / 2.35) - relief(x, y, f);
-}
+export const faceZ = (x: number, y: number, f: Face): number => -D * round((y - MID) / H) * round(x / Math.max(1e-6, across(y, f)));
 
-/** The rows of the face, close together where the mouth, the nose and the eyes are; `in` steps are what shows when the lips part. */
-const ROWS: { y: number; in?: number }[] = [
-  ...[-0.152, -0.149, -0.144, -0.137, -0.129, -0.121, -0.113, -0.107, -0.102, -0.098, -0.0945, -0.0915, -0.0885, -0.0858, -0.0836, -0.0822].map((y) => ({ y })),
-  { y: MOUTH.y, in: 0.35 }, { y: MOUTH.y, in: 1 }, { y: MOUTH.y, in: 0.7 }, { y: MOUTH.y, in: 0.3 },
-  ...[-0.0818, -0.0804, -0.0784, -0.0764, -0.0742, -0.0715, -0.068, -0.0645, -0.061, -0.0575, -0.054, -0.0505, -0.047, -0.043, -0.0385, -0.033, -0.027, -0.021, -0.0155, -0.01, -0.005, 0, 0.005, 0.01, 0.0155, 0.021, 0.027, 0.033, 0.04, 0.052, 0.068, 0.088, 0.11, 0.132, 0.149, 0.158].map((y) => ({ y })),
-];
-const AROUND = 56;
-/** More columns in front: the angle round the head at u, the seam at the back. */
-const angle = (u: number) => { const t = (u - 0.5) * Math.PI * 2; return t - 0.6 * Math.sin(t); };
-
-export interface Lips { /** Point numbers and how far each goes down when the mouth is wide open. */ at: number[]; drop: number[]; rest: number[] }
-export function sculpt(m: Mold, skin: THREE.Color, f: Face): Lips {
-  const lip = skin.clone().multiply(new THREE.Color(0.92, 0.52, 0.5)), blood = skin.clone().multiply(new THREE.Color(1.04, 0.8, 0.74)), deep = tint(skin, 0.7), beard = skin.clone().multiply(new THREE.Color(0.72, 0.74, 0.8));
-  const dark = ink(0x2a0f0e), teeth = ink(0xe9e2d6), c = new THREE.Color(), nv = ROWS.length - 1;
-  const from = m.grid(AROUND, nv, (u, _v, _i, j) => {
-    const th = angle(u), { y, in: inner = 0 } = ROWS[j]!, p = skull(th, y, f), ahead = smooth(0.1, 0.45, Math.cos(th));
-    if (ahead > 0) p[2] -= relief(p[0], y, f) * ahead;
-    // The corners of the mouth turn up a little.
-    if (ahead > 0) p[1] += 0.0042 * ahead * smooth(0.006, 0.032, Math.abs(p[0])) * smooth(0.062, 0.036, Math.abs(p[0])) * bump(y, MOUTH.y, 0.016);
-    if (inner) p[2] += 0.02 * inner * clamp(1 - (p[0] / MOUTH.half) ** 2) * (Math.cos(th) > 0 ? 1 : 0);
-    return p;
-  }, {
-    wrap: true, flip: true, uv: [9, 9], colour: (_u, v, [x, , z]) => {
-      const a = Math.abs(x), front = z < 0 ? 1 : 0, row = ROWS[Math.round(v * nv)]!, y = row.y, g = noise(x * 60, y * 60, z * 60) * 0.035 + noise(x * 16 + 7, y * 16, z * 16) * 0.04;
-      c.copy(skin).multiplyScalar(1 + g);
-      c.lerp(blood, front * clamp(0.75 * bump(a, 0.054, 0.022) * bump(y, -0.034, 0.02) + 0.6 * bump(a, 0, 0.018) * bump(y, -0.044, 0.012)));
-      c.lerp(deep, front * clamp(0.4 * bump(a, 0.0385, 0.018) * bump(y, -0.001, 0.014) + 0.95 * bump(a, 0.0082, 0.0042) * bump(y, -0.0585, 0.0034)));
-      if (f.shadow) c.lerp(beard, front * f.shadow * smooth(-0.05, -0.072, y - a * 0.35) * (1 - bump(a, 0, 0.02) * bump(y, -0.066, 0.004)) * smooth(0.0, -0.03, z));
-      const half = a / 0.0325, upper = y > MOUTH.y - 1e-6 ? smooth(0.0118 * (1 - half ** 2) + 0.0016 * bump(a, 0.009, 0.006), 0.0092 * (1 - half ** 2), y - MOUTH.y) : smooth(0.0158 * (1 - half ** 2), 0.012 * (1 - half ** 2), MOUTH.y - y);
-      if (front && half < 1) c.lerp(lip, 0.8 * upper);
-      if (row.in && front && a < MOUTH.half) c.copy(row.in === 0.3 ? teeth : dark);
-      return c;
-    },
+/** The head itself, its nose and its ears. */
+export function sculpt(m: Mold, skin: THREE.Color, f: Face) {
+  const blush = skin.clone().multiply(new THREE.Color(1.03, 0.74, 0.7)), c = new THREE.Color();
+  m.grid(44, 26, (u, v) => skull((u - 0.5) * Math.PI * 2, MID - H * Math.cos(v * Math.PI), f), {
+    wrap: true, flip: true, uv: [9, 9], colour: (_u, _v, [x, y, z]) => c.copy(skin).lerp(blush, z < 0 ? 0.45 * bump(Math.abs(x), 0.1, 0.04) * bump(y, MID - 0.058, 0.036) : 0),
   });
-  // The jaw goes down with the lower lip.
-  const at: number[] = [], drop: number[] = [], rest: number[] = [], W = AROUND + 1;
-  ROWS.forEach(({ y, in: inner }, j) => {
-    if (y > MOUTH.y || inner === 0.3 || inner === 0.7) return;
-    for (let i = 0; i < W; i++) {
-      const k = (from + j * W + i) * 3, x = m.pos[k]!, z = m.pos[k + 2]!;
-      if (z > -0.01) continue;
-      const d = 0.017 * clamp(1 - (x / 0.036) ** 2) * smooth(-0.112, -0.086, y) + 0.011 * smooth(-0.01, -0.07, z) * smooth(0, 0.004, MOUTH.y - y);
-      if (d > 1e-5) { at.push(from + j * W + i); drop.push(d); rest.push(m.pos[k + 1]!); }
-    }
-  });
-  // Ears: a dished plate with a rolled rim, tipped back and standing off a little.
+  const n = f.nose ?? 1, ny = MID - 0.036, nz = faceZ(0, ny, f), tip = skin.clone().lerp(blush, 0.4);
+  m.grid(18, 12, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI, y = -Math.cos(b), low = 1 - 0.18 * y; return [Math.sin(b) * Math.sin(a) * 0.0185 * n * low, ny + y * 0.0265 * n, nz - 0.004 - Math.sin(b) * Math.cos(a) * 0.0225 * n * low]; }, { wrap: true, flip: true, uv: [1, 1], colour: tip });
+  // Ears: round and thick, a soft hollow in the middle.
   for (const s of [-1, 1] as const) {
-    const base = skull(s * 1.62, -0.006, f), cy = Math.cos(0.42), sy = Math.sin(0.42);
-    m.grid(22, 9, (u, _v, _i, j) => {
-      // The last two rows are its back, down to the skull.
-      const a = u * Math.PI * 2, r = j < 8 ? j / 7 : 0.62 - 0.5 * (j - 8), up = Math.sin(a), fw = Math.cos(a), lobe = up < 0 ? mix(1, 0.74, -up) : 1;
-      const h = up * 0.0335 * r * (up < 0 ? 0.98 : 1), w = -fw * 0.0195 * r * lobe, rim = 0.0075 * bump(r, 0.84, 0.13) * (up > -0.75 ? 1 : 0.35) + 0.0045 * bump(r, 0.45, 0.14) * smooth(0.3, -0.7, fw) - 0.005 * bump(r, 0.1, 0.35);
-      const off = j > 7 ? -0.006 - 0.008 * (j - 8) : 0.004 + rim + (j === 7 ? -0.007 : 0) + Math.max(0, w) * 0.55, lean = w + h * 0.18;
-      return [base[0] + s * (off * cy + lean * sy * 0.45), base[1] + h, base[2] + 0.008 + lean * cy];
-    }, { wrap: true, flip: s > 0, uv: [2, 2], colour: (_u, v) => c.copy(skin).lerp(blood, 0.5).multiplyScalar(v < 0.3 ? 0.72 : v < 0.54 ? 0.9 : 1) });
+    const base = skull(s * 1.6, MID - 0.012, f), cy = Math.cos(0.35), sy = Math.sin(0.35), inner = skin.clone().lerp(blush, 0.8);
+    const rings = [[0, 0.012], [0.35, 0.0125], [0.58, 0.016], [0.74, 0.0235], [0.88, 0.0235], [1, 0.015], [0.99, 0.004], [0.85, -0.006], [0.5, -0.02]] as const;
+    m.grid(26, rings.length - 1, (u, _v, _i, j) => {
+      const a = u * Math.PI * 2, [r, off] = rings[j]!, up = Math.sin(a) * r * 0.043, w = -Math.cos(a) * r * 0.034 * (1 - 0.12 * Math.max(0, -Math.sin(a)));
+      return [base[0] + s * (off * cy + (w + 0.02) * sy), base[1] + up, base[2] + 0.01 + w * cy - off * sy * 0.3];
+    }, { wrap: true, flip: s > 0, uv: [1, 1], colour: (_u, v) => (v < 0.3 ? inner : skin) });
   }
-  return { at, drop, rest };
 }
 
-/** An eyeball looking to −z, its middle at the origin: pupil, iris with a dark edge, white, and the light it catches. */
-export function eyeball(m: Mold, iris: THREE.Color) {
-  const r = EYE.r, rings = [0, 0.2, 0.205, 0.34, 0.5, 0.56, 0.62, 0.95, 1.3, 1.75], black = ink(0x0a0808), rim = tint(iris, 0.3), white = ink(0xe8e2da), pink = ink(0xd9bdb0);
-  const cols = [black, black, tint(iris, 0.75), iris, tint(iris, 0.85), rim, white, white, pink, pink];
-  m.grid(24, rings.length - 1, (u, _v, _i, j) => { const a = u * Math.PI * 2, t = rings[j]!; return [r * Math.sin(t) * Math.sin(a), r * Math.sin(t) * Math.cos(a), -r * Math.cos(t)]; }, { wrap: true, flip: true, colour: (_u, v) => cols[Math.round(v * (rings.length - 1))]! });
-  const glint = ink(0xffffff);
-  m.grid(8, 1, (u, v) => { const a = u * Math.PI * 2, x = 0.0042 + 0.0021 * v * Math.sin(a), y = 0.0052 + 0.0021 * v * Math.cos(a); return [x, y, -Math.sqrt(r * r - x * x - y * y) - 0.0004]; }, { wrap: true, flip: true, colour: glint });
+/** One eye, its middle at the origin: a dark upright bean and the light it catches. Both eyes wear it. */
+export function eye(m: Mold) {
+  m.grid(20, 12, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI; return [Math.sin(b) * Math.sin(a) * 0.0132, -Math.cos(b) * 0.0192, -Math.sin(b) * Math.cos(a) * 0.0075]; }, { wrap: true, flip: true, colour: ink(0x17110f) });
+  m.grid(12, 5, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI; return [0.0042 + Math.sin(b) * Math.sin(a) * 0.0036, 0.0078 - Math.cos(b) * 0.0042, -0.0062 - Math.sin(b) * Math.cos(a) * 0.002]; }, { wrap: true, flip: true, colour: ink(0xffffff) });
 }
-/** Both upper lids, their hinge the line through the eyes' middles, or both lower ones; a dark edge where the lashes are. */
-export function lids(m: Mold, skin: THREE.Color, upper: boolean, lash: number, f: Face) {
-  const r = EYE.r * 1.09, edge = ink(0x1c1210), c = new THREE.Color(), open = f.eye ?? 1;
-  for (const s of [-1, 1] as const) m.grid(16, 7, (u, v) => {
-    const az = (u - 0.5) * 2.5, k = clamp(1 - (az / 1.12) ** 2), out = az * s;
-    const lip = upper ? mix(-0.16 + 0.09 * smooth(0, 1.2, out), 0.335 * open, k ** 0.7) : mix(-0.14 + 0.07 * smooth(0, 1.2, out), -0.36 * open, k ** 0.8);
-    const e = v < 0.15 ? lip : mix(lip, upper ? 1.75 : -1.6, (v - 0.14) / 0.86), R = r + (v < 0.15 ? -0.0012 : 0) + (upper ? 0.0009 * bump(v, 0.3, 0.12) : 0);
-    return [s * EYE.x + R * Math.cos(e) * Math.sin(az), R * Math.sin(e), -R * Math.cos(e) * Math.cos(az)];
-  }, { flip: upper, uv: [2, 1], colour: (_u, v) => (v < 0.3 ? c.copy(skin).lerp(edge, v < 0.15 ? lash : lash * 0.75) : c.copy(skin).multiplyScalar(v < 0.45 ? 0.82 : 0.93)) });
-}
+/** Where an eye sits, on the face. */
+export const eyeAt = (s: -1 | 1, f: Face): P3 => [s * EYE.x, EYE.y, faceZ(EYE.x, EYE.y, f) - 0.0005];
+
 /** One brow, lying on the face; its middle is the origin of its mesh, which is put back at `at`. */
 export function brow(m: Mold, side: -1 | 1, hair: THREE.Color, f: Face): P3 {
-  const thick = 0.0034 * (f.brow ?? 1), at: P3 = [side * 0.04, 0.032, faceZ(0.04, 0.032, f)], c = new THREE.Color();
-  m.strand((t) => { const x = mix(0.0165, 0.0665, t), y = 0.0275 + 0.0062 * Math.sin(Math.min(1, t * 1.2) * Math.PI * 0.6) - 0.0065 * smooth(0.55, 1, t); return [side * x - at[0], y - at[1], faceZ(x, y, f) - 0.0006 - at[2]]; }, 14, 7,
-    (t) => [thick * (0.35 + 0.75 * bump(t, 0.36, 0.3)) * smooth(-0.12, 0.12, t) * (1 - 0.8 * smooth(0.7, 1, t)), 0.0014], (_t, p) => [p[0] * 2, 0, -1], (_u, v) => c.copy(hair).multiplyScalar(0.85 + 0.3 * noise(v * 14, side * 3)), [0.4, 1]);
+  const thick = 0.0082 * (f.brow ?? 1), at: P3 = [side * 0.064, MID + 0.064, faceZ(0.064, MID + 0.064, f)];
+  m.strand((t) => { const x = mix(0.034, 0.097, t), y = MID + 0.062 + 0.0125 * Math.sin((t * 0.86 + 0.14) * Math.PI) - 0.004 * t; return [side * x - at[0], y - at[1], faceZ(x, y, f) - 0.001 - at[2]]; }, 14, 9,
+    (t) => { const end = Math.sqrt(clamp(1 - (2 * t - 1) ** 6)); return [thick * end * mix(1.06, 0.8, t), 0.0055 * end]; }, (_t, p) => [p[0] * 1.5, 0.05, -1], hair, [0.4, 1]);
   return at;
 }
 
-// Where the hair starts, by the angle round the head: the forehead, the temple, the sideburn, over and behind the ear, the nape.
-const LINE = through([[0, 0.101], [0.35, 0.099], [0.62, 0.088], [0.86, 0.078], [1.08, 0.05], [1.2, 0.02], [1.33, -0.012], [1.46, -0.016], [1.56, 0.028], [1.78, 0.034], [1.95, 0.012], [2.12, -0.045], [2.45, -0.078], [2.8, -0.09], [3.15, -0.092]]);
-/**
- * The hair: a cap that starts at the hairline and is lifted off the skull, thin at its ragged edge, with the strands' own
- * shades in it, then locks on top by style. `over`: worn under a cap or headphones, so it stays flat on top.
- */
+const smile = (x: number) => MOUTH.y + 0.0105 * (x / MOUTH.half) ** 2;
+/** The thin smile, and under it the mouth: `open` from 0 to 1 moves its points. */
+export function mouth(m: Mold, inside: Mold, skin: THREE.Color, f: Face): (pos: THREE.BufferAttribute, open: number) => void {
+  m.strand((t) => { const x = mix(-MOUTH.half, MOUTH.half, t), y = smile(x); return [x, y, faceZ(x, y, f) - 0.0004]; }, 20, 7, (t) => { const end = Math.sqrt(clamp(1 - (2 * t - 1) ** 8)); return [0.0031 * end, 0.0021 * end]; }, () => [0, 0, -1], skin.clone().multiply(new THREE.Color(0.52, 0.34, 0.32)));
+  const NU = 18, rows = [0, 0.3, 0.3, 0.68, 0.68, 1], cols = [0xf7f2ea, 0xf7f2ea, 0x5a211f, 0x5a211f, 0xd9706c, 0xd9706c].map(ink);
+  const at = (i: number, j: number, open: number): P3 => { const q = (i / NU) * 2 - 1, x = q * MOUTH.half * 0.9, y = smile(x) - 0.001 - rows[j]! * 0.042 * open * Math.sqrt(clamp(1 - Math.abs(q) ** 2.4)); return [x, y, faceZ(x, y, f) - 0.0014]; };
+  inside.grid(NU, rows.length - 1, (_u, _v, i, j) => at(i, j, 1), { flip: false, colour: (_u, v) => cols[Math.round(v * (rows.length - 1))]! });
+  return (pos, open) => { for (let j = 0; j < rows.length; j++) for (let i = 0; i <= NU; i++) pos.setXYZ(j * (NU + 1) + i, ...at(i, j, open)); pos.needsUpdate = true; };
+}
+
+// Where the hair starts over the head's middle, by the angle round it: the forehead, the sideburn, over the ear, the nape.
+const LINE = through([[0, 0.112], [0.5, 0.108], [0.85, 0.084], [1.12, 0.036], [1.3, -0.026], [1.44, -0.03], [1.56, 0.034], [1.78, 0.04], [1.98, -0.02], [2.3, -0.105], [2.75, -0.142], [3.15, -0.148]]);
+/** The hair: a thick soft cap with a round edge, and clumps of clay laid over it by style. `over`: worn under a cap, so it stays flat. */
 export function coif(m: Mold, style: Hair, colour: THREE.Color, f: Face, over = false) {
-  const c = new THREE.Color(), pale = colour.clone().lerp(ink(0xffd9a8), 0.028), low = tint(colour, 0.68), seed = { bun: 3, short: 11, long: 23, curly: 37, quiff: 51 }[style];
-  const shadeOf = (a: number, b: number) => { const n = noise(a, b, seed); return n > 0 ? c.copy(colour).lerp(pale, n * 1.5) : c.copy(colour).lerp(low, -n * 1.1); };
-  const lift = (th: number, y: number): number => {
-    const t = Math.abs(th), up = smooth(0.05, 0.13, y), front = smooth(1.2, 0.2, t);
-    if (over) return 0.006 + 0.003 * up;
-    if (style === "short") return 0.006 + 0.013 * up + 0.007 * front * up;
-    if (style === "quiff") return 0.005 + 0.022 * up + 0.02 * front * up;
-    if (style === "curly") return 0.017 + 0.016 * up;
-    if (style === "bun") return 0.008 + 0.006 * up;
-    return 0.011 + 0.011 * up - 0.009 * bump(th, 0.16, 0.05) * smooth(0.06, 0.1, y);
+  const c = new THREE.Color(), pale = colour.clone().lerp(ink(0xffd9a8), 0.05), low = tint(colour, 0.78), seed = { bun: 3, short: 11, long: 23, curly: 37, quiff: 51 }[style] + (f.wide ?? 1) * 40;
+  const shade = (k: number) => { const n = noise(k * 1.7, 4, seed); return (n > 0 ? colour.clone().lerp(pale, n) : colour.clone().lerp(low, -n)); };
+  const thick = over ? 0.012 : { bun: 0.02, short: 0.022, long: 0.024, curly: 0.03, quiff: 0.024 }[style];
+  /** On the outside of the cap: `v` from the hairline to the crown, `h` off it. */
+  const cap = (th: number, v: number, h = 0): P3 => {
+    const y0 = MID + LINE(Math.min(3.15, Math.abs(Math.atan2(Math.sin(th), Math.cos(th)))), 1), y = v < 0 ? y0 + v * 0.3 : mix(y0, MID + H, v), p = skull(th, y, f), up = p[1] - MID, n = Math.hypot(p[0], up, p[2]) || 1;
+    const e = 1 + (thick * Math.sqrt(smooth(-0.02, 0.16, v)) - 0.004 * (1 - smooth(0, 0.03, v)) + h) / n;
+    return [p[0] * e, MID + up * e, p[2] * e];
   };
-  const cap = (th: number, v: number): P3 => {
-    // Nothing that depends on the angle alone right behind, where both sides of the cap meet.
-    const meet = smooth(3.14, 2.95, Math.abs(th)), rag = 0.003 * noise(th * 22, seed) * meet, y0 = LINE(Math.min(3.15, Math.abs(th)), 1) + rag, y = v < 0 ? y0 + v * 0.3 : mix(y0, TOP, v ** 0.9), p = skull(th, y, f);
-    const strand = 0.0016 * noise(th * 42 + v * 3, v * 2.2, seed) * meet + (style === "curly" ? 0.007 * noise(p[0] * 55, y * 55, p[2] * 55 + seed) : 0), h = (lift(th, y) + strand) * smooth(-0.02, 0.22, v) - 0.0022 * (1 - smooth(0, 0.05, v));
-    const n = Math.hypot(p[0], (y - 0.02) * 1.1, p[2]) || 1;
-    return [p[0] + p[0] / n * h, y + (y - 0.02) * 1.1 / n * h, p[2] + p[2] / n * h];
-  };
-  m.grid(64, 16, (u, v) => cap((u - 0.5) * Math.PI * 2, v), { wrap: true, flip: true, uv: [7, 1.2], colour: (u, v) => shadeOf(u * 60, v * 2.5) });
-  /** A lock from the scalp at (th, v): over `mid` to `end`, both away from its root. */
-  const lock = (root: P3, mid: P3, end: P3, wide: number, deep: number, out: (t: number, p: P3) => P3, k: number, along = 7, taper = 0.85) => {
-    const s = shadeOf(k * 7.3, k * 1.9).clone();
-    m.strand((t) => { const a = (1 - t) ** 2, b = 2 * t * (1 - t), e = t * t; return [root[0] * a + mid[0] * b + end[0] * e, root[1] * a + mid[1] * b + end[1] * e, root[2] * a + mid[2] * b + end[2] * e]; },
-      along, 5, (t) => [wide * (0.75 + 0.5 * Math.sin(t * Math.PI * 0.8)) * smooth(-0.06, 0.14, t) * (1 - taper * smooth(0.45, 1, t)), deep * (1 - 0.8 * smooth(0.5, 1, t))], out, (_u, v) => c.copy(s).multiplyScalar(mix(0.88, 1.1, v)), [0.5, 1]);
-  };
-  const away = (_t: number, p: P3): P3 => [p[0], p[1] - 0.01, p[2]], add = (p: P3, x: number, y: number, z: number): P3 => [p[0] + x, p[1] + y, p[2] + z];
-  /** Hair combed over the head, from (th, v) to another place on it, standing off it by up to `high`. */
-  const comb = (a: [number, number], b: [number, number], high: number, wide: number, k: number, along = 7) => {
-    const s = shadeOf(k * 7.3, k * 1.9).clone();
-    m.strand((t) => { const p = cap(mix(a[0], b[0], t), mix(a[1], b[1], t)), n = Math.hypot(p[0], p[1], p[2]), h = high * Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) - 0.001; return [p[0] * (1 + h / n), p[1] * (1 + h / n), p[2] * (1 + h / n)]; },
-      along, 5, (t) => [wide * (0.65 + 0.5 * Math.sin(t * Math.PI)) * (1 - 0.8 * smooth(0.55, 1, t)), wide * 0.32 * (1 - 0.6 * smooth(0.6, 1, t))], away, (_u, v) => c.copy(s).multiplyScalar(mix(0.9, 1.08, v)), [0.5, 1]);
-  };
-  if (over && style !== "long") return;
+  m.grid(48, 16, (u, v) => cap((u - 0.5) * Math.PI * 2, v ** 1.5), { wrap: true, flip: true, uv: [5, 1], colour: (u, v) => c.copy(low).lerp(colour, 0.6 + 0.2 * Math.sin(u * 40) * smooth(0.95, 0.6, v)) });
+  if (over) return;
+  const out = (_t: number, p: P3): P3 => [p[0], p[1] - MID, p[2]];
+  /** More rings near both ends, which are round. */
+  const ends = (t: number) => 0.5 - 0.5 * Math.cos(t * Math.PI);
+  /** A clump, round and blunt, along `path`. */
+  const clump = (path: (t: number) => P3, wide: number, deep: number, k: number, along = 10, tip = 0.35) => m.strand((t) => path(ends(t)), along, 8, (q) => {
+    const t = ends(q), end = Math.sqrt(clamp(1 - (2 * t - 1) ** 8)) * mix(1, tip, smooth(0.45, 1, t));
+    return [wide * end, deep * end];
+  }, out, shade(k), [0.6, 1]);
+  /** A clump combed over the head from one place on it to another, standing off it by up to `high`. */
+  const comb = (a: [number, number], b: [number, number], high: number, wide: number, deep: number, k: number, tip = 0.35) => clump((t) => cap(mix(a[0], b[0], t), mix(a[1], b[1], t), high * Math.sin(Math.min(1, t * 0.95 + 0.05) * Math.PI)), wide, deep, k, 10, tip);
   if (style === "short") {
-    // Cropped sides; the top falls from the crown, forward and to one side, its ends over the hairline.
-    for (let i = 0; i < 120; i++) {
-      const j = noise(i * 3.1, 5, seed), th = i * 2.39996 % (Math.PI * 2) - Math.PI, v = 0.34 + 0.6 * (((i * 0.7549) % 1) ** 0.8), front = Math.cos(th) > 0.35;
-      const to = th + 0.2 + 0.2 * j;
-      comb([th - 0.18, v], [to, front ? (Math.abs(to) > 0.8 ? 0.12 : -0.03) + 0.3 * ((i * 0.5698) % 1) ** 2 : v - 0.24], 0.0045 + 0.003 * j + (front ? 0.003 : 0), 0.0072, i, 6);
-    }
+    // Back and sides lie flat; the top is swept over to one side.
+    const way = seed % 2 > 1 ? -1 : 1;
+    for (let i = 0; i < 11; i++) { const u = i / 10, th = mix(2.5, 3.9, u); comb([th * way, 0.97], [(th + (u - 0.5) * 1.6) * way, 0.5 + 0.06 * noise(i, 3, seed)], 0.006, 0.027, 0.013, i); }
+    for (let i = 0; i < 9; i++) { const u = i / 8; comb([mix(-1.5, 0.7, u) * way, 0.92 - 0.12 * u], [mix(-0.75, 1.2, u) * way, 0.3 + 0.05 * noise(i, 9, seed)], 0.014, 0.027, 0.017, i + 20); }
+    for (let i = 0; i < 8; i++) { const u = i / 7; comb([mix(-1.25, 0.45, u) * way, 0.6], [mix(-0.72, 0.98, u) * way, -0.02 + 0.04 * noise(i, 5, seed)], 0.02, 0.025, 0.017, i + 40, 0.5); }
   } else if (style === "quiff") {
-    // Swept up off the forehead and back.
-    for (let i = 0; i < 80; i++) {
-      const row = Math.floor(i / 16), x = ((i % 16) / 15 - 0.5) * 2, th = x * mix(0.72, 1.2, row / 4) + noise(i, 3, seed) * 0.05, p = cap(th, 0.1 + row * 0.17), j = noise(i * 2.1, 7, seed), high = (1 - row / 6.5) * (1 - 0.35 * x * x);
-      lock(add(p, 0, -0.004, 0.004), add(p, x * 0.004 + j * 0.005, 0.044 * high + 0.005, -0.012 * high), add(p, x * 0.006 + 0.01 + j * 0.008, 0.034 * high + 0.002 * j, 0.056), 0.0092, 0.005, away, i, 7, 0.7);
-    }
+    // Up off the forehead and back over the crown.
+    for (let i = 0; i < 9; i++) { const x = (i / 8 - 0.5) * 2; comb([x * 1.25, 0.45], [x * 2.1 + 0.2, 0.62], 0.02 * (1 - x * x) + 0.008, 0.029, 0.016, i); }
+    for (let i = 0; i < 9; i++) { const x = (i / 8 - 0.5) * 2; comb([x * 0.86, 0.02], [x * 1.5 + 0.25, 0.9], 0.058 * (1 - 0.6 * x * x), 0.027, 0.021, i + 20, 0.5); }
   } else if (style === "bun") {
-    // Combed back into a knot wound on itself, a few hairs loose at the temples and the nape.
-    const at: P3 = [0, 0.112, 0.132];
-    for (let i = 0; i < 44; i++) {
-      const th = (i / 43 - 0.5) * 4.4 + noise(i, 1, seed) * 0.05, p = cap(th, 0.1 + 0.12 * Math.abs(noise(i, 4, seed))), q = cap(Math.sign(th || 1) * mix(Math.abs(th), 2.7, 0.55), 0.62);
-      lock(p, add(q, q[0] * 0.13, 0.012, q[2] * 0.1), add(at, th * 0.006, -0.014, -0.02), 0.0075, 0.0028, away, i, 9, 0.35);
-    }
-    m.grid(26, 14, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI, r = 0.042 * (1 + 0.07 * Math.sin(a * 5 + b * 4) + 0.03 * noise(u * 30, v * 14, seed)); return [at[0] + r * 1.05 * Math.sin(b) * Math.sin(a), at[1] + 0.012 - r * Math.sin(b) * Math.cos(a) * 0.95, at[2] + 0.012 - r * 0.85 * Math.cos(b)]; }, { wrap: true, uv: [4, 1], colour: (u, v) => shadeOf(u * 26 + v * 9, v * 5) });
-    m.strand((t) => { const a = t * Math.PI * 2; return [at[0] + 0.034 * Math.cos(a), at[1] + 0.012 + 0.032 * Math.sin(a), at[2] - 0.012]; }, 20, 6, () => [0.006, 0.006], (_t, p) => [p[0], p[1] - at[1], 0], ink(0x3a2a2a));
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const p = cap(s * (1.12 + i * 0.05), 0.04); lock(p, add(p, s * 0.009, -0.03, -0.006 + i * 0.003), add(p, s * (0.002 + i * 0.002), -0.066 - i * 0.012, 0.006), 0.0018, 0.0014, away, 60 + i, 7); }
+    // Combed back into a knot wound on itself.
+    const at: P3 = [0, MID + 0.212, 0.112], ball = 0.074;
+    for (let i = 0; i < 18; i++) { const th = ((i + 0.5) / 18 - 0.5) * 2 * 3; comb([th, 0.03], [th + Math.sign(th) * (Math.PI - Math.abs(th)) * 0.7, 0.84], 0.006, 0.027, 0.011, i, 0.7); }
+    m.grid(32, 18, (u, v) => { const a = u * Math.PI * 2, b = v * Math.PI, r = ball * (1 + 0.075 * Math.cos(a * 5 + b * 3.2)); return [at[0] + r * 1.08 * Math.sin(b) * Math.sin(a), at[1] - r * 0.94 * Math.cos(b), at[2] - r * Math.sin(b) * Math.cos(a)]; }, { wrap: true, flip: true, uv: [2, 1], colour: (u, v) => c.copy(low).lerp(pale, 0.5 + 0.5 * Math.cos(u * Math.PI * 10 + v * Math.PI * 3.2)) });
   } else if (style === "long") {
-    // Parted on one side, falling behind the shoulders in strands of their own length.
-    m.grid(48, 13, (u, v) => {
-      const th = mix(1.32, Math.PI * 2 - 1.32, u), side = Math.min(th, Math.PI * 2 - th), t0 = th > Math.PI ? th - Math.PI * 2 : th, p = cap(t0, 0.34), y = mix(p[1] + 0.004, -0.258 - 0.014 * noise(u * 24, seed) + 0.03 * smooth(2.2, 1.3, side), v), belly = Math.sin(clamp(v * 1.05) * Math.PI) * 0.012;
-      const r = 1.03 + 0.05 * v + belly * 3 + 0.045 * noise(u * 26, v * 2, seed) * smooth(0, 0.3, v), z = p[2] * r + 0.012 * v + 0.01 * v * smooth(2.4, 3.1, side);
-      return [p[0] * r * (1 - 0.13 * smooth(0.65, 1, v)), y, z];
-    }, { flip: true, uv: [6, 2], colour: (u, v) => shadeOf(u * 44, v * 1.6) });
-    for (let i = 0; i < 64; i++) {
-      const s = i % 2 ? 1 : -1, k = Math.floor(i / 2) / 31, th = s * mix(1.18, 3.13, k), p = cap(th, 0.45 + 0.42 * ((i * 0.381) % 1)), w = cap(th, 0.24), j = noise(i * 1.9, 6, seed), low2 = -0.235 - 0.03 * Math.abs(j) + (k < 0.12 ? 0.02 : 0);
-      const e: P3 = [w[0] * 1.02 + 0.006 * j, low2, w[2] * 1.02 + 0.014];
-      lock(p, [w[0] * 1.26 + 0.008 * j, mix(p[1], low2, 0.42), w[2] * 1.2 + 0.006], e, 0.0115, 0.005, away, i, 10, 0.7);
+    // Parted on one side; thick locks fall to the shoulders round the back.
+    const END = -0.27;
+    m.grid(40, 8, (u, v) => { const th = mix(1.3, Math.PI * 2 - 1.3, u), p = cap(th, 0.3), y = mix(p[1], END + 0.03, v), k = 1 - 0.05 * v; return [p[0] * k, y, p[2] * k + 0.01 * v]; }, { flip: true, uv: [3, 2], colour: low });
+    for (let i = 0; i < 21; i++) {
+      const u = i / 20, th = mix(1.2, Math.PI * 2 - 1.2, u), ear = 0.02 * bump(Math.abs(th - Math.PI), Math.PI - 1.6, 0.4), w = cap(th, 0.22, 0.008 + ear), j = noise(i * 1.9, 6, seed), end = END + 0.022 * j + 0.03 * Math.abs(2 * u - 1) ** 4;
+      clump((t) => {
+        if (t < 0.42) return cap(th, mix(0.96, 0.22, t / 0.42), (0.008 + ear) * t / 0.42);
+        const q = (t - 0.42) / 0.58, close = 0.12 * smooth(0.35, 1, q);
+        return [w[0] * (1 - close * 0.7), mix(w[1], end, q), w[2] * (1 - close * 0.4) + 0.004 * Math.sin(q * 5 + i) * q];
+      }, 0.031, 0.019, i, 18, 0.62);
     }
-    for (let i = 0; i < 44; i++) {
-      const s = i % 2 ? 1 : -1, k = Math.floor(i / 2) / 21;
-      comb([0.16 + s * 0.02, mix(0.05, 0.97, k)], [s * mix(1.3, 1.75, k), mix(0.2, 0.42, k)], 0.007 + 0.004 * k, 0.0115, i + 80, 9);
-    }
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const u = i / 5; comb([-0.42 + s * 0.05, mix(0.05, 1, u)], [s * mix(1.24, 1.9, u), mix(0.1, 0.5, u)], 0.013, 0.03, 0.017, i + 30 + s * 8, 0.75); }
   } else {
-    // Curls: short springs all over, bigger on top, ragged at the forehead and the nape.
-    for (let i = 0; i < 165; i++) {
-      const y = 1 - i / 164, th = i * 2.39996 % (Math.PI * 2) - Math.PI, v = 0.01 + 0.95 * (1 - y) ** 1.25, p = cap(th, v), j = noise(i * 1.3, 8, seed), r = 0.0088 + 0.002 * j + 0.003 * v, spin = i % 2 ? 1 : -1, ph = i * 1.7;
-      const n = Math.hypot(...p) || 1, o: P3 = [p[0] / n, p[1] / n + 0.12, p[2] / n], s = shadeOf(i * 3.7, i).clone();
-      const sx: P3 = [o[2], 0, -o[0]], l = Math.hypot(sx[0], sx[2]) || 1, a: P3 = [sx[0] / l, 0, sx[2] / l], b: P3 = [-o[1] * a[2], o[0] * a[2] - o[2] * a[0], o[1] * a[0]];
-      m.strand((t) => { const q = spin * t * Math.PI * 2.6 + ph, R = r * (1 - 0.35 * t), h = -0.004 + 0.026 * t; return [p[0] + o[0] * h + (a[0] * Math.cos(q) + b[0] * Math.sin(q)) * R, p[1] + o[1] * h + b[1] * Math.sin(q) * R - 0.004 * t, p[2] + o[2] * h + (a[2] * Math.cos(q) + b[2] * Math.sin(q)) * R]; },
-        9, 4, (t) => [0.0098 * (1 - 0.45 * t), 0.0084 * (1 - 0.45 * t)], () => o, (_u, t) => c.copy(s).multiplyScalar(mix(0.7, 1.12, t)), [0.5, 2]);
+    // Curls: fat springs all over, as many to a patch at the back as in front.
+    const many = 215;
+    for (let i = 0; i < many; i++) {
+      const th = i * 2.39996, y0 = LINE(Math.abs(Math.atan2(Math.sin(th), Math.cos(th))), 1), v = (mix(H * 0.985, -0.15, (i + 0.5) / many) - y0) / (H - y0);
+      if (v < 0.03) continue;
+      const p = cap(th, v, -0.004), n = Math.hypot(p[0], p[1] - MID, p[2]) || 1, o: P3 = [p[0] / n, (p[1] - MID) / n, p[2] / n];
+      const l = Math.hypot(o[0], o[2]) || 1, a: P3 = [o[2] / l, 0, -o[0] / l], b: P3 = [-o[1] * a[2], o[0] * a[2] - o[2] * a[0], o[1] * a[0]], spin = i % 2 ? 1 : -1, r = 0.0155 + 0.003 * noise(i * 1.3, 8, seed), s = shade(i), dark = tint(s, 0.72);
+      m.strand((t) => { const q = spin * t * Math.PI * 3.1 + i * 1.7, h = 0.03 * t, x = Math.cos(q) * r, y = Math.sin(q) * r; return [p[0] + o[0] * h + a[0] * x + b[0] * y, p[1] + o[1] * h + b[1] * y, p[2] + o[2] * h + a[2] * x + b[2] * y]; },
+        11, 6, (t) => { const end = Math.sqrt(clamp(1 - (2 * t - 1) ** 8)); return [0.0125 * end, 0.0125 * end]; }, () => o, (_u, t) => c.copy(dark).lerp(s, smooth(0, 0.6, t)), [0.5, 1]);
     }
   }
 }

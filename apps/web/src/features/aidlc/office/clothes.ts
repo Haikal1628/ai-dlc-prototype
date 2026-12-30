@@ -74,18 +74,19 @@ export function legSeat(o: Look): (side: -1 | 1, a: number) => P3 {
 }
 
 function trousers(o: Look, M: Molds, B: Surface) {
-  const P0 = draped(B, 0.45, false, 7), P: Surface = (th, y, off) => (y > 0.24 ? B(th, y, off) : P0(th, y, off)), c = ink(o.pants), top = 0.302, worn = new THREE.Color();
+  // Smooth: the legs start on this very surface, and a fold here would cut a ragged line across them.
+  const P = B, c = ink(o.pants), top = 0.302, worn = new THREE.Color();
   M.twill.grid(48, 16, (u, v) => {
-    const th = (u - 0.5) * Math.PI * 2, y = v < 0.12 ? mix(-0.058, -0.03, v / 0.12) : mix(-0.03, top, (v - 0.12) / 0.88), p = P(th, y, 0.004 - smooth(0.02, 0.09, Math.abs(Math.sin(th))) * (0.008 * smooth(0.16, 0.12, y) + (Math.cos(th) < 0 ? 0.032 : 0.022) * smooth(0.13, 0.04, y)) - 0.04 * smooth(0.05, -0.03, y));
+    const th = (u - 0.5) * Math.PI * 2, y = v < 0.12 ? mix(-0.058, -0.03, v / 0.12) : mix(-0.03, top, (v - 0.12) / 0.88), p = P(th, y, 0.004 - 0.006 * smooth(0.2, 0.18, y) * smooth(-0.75, -0.3, Math.cos(th)) - smooth(0.02, 0.09, Math.abs(Math.sin(th))) * (0.008 * smooth(0.16, 0.12, y) + (Math.cos(th) < 0 ? 0.032 : 0.022) * smooth(0.13, 0.04, y)) - 0.04 * smooth(0.05, -0.03, y));
     return v === 0 ? [0, -0.06, 0.01] : p;
   }, { wrap: true, flip: true, uv: [16, 5], colour: (u, v) => worn.copy(c).multiplyScalar(1 + 0.05 * noise(u * 20, v * 7, 3) - (v > 0.86 ? 0.1 : 0)) });
-  sewn(M.twill, P, 2, 6, (u, v) => mix(-0.006, 0.02 * smooth(0, 0.25, v), u), (_u, v) => mix(0.1, 0.262, v), 0.007, c);
-  // The slanted front pockets, and the two behind.
-  for (const s of [-1, 1]) {
-    sewn(M.twill, P, 2, 6, (u, v) => s * (mix(0.166, 0.118, v) + (u - 0.5) * 0.011), (_u, v) => mix(0.14, 0.262, v), 0.007, tint(c, 0.86), { edge: 0.45 });
-    sewn(M.twill, P, 5, 1, (u) => s * mix(0.055, 0.135, u), (_u, v) => mix(0.176, 0.188, v), 0.007, tint(c, 0.8), { back: true, edge: 0.45 });
-  }
+  if (!o.knit) sewn(M.twill, P, 2, 6, (u, v) => mix(-0.006, 0.02 * smooth(0, 0.25, v), u), (_u, v) => mix(0.1, 0.262, v), 0.0095, c);
   if (!o.belt) return;
+  // The slanted front pockets, and the two behind; under a hem they would show through it.
+  for (const s of [-1, 1]) {
+    sewn(M.twill, P, 2, 6, (u, v) => s * (mix(0.166, 0.118, v) + (u - 0.5) * 0.011), (_u, v) => mix(0.14, 0.262, v), 0.0095, tint(c, 0.86), { edge: 0.45 });
+    sewn(M.twill, P, 5, 1, (u) => s * mix(0.055, 0.135, u), (_u, v) => mix(0.176, 0.188, v), 0.0095, tint(c, 0.8), { back: true, edge: 0.45 });
+  }
   const leather = ink(o.belt), wide = 0.0185, at = 0.284;
   M.leather.grid(48, 4, (u, v) => P((u - 0.5) * Math.PI * 2, at + wide * [-1, -0.9, 0, 0.9, 1][Math.round(v * 4)]!, [0.004, 0.0125, 0.0135, 0.0125, 0.004][Math.round(v * 4)]!), { wrap: true, flip: true, uv: [14, 0.5], colour: leather });
   for (const th of [0.62, -0.62, 1.75, -1.75, Math.PI]) {
@@ -182,15 +183,13 @@ function jacket(o: Look, M: Molds, B: Surface, seed: number): Surface {
     const y0 = mix(close - 0.005, 0.752, v), wide = 0.082 * smooth(0, 0.85, v) ** 0.8, y = y0 + 0.028 * u * smooth(0.6, 1, v), x = slit(y0) - 0.004 + u * wide;
     return S(s * toward(S, x, y), y, u === 1 || v === 1 ? 0.001 : 0.0075 + 0.005 * Math.sin(u * Math.PI * 0.8));
   }, { flip: s > 0, uv: [1, 5], colour: (u, v) => worn.copy(c).multiplyScalar(u > 0.93 || v > 0.97 ? 0.66 : u < 0.05 ? 0.9 : 1.05) });
-  const turnAt = 0.9, from = toward(S, slit(turnAt), turnAt);
-  m.grid(60, 5, (u, v) => {
-    // Behind, it folds down round the neck; in front it runs down along the fold of the lapel.
-    const e = Math.abs(2 * u - 1), s = Math.sign(2 * u - 1) || 1, down = smooth(0.62, 1, e), y0 = e < 0.62 ? COLLAR + 0.012 : mix(COLLAR + 0.012, 0.786, ((e - 0.62) / 0.38) ** 1.1);
-    const lift = mix(0.017, 0.0085, down) + 0.006 * Math.sin(v * Math.PI * 0.8) + (v === 1 ? -0.009 : 0), y = y0 - v * mix(0.05, 0.012, down);
-    if (e < 0.62) { const p = S(mix(Math.PI, from, e / 0.62), Math.min(y, COLLAR), lift); return [-s * p[0], y, p[2]]; }
-    const line = Math.min(slit(Math.min(y0, turnAt)), S(from, Math.min(y0, turnAt))[0]) - 0.003, p = S(toward(S, line + v * 0.055 * smooth(0, 0.5, down), y), Math.min(y, COLLAR), lift);
-    return [-s * p[0], y, p[2]];
-  }, { uv: [9, 1], colour: (_u, v) => worn.copy(c).multiplyScalar(v > 0.9 ? 0.66 : 1.05) });
+  // The collar: a soft band folded down round the shirt's own, its ends running out along the lapels.
+  const R = slight(o) ? 0.94 : 1.04;
+  m.grid(48, 6, (u, v) => {
+    const q = 2 * u - 1, e = Math.abs(q), down = smooth(0.5, 1, e), th = Math.PI - q * 2.36, fold = Math.sin(v * Math.PI), y = mix(0.914, 0.822, down ** 1.3) - v * mix(0.046, 0.03, down);
+    const r = (mix(0.104, 0.128, v) + 0.012 * fold) * R, x = Math.sin(th) * r * (1 + 0.1 * down), z = -Math.cos(th) * r + 0.008, on = S(toward(S, x, y, z > 0), Math.min(y, COLLAR), v === 1 ? 0.002 : 0.009 + 0.006 * fold);
+    return [x, y, z < 0 ? Math.min(z, on[2]) : Math.max(z, on[2])];
+  }, { uv: [9, 1], colour: (_u, v) => worn.copy(c).multiplyScalar(v > 0.9 ? 0.7 : 1.04) });
   for (const s of [-1, 1]) sewn(m, S, 7, 2, (u) => s * mix(0.072, 0.168, u), (u, v) => mix(0.14, 0.182, v) + 0.006 * u, 0.007, c, { edge: 0.6 });
   sewn(m, S, 6, 1, (u) => -mix(0.1, 0.165, u), (u, v) => mix(0.6, 0.617, v) + 0.012 * u, 0.006, tint(c, 0.92), { edge: 0.6 });
   sewn(m, S, 1, 24, (u) => (u - 0.5) * 0.004, (_u, v) => mix(0.02, 0.86, v), 0.002, tint(c, 0.72), { back: true });
