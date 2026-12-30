@@ -1,6 +1,7 @@
 # Kemampuan baru agent: dari ide ke PRD produk
 
-Keputusan owner, 30 Desember 2026. **Belum ada di PRD 1.35** dan perlu disepakati dengan alviennn sebelum masuk ke sana.
+Keputusan owner, 30 Desember 2026. Ini versi pertama dari pesanan PRD 1.40 bagian 19.2 (P-1 sampai P-4), dibuat sebelum
+[`rancangan-agent-produk.md`](rancangan-agent-produk.md) terbaca. Hanya jalan dari terminal, jadi alur request sehari-hari tidak berubah.
 
 Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** sebuah aplikasi baru punya request, repo, atau kode.
 
@@ -32,17 +33,33 @@ Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** 
 Berlaku di dua tempat: layar rancangan di atas, dan request biasa yang sedang berjalan. Pada request biasa hanya dihitung kalau
 **tampilan saja** ("Design check") yang belum beres. Setelah 5 putaran request naik ke G2 dengan hasil QA tetap belum lulus dan sisa
 temuannya terlihat, lalu orang yang memutuskan. Kalau orang itu meminta perbaikan lagi, tampilannya
-mendapat 5 putaran baru. Layar rusak, tes gagal, dan tujuan yang belum tercapai tetap tanpa batas seperti PRD 1.35.
+mendapat 5 putaran baru. Layar rusak, tes gagal, dan tujuan yang belum tercapai tetap tanpa batas seperti di PRD.
 
 Pada layar rancangan, yang dihitung juga kesalahan yang dilaporkan browser. Yang tersisa, dan alasan UI/UX Designer tidak mengikuti sebuah
 temuan, ditulis di `product.json`.
 
-Beda dari PRD 1.35: di sana semua batas perbaikan dihapus.
+Beda dari PRD (1.35 ke atas): di sana semua batas perbaikan dihapus.
 
 ## Dipakai saat request berjalan
 
 Kalau repo aplikasi menyimpan hasil yang disetujui di `docs/product/`, System Analyst, Solution Architect, UI/UX Designer, Software
 Engineer, dan QA membacanya di setiap request, supaya semua request menjadi satu produk.
+
+## Beda dari rancangan-agent-produk.md
+
+Perlu disepakati dengan Alvien sebelum dipasang ke alur request.
+
+| Hal | Rancangan Alvien | Yang dibuat sekarang |
+| --- | --- | --- |
+| Putaran perbaikan | Paling banyak 3 | Paling banyak 5 (keputusan owner) |
+| Bentuk PRD | Fitur berprioritas Must sampai Won't, yang diputuskan sendiri ditandai "Asumsi" | Format Mega-SDD: tiap klaim menunjuk sumbernya, yang tidak diketahui menjadi pertanyaan (keputusan owner) |
+| Referensi | Cari alamat, program memotret halamannya, agent membaca gambarnya; 5 sampai 8 produk | Agent mencari dan membaca teks halamannya; paling banyak 8, tanpa gambar |
+| Layar | Dua layar terpenting | Semua layar versi pertama, paling banyak 8 |
+| Penilaian QA | Nilai 1 sampai 5 untuk delapan hal, dibandingkan dengan referensi | Daftar temuan menurut aturan tampilan, tanpa nilai |
+| Tempat berjalan | Satu run khusus dengan satu persetujuan | Fase terpisah dari terminal, belum ada persetujuan di web |
+| Nama berkas | `prd.md`, `architecture.md`, `DESIGN.md` | `product-prd.md`, `technical-guide.md`, `design.md` |
+| Fondasi | Huruf, ikon, komponen, dan foto berlisensi | Belum ada |
+| Project yang sudah punya kode | PRD disusun dari kodenya | Belum ada |
 
 ## Belum ada
 
