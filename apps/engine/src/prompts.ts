@@ -435,11 +435,12 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     ].join("\n")));
   }
   // What a person approved for the whole product before its first request (product.ts), when the project keeps it.
-  if (role !== "planCheck" && role !== "security" && existsSync(path.join(i.dir, PRODUCT_DOCS, "product-prd.md"))) {
+  if (role !== "planCheck" && role !== "security" && existsSync(path.join(i.dir, PRODUCT_DOCS, "prd.md"))) {
     parts.push(block("The product this request belongs to", [
-      `${PRODUCT_DOCS} holds what a person approved for the whole product: product-prd.md (what it is and what its first version holds), technical-guide.md`,
-      "(how it is built), design.md and prototype/ (how it looks and is used). Read what your work touches and stay with it, so every request",
-      "adds to one product. This request and its approved plan win where they differ, and only this request is built: never more of the PRD.",
+      `${PRODUCT_DOCS} holds what a person approved for the whole product: prd.md (what it is and what its first version holds) and architecture.md`,
+      "(how it is built); DESIGN.md in the project's root says how it looks and what it calls things. Read what your work touches and stay with it, so",
+      "every request adds to one product. This request and its approved plan win where they differ, and only this request is built: never more of the PRD.",
+      ...(role === "planner" ? ["Where the request goes against the PRD, say so in plain words in plan.md: the person who approves the plan decides."] : []),
       "Change nothing in that folder.",
     ].join("\n")));
   }

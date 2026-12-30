@@ -1,16 +1,18 @@
 # Kemampuan baru agent: dari ide ke PRD produk
 
-Keputusan owner, 30 Desember 2026. Ini versi pertama dari pesanan PRD 1.40 bagian 19.2 (P-1 sampai P-4), dibuat sebelum
-[`rancangan-agent-produk.md`](rancangan-agent-produk.md) terbaca. Hanya jalan dari terminal, jadi alur request sehari-hari tidak berubah.
+Keputusan owner, 30 Desember 2026: alurnya mengikuti [`rancangan-agent-produk.md`](rancangan-agent-produk.md) (PRD 1.40 bagian 19.2,
+P-1 sampai P-4; laporannya di bagian 18.9), dengan tiga hal yang tetap milik owner: skill tiap agent, bentuk PRD dari Mega-SDD, dan 5 putaran perbaikan tampilan.
+Ini alat untuk uji coba (langkah 1 rancangan itu). Hanya jalan dari terminal, jadi alur request sehari-hari tidak berubah.
 
 Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** sebuah aplikasi baru punya request, repo, atau kode.
 
 | Urutan | Agent | Kerja baru | Hasil |
 | --- | --- | --- | --- |
-| 1 | System Analyst | PRD produk (format Mega-SDD), cakupan versi pertama, daftar request | `product-prd.md`, `requests.json` |
-| 2 | Solution Architect | Panduan teknis, dan apa yang disentuh tiap request | `technical-guide.md`, gelombang di `requests.json` |
-| 3 | UI/UX Designer | Cari referensi di internet, lalu buat layar yang bisa dibuka | `references.md`, `design.md`, `prototype/` |
-| 4 | QA Engineer | Menilai tampilan dari gambarnya | Temuan; UI/UX Designer memperbaiki, paling banyak 5 kali |
+| 1 | System Analyst | PRD produk (bentuk Mega-SDD), cakupan versi pertama, daftar request berprioritas | `prd.md`, `requests.json` |
+| 2 | UI/UX Designer | Cari produk sejenis di internet; program memotretnya; Designer mencatat yang bisa dipelajari | `references.md`, `references/` |
+| 3 | UI/UX Designer | Aturan tampilan seluruh produk, dan dua layar terpenting yang bisa dibuka | `DESIGN.md`, `prototype/` |
+| 4 | QA Engineer | Memberi nilai 1 sampai 5 untuk delapan hal dari gambarnya; Designer memperbaiki, paling banyak 5 kali | `pictures/`, nilai di `product.json` |
+| 5 | Solution Architect | Panduan teknis, dan apa yang disentuh tiap request | `architecture.md`, gelombang di `requests.json` |
 
 ## Aturan yang dijaga kode, bukan AI
 
@@ -22,8 +24,13 @@ Tidak ada agent baru. Empat dari enam agent mendapat kerja tambahan **sebelum** 
 - **Paralel dihitung kode.** Architect membuat daftar bagian aplikasi, lalu menyebut bagian mana yang disentuh tiap request. Dua request yang
   menyentuh bagian yang sama tidak pernah segelombang. Hitungannya seteliti daftar bagian itu: kalau Architect lupa menyebut satu bagian,
   kode tidak tahu. Ini saran urutan; yang memutuskan saat request berjalan tetap aturan Part di PRD.
-- **Internet terpisah.** Pencarian referensi berjalan di folder kosong tanpa alat file, dan hanya diberi jenis produknya, bukan isi idenya.
-  Referensi yang halamannya tidak benar-benar dibuka agent dibuang.
+- **Prioritas masuk akal.** Request `Must` tidak boleh menunggu request `Should` atau `Could`, dan hanya boleh menyebut layar yang ada.
+- **Internet terpisah.** Yang mencari hanya punya `WebSearch`, di folder kosong, dan hanya diberi jenis produk, pengguna, dan wilayahnya.
+  Yang memotret adalah program (`apps/engine/tools/reference-shots.ts`), bukan agent. Yang membaca gambarnya hanya punya `Read`, di folder
+  berisi gambar itu saja. Yang merancang tidak punya internet.
+- **Penjaga alamat.** Hanya `https` publik. Alamat komputer sendiri, jaringan pribadi, dan pengalihan ke sana ditolak, dan setiap berkas di
+  halaman itu diperiksa sama. Tanpa login, unduhan, atau isian; halaman yang meminta login atau menolak dilewati.
+- **Referensi kurang dari tiga** tidak menghentikan kerja, tetapi disebut di hasilnya beserta sebab tiap halaman yang gagal.
 - **Satu kali koreksi.** PRD atau urutan request yang salah dikembalikan sekali, lengkap dengan jawaban lama dan apa yang salah.
 - **Tiap agent hanya menulis filenya sendiri.** File lain yang berubah menghentikan kerja.
 - **Tidak ada yang disetujui otomatis.** Hasilnya dibaca orang dulu.
@@ -35,39 +42,37 @@ Berlaku di dua tempat: layar rancangan di atas, dan request biasa yang sedang be
 temuannya terlihat, lalu orang yang memutuskan. Kalau orang itu meminta perbaikan lagi, tampilannya
 mendapat 5 putaran baru. Layar rusak, tes gagal, dan tujuan yang belum tercapai tetap tanpa batas seperti di PRD.
 
-Pada layar rancangan, yang dihitung juga kesalahan yang dilaporkan browser. Yang tersisa, dan alasan UI/UX Designer tidak mengikuti sebuah
-temuan, ditulis di `product.json`.
+Pada layar rancangan, QA menilai titik fokus, huruf, susunan, warna, bahan, kepadatan, ciri khas, dan kerapian. Lulus bila tidak ada nilai
+di bawah 4 dan browser tidak menemukan kesalahan. Yang diserahkan selalu versi **terbaik**, bukan yang terakhir; bila belum lulus, itu disebut
+bersama sisa temuannya. Kalau koneksi putus di tengah jalan, versi terbaik sampai saat itu tetap diserahkan.
 
 Beda dari PRD (1.35 ke atas): di sana semua batas perbaikan dihapus.
 
 ## Dipakai saat request berjalan
 
-Kalau repo aplikasi menyimpan hasil yang disetujui di `docs/product/`, System Analyst, Solution Architect, UI/UX Designer, Software
-Engineer, dan QA membacanya di setiap request, supaya semua request menjadi satu produk.
+Kalau repo aplikasi menyimpan `prd.md` dan `architecture.md` yang disetujui di `docs/product/`, dan `DESIGN.md` di folder utamanya, System Analyst, Solution Architect, UI/UX Designer, Software
+Engineer, dan QA membacanya di setiap request, supaya semua request menjadi satu produk. Request yang bertentangan dengan PRD disebut di
+rencananya, supaya orang yang menyetujui tahu.
 
 ## Beda dari rancangan-agent-produk.md
 
-Perlu disepakati dengan Alvien sebelum dipasang ke alur request.
+Tiga hal ini keputusan owner:
 
-| Hal | Rancangan Alvien | Yang dibuat sekarang |
+| Hal | Rancangan Alvien | Di sini |
 | --- | --- | --- |
-| Putaran perbaikan | Paling banyak 3 | Paling banyak 5 (keputusan owner) |
-| Bentuk PRD | Fitur berprioritas Must sampai Won't, yang diputuskan sendiri ditandai "Asumsi" | Format Mega-SDD: tiap klaim menunjuk sumbernya, yang tidak diketahui menjadi pertanyaan (keputusan owner) |
-| Referensi | Cari alamat, program memotret halamannya, agent membaca gambarnya; 5 sampai 8 produk | Agent mencari dan membaca teks halamannya; paling banyak 8, tanpa gambar |
-| Layar | Dua layar terpenting | Semua layar versi pertama, paling banyak 8 |
-| Penilaian QA | Nilai 1 sampai 5 untuk delapan hal, dibandingkan dengan referensi | Daftar temuan menurut aturan tampilan, tanpa nilai |
-| Tempat berjalan | Satu run khusus dengan satu persetujuan | Fase terpisah dari terminal, belum ada persetujuan di web |
-| Nama berkas | `prd.md`, `architecture.md`, `DESIGN.md` | `product-prd.md`, `technical-guide.md`, `design.md` |
-| Fondasi | Huruf, ikon, komponen, dan foto berlisensi | Belum ada |
-| Project yang sudah punya kode | PRD disusun dari kodenya | Belum ada |
+| Putaran perbaikan | Paling banyak 3 | Paling banyak 5 |
+| Bentuk PRD | Fitur Must sampai Won't, yang diputuskan sendiri ditandai "Asumsi" | Bentuk Mega-SDD: tiap klaim menunjuk sumbernya, yang tidak diketahui menjadi pertanyaan. Prioritas ada di tiap request; yang tidak dibuat ada di bagian F |
+| Panduan Designer | Satu panduan singkat | Skill yang dipilih owner |
 
 ## Belum ada
 
-- Halaman web dan antrean untuk fase ini: sekarang hanya lewat terminal (`apps/engine/src/real-product.ts`).
-- Menyalin hasil ke `docs/product/` dan mengirim daftar request ke web masih dikerjakan orang.
-- Percobaan penuh dengan Claude sungguhan sampai putaran terakhir. Percobaan pertama (30 Desember 2026, ide booking servis bengkel motor)
-  sudah melewati PRD, panduan teknis, pencarian internet, 6 layar, dan penilaian QA pertama. Sampai di situ biayanya $8,53; yang terbesar
-  pembuatan layar ($5,62) dan satu kali penilaian QA ($1,90). Belum ada batas biaya.
+- Percobaan alur ini dengan Claude sungguhan. Percobaan 30 Desember 2026 (booking servis bengkel motor, $20,59, 45 menit) memakai alur lama:
+  6 layar, tanpa nilai QA. Pencarian dengan `WebSearch` saja dan pembacaan gambar referensi belum pernah dicoba sungguhan.
+- Pemotret sudah dicoba ke situs nyata: kurang dari separuh bisa dipotret. Sisanya menolak browser otomatis (misalnya Airbnb, Tokopedia, dan
+  JobStreet) dan dilewati, jadi referensi kurang dari tiga bisa saja terjadi.
+- Pemasangan ke mesin (langkah 2 sampai 7 di rancangan): menunggu uji coba dinilai Alvien. Termasuk persetujuan, menyalin dokumen ke project,
+  halaman web, dan sakelar per project. Sekarang semuanya lewat terminal (`apps/engine/src/real-product.ts`).
+- Fondasi (huruf, ikon, komponen, dan foto berlisensi) dan PRD dari project yang sudah punya kode.
 
-Kode: `packages/shared/src/aidlc/product.ts` (aturan), `apps/engine/src/product.ts` (urutan kerja), `apps/engine/src/product-prompts.ts`
+Kode: `packages/shared/src/aidlc/product.ts` (aturan), `apps/engine/tools/reference-shots.ts` (pemotret), `apps/engine/src/product.ts` (urutan kerja), `apps/engine/src/product-prompts.ts`
 (instruksi agent), `apps/engine/rules/product-prd.md` (format PRD), `apps/engine/vendor/mega-sdd/` (sumber format).

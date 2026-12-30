@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLook, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, waves, type ProductPlan } from "./product";
+import { betterLook, LOOK_ASPECTS, parseLook, toImprove, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, waves, type ProductPlan } from "./product";
 
 const PRD = `# Product PRD
 ## A. Product
@@ -28,7 +28,7 @@ flowchart LR
 `;
 const plan = (over: Partial<ProductPlan> = {}): ProductPlan => ({
   kind: "A stock list for small shops", screens: [{ id: "stock", name: "Stock" }], questions: [],
-  requests: [{ id: "R-1", title: "Stock list", text: "Show it.", covers: ["E-1"], needs: [] }, { id: "R-2", title: "Low stock", text: "Mark it.", covers: ["E-2"], needs: ["R-1"] }], ...over,
+  requests: [{ id: "R-1", title: "Stock list", text: "Show it.", priority: "Must", covers: ["E-1"], screens: ["stock"], dependsOn: [] }, { id: "R-2", title: "Low stock", text: "Mark it.", priority: "Should", covers: ["E-2"], screens: ["stock"], dependsOn: ["R-1"] }], ...over,
 });
 
 describe("a product PRD in Mega-SDD's form", () => {
@@ -50,10 +50,10 @@ describe("a product PRD in Mega-SDD's form", () => {
   it("the list of requests leaves nothing out, invents nothing and has an order", () => {
     const [one, two] = plan().requests as [ProductPlan["requests"][0], ProductPlan["requests"][0]];
     expect(planProblems(PRD, plan({ requests: [one] }), 1)).toEqual(["No request builds E-2."]);
-    expect(planProblems(PRD, plan({ requests: [one, { ...two, covers: ["E-2", "E-9"], needs: ["R-7"] }] }), 1)).toEqual(["R-2 says it builds E-9, which section E does not have.", "R-2 needs R-7, which is not on the list."]);
-    expect(planProblems(PRD, plan({ requests: [{ ...one, needs: ["R-2"] }, two] }), 1)).toEqual(["These requests wait for each other: R-1, R-2."]);
-    expect(planProblems(PRD, plan({ requests: [one, { ...two, id: "R-1", needs: [] }] }), 1)).toEqual(["The id R-1 is used twice."]);
-    expect(planProblems(PRD, plan({ screens: Array.from({ length: PRODUCT_MAX.screens + 1 }, (_, i) => ({ id: `s${i}`, name: "S" })) }), 1).join()).toContain("At most 8 screens");
+    expect(planProblems(PRD, plan({ requests: [one, { ...two, covers: ["E-2", "E-9"], dependsOn: ["R-7"] }] }), 1)).toEqual(["R-2 says it builds E-9, which section E does not have.", "R-2 depends on R-7, which is not on the list."]);
+    expect(planProblems(PRD, plan({ requests: [{ ...one, dependsOn: ["R-2"] }, { ...two, priority: "Must" }] }), 1)).toEqual(["These requests wait for each other: R-1, R-2."]);
+    expect(planProblems(PRD, plan({ requests: [one, { ...two, id: "R-1", dependsOn: [] }] }), 1)).toEqual(["The id R-1 is used twice."]);
+    expect(planProblems(PRD, plan({ screens: Array.from({ length: PRODUCT_MAX.screens + 1 }, (_, i) => ({ id: `s${i}`, name: "S" })) }), 1).join()).toContain("At most 12 screens");
     expect(planProblems(PRD, plan({ screens: [{ id: "../x", name: "S" }] }), 1).join()).toContain("may hold only");
   });
   it("a vague idea ends in its questions, not in a refusal: the first version may wait for the answer", () => {
@@ -83,7 +83,7 @@ describe("a product PRD in Mega-SDD's form", () => {
 });
 
 describe("which requests may run at the same time", () => {
-  const at = (id: string, touches: string[], needs: string[] = []) => ({ id, touches, needs });
+  const at = (id: string, touches: string[], dependsOn: string[] = []) => ({ id, touches, dependsOn });
   it("together when they touch different things, one after another when they share one or need one", () => {
     expect(waves([at("R-1", ["layout"]), at("R-2", ["stock"], ["R-1"]), at("R-3", ["report"], ["R-1"]), at("R-4", ["stock"], ["R-1"])])).toEqual([["R-1"], ["R-2", "R-3"], ["R-4"]]);
   });
@@ -101,15 +101,38 @@ describe("which requests may run at the same time", () => {
   it("what is wrong with it is named, so it can be corrected", () => {
     expect(say([at("R-1", ["layout"])])).toEqual({ problems: ["R-2 must be in your answer once."] });
     expect(say([at("R-1", ["layout"], ["R-2"]), at("R-2", ["stock"], ["R-1"])])).toEqual({ problems: ["These requests wait for each other: R-1, R-2."] });
-    expect(say([at("R-1", ["layout"]), at("R-2", ["stock data"], ["R-8"])])).toEqual({ problems: ['R-2 touches "stock data", which is not in "parts".', "R-2 needs R-8, which is not on the list of requests."] });
+    expect(say([at("R-1", ["layout"]), at("R-2", ["stock data"], ["R-8"])])).toEqual({ problems: ['R-2 touches "stock data", which is not in "parts".', "R-2 depends on R-8, which is not on the list of requests."] });
     expect(say([at("R-1", []), at("R-2", ["stock"])])).toEqual({ problems: ["R-1 names no part it touches."] });
     expect(parsePlaces({ requests: [] }, rs)).toEqual({ problems: ["Your answer was not in the shape asked for."] });
   });
 });
 
-it("QA's look at the pictures: whole findings only", () => {
-  const f = { screen: "stock", rule: "M-01", picture: "a.png", what: "Grey on grey.", fix: "Darker text." };
-  expect(parseLook({ findings: [f], notSeen: [] })).toEqual({ findings: [f], notSeen: [] });
-  expect(parseLook({ findings: [{ ...f, fix: "" }], notSeen: [] })).toBeNull();
-  expect(parseLook({ findings: [] })).toBeNull();
+it("a request names screens that exist, and a Must never waits for less", () => {
+  const [one, two] = plan().requests as [ProductPlan["requests"][0], ProductPlan["requests"][0]];
+  expect(planProblems(PRD, plan({ requests: [{ ...one, screens: ["admin"] }, two] }), 1)).toEqual(['R-1 names the screen "admin", which is not among the screens.']);
+  expect(planProblems(PRD, plan({ requests: [{ ...one, priority: "Could" }, { ...two, priority: "Must" }] }), 1)).toEqual(["R-2 is a Must and depends on R-1, which is not."]);
+  expect(parsePlan(plan({ requests: [{ ...one, priority: "Won't" as "Must" }] }))).toBeNull();
+});
+
+describe("QA's scores for the look", () => {
+  const scores = (low: Partial<Record<(typeof LOOK_ASPECTS)[number], number>> = {}) => LOOK_ASPECTS.map((aspect) => ({ aspect, score: low[aspect] ?? 4, evidence: "home.png" }));
+  const f = { screen: "stock", aspect: "colour" as const, picture: "a.png", what: "Grey on grey.", fix: "Darker text." };
+  it("a whole judgement scores every aspect once and says what to do for each that does not pass", () => {
+    expect(parseLook({ scores: scores(), findings: [], notSeen: [] })).toEqual({ scores: scores(), findings: [], notSeen: [] });
+    expect(parseLook({ scores: scores({ colour: 3 }), findings: [f], notSeen: [] })?.findings).toEqual([f]);
+    for (const bad of [{ scores: scores({ colour: 3 }), findings: [], notSeen: [] }, { scores: scores().slice(1), findings: [], notSeen: [] }, { scores: [...scores().slice(1), scores()[1]], findings: [], notSeen: [] }, { scores: scores({ type: 6 }), findings: [], notSeen: [] }, { scores: scores(), findings: [{ ...f, fix: "" }], notSeen: [] }, { findings: [] }]) expect(parseLook(bad)).toBeNull();
+  });
+  it("only what does not pass goes back, and what the browser found broken always does", () => {
+    const broken = { screen: "stock", aspect: "broken" as const, picture: "", what: "Script error", fix: "x" };
+    expect(toImprove({ scores: scores(), findings: [f], notSeen: [] }, [])).toEqual([]);
+    expect(toImprove({ scores: scores({ colour: 3 }), findings: [f, { ...f, aspect: "type" }], notSeen: [] }, [broken])).toEqual([broken, f]);
+  });
+  it("the better version: nothing broken first, then fewer that do not pass, then the higher sum", () => {
+    const v = (broken: number, low = {}) => ({ broken, scores: scores(low) });
+    expect(betterLook(v(0, { colour: 1, type: 1 }), v(1))).toBe(true);
+    expect(betterLook(v(0, { colour: 2 }), v(0, { colour: 3, type: 3 }))).toBe(true);
+    expect(betterLook(v(0, { colour: 5 }), v(0))).toBe(true);
+    expect(betterLook(v(0), v(0))).toBe(false);
+    expect(betterLook(v(1, { colour: 5 }), v(0))).toBe(false);
+  });
 });

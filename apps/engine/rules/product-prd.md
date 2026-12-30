@@ -75,5 +75,10 @@ the words that say it can wait, or becomes a question: never drop it without a w
 ## The list of requests
 
 Their ids are `R-1`, `R-2` and so on. Each request is one change a person can try when it is done, sent on its own to people who may not read this PRD: its text says what
-is wanted, for whom, and how one sees that it works. It names the items of section E it builds (`covers`) and the requests that must
-be in the app before it (`needs`). Every item of section E is in a request. The first one leaves an app that opens.
+is wanted, for whom, and how one sees that it works. In your answer it has:
+
+- `covers`: the items of section E it builds. Every item of section E is in a request.
+- `screens`: the ids of the screens it changes; empty for work nobody sees.
+- `priority`: `Must` when the first version does not solve the problem without it, `Should` when it hurts to wait, `Could` when it is nice
+  to have. What is not built at all stands in section F, never on the list. A `Must` never depends on a `Should` or a `Could`.
+- `dependsOn`: the requests that must be in the app before it. Never in a circle. The first one leaves an app that opens.

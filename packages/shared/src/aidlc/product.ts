@@ -4,12 +4,19 @@
  * that the requests cover the first version, and which of them may be built at the same time.
  * The PRD's form is Mega-SDD's seed PRD (apps/engine/rules/product-prd.md).
  */
-export const PRODUCT_MAX = { idea: 20_000, screens: 8, requests: 30, questions: 8, references: 8 } as const;
+export const PRODUCT_MAX = { idea: 20_000, screens: 12, requests: 30, questions: 8, references: 10 } as const;
+/** How many screens are designed before the first request: the most important ones, the others follow DESIGN.md. */
+export const DESIGNED_SCREENS = 2;
+/** With fewer pictures than this the design rests on the rules alone, and whoever approves it is told. */
+export const REFERENCES_MIN = 3;
 export interface ProductScreen { id: string; name: string }
-/** One request to send later. `covers`: the first version's items it builds; `needs`: the requests that must be in the app first. */
-export interface ProductRequest { id: string; title: string; text: string; covers: string[]; needs: string[] }
+/** Of the first version's requests; what is not built at all stands in section F of the PRD. */
+export const PRIORITIES = ["Must", "Should", "Could"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+/** One request to send later. `covers`: the first version's items it builds; `screens`: the ids of the screens it changes; `dependsOn`: the requests that must be in the app first. */
+export interface ProductRequest { id: string; title: string; text: string; priority: Priority; covers: string[]; screens: string[]; dependsOn: string[] }
 export interface ProductQuestion { text: string; options: string[]; suggested?: number; suggestedWhy?: string; blocking: boolean }
-/** `kind`: the sort of product in one general sentence: all the search for references is told. */
+/** `kind`: the sort of product, its users and its region in one general sentence: all the search for references is told. `screens`: the most important ones first. */
 export interface ProductPlan { kind: string; screens: ProductScreen[]; requests: ProductRequest[]; questions: ProductQuestion[] }
 export interface ProductAnswer { question: string; answer: string }
 
@@ -34,8 +41,9 @@ export function parsePlan(x: unknown): ProductPlan | null {
   const o = obj(x), kind = text(o?.kind);
   const screens = all(o?.screens, (s) => { const id = text(s.id), name = text(s.name); return id && name ? { id, name } : null; });
   const requests = all(o?.requests, (r) => {
-    const id = text(r.id), title = text(r.title), body = text(r.text), covers = texts(r.covers), needs = texts(r.needs);
-    return id && title && body && covers && needs ? { id, title, text: body, covers, needs } : null;
+    const id = text(r.id), title = text(r.title), body = text(r.text), covers = texts(r.covers), screens = texts(r.screens), dependsOn = texts(r.dependsOn);
+    const priority = PRIORITIES.find((p) => p === r.priority);
+    return id && title && body && priority && covers && screens && dependsOn ? { id, title, text: body, priority, covers, screens, dependsOn } : null;
   });
   const questions = all(o?.questions, (q) => {
     const said = text(q.text), options = texts(q.options);
@@ -63,10 +71,10 @@ function sectionsOf(prd: string): Map<Section, string[]> {
 export const featuresOf = (prd: string): string[] => (sectionsOf(prd).get("E") ?? []).flatMap((l) => /^[-*] \**(E-\d+)\b/.exec(l)?.[1] ?? []);
 
 /** Requests that wait for each other in a circle, by id; none: []. */
-function circle(requests: readonly Pick<ProductRequest, "id" | "needs">[]): string[] {
+function circle(requests: readonly Pick<ProductRequest, "id" | "dependsOn">[]): string[] {
   let left = [...requests];
   for (;;) {
-    const ids = new Set(left.map((r) => r.id)), next = left.filter((r) => r.needs.some((n) => ids.has(n)));
+    const ids = new Set(left.map((r) => r.id)), next = left.filter((r) => r.dependsOn.some((n) => ids.has(n)));
     if (next.length === left.length) return left.map((r) => r.id);
     left = next;
   }
@@ -109,7 +117,9 @@ export function planProblems(prd: string, plan: ProductPlan, answers: number): s
   for (const r of plan.requests) {
     if (!r.covers.length) out.push(`${r.id} builds nothing of the first version.`);
     for (const c of r.covers) if (!features.includes(c)) out.push(`${r.id} says it builds ${c}, which section E does not have.`);
-    for (const n of r.needs) if (!ids.includes(n)) out.push(`${r.id} needs ${n}, which is not on the list.`);
+    for (const n of r.dependsOn) if (!ids.includes(n)) out.push(`${r.id} depends on ${n}, which is not on the list.`);
+    for (const x of r.screens) if (!plan.screens.some((y) => y.id === x)) out.push(`${r.id} names the screen "${short(x)}", which is not among the screens.`);
+    for (const n of r.dependsOn) if (r.priority === "Must" && plan.requests.some((o) => o.id === n && o.priority !== "Must")) out.push(`${r.id} is a Must and depends on ${n}, which is not.`);
   }
   const loop = circle(plan.requests);
   if (loop.length) out.push(`These requests wait for each other: ${loop.join(", ")}.`);
@@ -117,7 +127,7 @@ export function planProblems(prd: string, plan: ProductPlan, answers: number): s
 }
 
 /** What the Solution Architect says of each request: which parts of the app it changes, and what it needs first. */
-export interface RequestPlace { id: string; touches: string[]; needs: string[] }
+export interface RequestPlace { id: string; touches: string[]; dependsOn: string[] }
 /**
  * Its answer for exactly these requests, or what is wrong with it in words it can work from. The parts come from its own list,
  * so two requests that change one part name it alike. A need the plan had and it left out stays, unless the Architect turned
@@ -126,8 +136,8 @@ export interface RequestPlace { id: string; touches: string[]; needs: string[] }
 export function parsePlaces(x: unknown, requests: readonly ProductRequest[]): { places: RequestPlace[] } | { problems: string[] } {
   const low = (ts: string[]) => [...new Set(ts.map((t) => t.toLowerCase()))];
   const said = texts(obj(x)?.parts), list = all(obj(x)?.requests, (r) => {
-    const id = text(r.id), touches = texts(r.touches), needs = texts(r.needs);
-    return id && touches && needs ? { id, touches: low(touches), needs: [...new Set(needs)] } : null;
+    const id = text(r.id), touches = texts(r.touches), dependsOn = texts(r.dependsOn);
+    return id && touches && dependsOn ? { id, touches: low(touches), dependsOn: [...new Set(dependsOn)] } : null;
   });
   if (!said || !list) return { problems: ["Your answer was not in the shape asked for."] };
   const parts = low(said), ids = requests.map((r) => r.id), problems: string[] = [];
@@ -136,17 +146,17 @@ export function parsePlaces(x: unknown, requests: readonly ProductRequest[]): { 
     if (!ids.includes(p.id)) problems.push(`${short(p.id)} is not on the list of requests.`);
     if (!p.touches.length) problems.push(`${short(p.id)} names no part it touches.`);
     for (const t of p.touches) if (!parts.includes(t)) problems.push(`${short(p.id)} touches "${short(t)}", which is not in "parts".`);
-    for (const n of p.needs) if (!ids.includes(n)) problems.push(`${short(p.id)} needs ${short(n)}, which is not on the list of requests.`);
+    for (const n of p.dependsOn) if (!ids.includes(n)) problems.push(`${short(p.id)} depends on ${short(n)}, which is not on the list of requests.`);
   }
   const loop = problems.length ? [] : circle(list);
   if (loop.length) problems.push(`These requests wait for each other: ${loop.join(", ")}.`);
   if (problems.length) return { problems };
   const places = requests.map((r) => list.find((p) => p.id === r.id)!);
-  for (const [i, r] of requests.entries()) for (const n of r.needs) {
+  for (const [i, r] of requests.entries()) for (const n of r.dependsOn) {
     const p = places[i]!;
-    if (p.needs.includes(n)) continue;
-    p.needs.push(n);
-    if (circle(places).length) p.needs.pop();
+    if (p.dependsOn.includes(n)) continue;
+    p.dependsOn.push(n);
+    if (circle(places).length) p.dependsOn.pop();
   }
   return { places };
 }
@@ -160,7 +170,7 @@ export function waves(places: readonly RequestPlace[]): string[][] {
   while (left.length) {
     const wave: RequestPlace[] = [];
     for (const p of left) {
-      if (!p.needs.every((n) => done.has(n))) continue;
+      if (!p.dependsOn.every((n) => done.has(n))) continue;
       const clash = wave.some((w) => !p.touches.length || !w.touches.length || w.touches.some((t) => p.touches.includes(t)));
       if (!clash) wave.push(p);
     }
@@ -172,13 +182,35 @@ export function waves(places: readonly RequestPlace[]): string[][] {
   return out;
 }
 
-/** One thing QA found wrong with the look, by the picture that shows it. */
-export interface LookFinding { screen: string; rule: string; picture: string; what: string; fix: string }
-export function parseLook(x: unknown): { findings: LookFinding[]; notSeen: string[] } | null {
-  const o = obj(x), notSeen = texts(o?.notSeen);
-  const findings = all(o?.findings, (f) => {
-    const [screen, rule, picture, what, fix] = [text(f.screen), text(f.rule), text(f.picture), text(f.what), text(f.fix)];
-    return screen && rule && picture && what && fix ? { screen, rule, picture, what, fix } : null;
+/** What QA scores on every design, 1 to 5 (rancangan-agent-produk.md, "Penilaian mutu"). */
+export const LOOK_ASPECTS = ["focus", "type", "layout", "colour", "material", "density", "identity", "finish"] as const;
+export type LookAspect = (typeof LOOK_ASPECTS)[number];
+/** A design passes when no score is below this one and the browser found nothing broken. */
+export const LOOK_PASS = 4;
+export interface LookScore { aspect: LookAspect; score: number; evidence: string }
+/** One thing to improve, by the picture that shows it; `aspect` "broken": the browser found it, whatever QA saw. */
+export interface LookFinding { screen: string; aspect: LookAspect | "broken"; picture: string; what: string; fix: string }
+export interface LookJudgement { scores: LookScore[]; findings: LookFinding[]; notSeen: string[] }
+/** QA's whole judgement: every aspect once, and something to do for each that does not pass. Anything less is no judgement. */
+export function parseLook(x: unknown): LookJudgement | null {
+  const o = obj(x), notSeen = texts(o?.notSeen), aspectOf = (a: unknown) => LOOK_ASPECTS.find((k) => k === a);
+  const scores = all(o?.scores, (s) => {
+    const aspect = aspectOf(s.aspect), evidence = text(s.evidence), n = s.score;
+    return aspect && evidence && typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5 ? { aspect, score: n, evidence } : null;
   });
-  return findings && notSeen ? { findings, notSeen } : null;
+  const findings = all(o?.findings, (f) => {
+    const aspect = aspectOf(f.aspect), [screen, picture, what, fix] = [text(f.screen), text(f.picture), text(f.what), text(f.fix)];
+    return aspect && screen && picture && what && fix ? { screen, aspect, picture, what, fix } : null;
+  });
+  if (!scores || !findings || !notSeen || scores.length !== LOOK_ASPECTS.length || new Set(scores.map((s) => s.aspect)).size !== scores.length) return null;
+  if (scores.some((s) => s.score < LOOK_PASS && !findings.some((f) => f.aspect === s.aspect))) return null;
+  return { scores, findings, notSeen };
+}
+/** What still has to be improved: what the browser found broken, and what QA found in the aspects that do not pass. */
+export const toImprove = (j: LookJudgement, broken: readonly LookFinding[]): LookFinding[] =>
+  [...broken, ...j.findings.filter((f) => j.scores.some((s) => s.aspect === f.aspect && s.score < LOOK_PASS))];
+/** Of two versions the better one: fewer faults in the browser, then fewer aspects that do not pass, then the higher sum. */
+export function betterLook(a: { scores: readonly LookScore[]; broken: number }, b: { scores: readonly LookScore[]; broken: number }): boolean {
+  const low = (s: readonly LookScore[]) => s.filter((x) => x.score < LOOK_PASS).length, sum = (s: readonly LookScore[]) => s.reduce((n, x) => n + x.score, 0);
+  return a.broken - b.broken || low(a.scores) - low(b.scores) ? a.broken < b.broken || (a.broken === b.broken && low(a.scores) < low(b.scores)) : sum(a.scores) > sum(b.scores);
 }
