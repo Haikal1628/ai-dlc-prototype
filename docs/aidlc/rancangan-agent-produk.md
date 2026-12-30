@@ -1,7 +1,8 @@
 # Rancangan produk dulu, lalu request (belum dibangun)
 
 Status: arahnya disetujui Alvien, 29 Desember 2026 ("boleh, lengkapi kemampuan agent agent itu"). Uji coba (langkah 1) boleh jalan.
-Pemasangan ke mesin agent (langkah 2 dan seterusnya) menunggu hasil uji coba dinilai Alvien.
+Pemasangan ke mesin agent (langkah 2 dan seterusnya) menunggu hasil uji coba dinilai Alvien. Dikerjakan Haikal (Alvien, 30 Desember 2026;
+PRD bagian 19.2).
 
 ## Tujuan
 
@@ -142,7 +143,7 @@ penilai. Bila tidak, rancangan ini diubah sebelum ada yang dipasang.
 Sakelarnya per project. Mati berarti cara kerja sekarang persis seperti sebelumnya. Figma tetap pilihan: bila menyala, ia menggambar
 dari layar HTML yang sudah disetujui, layar utama dulu.
 
-Langkah 2 dan 3 menyentuh `run.ts` dan mesin yang juga dikerjakan Haikal, jadi dikabarkan kepadanya sebelum digabung.
+Langkah 2 sampai 5 dikerjakan Haikal, langkah 6 tim web. Kontrak bersamanya diusulkan dan disepakati dulu (`pesanan-haikal.md` bagian 0).
 
 ## Risiko
 

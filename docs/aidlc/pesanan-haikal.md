@@ -6,6 +6,9 @@ Dua kontrak yang sudah disetujui dan tidak diulang di sini: [kontrak-agent-0.79.
 merge, Parts, folder kerja per run, server test per run, GitHub Actions) dan [kontrak-g3.md](kontrak-g3.md) (G3, deploy,
 rollback).
 
+**Pesanan terbaru (30 Desember 2026)** ada di PRD [bagian 19](PRD-AI-DLC.md): agent menyelesaikan sendiri kebuntuan QA, lalu rancangan produk
+sebelum request. Aturan main di bagian 0 berlaku juga untuk itu.
+
 Setiap butir punya: apa, kenapa (sumber di PRD), di mana (file), kontrak bersama yang berubah, kapan dianggap selesai, dan
 apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 
