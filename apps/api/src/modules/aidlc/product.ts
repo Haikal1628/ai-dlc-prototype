@@ -3,7 +3,7 @@
 import path from "node:path";
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { runDir } from "@starterkit/shared/aidlc/events";
-import type { ProductFrom } from "@starterkit/shared/aidlc/product";
+import type { ProductFrom, ProductProposal } from "@starterkit/shared/aidlc/product";
 import { ENDED_STAGES } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { AidlcProductDto, AidlcRunProductDto } from "@starterkit/shared/contracts/aidlc";
@@ -137,11 +137,19 @@ export async function runProduct(ctx: Ctx, runId: string): Promise<AidlcRunProdu
   return { version: at.run.baselineVersion ?? null, prd: prd ?? null, guide: guide ?? null, design: design ?? null };
 }
 
-/** One picture of a drawn screen, by the name the plan gives it: no other name reads anything. */
-export async function productPicture(ctx: Ctx, runId: string, name: string): Promise<Response> {
-  const at = await heldBy(ctx, runId);
-  if (!at?.run.product!.result!.pictures.includes(name)) throw notFound("picture");
-  const bytes = await fileAt(at.dir, at.commit, path.posix.join(runDir(at.run.id), "product/pictures", name));
+/**
+ * Where a plan's picture lies under its run's folder; null for any name the plan does not give. `before`: the screen as the app had
+ * it when its new look was made (PRD 19.8). The ending may be left out: the web's own path to the API lets no dot through.
+ */
+export function pictureFile(plan: Pick<ProductProposal, "pictures" | "restyle"> | null | undefined, asked: string, of: "pictures" | "before"): string | null {
+  const name = asked.endsWith(".png") ? asked : `${asked}.png`;
+  return (of === "before" ? plan?.restyle?.before : plan?.pictures)?.includes(name) ? path.posix.join("product", of, name) : null;
+}
+/** One picture of a drawn screen: only one the plan itself names, and only ever answered as a picture. */
+export async function productPicture(ctx: Ctx, runId: string, asked: string, of: "pictures" | "before" = "pictures"): Promise<Response> {
+  const at = await heldBy(ctx, runId), file = pictureFile(at?.run.product!.result, asked, of);
+  if (!at || !file) throw notFound("picture");
+  const bytes = await fileAt(at.dir, at.commit, path.posix.join(runDir(at.run.id), file));
   // The bytes come from a folder agents wrote in: only a PNG is ever answered as one.
   if (!bytes || Buffer.from(bytes.subarray(0, 8)).toString("hex") !== "89504e470d0a1a0a") throw notFound("picture");
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });

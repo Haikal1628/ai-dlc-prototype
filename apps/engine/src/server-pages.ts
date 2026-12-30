@@ -25,6 +25,8 @@ export interface ServerPages {
   /** The version to open, how it starts, and the version before the change (null: nothing to compare with). */
   sha: string; settings: ServerSettings; before: string | null;
   also: string[]; screens?: Screen[]; notes: string[]; guessed: boolean;
+  /** Pictures of the screens and nothing else (`With.only`). */
+  only?: true;
 }
 /** `instead`: the server says nothing about this change, so the pages are opened from their files, with this said. */
 export type ServerRun = BrowserRun | { instead: string | null };
@@ -63,7 +65,7 @@ export async function openOnServer(o: ServerPages): Promise<ServerRun> {
     const got = await on(o.sha, o.settings.read, async (app) => {
       if (!app.healthy) return { app };
       const server = new URL(app.url).origin;
-      const run = await o.check(o.dir, PAGE, o.out, { server, also: o.also, ...(o.screens ? { screens: o.screens } : {}), notes: o.notes, guessed: o.guessed }, o.signal);
+      const run = await o.check(o.dir, PAGE, o.out, { server, also: o.also, ...(o.screens ? { screens: o.screens } : {}), notes: o.notes, guessed: o.guessed, ...(o.only ? { only: o.only } : {}) }, o.signal);
       const log = `${previewFolder(o.home, o.id)}.log`;
       return { app, run, said: !run.pass && existsSync(log) ? readFileSync(log, "utf8").trim().slice(-LAST) : "" };
     });
