@@ -32,6 +32,8 @@ vi.mock("three", async (real) => {
 
 const pen: unknown = new Proxy(() => {}, { get: (_, k) => (k === "measureText" ? (s: string) => ({ width: s.length * 7 }) : k === Symbol.toPrimitive ? () => 0 : pen), apply: () => pen, set: () => true });
 let had: typeof HTMLCanvasElement.prototype.getContext, office: Office | null = null;
+// Each test builds the whole office (over a second alone), so a busy machine needs more than the usual five.
+vi.setConfig({ testTimeout: 30_000 });
 beforeAll(() => {
   had = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = (() => pen) as never;
   Object.defineProperty(document, "fonts", { configurable: true, value: { load: async () => [], ready: Promise.resolve() } });
