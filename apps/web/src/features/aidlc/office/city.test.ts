@@ -9,7 +9,8 @@ const all = Object.entries(NEIGHBOURS);
 describe("the tower's neighbourhood (PRD §12.12.7a)", () => {
   it("only the north side, across the road, rises above our floor", () => {
     const tall = all.filter(([, n]) => STREET + n.h > 0).map(([k]) => k);
-    expect(tall.sort()).toEqual(["ayala", "gayanti", "gayantiOffice", "mercure"]);
+    // Satellite, July 2025: between these two there is only a base that was never finished, no towers.
+    expect(tall.sort()).toEqual(["gayanti", "mercure"]);
     for (const k of tall) expect(NEIGHBOURS[k as keyof typeof NEIGHBOURS].at[0]).toBeGreaterThan(ROAD.x1);
   });
 
