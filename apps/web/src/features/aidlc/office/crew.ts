@@ -330,7 +330,7 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
       const { swivel = 0, ...s } = stateOf(b);
       if (seated(b.spot) && !b.walk) { b.was = s; b.swivel += (b.sit === 1 ? swivel - b.swivel : -b.swivel) * Math.min(1, dt * 5); }
       const held = heldBy(b, s.st);
-      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper || (!!b.walk?.left && !!held) });
+      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper || (!!b.walk?.left && !!held), mug: held === "sip" });
       // The one who gets the folder nods as it lands on their desk: the log holds no answer of theirs to say (§12.12.8).
       if (play?.b && play.stage === "tell" && play.beat.to === b.w) { const u = (play.t - TELL * GIVEN) / DUR.flash; if (u > 0 && u < 1) J.pitch = (J.pitch ?? 0) + 0.2 * Math.sin(u * Math.PI * 2) ** 2; }
       const now = b.sit > 0 && b.sit < 1 ? blendPose(pose(folder.held === b ? "give" : "stand", clock, b.k), J, smooth(b.sit)) : J;
