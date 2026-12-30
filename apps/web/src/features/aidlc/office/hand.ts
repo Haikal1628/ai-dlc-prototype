@@ -46,8 +46,8 @@ function skinOver(B: Bone[]): { pos: number[]; nor: number[]; idx: number[] } {
       const e = Math.sqrt(qx * qx + qy * qy + qz * qz) - r0 - dr * t, h = Math.max(K - Math.abs(s - e), 0) / K;
       s = Math.min(s, e) - h * h * K * 0.25;
     }
-    // The wrist, flatter than round, open towards the arm.
-    const k = mix(0.76, 1, smooth(-0.088, -0.045, y)), w = (Math.sqrt((x / 0.0335) ** 2 + (z / 0.0245) ** 2) - k) * 0.0265, e = Math.max(w, y + 0.018, -0.085 - y), h = Math.max(0.03 - Math.abs(s - e), 0) / 0.03;
+    // The wrist: flatter than round at the palm, round where it goes into the arm, whichever way the hand is turned on it.
+    const k = smooth(-0.075, -0.035, y), w = (Math.sqrt((x / mix(0.031, 0.0335, k)) ** 2 + (z / mix(0.031, 0.0245, k)) ** 2) - 1) * 0.0265, e = Math.max(w, y + 0.018, -0.085 - y), h = Math.max(0.03 - Math.abs(s - e), 0) / 0.03;
     return Math.min(s, e) - h * h * 0.0075;
   };
   const lo: P3 = [1, 1, 1], hi: P3 = [-1, -1, -1];
