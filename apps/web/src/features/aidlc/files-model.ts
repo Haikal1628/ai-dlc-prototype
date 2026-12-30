@@ -3,7 +3,7 @@ import { checkList, g2Checks, type QaCriterion } from "@starterkit/shared/aidlc/
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { G2Checks } from "@starterkit/shared/aidlc/recommend";
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { changedFiles, checksResult, qaVerdict, type ChangedFile } from "./detail-model";
+import { changesOf, checksResult, qaVerdict, type Change } from "./detail-model";
 
 /**
  * The run page's Files tab (PRD 0.95, Q18, mockup file-dan-bukti): the run's documents and proof in three groups, in
@@ -21,7 +21,7 @@ export interface Files {
     tests: { files: string[]; mark: "locked" | null };
     checks: { rounds: { command: string; exit: number; at: number }[]; mark: "passed" | "failed" | null };
     /** `added` and `removed`: null when nothing says how many lines. */
-    changed: { changes: (ChangedFile & { patch: string | null })[]; mark: "lines" | null; added: number | null; removed: number | null };
+    changed: { changes: Change[]; mark: "lines" | null; added: number | null; removed: number | null };
     review: { criteria: QaCriterion[]; mark: "passed" | "failed" | null };
     pack: { mark: "checks" | null; passed: number; of: number; checks: [keyof G2Checks, boolean | null][] };
   };
@@ -43,8 +43,7 @@ export function filesOf(run: Pick<RunState, "text" | "requester" | "log">, event
   const tests = [...new Set(events.filter((e) => e.actor === "Planner" && own(e) && e.doc === undefined && !e.file!.startsWith(".aidlc/")).map((e) => e.file!))];
   const ci = events.filter((e) => e.actor === "CI" && e.command !== undefined && e.exit !== undefined).map((e) => ({ command: e.command!, exit: e.exit!, at: e.at }));
   const evidence = events.findLast((e) => e.evidence)?.evidence;
-  const patch = (path: string) => events.findLast((e) => own(e) && e.file === path && e.patch !== undefined)?.patch ?? null;
-  const changes = changedFiles(events).map((f) => ({ ...f, patch: patch(f.path) }));
+  const changes = changesOf(events);
   const qa = events.findLast((e) => e.actor === "QA" && e.title.startsWith("QA verdict"));
   const criteria = qa?.criteria ?? evidence?.qa?.criteria ?? [];
   const lines = (k: "added" | "removed") => (changes.length && changes.every((f) => f[k] !== null) ? changes.reduce((n, f) => n + f[k]!, 0) : null);
