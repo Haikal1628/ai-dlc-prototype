@@ -13,7 +13,9 @@ const put = async (dir: string, files: Record<string, string>) => {
   await git(dir, "add", "-A"); await git(dir, ...ME, "commit", "-qm", "change");
   return head(dir);
 };
-const asks = (from: string, says: string) => `import { expect, test } from "bun:test";\nimport { a } from "${from}";\n\ntest("${says}", () => { expect(a()).toBe(2); });\n`;
+/** A line of a sample file, put together here: this file itself brings in nothing of the kind. */
+const need = (what: string, from: string) => `${["import {", what, "} from", JSON.stringify(from)].join(" ")};\n`;
+const asks = (from: string, says: string) => `${need("expect, test", "bun:test")}${need("a", from)}\ntest("${says}", () => { expect(a()).toBe(2); });\n`;
 const CI = [["bun", "test"]];
 
 test("one that fails there proves; one that cannot load there proves nothing, alone or beside it", async () => {
@@ -45,6 +47,6 @@ test("with the project's own flags, also when its check is a script", async () =
 });
 
 test("a test of another tool says nothing here", async () => {
-  const dir = await freshProject("proven-other"), base = await head(dir), at = await put(dir, { "test/v.test.ts": 'import { expect, test } from "vitest";\n\ntest("v", () => { expect(1).toBe(2); });\n' });
+  const dir = await freshProject("proven-other"), base = await head(dir), at = await put(dir, { "test/v.test.ts": `${need("expect, test", "vitest")}\ntest("v", () => { expect(1).toBe(2); });\n` });
   expect(await provenBy(dir, base, at, ["test/v.test.ts"], { ci: [["bunx", "vitest", "run"]], own: true })).toBeNull();
 });
