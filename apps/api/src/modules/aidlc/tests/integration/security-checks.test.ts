@@ -13,7 +13,7 @@ import { asAppRole } from "../../../../../test/helpers/app-role";
 import { db } from "../../../../kernel/db";
 import { trySessionLock } from "../../../../kernel/locks";
 import { activity } from "../../../audit";
-import { withSpace } from "../../../spaces";
+import { spaceMembers, spaces, withSpace } from "../../../spaces";
 import { aidlcOrg, aidlcProjects, aidlcRuns, aidlcSecurityActivity, aidlcSecurityChecks as checks, aidlcSecurityFixes as fixes } from "../../schema";
 import { setupProjectJob } from "../../new-project";
 import { checkNext, copiesRoot, KEPT_MAX, purgeSecurityActivity, securitySweep, type SecurityTools } from "../../security-job";
@@ -201,6 +201,10 @@ describe("Fix selected (K-4, K-11)", () => {
       const next = (await (await fix(f.token.ana, x.id, { findings: ["F-2"] })).json()) as FixFindingsDto;
       expect(next).toMatchObject({ spaceId: made.spaceId, projectId: made.projectId, number: 2 });
       expect(await kept(made.spaceId)).toHaveLength(2);
+      // Who sees the request but may not read the check it came from is given no way to it.
+      await db.insert(spaceMembers).values({ spaceId: made.spaceId, userId: f.ids.rina, role: "aidlc_member" });
+      const open = async (token: string) => ((await (await call("GET", `/v1/spaces/${made.spaceId}/aidlc/runs/${made.runId}`, { token })).json()) as { checkOpen?: boolean }).checkOpen;
+      expect([await open(f.token.ana), await open(f.token.rina)]).toEqual([true, false]);
     } finally { rmSync(path.join(reposRoot()!, `fix-${process.pid}`), { recursive: true, force: true }); }
   });
   it("of a place whose repository brings runs along: the request sent with the project moves behind them, its log too", async () => {
@@ -248,6 +252,13 @@ describe("the job", () => {
     expect([await work(x, never), (await read(f.token.rina, x.id)).waits]).toEqual([null, "projectStopped"]);
     await withSpace({ spaceIds: [f.spaceId], userId: null }, (tx) => tx.update(aidlcProjects).set({ killedAt: null }));
     expect(await work(x, tools())).toBe("done");
+  });
+  it("of a project archived meanwhile: it does not start and says why", async () => {
+    const x = await started(f.token.rina, { projectId });
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    expect([await work(x, never), (await read(f.token.rina, x.id)).waits]).toEqual([null, "archived"]);
+    expect((await call("DELETE", `${URL}/${x.id}`, { token: f.token.rina })).status).toBe(204);
+    expect(await all()).toHaveLength(0);
   });
   it("AI stopped half way stops the agent alone; with the worker's live switch off the agent is not asked at all", async () => {
     const x = await started(f.token.rina, { projectId }), jobs: Job[] = [];

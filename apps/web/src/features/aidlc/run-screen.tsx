@@ -400,7 +400,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         </div>
       )}
-      {run.fixes && <ChunkBoundary><FixedFindings fixes={run.fixes} /></ChunkBoundary>}
+      {run.fixes && <ChunkBoundary><FixedFindings fixes={run.fixes} open={d.checkOpen !== false} /></ChunkBoundary>}
       {compared && <div id="code" className="scroll-mt-24"><ChunkBoundary><CodeCompare changes={changed} fixes={run.fixes} /></ChunkBoundary></div>}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
         <ChunkBoundary><InProduction run={run} check={d.liveCheck} off={d.liveOff} onSwitch={d.liveSwitch ? switchLive : undefined} keysHref={keysHref} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}

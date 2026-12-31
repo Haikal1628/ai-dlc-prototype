@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
 import { checkMonitors, checkScene } from "./check-office-model";
-import { outcomeOf } from "./checks-list";
+import { outcomeOf, removable } from "./checks-list";
 import { beganOf, firstOf, markedOf, nowOf, resultOf, sourcesOf, stepsOf, targetOf, tookOf, type CheckEvent } from "./checks-model";
 import { getT } from "./i18n";
 
@@ -22,6 +22,13 @@ it("no findings with a part not checked never reads as clean", () => {
   expect(outcomeOf(t, check({ state: "done", counts: none, unchecked: 0 }))).toEqual({ text: "No findings", tone: "done" });
   expect(outcomeOf(t, check({ state: "done", counts: none, unchecked: 2 }))).toEqual({ text: "No findings, parts not checked: 2", tone: "warn" });
   expect(outcomeOf(t, check({ state: "done", counts: { ...none, Critical: 1, Low: 2 }, unchecked: 0 })).tone).toBe("bad");
+});
+
+it("a check of an archived project says it does not start, not that AI is stopped", () => {
+  expect(outcomeOf(t, check({ state: "pending", waits: "archived" })).text).toBe("Not started, the project is archived");
+  const can = { ...check().can, remove: true };
+  expect((["archived", "orgStopped", null] as const).map((waits) => removable(check({ state: "pending", waits, can })))).toEqual([true, false, false]);
+  expect([removable(check({ state: "done", can })), removable(check({ state: "pending", waits: "archived" }))]).toEqual([true, false]);
 });
 
 it("a kind nobody chose is off, and a check that failed has no step still at work", () => {

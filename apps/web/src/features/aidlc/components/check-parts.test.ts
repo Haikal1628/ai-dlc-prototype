@@ -59,6 +59,9 @@ describe("a request made from a report (K-4, K-6)", () => {
     const s = html(h(FixedFindings, { fixes: { check: "c1", commit: "a", findings: [{ ...f("F-1", "High"), byHand: true }, f("F-2", "High")] } as SecurityFixes }));
     expect(s.match(/AI does not change this file/g)).toHaveLength(1);
   });
+  it("offers no way to a check the viewer may not read", () => {
+    expect(html(h(FixedFindings, { fixes: { check: "c1", commit: "a", findings: [f("F-1", "High")] } as SecurityFixes, open: false }))).not.toContain("/aidlc/security/");
+  });
 });
 
 describe("the code before and after (K-3)", () => {

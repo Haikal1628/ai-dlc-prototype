@@ -23,7 +23,7 @@ import { enqueue, QUEUES } from "../../kernel/jobs";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
-import { isSpaceArchived, spaceAccessOf, withSpace } from "../spaces";
+import { isSpaceArchived, spaceAccessOf, spaces, withSpace } from "../spaces";
 import { users } from "../users";
 import { appAdminCaps, appAdminIds } from "./app-admin";
 import { mergeOf } from "./designs";
@@ -35,7 +35,7 @@ import { aidlcProjectCreators as creators, aidlcProjects as p, aidlcRuns as r, a
 import { aidlcSpaces, APP_ROOT, iso, orgKilled, people, projectRow, reposRoot } from "./service";
 
 type Check = typeof c.$inferSelect;
-type Shown = { check: Check; project: { name: string; killedAt: Date | null } | null; by: string | null };
+type Shown = { check: Check; project: { name: string; killedAt: Date | null } | null; space: { status: string } | null; by: string | null };
 export type Reader = { id: string; roles: string[]; spaceIds: string[] };
 
 const target = (x: Pick<Check, "id" | "name">) => ({ type: "aidlc_security_check", id: x.id, label: x.name });
@@ -48,13 +48,13 @@ const mine = (who: Reader) => or(
   who.spaceIds.length ? inArray(c.spaceId, who.spaceIds) : undefined,
   and(isNull(c.spaceId), isAppAdmin(who.roles) ? undefined : eq(c.startedBy, who.id)),
 );
-const shownIn = (tx: InTx) => tx.select({ check: c, project: { name: p.name, killedAt: p.killedAt }, by: users.name }).from(c).leftJoin(p, eq(p.id, c.projectId)).leftJoin(users, eq(users.id, c.startedBy));
+const shownIn = (tx: InTx) => tx.select({ check: c, project: { name: p.name, killedAt: p.killedAt }, space: { status: spaces.status }, by: users.name }).from(c).leftJoin(p, eq(p.id, c.projectId)).leftJoin(spaces, eq(spaces.id, c.spaceId)).leftJoin(users, eq(users.id, c.startedBy));
 
 const rowDto = (x: Shown, allStopped: boolean): SecurityCheckRowDto => ({
   id: x.check.id, name: x.project?.name ?? x.check.name,
   target: x.check.projectId ? { kind: "project", projectId: x.check.projectId, spaceId: x.check.spaceId! } : { kind: x.check.kind as "github" | "folder", location: x.check.location! },
   kinds: x.check.kinds as FindingKind[], state: x.check.state as SecurityCheckRowDto["state"], failure: x.check.failure as SecurityCheckRowDto["failure"],
-  waits: x.check.state !== "pending" ? null : allStopped ? "orgStopped" : x.project?.killedAt ? "projectStopped" : null,
+  waits: x.check.state !== "pending" ? null : x.space?.status === "archived" ? "archived" : allStopped ? "orgStopped" : x.project?.killedAt ? "projectStopped" : null,
   counts: x.check.counts as SecurityCheckRowDto["counts"], unchecked: x.check.unchecked,
   startedByName: x.by, createdAt: iso(x.check.createdAt), startedAt: x.check.startedAt ? iso(x.check.startedAt) : null, finishedAt: x.check.finishedAt ? iso(x.check.finishedAt) : null,
 });

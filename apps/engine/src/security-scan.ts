@@ -114,6 +114,8 @@ const LANGUAGES: Record<string, { ext: readonly string[]; rules: boolean }> = {
   "Objective-C": { ext: ["m", "mm"], rules: false }, "Elixir": { ext: ["ex", "exs"], rules: false }, "Clojure": { ext: ["clj", "cljs"], rules: false }, "Lua": { ext: ["lua"], rules: false }, "Perl": { ext: ["pl", "pm"], rules: false },
   "R": { ext: ["r"], rules: false }, "Shell": { ext: ["sh", "bash", "ps1"], rules: false }, "SQL": { ext: ["sql"], rules: false }, "Haskell": { ext: ["hs"], rules: false }, "Erlang": { ext: ["erl"], rules: false }, "Vue": { ext: ["vue"], rules: false },
   "Svelte": { ext: ["svelte"], rules: false }, "Visual Basic": { ext: ["vb", "bas"], rules: false }, "Groovy": { ext: ["groovy"], rules: false }, "COBOL": { ext: ["cbl", "cob"], rules: false }, "Delphi": { ext: ["pas"], rules: false },
+  "Zig": { ext: ["zig"], rules: false }, "Nim": { ext: ["nim"], rules: false }, "F#": { ext: ["fs", "fsx"], rules: false }, "OCaml": { ext: ["ml", "mli"], rules: false }, "Julia": { ext: ["jl"], rules: false },
+  "Fortran": { ext: ["f", "for", "f77", "f90", "f95", "f03", "f08"], rules: false }, "Ada": { ext: ["adb", "ads"], rules: false }, "Assembly": { ext: ["asm", "s"], rules: false }, "Crystal": { ext: ["cr"], rules: false },
 };
 const LANGUAGE_OF = new Map(Object.entries(LANGUAGES).flatMap(([name, l]) => l.ext.map((e) => [e, { name, rules: l.rules }] as const)));
 export const languageOf = (f: string) => LANGUAGE_OF.get(path.posix.extname(f).slice(1).toLowerCase());

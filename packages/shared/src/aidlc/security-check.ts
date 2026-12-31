@@ -16,7 +16,7 @@ export type CheckLanguage = (typeof CHECK_LANGUAGES)[number];
 export const CHECK_STATES = ["pending", "running", "done", "failed"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 /** Why a check that has not started waits: AI is stopped everywhere, or in this project. */
-export const CHECK_WAITS = ["orgStopped", "projectStopped"] as const;
+export const CHECK_WAITS = ["orgStopped", "projectStopped", "archived"] as const;
 export const CHECK_FAILURES = ["copy", "empty", "tooLarge", "interrupted", "failed"] as const;
 export type CheckFailure = (typeof CHECK_FAILURES)[number];
 

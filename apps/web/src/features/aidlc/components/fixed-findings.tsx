@@ -10,10 +10,10 @@ import { useT } from "../i18n/lang";
 import { LEVEL_DOT } from "./check-level";
 
 /** On a request made from a security report (K-4): what it fixes, what a person still has to do for it, and the way back to the check. */
-export default function FixedFindings({ fixes }: { fixes: SecurityFixes }) {
+export default function FixedFindings({ fixes, open = true }: { fixes: SecurityFixes; /** The viewer may read that check. */ open?: boolean }) {
   const t = useT();
   return (
-    <Panel title={t("fixed.title")} count={fixes.findings.length} size="roomy" actions={<Link href={checkHref(fixes.check)} className="text-body-sm font-medium text-primary underline-offset-2 hover:underline">{t("fixed.toCheck")}</Link>}>
+    <Panel title={t("fixed.title")} count={fixes.findings.length} size="roomy" actions={open && <Link href={checkHref(fixes.check)} className="text-body-sm font-medium text-primary underline-offset-2 hover:underline">{t("fixed.toCheck")}</Link>}>
       <ul className="m-0 grid list-none gap-3 p-0">
         {fixes.findings.map((f) => (
           <li key={f.id} className="flex items-start gap-2.5 text-body-sm">

@@ -92,7 +92,8 @@ export function CheckStartDialog({ projects = [], initial = null, from, onClose 
 /** Fix selected (K-4): the ticked findings become one request, which waits for its plan's approval like any other. */
 export function CheckFixDialog({ check, chosen, onClose }: { check: SecurityCheckDto; chosen: readonly SecurityFindingDto[]; onClose: () => void }) {
   const t = useT(), id = useId(), router = useRouter(), qc = useQueryClient(), giveBack = useGiveBack();
-  const own = check.target.kind === "project";
+  // An earlier fix of this report made the project: this one goes there too, so no new name is asked for.
+  const own = check.target.kind === "project" || check.fixes.length > 0;
   const [name, setName] = useState(own ? "" : check.name), [tried, setTried] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null), bad = !own && !name.trim() ? t("checks.ask.needName") : null;
 

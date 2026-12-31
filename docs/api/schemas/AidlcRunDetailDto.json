@@ -940,6 +940,9 @@
         }
       ]
     },
+    "checkOpen": {
+      "type": "boolean"
+    },
     "alsoChanges": {
       "type": "array",
       "items": {

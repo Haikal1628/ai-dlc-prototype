@@ -235,6 +235,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   /** At G3 only: the release in production now, the version a failed release puts back (PRD 8.6); null: no release yet. */
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
   /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */
+  /** A request made from a security report: whether the caller may open that check. Absent on any other. */
+  checkOpen: z.boolean().optional(),
   alsoChanges: z.array(z.object({ part: z.string(), run: z.int() })).optional(),
   /**
    * The version in production only: how it is doing, as the worker last saw it at `at`, and since when; null: not looked at

@@ -16,7 +16,7 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { type HeaderAction, PageHeader } from "@/components/shell/page-header";
 import { api, isNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcCheck } from "@/lib/shared/queries";
-import { going, whereOf } from "./checks-list";
+import { going, removable, whereOf } from "./checks-list";
 import { markedOf, passed, stepsOf, timeOf, type CheckEvent } from "./checks-model";
 import { CheckFlow } from "./components/check-flow";
 import { CheckResult } from "./components/check-result";
@@ -58,9 +58,9 @@ function Shown({ c, log, stale }: { c: SecurityCheckDto; log: ReturnType<typeof 
   // Whoever watched it work stays where they are when it ends, with a button to the result; whoever opens a finished one sees its result.
   const [watched] = useState(() => going(c));
   const done = c.state === "done", shown = !done ? "flow" : tab ?? (watched ? "flow" : "result");
-  const more: HeaderAction[] = going(c) ? [] : [
-    ...(c.can.again ? [{ label: t("checks.again"), menuOnly: true, onSelect: () => setAgain(true) }] : []),
-    ...(c.can.remove ? [{ label: t("checks.remove"), destructive: true as const, confirm: {
+  const more: HeaderAction[] = [
+    ...(c.can.again && !going(c) ? [{ label: t("checks.again"), menuOnly: true, onSelect: () => setAgain(true) }] : []),
+    ...(removable(c) ? [{ label: t("checks.remove"), destructive: true as const, confirm: {
       title: t("checks.remove.title", { name: c.name }), description: t("checks.remove.text"), actionLabel: t("checks.remove"),
       onConfirm: async () => {
         await api(`/api/aidlc/security-checks/${encodeURIComponent(c.id)}`, { method: "DELETE" });
@@ -78,7 +78,7 @@ function Shown({ c, log, stale }: { c: SecurityCheckDto; log: ReturnType<typeof 
       {again && <ChunkBoundary><CheckStartDialog from={c} onClose={() => setAgain(false)} /></ChunkBoundary>}
       {stale}
       {c.state === "failed" && <Notice tone="error"><span>{t(`checks.fail.${c.failure ?? "failed"}`)}. {t(`checks.fix.${c.failure ?? "failed"}`)}</span></Notice>}
-      {c.state === "pending" && <Notice tone={c.waits ? "warn" : "info"}><span>{t(c.waits ? "checks.waitStopped" : "checks.waitTurn")}</span></Notice>}
+      {c.state === "pending" && <Notice tone={c.waits ? "warn" : "info"}><span>{t(c.waits === "archived" ? "checks.waitArchived" : c.waits ? "checks.waitStopped" : "checks.waitTurn")}</span></Notice>}
       {(done || c.state === "running") && <Kpis c={c} events={log.events} />}
       {done && <Segmented look="tabs" label={t("checks.tab.label")} value={shown} onChange={setTab} options={[{ value: "result", label: t("checks.tab.result") }, { value: "flow", label: t("checks.tab.flow") }]} />}
       {c.state === "running" || (shown === "flow" && c.state !== "pending") ? <CheckFlow check={c} log={log} /> : c.report ? <CheckResult key={c.id} check={c} report={c.report} /> : null}

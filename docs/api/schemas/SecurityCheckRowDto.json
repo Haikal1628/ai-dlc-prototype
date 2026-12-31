@@ -101,7 +101,8 @@
           "type": "string",
           "enum": [
             "orgStopped",
-            "projectStopped"
+            "projectStopped",
+            "archived"
           ]
         },
         {

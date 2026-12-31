@@ -42,7 +42,7 @@ import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, or
 import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, usesFigma, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsIn } from "./delegations";
-import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r, aidlcSecurityChecks as checks } from "./schema";
 import { attachToRun } from "./attachments";
 import { drawnSince, mergeOf, planDesign, projectFigma } from "./designs";
 import { planCheck, planProgress, planRoles, reopenCheck, suggestedCheck } from "./product";
@@ -509,6 +509,9 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   ]);
   const release = x.stage === "g3" ? await releaseBlock(tx, own, x.id) : null;
   const policy = policyOf(own, (await orgPoliciesOf(tx, [versionOfRun(x)]))(versionOfRun(x)));
+  // Who may read a check (security-checks.ts): everyone who sees its project; one without a project, who started it and an Admin.
+  const from = (x.record as RunRecord).run.fixes?.check;
+  const [check] = from ? await tx.select({ spaceId: checks.spaceId, startedBy: checks.startedBy }).from(checks).where(eq(checks.id, from)) : [];
   // The version a failed release puts back, for the G3 card ("If it fails after release", PRD 8.6).
   const [before] = x.stage === "g3" && live != null
     ? await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, own.id), eq(r.number, live))) : [];
@@ -518,6 +521,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     ...(x.pushAsked ? { pushing: x.pushAsked } : {}),
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
     ...(x.stage === "live" && live === x.number ? await liveNow(tx, ctx, own, x.number) : {}),
+    ...(from ? { checkOpen: check !== undefined && (check.spaceId !== null || check.startedBy === ctx.user.id || isAppAdmin(ctx.user.roles)) } : {}),
     ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
