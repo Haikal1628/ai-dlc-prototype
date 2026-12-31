@@ -12,19 +12,24 @@ A web app with Next.js (App Router), TypeScript and Tailwind CSS, run and instal
 | --- | --- |
 | `src/app/` | Addresses only: `page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, `route.ts`. A page reads its data, checks who may see it and shows a part of a feature; it holds no rule of the business |
 | `src/proxy.ts`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/mdx-components.tsx` | The files Next.js itself reads, and only here: what runs before a page (a redirect, the check of a sign-in), what runs when the server starts. Beside `src/`, at the root, Next.js would never read them. Only those the app needs |
-| `src/features/<name>/` | One thing people do or manage, such as `job-listings`: `components/`, `actions.ts` (what a form changes), `queries.ts` (what is read), `rules.ts` (decisions, without a screen or a database), `types.ts`. Only the files it needs |
+| `src/features/<name>/` | One thing people do or manage, such as `job-listings`: `components/`, `actions.ts` (takes in what a form sends and stays thin), `queries.ts` (all that is read from and saved to the database; each checks who may, and gives back only what is needed), `rules.ts` (decisions, without a screen or a database), `schema.ts` (checks what comes in), `types.ts`. Only the files it needs |
 | `src/components/ui/` | Small parts with no knowledge of the business: a button, a field, a dialog |
 | `src/components/layout/` | The frame around the pages: header, navigation, footer |
 | `src/lib/` | Helpers two or more features use: dates, money, sign-in. Never a rule of one feature |
-| `src/db/` | The connection, the tables and the example data. Only `queries.ts` and `actions.ts` of a feature use it |
+| `src/db/` | The connection, the tables and the example data |
 | `src/styles/` | `tokens.css`: the one place for colours, type and spacing, light and dark. `globals.css` loads Tailwind, then the tokens. `fonts/` holds the font files |
 | `src/types/` | Types of packages that bring none |
 | `test/unit/` | Tests, in the same folders as what they test below `src/` |
 | `test/e2e/` | Tests that use the app in a browser |
 | `scripts/` | Programs a person or CI starts by hand |
-| `public/` | Pictures, fonts and icons, as they are served |
+| `public/` | Pictures and icons, as they are served |
+| `docs/` | `structure.md`, `product/` when the project has a product plan, and `decisions/`: a short file for a technical choice that is hard to undo, with what was chosen and why. Only when there is one |
 
-- A feature never reaches into another feature's files, but for its `types.ts`. What both need moves to `src/lib/` or `src/components/ui/`.
+- Who may use whom goes one way: `src/app/` uses features, features use `src/components/`, `src/lib/` and `src/db/`, never the other way round.
+  - A feature never reaches into another feature's files, but for its `types.ts`. What both need moves to `src/lib/` or `src/components/ui/`.
+  - Of a feature only `queries.ts` uses `src/db/`. A page reads through it and hands the data to a component; a component never reads by itself.
+  - `rules.ts`, `schema.ts` and `types.ts` know no screen, no database, no React and no Next.js, so a test needs nothing but the values.
+  - An action checks what came in (`schema.ts`), asks `rules.ts`, saves through `queries.ts`, and does no more.
 - Styles are Tailwind classes in the component itself. `postcss.config.mjs` names the plugin `@tailwindcss/postcss`; there is no `tailwind.config`.
   `globals.css` begins with `@import "tailwindcss";` and `@import "./tokens.css";`. `tokens.css` holds the values as variables, with those of dark
   beside them, and gives them to Tailwind in `@theme inline`. That block starts with `--color-*: initial;`: Tailwind's own colours are off, so a
@@ -32,8 +37,41 @@ A web app with Next.js (App Router), TypeScript and Tailwind CSS, run and instal
 - A class never carries a value of its own (`bg-[#0f6b57]`, `p-[13px]`): what is missing becomes a token first. Classes that come back together
   become a component in `src/components/ui/`. A `.module.css` beside its component is only for what no class can say.
 - `package.json` has the scripts `dev`, `build`, `start`, `lint` (`eslint .`) and `format` (`prettier --write .`). `tsconfig.json` maps `@/*`
-  to `src/*` and has `"types": ["bun"]`, or the build stops at the unit tests. `eslint.config.mjs` spreads the
-  lists `eslint-config-next/core-web-vitals` and `eslint-config-next/typescript`.
+  to `src/*` and has `"types": ["bun"]`, or the build stops at the unit tests. `eslint.config.mjs` is this file,
+  word for word, so that lint refuses what goes the wrong way; a project may add to it, never take out:
+
+```js
+import { existsSync, readdirSync } from "node:fs";
+import next from "eslint-config-next/core-web-vitals";
+import typescript from "eslint-config-next/typescript";
+
+// Which part of the code may use which: docs/structure.md, "Who may use whom".
+const at = "./src/features";
+const names = existsSync(at) ? readdirSync(at, { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => f.name) : [];
+const zones = [
+  { target: at, from: "./src/app", message: "A feature never uses a page." },
+  { target: ["./src/components", "./src/lib", "./src/db"], from: [at, "./src/app"], message: "Shared code knows no feature and no page." },
+  { target: ["./src/app", "./src/components"], from: "./src/db", message: "Only queries.ts of a feature uses the database." },
+  ...names.flatMap((name) => {
+    const own = `${at}/${name}`;
+    return [
+      { target: own, from: at, except: [`./${name}`, ...names.map((other) => `./${other}/types.ts`)], message: "Of another feature only types.ts may be used." },
+      { target: readdirSync(own).filter((f) => f !== "queries.ts").map((f) => `${own}/${f}`), from: "./src/db", message: "Only queries.ts of a feature uses the database." },
+      { target: `${own}/components`, from: `${own}/queries.ts`, message: "The page reads the data and hands it to the component." },
+      { target: ["rules.ts", "schema.ts", "types.ts"].map((f) => `${own}/${f}`), from: [`${own}/queries.ts`, `${own}/actions.ts`, `${own}/components`, "./src/components"], message: "Decisions know no screen and no database." },
+    ];
+  }),
+];
+
+const config = [
+  ...next,
+  ...typescript,
+  { rules: { "import/no-restricted-paths": ["error", { zones }] } },
+  { files: ["src/features/*/{rules,schema,types}.ts"], rules: { "no-restricted-imports": ["error", { patterns: ["react", "react-dom", "next", "next/*"] }] } },
+];
+export default config;
+```
+
 - These versions are known to work together: next 16.4.5, react and react-dom 19.3.0; for development tailwindcss and @tailwindcss/postcss 4.3.3,
   typescript 6.0.3, @types/bun 1.4.3, @types/react and @types/react-dom 19.2.0, eslint 9.39.5, eslint-config-next 16.4.5, prettier 3.10.3.
 

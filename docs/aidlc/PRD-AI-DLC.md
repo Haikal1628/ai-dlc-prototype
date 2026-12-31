@@ -2374,6 +2374,10 @@ teknologinya memakai Next.js (App Router) dan TypeScript. Teknologi yang disebut
 teknologinya sendiri, kecuali requestnya meminta pindah. Bun sebagai runtime dan pemasang paketnya masih usulan tim, mengikuti repository ini.
 Untuk CSS-nya dipakai Tailwind (diputuskan Haikal, 31 Des 2026). Halaman tanpa framework (`page`) tetap CSS biasa.
 
+**Susunan web (S-1; diputuskan Haikal, 31 Des 2026):** arah pemakaian kode hanya satu: halaman memakai fitur, fitur memakai bagian bersama. Dalam satu fitur
+hanya `queries.ts` yang menyentuh database, dan `rules.ts`, `schema.ts`, serta `types.ts` tidak mengenal layar maupun database. Setelan ESLint di standar
+menolak yang melanggar, jadi CI yang menjaganya (S-4).
+
 ### 19.5 Project aplikasi mobile (sesudah 19.3 dan 19.4)
 
 Alvien, 30 Des 2026: "kalau misalnya project itu bukan bikin web tapi bikin app mobile gimana?" dan "kalau misalnya di laptop orang belum ada
