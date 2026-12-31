@@ -15,12 +15,13 @@ import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { movesOf, OWN_PORTS_FILE, type PortClash } from "@starterkit/shared/aidlc/own-ports";
-import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
+import { DEFAULT_SLA_HOURS, PLANNED_APP_AGENTS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcHomeQuery, AidlcNewProjectDto, AidlcOwnPortsBody, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
 import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { log } from "../../kernel/log";
 import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
 import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
@@ -33,7 +34,7 @@ import { latestOrgPolicy } from "./org-policy";
 import { resolveRepo } from "./repos";
 import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
-import { APP_ROOT, homeOf, inSpace, manager, portClashIn, projectDto, projectRow, reposRoot } from "./service";
+import { APP_ROOT, homeOf, inSpace, manager, portClashIn, projectDto, projectRow, reposRoot, type Run, sendRun, wakeWaiting } from "./service";
 
 /**
  * Who may create a project (PRD 0.74 "Siapa"): the app's Admin, read again inside the transaction. The one place this
@@ -65,6 +66,12 @@ async function repoPathTaken(tx: InTx, slug: string): Promise<boolean> {
 }
 
 export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<AidlcNewProjectDto> {
+  // The idea is planned at once (PRD 1.53): refused, nothing is made; sent, it waits for the folder (`setupProjectJob`).
+  const { first: plan, ...made } = await makeProject(ctx, b, b.idea ? { send: async (s, x) => (await sendRun(s, ctx, x, { title: x.name, text: b.idea!, product: "idea" })).made } : {});
+  return { ...made, plan: plan && { runId: plan.id, number: plan.number } };
+}
+/** `check`: runs in the transaction before anything is made, and throws to refuse. `send`: the request sent with the project, which waits for its folder. */
+export async function makeProject(ctx: Ctx, b: NewAidlcProjectBody, o: { check?: (tx: InTx) => Promise<void>; send?: (tx: InTx, x: typeof p.$inferSelect) => Promise<Run> }) {
   if (!(await db.transaction((tx) => mayCreateProject(tx, ctx)))) throw refuse("forbidden", "refusal.createNotAllowed");
   const root = reposRoot();
   if (!root) throw refuse("bad_request", "refusal.createNoRoot");
@@ -76,6 +83,7 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
   const source = checked.source;
   return db.transaction(async (tx) => {
     if (!(await mayCreateProject(tx, ctx))) throw refuse("forbidden", "refusal.createNotAllowed");
+    await o.check?.(tx);
     // An older project may already work in root/<slug>, its folder gone meanwhile (review I7).
     if (await repoPathTaken(tx, slug)) throw refuseLocation("duplicate", problemText("nameTaken"));
     const space = await createSpaceFor(tx, ctx, { code: slug, name: b.name.trim() }, ["aidlc_owner"]);
@@ -85,12 +93,12 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
       // Decision 34: every project made here runs live.
       // The setup job's id beside the source, so the sweep can tell a job that is gone (`setupSweep`).
       const job = Bun.randomUUIDv7();
-      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source) }).returning();
+      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source), ...(b.idea ? { agentRoles: [...PLANNED_APP_AGENTS] } : {}) }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
       await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
-      return projectDto(s, row!);
+      return { project: await projectDto(s, row!), first: o.send ? await o.send(s, row!) : null };
     }, tx);
-    return { spaceId: space.id, project: x };
+    return { spaceId: space.id, ...x };
   });
 }
 
@@ -147,6 +155,8 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
       if (by) await recordActivity(tx, { user: by }, { action: "aidlc.setup_push", target: target(now), after: { source: source!.path } });
     }
   }, on);
+  // The plan sent with the project starts now; if this fails, the minute's sweep starts it.
+  if (!error) await wakeWaiting(on, { projectId }).catch((e: unknown) => { log.warn({ projectId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: starting a new project's plan failed; the sweep tries again"); });
 }
 
 export const setupHandlers = (on: typeof db, clash?: ClashOf): Record<typeof QUEUES.aidlcSetup, JobHandler> => ({

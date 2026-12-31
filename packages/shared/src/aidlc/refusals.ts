@@ -90,8 +90,7 @@ export const REFUSALS = {
   "refusal.reviewNothing": "You haven't checked this result, so there is nothing to take back.",
   "refusal.reviewNotNow": "This result can't be checked now. Reload the page and try again.",
   "refusal.pushNothing": "This request has nothing to push or hold: its change reached its source, or it was never sent.",
-  "refusal.productOff": "This project doesn't plan the product first. Turn that on in the project's settings, then try again.",
-  "refusal.productAgents": "A product plan needs the Solution Architect and the UI/UX Designer. Turn both on, here and for every project, then try again.",
+  "refusal.productAgents": "A product plan needs the Solution Architect and the UI/UX Designer. Ask an Admin to turn both on for every project, then try again.",
   "refusal.productGoing": "Request #{n} is already making this project's product plan. Finish or close that one first.",
   "refusal.productMade": "This project's product plan was approved with request #{n}. Send a request to change it.",
   "refusal.productStarted": "A request is already at work in this project, so its plan can't start from the idea any more.",
@@ -100,6 +99,14 @@ export const REFUSALS = {
   "refusal.productRequestGone": "This request is not on the approved plan's list. Reload the page and try again.",
   "refusal.productRequestSent": "This request of the plan was already sent as #{n}.",
   "refusal.pushWaiting": "This request's change is already waiting to be sent. Wait for its outcome on this page.",
+  "refusal.checkProject": "You can check a project only when you may send requests to it. Ask its Product Owner or an Admin.",
+  "refusal.checkMembers": "You can check a repository once you are in an AI-DLC project. Ask an Admin to add you to one.",
+  "refusal.checkFolder": "Only someone who may create projects can check a folder on this computer. Enter a public GitHub address, or ask an Admin for access.",
+  "refusal.checkGoing": "This is already being checked. Wait for its report.",
+  "refusal.fixNotDone": "This check has no report yet. Wait for it, then choose what to fix.",
+  "refusal.fixUnknown": "A finding you chose is not in this report. Open the report again and choose once more.",
+  "refusal.fixElsewhere": "This report already has a project. Open the report again; if you don't see the project, ask an Admin to add you to it.",
+  "refusal.checkRemove": "Only the person who started this check, the project's Product Owner or an Admin can delete it.",
 } as const;
 export type RefusalKey = keyof typeof REFUSALS;
 type Holes<S extends string> = S extends `${string}{${infer V}}${infer R}` ? V | Holes<R> : never;

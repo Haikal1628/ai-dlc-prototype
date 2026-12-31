@@ -27,3 +27,20 @@ When the task names documents of the project's own, they win over your reading o
 
 None unless the person asked for a change: then `requests` is an empty list. When they did ask (a renewal, a new part), write in section E what the app does now, in section D and F what is
 to change and what may go, and make the requests that get there, smallest first, so that the app works after each one.
+
+`removes` names the items of section E that a request takes away; an empty list for nearly every request. A function goes only when the person said so: section F then has a line that names it by its
+id with their words as the source (`- **E-4 Export**: goes. (Q&A §2)`). A program checks that. Never let one disappear in a request's text.
+
+## A new look
+
+Only when the person asks for the look itself to change. In your answer, `restyle`:
+
+- `asked`: their words that ask for it, copied exactly from product/idea.md. A program looks for them there. Empty when they ask for no new look; then `identity` and `decide` are empty too.
+- `identity`: what people know the product by, which stays. `part` is `name`, `logo`, `colour` or `font`; `value` is copied from the code as it stands there (`#C2410C`, `Inter`, `Toko Rina`), one item for
+  each brand colour and typeface; `source` is `file src/app.css:3`, for a logo or a font file also `file public/logo.svg`, for a logo the person sent `file attachments/logo.svg`, or `brief` or `Q&A §1` when the person said it, with their words as the value. Only
+  the brand's own colours, not every grey. Asked for another name, logo, colour or typeface, the person's words win.
+- Each of the four parts is there at least once. One that the code does not show is asked, never chosen by you: a blocking question with `about` (`"about": "logo"`), with "it has none" among the options.
+- `decide`: what you would add or take away while the look is renewed, `what` (`add` or `remove`), `text` and `why`. A person decides; no request holds any of it. Empty when nothing.
+
+A new look changes no function: section E stays what the app does now, with its lines of the code. The requests bring the new look in, screen by screen or part by part, what screens share first; each says
+that everything a person can do there now still works. Every screen has a request that names it.

@@ -281,12 +281,34 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }
   // The project page's tab and Table or Board choice ride in the same URL; the table keeps them when it changes.
   transient: ["tab", "view"],
 });
-/** The Requests page (PRD 12.4): tab Mine or All and the statuses in the URL; the top bar's project rides as a parameter. */
-export type AidlcRequestFilters = { tab: string; status: string; q: string };
-export const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
+/**
+ * The Requests page (PRD 12.4): tab Mine or All and the statuses in the URL; the top bar's project rides as a parameter.
+ * It lists the requests that change an app; `kind=all` (the sidebar's Now links, whose counts hold them) adds the plans.
+ */
+export type AidlcRequestFilters = { tab: string; status: string; q: string; kind: string };
+export const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200), kind: oneOf(["change", "all"], "change") } } as const;
 export const AIDLC_REQUESTS = (projectId: string | null): TableDef<AidlcRequestFilters> => ({
-  key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC, ...(projectId ? { params: (f: AidlcRequestFilters) => ({ ...f, projectId }) } : {}),
+  key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC,
+  params: (f) => ({ ...f, kind: f.kind === "all" ? "" : f.kind, ...(projectId ? { projectId } : {}) }),
 });
+/** The Planning page (PRD 1.53): the product plans the caller may read, everyone's; the picked project rides as a parameter. */
+export type AidlcPlanFilters = { status: string; q: string };
+const AIDLC_PLAN_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { status: multiChoice(), q: text(200) } } as const;
+export const AIDLC_PLANS = (projectId: string | null): TableDef<AidlcPlanFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_PLAN_SPEC,
+  params: (f) => ({ ...f, tab: "all", kind: "plan", ...(projectId ? { projectId } : {}) }),
+});
+/** The Security menu (PRD 19.9): the checks the caller may read, newest first; the picked project rides as a parameter. */
+export type AidlcCheckFilters = { state: string; q: string };
+export const AIDLC_CHECKS = (projectId: string | null): TableDef<AidlcCheckFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/security-checks",
+  spec: { sorts: ["createdAt"], defaultSort: "-createdAt", search: ["q"], filters: { state: multiChoice(), q: text(200) } },
+  ...(projectId ? { params: (f: AidlcCheckFilters) => ({ ...f, projectId }) } : {}),
+});
+export const aidlcCheck = (id: string) => ({ key: [...AIDLC_KEY, "check", id] as const, url: `/api/aidlc/security-checks/${encodeURIComponent(id)}` });
+export const aidlcCheckActivity = (id: string) => [...AIDLC_KEY, "check-activity", id] as const;
+/** What came after `after`, in order, 100 a page. */
+export const aidlcCheckActivityUrl = (id: string, after: number) => `/api/aidlc/security-checks/${encodeURIComponent(id)}/activity?${new URLSearchParams({ pageSize: "100", sort: "seq", after: String(after) })}`;
 /**
  * A project's Requests tab (PRD 0.37): the Requests read narrowed to the project, every request (no Mine or All: the
  * project page's own `tab` names Requests, Members or Settings), with the same status filter.

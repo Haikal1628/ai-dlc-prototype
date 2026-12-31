@@ -8,7 +8,8 @@ import { secretLooking } from "./patch";
  * the secret field names) and wider, since this is file content, not a log object. It errs on the side of hiding: a value
  * that only looks like a secret is censored too.
  */
-const KEY = "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|cookie|csrf|credential|otpauth)";
+/** What a name that holds a secret has in it. */
+export const KEY = "(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|cookie|csrf|credential|otpauth)";
 /**
  * What of a block is censored and shown: the rest is dropped first (the listener shows 4 KB of it). Every repeat in the rules
  * below that can start anywhere has an upper bound, so a minified file's one long line costs time in step with its length
@@ -35,6 +36,13 @@ const RULES: [RegExp, string][] = [
 /** The file a block is about, from its first line as `agentWatcher` writes it ("Reading x", "Writing x (3 lines)"). */
 const ABOUT = /^(?:Reading|Writing|Editing) (\S+)/;
 
+/** Text of a file or of an agent with whatever looks like a secret or personal data censored, line for line but for a private key. */
+export function censor(text: string): string {
+  let out = maskText(text);
+  for (const [re, by] of RULES) out = out.replace(re, by);
+  return out;
+}
+
 /** One activity block (a header line, then what it shows), safe to leave the engine. */
 export function redactActivity(whole: string): string {
   const block = whole.length > BLOCK_MAX ? whole.slice(0, BLOCK_MAX) : whole;
@@ -42,7 +50,5 @@ export function redactActivity(whole: string): string {
   const file = ABOUT.exec(head)?.[1];
   // A secret-looking file's content can hold values no pattern knows: its header stays, nothing of it is shown.
   if (file && secretLooking(file)) return rest.length ? `${head}\n  ${CENSOR}` : head;
-  let out = maskText(block);
-  for (const [re, by] of RULES) out = out.replace(re, by);
-  return out;
+  return censor(block);
 }

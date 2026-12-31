@@ -6,3 +6,6 @@ f453239991c31b152f15fb19c6fe818e950afa0b:docs/architecture.md:generic-api-key:22
 d2ca55141c13bdbb2685ba0ba34b184d260fbd17:apps/api/src/modules/integrations/tests/integration/call-log.test.ts:generic-api-key:150
 # A made-up key in a test fixture (worker.test.ts proves such values never reach the live activity store), commit a7a6a3ac.
 a7a6a3ac357b61ed4486b184d635bc24f38b6112:apps/api/src/modules/aidlc/tests/integration/worker.test.ts:generic-api-key:616
+# A made-up key ("a1B2c3...") and a made-up private key block (its lines read "abcdefghij") in a test that proves such values are censored, commit 6b613462.
+6b613462c8fde1c846b421158afd0861f04ea737:apps/engine/test/security-excerpt.test.ts:generic-api-key:35
+6b613462c8fde1c846b421158afd0861f04ea737:apps/engine/test/security-excerpt.test.ts:private-key:66

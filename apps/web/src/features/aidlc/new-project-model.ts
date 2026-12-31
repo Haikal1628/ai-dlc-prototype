@@ -1,7 +1,7 @@
 import { LOCATION_LABEL, projectSlug, readLocation, type Location } from "@starterkit/shared/aidlc/new-project";
 import { ApiError } from "@/lib/client/api";
 
-/** Where the project's folder will be made (shown under "Start empty"); null until there is a name and a root. */
+/** Where the project's folder will be made (named beside a GitHub address); null until there is a name and a root. */
 export function whereMade(root: string | null, name: string): string | null {
   return root && name.trim() ? `${root}/${projectSlug(name)}` : null;
 }

@@ -1,0 +1,3 @@
+# The security check's own settings (PRD 19.9): the scanner's built-in rules, never those of the repository it reads.
+[extend]
+useDefault = true

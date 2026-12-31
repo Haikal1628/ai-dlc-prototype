@@ -2,17 +2,18 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { dropWorktree, previewTree } from "./deploy";
-import { gitRun, names } from "./git";
+import { git, gitRun, names } from "./git";
 import { ignoredIn, isPackages } from "./leftovers";
 import { freshPackages, installChanged, installs, isPackageList, kindOf, notItsFault, opensTo, packageProblem, packagesChanged, packagesDone, prepOf, scriptsOf, staysSo, withPrep, type Prep } from "./packages";
 import { projectEnv, sh, type Ran } from "./proc";
 import { testNames } from "./retired";
 import { underAny as under } from "@starterkit/shared/aidlc/writable";
 import type { ProjectConfig } from "./project";
+import type { ChangeFound } from "./security-change";
 
 export interface CiCommand { command: string; exit: number; ms: number; tail: string }
-/** `failed`: the tests that failed in the last command, by file and name, when it is a `bun test` that says so. `unseen`: of the files asked about, those no output names. `rewrote`: files that decide what the tests prove and that a command changed; they were put back after it. `said`: all that a command said that failed. `broken`: the packages or the build did not come to an end for a reason that says nothing about the change. */
-export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[]; rewrote?: string[]; said?: string; /** All that the last command said, whatever came of it. */ out?: string; broken?: string }
+/** `failed`: the tests that failed in the last command, by file and name, when it is a `bun test` that says so. `unseen`: of the files asked about, those no output names. `rewrote`: files that decide what the tests prove and that a command changed; they were put back after it. `said`: all that a command said that failed. `broken`: the packages or the build did not come to an end for a reason that says nothing about the change. `security`: what the scanners see in the change, when they ran. */
+export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[]; rewrote?: string[]; said?: string; /** All that the last command said, whatever came of it. */ out?: string; broken?: string; security?: ChangeFound }
 
 /** A test file as `bun test` finds one. A browser's own end-to-end tests and files kept for a test to read are none for it. */
 export const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
@@ -82,7 +83,7 @@ export function wordsOf(c: readonly string[]): { files: string[]; flags: string[
   }
   return { files, flags, byName };
 }
-const isBunTest = (c: readonly string[]) => c[0] === "bun" && c[1] === "test";
+export const isBunTest = (c: readonly string[]) => c[0] === "bun" && c[1] === "test";
 /** A script of package.json that is one plain `bun test`, in its place: what it leaves out can be seen then. */
 function opened(c: string[], scripts: Readonly<Record<string, unknown>>): string[] {
   const name = ["bun", "npm", "pnpm", "yarn"].includes(c[0]!) ? (c[1] === "run" && c.length === 3 ? c[2] : c[0] !== "bun" && c[1] === "test" && c.length === 2 ? "test" : undefined) : undefined;
@@ -376,6 +377,22 @@ export async function brokenBefore(dir: string, base: string, what: "install" | 
   }, what === "install");
 }
 const RUNS_TESTS = /\b(?:tests?|vitest|jest|mocha|ava|tap|playwright|cypress)\b/i;
+/**
+ * The change's own tests on the code before it (PRD 19.9, K-5): which of them fail there, so passing now proves something. Null:
+ * they could not be run that way (a test that needs a file only the change has).
+ */
+export async function provenBy(dir: string, base: string, head: string, tests: readonly string[], signal?: AbortSignal): Promise<string[] | null> {
+  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
+  try {
+    await git(dir, "read-tree", "-u", "--reset", base);
+    await git(dir, "checkout", "-q", head, "--", ...tests);
+    const r = await sh([process.execPath, "test", ...tests.map((f) => `./${f}`)], dir, LIMIT_MS, projectEnv(home), { group: true, signal });
+    return r.stopped ? null : r.exit === 0 ? [] : failedTests(r.out);
+  } finally {
+    await git(dir, "reset", "-q", "--hard", head);
+    try { rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the system's own temp folder */ }
+  }
+}
 /** What the engine had to do to end a command, for the Software Engineer who can repair the test and for QA. */
 const endedBy = (r: Ran, limitMs: number): string[] =>
   r.stopped === "time" ? [`It was still running after ${Math.round(limitMs / 1000)} seconds, so the engine stopped it.`]

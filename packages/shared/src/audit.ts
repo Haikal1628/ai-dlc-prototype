@@ -70,6 +70,8 @@ export const ACTION_LABEL = {
   "aidlc.run_push": "AI-DLC change sent to its source",
   "aidlc.run_hold": "AI-DLC change held, not sent to GitHub",
   "aidlc.run_design": "AI-DLC design in Figma tried again",
+  "aidlc.security_check": "AI-DLC security check started",
+  "aidlc.security_remove": "AI-DLC security check deleted",
   "aidlc.setup_push": "AI-DLC source folder set to take pushes to main",
   "aidlc.project_remove": "AI-DLC project removed after its setup failed",
   "aidlc.project_connect": "AI-DLC project connected to a GitHub repository",

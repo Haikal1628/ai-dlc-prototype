@@ -3,9 +3,6 @@
   "title": "AidlcProductDto",
   "type": "object",
   "properties": {
-    "on": {
-      "type": "boolean"
-    },
     "from": {
       "anyOf": [
         {
@@ -25,7 +22,6 @@
         {
           "type": "string",
           "enum": [
-            "off",
             "going",
             "made",
             "started"
@@ -166,7 +162,6 @@
     }
   },
   "required": [
-    "on",
     "from",
     "why",
     "agentsOff",

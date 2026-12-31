@@ -16,7 +16,7 @@ import { useT } from "../i18n/lang";
 import { deskRole, type Network } from "../network";
 import { AREAS, type Area, type View } from "../office-area";
 import { officeCard, officeDetail, type OfficeDetail } from "../office-card";
-import { dashOf } from "../office-dash";
+import { dashOf, type Dash } from "../office-dash";
 import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageText, stageTone, stageWord, writeQuality, type Quality, type StageTone } from "../office-nav";
 import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE, type Corner } from "../office-layout";
@@ -103,7 +103,7 @@ const SPEEDS = [1, 2, 4] as const;
  * their monitors. Esc takes back one thing at a time (`escStep`); in full screen the browser's own Esc does (OfficeLayer).
  * Full view (Q46) hides every layer but the one speech bubble, which belongs to the scene, and "Exit full view".
  */
-export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, runs, pending = false, note, gap, replay, onReplay, escRef, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, told = null, status = {}, screens = null, elsewhere = {}, net, costs, run = "", title = "", project = "", cost = { spentUsd: 0 }, waiting = null, wall, runs, pending = false, note, gap, replay, onReplay, escRef, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** What the run's log tells: who carries its folder, the folder's label, the table's screen (office-story.ts). */
   told?: Told | null;
@@ -121,6 +121,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   title?: string; project?: string; cost?: { spentUsd: number };
   /** Who decides now, by name, where the page knows. */
   waiting?: WaitingFor;
+  /** The wall screen's own steps, for work that is no request (a security check). */
+  wall?: Pick<Dash, "steps" | "step" | "line">;
   runs?: OfficeRuns;
   /** The run on its way: the bar names it, the scene keeps what it shows until it is here. */
   pending?: boolean;
@@ -193,7 +195,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const opener = useRef<HTMLElement | null>(null), fullBtn = useRef<HTMLButtonElement>(null);
   // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
   const home = useAidlcHomeData();
-  const dash = dashOf(t, home.data ?? null, { ...scene, title, project, cost });
+  const dash = { ...dashOf(t, home.data ?? null, { ...scene, title, project, cost }), ...wall };
   const dashKey = JSON.stringify(dash);
 
   const look = (v: View) => { setView(v); office.current?.aim(restOf(v)); setCamera(null); };

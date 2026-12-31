@@ -23,15 +23,15 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { play, screenText, type Screen } from "./screen-steps";
 
 /** `faults`: the problems, in their order, without where they were seen, so the engine can tell which of them the version before had too. */
-export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[]; /** What each picture of a page shows. */ seen?: Seen[] }
-/** `shot`: the picture's file name; `page`: what was asked for; `status`: how it was answered (null: not known); `at`: the address the browser was at when the picture was taken. */
-export interface Seen { shot: string; page: string; status: number | null; at: string }
+export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[]; /** With `only`: the screens (counted from 0) no picture was taken of, and why. */ unseen?: { screen: number; why: string }[] }
 /** What the engine knows besides the page, as the `--with` file. A plan's own `screens.json` is such a file too. */
 export interface With {
   /** Pages the change wrote, opened beside the entry. The engine picked them. */
   also?: string[];
   /** States to bring a page into, in its own fresh browser each, desktop light and phone dark. */
   screens?: Screen[];
+  /** Those screens and nothing else, each in every size and theme: pictures of an app as it is, to compare a new look with (PRD 19.8). */
+  only?: true;
   /** Nobody named the entry: the engine took the plain page the change is tried on, which may need what is not here. */
   guessed?: boolean;
   /** The commit before the change: a fault its pages already had is not the change's. */
@@ -99,6 +99,8 @@ const INSIDE = `(() => { let tall = 0, wide = 0; for (const e of document.queryS
 /** A list that goes on for ever ends here, for its picture. */
 const TALLEST = 6_000;
 const SHOWS_OR_RUNS = `!!document.body && (document.body.innerText.trim() !== "" || document.scripts.length > 0 || !!document.querySelector("img,svg,canvas,video,iframe,input,button,select,textarea"))`;
+/** How a page that was asked for ended: its status, where the browser is now, and whether it asks for a password or shows nothing at all. */
+const LANDED = `JSON.stringify({ status: performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0, at: location.pathname, asks: [...document.querySelectorAll("input[type=password]")].some((e) => e.checkVisibility()), empty: !document.body || (document.body.innerText.trim() === "" && !document.querySelector("img,svg,canvas,video,iframe,input")) })`;
 const slug = (s: string) => (s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "home").slice(0, 40);
 const short = (s: string, n = 160) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 
@@ -195,7 +197,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
   try { return await Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(STUCK)), ms); })]); } finally { clearTimeout(timer); }
 }
 /** Opens one page, watches it load, lets `use` act on it (in `steps` steps), then reads what a person would see. False when that is not worth another try. */
-async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; phone?: boolean; url: string; name: string; l: Look; to: Findings; shot?: string; seen?: (status: number | null, at: string) => void; steps?: number; use?: (page: Page, boxes: string[]) => Promise<void> }): Promise<boolean> {
+async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; phone?: boolean; url: string; name: string; l: Look; to: Findings; shot?: string; steps?: number; use?: (page: Page, boxes: string[]) => Promise<void> }): Promise<boolean> {
   const { name, to, origin } = o, where = at(o.l), page = await ctx.newPage(), boxes: string[] = [];
   page.on("dialog", (d) => { boxes.push(d.message()); d.accept().catch(() => {}); });
   page.on("pageerror", (e) => to.add(`Script error: ${short(e.message)}`, name, where));
@@ -226,9 +228,8 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
     to.notes.add(`${name} ${when} to an address outside the project, so no picture of it was taken`);
     return true;
   };
-  let status: number | null = null;
   try {
-    try { status = (await page.goto(o.url, { waitUntil: "load", timeout: LOAD_MS }))?.status() ?? null; } catch (e) {
+    try { await page.goto(o.url, { waitUntil: "load", timeout: LOAD_MS }); } catch (e) {
       const why = String(e);
       if (/Timeout/.test(why)) { to.add(`The page did not finish loading in ${LOAD_MS / 1000} seconds`, name, where); return false; }
       const net = /net::(ERR_\w+)/.exec(why)?.[1];
@@ -257,8 +258,6 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
       if (o.shot) {
         if (inside.tall > 1) { await page.setViewportSize({ width: o.l.view.width, height: Math.min(TALLEST, o.l.view.height + inside.tall) }); await page.waitForTimeout(SETTLE_MS); }
         await page.screenshot({ path: o.shot, fullPage: true });
-        const u = new URL(page.url());
-        o.seen?.(status, u.pathname + u.search + u.hash);
       }
       return true;
     })());
@@ -272,7 +271,7 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
 }
 
 export async function browserCheck(dir: string, entry: string, out: string, more: With = {}): Promise<BrowserReport> {
-  const shots: string[] = [], screens: string[] = [], seen: Seen[] = [], now = new Findings(), disk = onDisk(dir);
+  const shots: string[] = [], screens: string[] = [], now = new Findings(), disk = onDisk(dir);
   const server = more.server, origin = server ?? ORIGIN;
   const url = (page: string) => { if (server) return server + page; const file = fileOf(page); return `${ORIGIN}/${file.split("/").map(encodeURIComponent).join("/")}${page.slice(file.length)}`; };
   /** What the engine picked, not the project's settings: such a page may need what is not here. */
@@ -295,12 +294,12 @@ export async function browserCheck(dir: string, entry: string, out: string, more
     for (const l of looks) {
       const ctx = await context(l, read);
       try {
-        for (const p of pages) if (!stuck.has(p) && !(await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(p.startsWith("#") ? entry + p : p), name: p, l, to, ...(shot ? { shot: shot(p, l), seen: (status, at) => seen.push({ shot: path.basename(shot(p, l)), page: p.startsWith("#") ? entry + p : p, status, at }) } : {}) }))) stuck.add(p);
+        for (const p of pages) if (!stuck.has(p) && !(await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(p.startsWith("#") ? entry + p : p), name: p, l, to, ...(shot ? { shot: shot(p, l) } : {}) }))) stuck.add(p);
       } finally { await ctx.close(); }
     }
   };
   try {
-    const { pages, shells } = server ? { pages: await pagesOn(browser, server, entry, more, now), shells: new Set<string>() } : await toOpen(browser, disk, entry, more, now);
+    const { pages, shells } = more.only ? { pages: [], shells: new Set<string>() } : server ? { pages: await pagesOn(browser, server, entry, more, now), shells: new Set<string>() } : await toOpen(browser, disk, entry, more, now);
     const shot = (name: string, l: Look) => { const f = path.join(out, `${name}-${l.view.name}-${l.scheme}.png`); if (!shots.includes(f)) shots.push(f); return f; };
     // Two pages never share a picture: a long address is cut, and one may be called "home" itself.
     const names = new Map<string, string>();
@@ -315,22 +314,28 @@ export async function browserCheck(dir: string, entry: string, out: string, more
     };
     await open(pages, looksOf(more), disk, now, (p, l) => shot(called(p), l));
     /** The page each state was tried on. */
-    const tried = new Map<string, string>();
+    const tried = new Map<string, string>(), unseen: { screen: number; why: string }[] = [];
     for (const [n, s] of (more.screens ?? []).entries()) {
       const name = `screen ${n + 1} "${s.name}"`, line = `Screen ${n + 1} "${s.name}"`;
       const page = !s.page ? entry : s.page.startsWith("#") ? entry + s.page : server ? await onServer(browser, server, s.page)
         : (await disk(fileOf(s.page))) ? s.page : path.posix.join(path.posix.dirname(entry), s.page);
-      if (page === null) { now.notes.add(`${line} was not tried: the app's server has no page for ${s.page}`); continue; }
+      if (page === null) { now.notes.add(`${line} was not tried: the app's server has no page for ${s.page}`); unseen.push({ screen: n, why: `the app's server has no page for ${s.page}` }); continue; }
       if (shells.has(fileOf(page))) { now.notes.add(`${line} was not tried: ${fileOf(page)} does not open by itself`); continue; }
       if (isPicked(fileOf(page))) for (const x of [name, page]) picked.add(x);
       tried.set(name, page);
       screens.push(`${line} on ${page}: ${screenText(s)}.`);
-      for (const l of more.phone ? looksOf(more) : USED) {
-        const ctx = await context(l, disk);
-        let stopped: string | null = null, loaded = true;
+      for (const l of more.phone ? looksOf(more) : more.only ? LOOKS : USED) {
+        const ctx = await context(l, disk), to = `screen-${n + 1}-${slug(s.name)}`;
+        let stopped: string | null = null, loaded = true, missed: string | null = null;
         try {
-          loaded = await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(page), name, l, to: now, shot: shot(`screen-${n + 1}-${slug(s.name)}`, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); } });
+          loaded = await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(page), name, l, to: now, shot: shot(to, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); if (more.only) missed = await notIt(p, new URL(url(page)).pathname, server); } });
         } finally { await ctx.close(); }
+        if (more.only && (!loaded || missed)) {
+          // A picture of something else would pass for this screen.
+          for (const x of LOOKS) rmSync(shot(to, x), { force: true });
+          unseen.push({ screen: n, why: missed ?? "it did not open" });
+          break;
+        }
         if (!loaded) break;
         if (!stopped) continue;
         // What works on a desktop and not on a phone may sit behind a menu there: for a person to look at.
@@ -354,12 +359,27 @@ export async function browserCheck(dir: string, entry: string, out: string, more
       else if (missing) notes.push(`${missing}, which this browser has not got, so this may be no fault: ${said(what, f)}`);
       else { problems.push(said(what, f)); faults.push(what); }
     }
-    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)), seen };
+    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)), ...(more.only ? { unseen } : {}) };
   } finally {
     await browser.close();
   }
 }
 
+/** One spelling for an address: a server may leave out the ending, the index.html or the last slash. */
+const spelled = (p: string): string => {
+  let name = p;
+  try { name = decodeURIComponent(p); } catch { /* as it stands */ }
+  return `/${name.replace(/^\/+/, "").replace(/(?:^|\/)index\.html?$|\.html?$/i, "").replace(/\/+$/, "")}`;
+};
+/** Why the page that opened is not the screen that was asked for; null when it is. */
+async function notIt(page: Page, asked: string, server?: string): Promise<string | null> {
+  const r = JSON.parse(await page.evaluate<string>(LANDED)) as { status: number; at: string; asks: boolean; empty: boolean }, want = spelled(asked), got = spelled(r.at);
+  if (r.status >= 400) return server ? `the app answered ${r.status} for ${asked}` : `the project has no page ${asked}`;
+  if (r.empty) return "it opened empty: something has to build it or fill it first";
+  if (r.asks && got !== want) return `the app asks to sign in first (it went on to ${r.at})`;
+  // Its first page may lead to the one people start at, and an app may put a language before an address (`/id/stock`).
+  return want === "/" || got === want || got.endsWith(want) ? null : `the app went on to ${r.at} instead of ${asked}`;
+}
 /** Whether git ignores the file a page asked for (`/dist/app.js`), looked up as `serve` does. */
 async function ignored(dir: string, file: string, entry: string): Promise<boolean> {
   const rel = decodeURIComponent(file).replace(/^\/+/, ""), names = [rel, path.posix.join(path.posix.dirname(entry), rel)];

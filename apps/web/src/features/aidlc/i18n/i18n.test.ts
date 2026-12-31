@@ -60,8 +60,8 @@ describe("AI-DLC message catalogs", () => {
       "push.push", // The word git and GitHub use, kept in both.
       "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request", "step.triage", "flow.triage",
       "title.killed",
-      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
-      "work.live", "work.terminal", "newProject.kind.github",
+      "projects.col.project", "plans.col.status", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "net.view.stepper", "net.state.as",
+      "work.live", "work.terminal", "checks.work.terminal", "checks.f.library", "checks.f.noFixed", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "stage.triage",
       "projectRole.Owner", "projectRole.Approver", "projectRole.Admin", "form.project", "form.roleOwner",
       "members.col.status", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",

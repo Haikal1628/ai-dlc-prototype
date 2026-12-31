@@ -112,7 +112,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
       runningByStage,
       waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage) && !busy(x.run) && !queued(x.run)).length,
       parked: live.filter((x) => x.run.stage === "parked").length,
-      openRequests: live.filter((x) => !ENDED_STAGES.includes(x.run.stage)).length,
+      openRequests: live.filter((x) => !ENDED_STAGES.includes(x.run.stage) && !x.run.product).length,
       mergedThisWeek: recent.filter((x) => inApp(x.run)).length,
       cost: { usd: Math.round(recent.reduce((n, x) => n + runCost(x.run), 0) * 100) / 100, lowerBound: recent.some((x) => x.run.costLowerBound) },
     },

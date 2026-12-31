@@ -51,9 +51,9 @@ const CAST_OF: Record<OfficeWho, CastKey> = {
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
 const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const IDLE: ReadonlySet<PoseState> = new Set(["coffee", "eat", "game", "book", "film", "stretch"]);
-/** What someone does at a corner, as a pose; the arcade's controls are held as the rack's console is. */
+/** What someone does at a corner, as a pose. */
 const AWAY: Record<AwayAct, PoseState> = {
-  arcade: "console", foos: "foos", pong: "pong", brew: "brew", sip: "coffeeStand", reach: "reach", book: "book", yawn: "yawn", shrug: "shrug", pass: "stand",
+  arcade: "arcade", foos: "foos", pong: "pong", brew: "brew", sip: "coffeeStand", reach: "reach", book: "book", yawn: "yawn", shrug: "shrug", pass: "stand",
 };
 /** How far apart, in seconds, the agents reach the table after the Owner sits. */
 const SPACING = 0.25;
@@ -330,7 +330,7 @@ export function createCrew(k: Kit, chairs: Chairs, carried: Carried, on: CrewEve
       const { swivel = 0, ...s } = stateOf(b);
       if (seated(b.spot) && !b.walk) { b.was = s; b.swivel += (b.sit === 1 ? swivel - b.swivel : -b.swivel) * Math.min(1, dt * 5); }
       const held = heldBy(b, s.st);
-      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper || (!!b.walk?.left && !!held) });
+      const J = pose(s.st, clock, b.k, { ...s, carry: folder.held === b || !!b.walk?.paper || (!!b.walk?.left && !!held), mug: held === "sip" });
       // The one who gets the folder nods as it lands on their desk: the log holds no answer of theirs to say (§12.12.8).
       if (play?.b && play.stage === "tell" && play.beat.to === b.w) { const u = (play.t - TELL * GIVEN) / DUR.flash; if (u > 0 && u < 1) J.pitch = (J.pitch ?? 0) + 0.2 * Math.sin(u * Math.PI * 2) ** 2; }
       const now = b.sit > 0 && b.sit < 1 ? blendPose(pose(folder.held === b ? "give" : "stand", clock, b.k), J, smooth(b.sit)) : J;

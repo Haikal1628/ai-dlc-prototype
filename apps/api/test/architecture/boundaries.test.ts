@@ -207,6 +207,8 @@ const GLOBAL_OR_SPACE: Record<string, string> = {
   notification_attempts: "attempts inherit their delivery scope, enforced by an invoker trigger",
   approval_requests: "the approvals inbox pages global and space requests together; a space request is seen only in its space's scope",
   approval_decisions: "a request's decisions, with its space (null for a global request)",
+  aidlc_security_checks: "a security check of a project, or of a repository without one (PRD 19.9), in one list; one without is read for who started it and the app's Admins only (security-checks.ts)",
+  aidlc_security_activity: "a security check's terminal, with its check's space (null without a project)",
 };
 const MIXED = "space_or_global(space_id)";
 

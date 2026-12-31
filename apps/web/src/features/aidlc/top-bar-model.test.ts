@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
-import { AIDLC_REQUEST_SPEC } from "@/lib/shared/queries";
+import { AIDLC_REQUEST_SPEC, AIDLC_REQUESTS } from "@/lib/shared/queries";
 import { readTable, tableRequest } from "@/lib/shared/table-state";
 import { NOW_HREF, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
 
@@ -164,12 +164,14 @@ describe("the sidebar's Now links (Sidebar v4)", () => {
       const url = new URL(href, "http://x");
       expect(url.pathname).toBe("/aidlc/requests");
       const state = readTable(url.searchParams, AIDLC_REQUEST_SPEC);
-      const sent = new URL(tableRequest("/api/aidlc/requests", state, AIDLC_REQUEST_SPEC).url, "http://x").searchParams;
+      const sent = new URL(tableRequest("/api/aidlc/requests", state, AIDLC_REQUEST_SPEC, AIDLC_REQUESTS(null).params).url, "http://x").searchParams;
       const query = Object.fromEntries([...new Set(sent.keys())].map((key) => [key, sent.getAll(key).length > 1 ? sent.getAll(key) : sent.get(key)]));
       const parsed = AidlcRequestListQuery.safeParse(query);
       expect(parsed.success, `${k}: ${href}`).toBe(true);
       expect(parsed.data?.status).toEqual(want[k]);
       expect(parsed.data?.tab).toBe("all");
+      // The counts hold the plans too, so the list they open does (PRD 1.53).
+      expect(parsed.data?.kind).toBeUndefined();
     }
   });
 });

@@ -49,8 +49,6 @@ export const AidlcProjectDto = z.object({
   figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable(), beforePlan: z.boolean() }),
   /** Its deploy settings name a port that another project here has too, with its own pair to use instead (PRD 19.6 R-4); null once answered. */
   portClash: z.object({ port: z.int(), project: z.string(), staging: z.int(), production: z.int() }).nullable().optional(),
-  /** The product is planned first (PRD 19.2): its PRD, design, technical guide and list of requests, approved once. Absent or false: off. */
-  productPlan: z.boolean().optional(),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
   archived: z.boolean(),
   /**
@@ -69,8 +67,14 @@ export const AidlcProjectDto = z.object({
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-/** New project (F-A5, PRD 0.74): a name, and a folder on this computer or a GitHub address; null starts empty. */
-export const NewAidlcProjectBody = z.strictObject({ name, location: z.string().max(500).nullable() });
+/**
+ * New project (F-A5, PRD 0.74 and 1.53): a name, and a folder on this computer or a GitHub address; null starts empty.
+ * `idea`: what a new app is for, in the person's words; its plan (PRD 19.2) is asked for with the project, in one step.
+ */
+export const NewAidlcProjectBody = z.strictObject({
+  name, location: z.string().max(500).nullable(),
+  idea: z.string().trim().min(20, "Describe the app in at least one sentence (20 characters).").max(2000).optional(),
+}).refine((b) => !(b.idea && b.location?.trim()), { message: "Only a new app starts from an idea.", path: ["idea"] });
 export type NewAidlcProjectBody = z.infer<typeof NewAidlcProjectBody>;
 /** Connect GitHub repository (PRD 1.31): an empty repository for a project that sends its code nowhere yet. */
 export const ConnectAidlcProjectBody = z.strictObject({ location: z.string().max(500) });
@@ -116,8 +120,8 @@ export type DeployKeysDto = z.infer<typeof DeployKeysDto>;
 export const DeleteAidlcProjectBody = z.strictObject({ name: z.string().max(200) });
 export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
 
-/** The space the project lives in (its page) and the project, its folder still being made. */
-export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
+/** The space the project lives in (its page) and the project, its folder still being made; `plan`: the run that plans its idea, waiting for that folder. */
+export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto, plan: z.object({ runId: z.uuid(), number: z.int() }).nullable() });
 export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
 
 const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH).refine(isRepoPath, "Write each path from the top of the repository.")).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
@@ -131,8 +135,6 @@ export const UpdateAidlcProjectBody = z.strictObject({
   agentRoles: z.array(z.enum(PROJECT_AGENTS)).refine((a) => new Set(a).size === a.length, "Each agent once.").optional(),
   /** Keep the design in Figma or not, for the requests sent from now on; it can't go back to "unasked". */
   figma: z.enum(["on", "off"]).optional(),
-  /** Plan the product first; on, it needs the Solution Architect and the UI/UX Designer. */
-  productPlan: z.boolean().optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
@@ -284,13 +286,12 @@ export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
 const SentRequest = z.object({ runId: z.uuid(), number: z.int(), done: z.boolean() });
 /**
  * A project's product plan (PRD 19.2). `from`: what a plan can be made from now, null when none can; `why` says why then.
- * `agentsOff`: the agents a plan needs that are off here, or by an Admin in every project. `plan`: the newest plan that was
+ * `agentsOff`: the agents a plan needs that an Admin turned off in every project. `plan`: the newest plan that was
  * not closed. `requests`: the approved plan's list; nothing on it starts by itself.
  */
 export const AidlcProductDto = z.object({
-  on: z.boolean(),
   from: z.enum(PRODUCT_FROM).nullable(),
-  why: z.enum(["off", "going", "made", "started"]).nullable(),
+  why: z.enum(["going", "made", "started"]).nullable(),
   agentsOff: z.array(z.enum(PROJECT_AGENTS)),
   plan: z.object({ runId: z.uuid(), number: z.int(), from: z.enum(PRODUCT_FROM), approved: z.boolean() }).nullable(),
   requests: z.array(z.object({
@@ -483,6 +484,8 @@ export const AidlcRequestListQuery = ListQuery.extend({
   sort: sortParam(["number", "updatedAt"]), tab: z.enum(["mine", "all"]).default("mine"), status: filterSelection(z.enum(REQUEST_STATUSES)).optional(), projectId: z.uuid().optional(),
   /** A project board column's stages (PRD 0.37): its cards are request rows, with the plain sentence and who it waits on. */
   stage: filterSelection(z.enum(STAGES)).optional(),
+  /** Only the product plans (the Planning page) or only the requests that change an app (Requests), PRD 1.53; left out: both. */
+  kind: z.enum(["plan", "change"]).optional(),
 });
 export type AidlcRequestListQuery = z.infer<typeof AidlcRequestListQuery>;
 const AidlcRunPart = z.object({ id: z.string(), name: z.string().nullable() });
@@ -490,6 +493,8 @@ const AidlcRunPart = z.object({ id: z.string(), name: z.string().nullable() });
 const AidlcTurn = z.object({ run: z.int(), whole: z.boolean(), next: z.boolean() });
 export const AidlcRequestRowDto = AidlcRunRowDto.extend({
   spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(),
+  /** On a product plan only (PRD 19.2): whether it is approved, and how many of its requests were sent and are in the app. */
+  plan: z.object({ approved: z.boolean(), requests: z.int(), sent: z.int(), done: z.int() }).optional(),
   /** The requester's display name; null when the account is gone. */
   requesterName: z.string().nullable(),
   /**

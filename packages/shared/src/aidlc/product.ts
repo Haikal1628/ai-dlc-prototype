@@ -5,28 +5,31 @@
  * The PRD's form is Mega-SDD's seed PRD (apps/engine/rules/product-prd.md).
  */
 /** `title` and `text`: a request of the list, as long as one a person sends (`SubmitAidlcRunBody`), so it can be sent as it stands. */
-export const PRODUCT_MAX = { idea: 20_000, screens: 12, requests: 30, questions: 8, references: 10, title: 120, text: 2000 } as const;
+export const PRODUCT_MAX = { idea: 20_000, screens: 12, requests: 30, questions: 8, identity: 20, decide: 12, references: 10, title: 120, text: 2000 } as const;
 /** How many screens are designed before the first request: the most important ones, the others follow DESIGN.md. */
 export const DESIGNED_SCREENS = 2;
 /** With fewer pictures than this the design rests on the rules alone, and whoever approves it is told. */
 export const REFERENCES_MIN = 3;
-/** `path`: for an app that exists and gets a new look, the address its screen opens at today. */
-export interface ProductScreen { id: string; name: string; path?: string }
-/** What a new look keeps (PRD 19.8 D-3), as the code or the person says it: each is found, or asked, never made up. */
-export const IDENTITY_KINDS = ["name", "logo", "colour", "type"] as const;
-export type IdentityKind = (typeof IDENTITY_KINDS)[number];
-/** `value`: the name, the logo's file, one colour, or a typeface's name; "none" when the person says there is none. `source`: as in the PRD. */
-export interface IdentityPart { kind: IdentityKind; value: string; source: string }
-/** A screen as the app shows it today, by its pictures; `why`: there is none (PRD 19.8 D-4). */
-export interface ScreenNow { screen: string; pictures: string[]; why?: string }
+/** `page`: of an app that exists, where the screen opens ("/stock", "stock.html", "#/stock"), to take its picture; empty when it has no address of its own. */
+export interface ProductScreen { id: string; name: string; page?: string }
 /** Of the first version's requests; what is not built at all stands in section F of the PRD. */
 export const PRIORITIES = ["Must", "Should", "Could"] as const;
 export type Priority = (typeof PRIORITIES)[number];
-/** One request to send later. `covers`: the first version's items it builds; `screens`: the ids of the screens it changes; `dependsOn`: the requests that must be in the app first. */
-export interface ProductRequest { id: string; title: string; text: string; priority: Priority; covers: string[]; screens: string[]; dependsOn: string[] }
-export interface ProductQuestion { text: string; options: string[]; suggested?: number; suggestedWhy?: string; blocking: boolean }
+/** One request to send later. `covers`: the first version's items it builds; `screens`: the ids of the screens it changes; `dependsOn`: the requests that must be in the app first. `removes`: what the app does now and this request takes away, by its id in section E; only what a person said may go. */
+export interface ProductRequest { id: string; title: string; text: string; priority: Priority; covers: string[]; screens: string[]; dependsOn: string[]; removes?: string[] }
+/** `about`: the part of the product's identity the code does not show, which this question asks for. */
+export interface ProductQuestion { about?: IdentityPart; text: string; options: string[]; suggested?: number; suggestedWhy?: string; blocking: boolean }
 /** `kind`: the sort of product, its users and its region in one general sentence: all the search for references is told. `screens`: the most important ones first. */
-export interface ProductPlan { kind: string; screens: ProductScreen[]; requests: ProductRequest[]; questions: ProductQuestion[]; /** Only for a new look of an app that exists. */ identity?: IdentityPart[] }
+export interface ProductPlan { kind: string; screens: ProductScreen[]; requests: ProductRequest[]; questions: ProductQuestion[]; restyle?: Restyle }
+/** What stays as it is when an app gets a new look (PRD 19.8, D-3), unless the person asked for another one. */
+export const IDENTITY_PARTS = ["name", "logo", "colour", "font"] as const;
+export type IdentityPart = (typeof IDENTITY_PARTS)[number];
+/** `value`: as the code or the person has it; `source`: "file src/app.css:3", "file public/logo.svg", "brief" or "Q&A §1". Checked, so nothing of it is made up. */
+export interface IdentityItem { part: IdentityPart; value: string; source: string }
+/** A function a new look would add or take away: no part of it, a person decides (D-5). */
+export interface ToDecide { what: "add" | "remove"; text: string; why: string }
+/** A new look for an app that exists, which only the person's own words ask for (`asked`, quoted); without it the look stays (D-1). */
+export interface Restyle { asked: string; identity: IdentityItem[]; decide: ToDecide[] }
 export interface ProductAnswer { question: string; answer: string }
 
 /** The pieces of the product phase, by what each does; the web says which one is at work. `read` and `references`: "Finding references". */
@@ -50,17 +53,17 @@ export interface ProductProposal {
   fewReferences?: string;
   /** `open`: what still did not pass, never hidden; `unseen`: why nobody judged it (then `passed` says nothing). */
   look: { passed: boolean; rounds: number; scores: { aspect: LookAspect; score: number }[]; open: { screen: string; what: string }[]; unseen?: string; cutShort?: string };
-  /** A new look of an app that exists (PRD 19.8): what stays as it is, and the drawn screens as they are today (files in the run's folder, `product/now/`). */
-  identity?: IdentityPart[];
-  now?: ScreenNow[];
   /** The pictures of the drawn screens, as files in the run's folder. */
   pictures: string[];
+  /**
+   * A new look for an app that exists (PRD 19.8); absent: the look stays as it is. `before`: the pictures of those screens as they
+   * are now, by the same names as `pictures`; `unseen`: the drawn screens without one, each with why.
+   */
+  restyle?: Restyle & { before: string[]; unseen: { screen: string; why: string }[] };
 }
 /** A run that writes the product's plan instead of code (PRD 19.2, rancangan-agent-produk.md). */
 export interface ProductRun {
   from: ProductFrom;
-  /** An app that exists gets a new look (PRD 19.8 D-1); absent: its look stays and is only written down. */
-  redo?: true;
   /** The piece at work, and the round of the look; absent between two. */
   doing?: { piece: ProductPiece; round: number };
   /** What people said since it began: answers, and what they asked to change. */
@@ -95,23 +98,28 @@ const all = <T>(x: unknown, read: (o: Record<string, unknown>) => T | null): T[]
 /** The System Analyst's answer, or null when it has another shape. */
 export function parsePlan(x: unknown): ProductPlan | null {
   const o = obj(x), kind = text(o?.kind);
-  const screens = all(o?.screens, (s) => { const id = text(s.id), name = text(s.name), path = text(s.path); return id && name ? { id, name, ...(path ? { path } : {}) } : null; });
-  const identity = o?.identity === undefined ? undefined : all(o.identity, (p) => {
-    const part = IDENTITY_KINDS.find((k) => k === p.kind), value = text(p.value), source = text(p.source);
-    return part && value && source ? { kind: part, value, source } : null;
-  });
+  const screens = all(o?.screens, (s) => { const id = text(s.id), name = text(s.name), page = text(s.page); return id && name ? { id, name, ...(page ? { page } : {}) } : null; });
   const requests = all(o?.requests, (r) => {
-    const id = text(r.id), title = text(r.title), body = text(r.text), covers = texts(r.covers), screens = texts(r.screens), dependsOn = texts(r.dependsOn);
+    const id = text(r.id), title = text(r.title), body = text(r.text), covers = texts(r.covers), screens = texts(r.screens), dependsOn = texts(r.dependsOn), removes = texts(r.removes);
     const priority = PRIORITIES.find((p) => p === r.priority);
-    return id && title && body && priority && covers && screens && dependsOn ? { id, title, text: body, priority, covers, screens, dependsOn } : null;
+    return id && title && body && priority && covers && screens && dependsOn ? { id, title, text: body, priority, covers, screens, dependsOn, ...(removes?.length ? { removes } : {}) } : null;
   });
   const questions = all(o?.questions, (q) => {
     const said = text(q.text), options = texts(q.options);
     if (!said || !options || options.length < 2 || options.length > 4 || typeof q.blocking !== "boolean") return null;
-    const why = text(q.suggestedWhy), n = q.suggested;
-    return { text: said, options, blocking: q.blocking, ...(typeof n === "number" && Number.isInteger(n) && n >= 0 && n < options.length ? { suggested: n, ...(why ? { suggestedWhy: why } : {}) } : {}) };
+    const why = text(q.suggestedWhy), n = q.suggested, about = IDENTITY_PARTS.find((p) => p === q.about);
+    return { ...(about ? { about } : {}), text: said, options, blocking: q.blocking, ...(typeof n === "number" && Number.isInteger(n) && n >= 0 && n < options.length ? { suggested: n, ...(why ? { suggestedWhy: why } : {}) } : {}) };
   });
-  return kind && screens && requests && questions && identity !== null ? { kind, screens, requests, questions, ...(identity ? { identity } : {}) } : null;
+  const restyle = o?.restyle === undefined || o.restyle === null ? undefined : restyleOf(obj(o.restyle));
+  return kind && screens && requests && questions && restyle !== null ? { kind, screens, requests, questions, ...(restyle ? { restyle } : {}) } : null;
+}
+/** The new look it says the person asked for; undefined: `asked` is empty, so none was; null: another shape. */
+function restyleOf(o: Record<string, unknown> | null): Restyle | undefined | null {
+  if (!o || typeof o.asked !== "string") return null;
+  if (!o.asked.trim()) return undefined;
+  const identity = all(o.identity, (i) => { const part = IDENTITY_PARTS.find((p) => p === i.part), value = text(i.value), source = text(i.source); return part && value && source ? { part, value, source } : null; });
+  const decide = all(o.decide, (d) => { const what: ToDecide["what"] | null = d.what === "add" || d.what === "remove" ? d.what : null, said = text(d.text), why = text(d.why); return what && said && why ? { what, text: said, why } : null; });
+  return identity && decide ? { asked: o.asked.trim(), identity, decide } : null;
 }
 
 /** The lines of each section. A heading, a quote or a code block among claims counts as a line too: it could hold a claim without a source. */
@@ -129,6 +137,9 @@ function sectionsOf(prd: string): Map<Section | "J", string[]> {
 }
 /** The first version's items, by their ids ("E-1"). */
 export const featuresOf = (prd: string): string[] => (sectionsOf(prd).get("E") ?? []).flatMap((l) => /^[-*] \**(E-\d+)\b/.exec(l)?.[1] ?? []);
+
+/** What a person said may go: the items of section E that a line of section F names with the person as its source. */
+const mayGo = (prd: string): string[] => (sectionsOf(prd).get("F") ?? []).flatMap((l) => (/(?:brief|§\d+)/.test(CODE_MARKER.exec(l)?.[1] ?? "") ? l.match(/\bE-\d+\b/g) ?? [] : []));
 
 /** Requests that wait for each other in a circle, by id; none: []. */
 function circle(requests: readonly Pick<ProductRequest, "id" | "dependsOn">[]): string[] {
@@ -194,6 +205,10 @@ export function planProblems(prd: string, plan: ProductPlan, answers: number, co
     for (const c of r.covers) if (!features.includes(c)) out.push(`${r.id} says it builds ${c}, which section E does not have.`);
     for (const n of r.dependsOn) if (!ids.includes(n)) out.push(`${r.id} depends on ${n}, which is not on the list.`);
     for (const x of r.screens) if (!plan.screens.some((y) => y.id === x)) out.push(`${r.id} names the screen "${short(x)}", which is not among the screens.`);
+    for (const e of r.removes ?? []) {
+      if (!features.includes(e)) out.push(`${r.id} removes ${e}, which section E does not have.`);
+      else if (!mayGo(prd).includes(e)) out.push(`${r.id} removes ${e}, and no line of section F names ${e} with the person's own words as its source: a function goes only when the person said so. Leave it, and name it under "decide".`);
+    }
     for (const n of r.dependsOn) if (r.priority === "Must" && plan.requests.some((o) => o.id === n && o.priority !== "Must")) out.push(`${r.id} is a Must and depends on ${n}, which is not.`);
   }
   const loop = circle(plan.requests);
@@ -203,58 +218,69 @@ export function planProblems(prd: string, plan: ProductPlan, answers: number, co
 
 /** One colour the way some code writes it: #0a5bd3, 0xFF0A5BD3, rgb(...), "222.2 47.4% 11.2%", navy, indigo-600. */
 const COLOUR = /^(?:#[0-9a-f]{3,8}|0x[0-9a-f]{6,8}|(?!var|theme)[a-z][\w.-]*\([\w#%.,/ +-]{1,70}\)|(?:\w+\.)?(?:light|dark|medium|pale|deep|hot|dim|royal|steel|midnight|forest|sea|spring|lawn|sky|slate|cadet|cornflower|dodger|powder|alice|rosy|saddle|sandy|fire|indian|orange|yellow|green|blue|violet|ghost|floral|white|navajo|goldenrod|golden|rebecca)*(?:red|blue|green|gr[ae]y|navy|teal|aqua|cyan|magenta|fuchsia|lime|olive|maroon|silver|gold|goldenrod|indigo|violet|purple|pink|brown|black|white|yellow|orange|coral|salmon|khaki|beige|ivory|crimson|tomato|turquoise|orchid|plum|lavender|tan|sienna|chocolate|amber|emerald|rose|sky|slate|zinc|stone|neutral|brick|wood)(?:[.-]\d{2,3})?|[\d.]+(?:deg|%)?(?:[\s,/]+[\d.]+(?:deg|%)?){2,3})$/i;
-/** A picture by its name: any other file of a project (a key, a source file) is no logo. */
-export const isLogoFile = (f: string): boolean => /\.(?:svg|png|jpe?g|webp|avif|gif|ico)$/i.test(f) && !f.split(/[\\/]/).some((x) => x.startsWith(".") && x !== ".");
-/** A logo that the app draws in code, in a file of its own or in a page: no picture to copy, so the Designer redraws it from there. */
-export const isDrawnLogo = (f: string): boolean => /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(f) && !f.split(/[\\/]/).some((x) => x.startsWith(".") && x !== ".");
-/** The name each logo gets beside the pages, by its file: two of one name (light and dark) stay two. */
-export function logoNames(identity: readonly IdentityPart[]): Map<string, string> {
+/** The file a logo lies in, by its source ("file public/logo.svg"); null for any other part or source. */
+export const logoFile = (i: IdentityItem): string | null => (i.part === "logo" ? /^file (.+?)(?::\d+(?:-\d+)?)?$/.exec(i.source)?.[1] ?? null : null);
+/** A logo that the app draws in code, in a file of its own or in a page: no picture to copy, so the Designer takes the drawing over from there. */
+export const isDrawnLogo = (f: string): boolean => /\.(?:[jt]sx|vue|svelte|astro|html?)$/i.test(f);
+/** The name each logo file gets beside the pages: two of one name (light and dark) stay two. */
+export function logoNames(files: readonly string[]): Map<string, string> {
   const out = new Map<string, string>(), taken = new Set<string>();
-  for (const p of identity) {
-    if (p.kind !== "logo" || !isLogoFile(p.value) || out.has(p.value)) continue;
-    const parts = p.value.split("/"), base = parts.at(-1)!;
+  for (const f of files) {
+    if (out.has(f)) continue;
+    const parts = f.split("/"), base = parts.at(-1)!;
     let name = base;
     for (let i = 2; taken.has(name.toLowerCase()); i++) name = parts.length >= i ? `${parts.at(-i)}-${name}` : `${i}-${base}`;
     taken.add(name.toLowerCase());
-    out.set(p.value, name);
+    out.set(f, name);
   }
   return out;
 }
-/**
- * What is wrong with an answer for a new look of an app that exists (PRD 19.8), beside `planProblems`; none: []. Its name, logo,
- * brand colours and typefaces each have a place in the code or an answer, or a blocking question asks for them. `logo`: whether such a
- * picture is there, in the project or sent with the request, or a file of the project draws it.
- */
-export function redoProblems(plan: ProductPlan, answers: number, code: CodeLines, logo: (file: string) => boolean = (f) => (isLogoFile(f) || isDrawnLogo(f)) && code(f) !== null): string[] {
-  const out: string[] = [], parts = plan.identity ?? [], asks = waitsForAnswers(plan);
-  for (const p of parts) {
-    const m = CODE_MARKER.exec(`(${p.source.replace(/^\(|\)$/g, "")})`), said = `the ${p.kind} "${short(p.value)}"`;
-    if (!m || m[1] === "unspecified") { out.push(`identity: ${said} does not say where it comes from: "file <path>:<line>", "brief" or "Q&A §1".`); continue; }
-    for (const q of m[1]!.matchAll(/§(\d+)/g)) if (Number(q[1]) < 1 || Number(q[1]) > answers) out.push(`identity: ${said} points at Q&A §${q[1]}, which is not there.`);
-    for (const f of m[1]!.matchAll(/file ([^\s;,]+):(\d+)/g)) { const has = p.kind === "logo" && logo(f[1]!) ? 1 : code(f[1]!); if (has === null || (p.kind !== "logo" && Number(f[2]) > has)) out.push(`identity: ${said} points at ${short(f[1]!)}:${f[2]}, which is not there.`); }
-    if (p.value === "none") { if (!/§|brief/.test(m[1]!)) out.push(`identity: only the person can say that there is no ${p.kind}.`); continue; }
-    if (p.kind === "colour" && !COLOUR.test(p.value)) out.push(`identity: a colour is one value, as the code writes it, such as #0a5bd3, not "${short(p.value)}". For a name the code gives a colour, give the value behind it.`);
-    if (p.kind === "logo" && !logo(p.value)) out.push(`identity: the logo is a picture of the project, one sent with the request (attachments/...), or the file of the project that draws it, and "${short(p.value)}" is none.`);
-  }
-  if (asks) return out;
-  for (const k of IDENTITY_KINDS) if (!parts.some((p) => p.kind === k)) out.push(`identity names no ${k}: give it with its place, or ask the person in a blocking question. Never make one up.`);
-  if (plan.screens.length && !plan.requests.length) out.push("The list of requests is empty: nothing would bring the new look into the app.");
-  return out;
-}
-/** What the search on the internet is told: the sort of product, without the app's own name, which stays here. */
-export function kindUnnamed(plan: Pick<ProductPlan, "kind" | "identity">): string {
+/** What the search on the internet is told: the sort of product, without the app's own name, which stays here (PRD 19.8). */
+export function kindUnnamed(plan: Pick<ProductPlan, "kind" | "restyle">): string {
   let kind = plan.kind;
-  for (const p of plan.identity ?? []) {
-    const words = p.kind === "name" && p.value !== "none" ? p.value.split(/[^\p{L}\p{N}]+/u).filter(Boolean) : [];
+  for (const i of plan.restyle?.identity ?? []) {
+    const words = i.part === "name" ? i.value.split(/[^\p{L}\p{N}]+/u).filter(Boolean) : [];
     if (words.join("").length > 1) kind = kind.replace(new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "giu"), " ");
   }
   return kind.replace(/\s+/g, " ").trim();
 }
-/** What of the identity a DESIGN.md does not name, to be put right like anything else that is broken. */
-export const identityLost = (design: string, identity: readonly IdentityPart[]): LookFinding[] => {
-  const has = design.toLowerCase();
-  return identity.filter((p) => p.value !== "none" && !has.includes(p.value.toLowerCase())).map((p) => ({ screen: "any", aspect: "broken" as const, picture: "", what: `DESIGN.md does not name the ${p.kind} that stays: ${p.value}.`, fix: "Name it there under \"Identity\" and use it on every page." }));
-};
+
+/** Case, line ends and quotation marks are how something is written down, not what it says. */
+const flat = (s: string) => s.toLowerCase().replace(/[\s"'`\u201c\u201d\u2018\u2019]+/g, " ").trim();
+/** The lines of a file of the project, or null when it has no such file. */
+export type CodeText = (file: string) => string[] | null;
+/**
+ * What is wrong with a new look (PRD 19.8), in words the System Analyst can work from; none: []. `said`: the person's idea, then
+ * their answers in order. The wish must be in the person's own words; every part of the identity must stand where it says it does,
+ * and one the code does not show is asked, never made up; every screen that gets a new look has a request that brings it in.
+ */
+export function restyleProblems(plan: ProductPlan, said: readonly string[], code: CodeText): string[] {
+  const x = plan.restyle, out: string[] = [], quoted = (of: string, words: string) => flat(of).includes(flat(words));
+  if (!x) return out;
+  if (!flat(x.asked) || !said.some((s) => quoted(s, x.asked))) out.push(`"restyle.asked" is not in the person's own words: "${short(x.asked)}". Quote where they ask for a new look; when they do not, leave "asked" empty and keep the look as it is.`);
+  for (const i of x.identity) {
+    const line = `Identity, ${i.part} "${short(i.value)}"`, answer = /^(?:Q&A )?§(\d+)$/.exec(i.source), file = /^file (.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(i.source);
+    if (i.source === "brief" || answer) {
+      const words = said[answer ? Number(answer[1]) : 0];
+      if (words === undefined) out.push(`${line}: there is no ${i.source}.`);
+      else if (!quoted(words, i.value)) out.push(`${line}: ${i.source} does not say that. Use the person's own words.`);
+    } else if (file) {
+      const has = code(file[1]!), from = Number(file[2] ?? 0), to = Number(file[3] ?? from);
+      if (!has) out.push(`${line}: the project has no file ${short(file[1]!)}.`);
+      else if (!file[2]) { if (i.part !== "logo" && i.part !== "font") out.push(`${line}: name the line of ${short(file[1]!)} it stands in.`); }
+      else if (from < 1 || to < from || to > has.length) out.push(`${line}: ${short(file[1]!)} has ${has.length} lines, not ${from === to ? from : `${from}-${to}`}.`);
+      // A logo drawn in the code is no word one could look for.
+      else if (i.part !== "logo" && !quoted(has.slice(from - 1, to).join(" "), i.value)) out.push(`${line}: that is not in ${short(i.source.slice(5))}. Give it as it is written there.`);
+      else if (i.part === "colour" && !COLOUR.test(i.value)) out.push(`${line}: a colour is one value, such as #0a5bd3. For a name the code gives a colour, give the value behind it and its line.`);
+    } else out.push(`${line}: "${short(i.source)}" is no source. Use "file <path>:<line>", "brief" or "Q&A §1".`);
+  }
+  for (const p of IDENTITY_PARTS) if (!x.identity.some((i) => i.part === p) && !plan.questions.some((q) => q.about === p && q.blocking)) out.push(`The ${p} is neither in "identity" nor asked: when the code does not show it, ask with a blocking question and "about": "${p}".`);
+  for (const [what, n, max] of [["identity items", x.identity.length, PRODUCT_MAX.identity], ["things to decide", x.decide.length, PRODUCT_MAX.decide]] as const) if (n > max) out.push(`At most ${max} ${what}; there are ${n}.`);
+  if (waitsForAnswers(plan)) return out;
+  if (!plan.screens.length) out.push("A new look needs the screens that get it.");
+  for (const s of plan.screens.slice(0, DESIGNED_SCREENS)) if (!plan.requests.some((r) => r.screens.includes(s.id))) out.push(`No request brings the new look to the screen "${s.id}".`);
+  return out;
+}
 
 /** What the Solution Architect says of each request: which parts of the app it changes, and what it needs first. */
 export interface RequestPlace { id: string; touches: string[]; dependsOn: string[] }

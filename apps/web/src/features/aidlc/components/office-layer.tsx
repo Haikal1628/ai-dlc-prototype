@@ -7,7 +7,7 @@ import { costBy, officeStatus } from "../office-card";
 import { networkFrom, recentFrom } from "../run-network";
 import { useOfficeScreens, type RunPlace } from "../office-live";
 import { officeOf } from "../office-model";
-import { queuedNow } from "../office-monitor";
+import { queuedNow, type Screens } from "../office-monitor";
 import { stageText } from "../office-nav";
 import { guestOf, replayFrom, replayOf, replayable, type Moment } from "../office-replay";
 import { sameFrom, whileDrawn, type OfficeFrom } from "../office-steady";
@@ -27,7 +27,9 @@ type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status" | "net"
  * office. In full screen that key is the browser's and ends full screen: with something open, the office takes that one step
  * back and stays, over the whole window.
  */
-export default function OfficeLayer({ screen, from: drawn, place, logState, onRetryLog, ...office }: Office & {
+export default function OfficeLayer({ screen, from: drawn, place, logState, onRetryLog, check, ...office }: Office & {
+  /** A security check on screen (PRD 19.9): what its desk and the console show and say, in place of a run's. */
+  check?: { screens: Screens; status: ComponentProps<typeof OfficeView>["status"] };
   screen: OfficeScreenState;
   /** Where that run lives; left out on the run's own page. */
   place?: RunPlace;
@@ -90,6 +92,8 @@ export default function OfficeLayer({ screen, from: drawn, place, logState, onRe
     return { scene, own, net, told: own && tellOf(t, own.run, own.log, net, scene), status: officeStatus(t, net, scene.held), held: scene.held === "workerOff" ? t("now.offHelp") : scene.held ? storedText(t, own!.run.log.at(-1)!.text) : null, costs: own ? costBy(own.run.log) : undefined, said: recentFrom(t, from.net), fields: from.builderLabel, ciMax: from.limits.ci.max };
   }, [t, shown, past, workerOff]);
   const { scene, ...now } = useOfficeScreens(at.scene, at.own, { place, workerOff, resting: "scene" in from && !office.pending, past, fields: at.fields, ciMax: at.ciMax ?? null });
+  // The others at their own requests keep their screens. One object while neither changes: the scene draws every new one.
+  const checked = check?.screens, screens = useMemo(() => (checked ? { desks: { ...now.screens?.desks, ...checked.desks }, rack: checked.rack } : now.screens), [checked, now.screens]);
   const told = useMemo(() => (at.told && now.release ? { ...at.told, release: now.release } : at.told), [at.told, now.release]);
   // Some of the log is not here: what the office tells may leave something out, and says so, as the run page does.
   const gap = logState === "failed" || (logState === "partial" && at.own && !at.own.newest) ? { text: t("run.eventsMissing"), retry: onRetryLog } : undefined;
@@ -99,7 +103,7 @@ export default function OfficeLayer({ screen, from: drawn, place, logState, onRe
   const then = film && { said: at.said, costs: at.costs, cost: { spentUsd: film.scenes[film.n]!.log.reduce((n, e) => n + (e.cost ?? 0), 0) }, narration: guest ? t(`line.turn.${guest}`, { actor: t.actor(guest) }).replace(/\.$/, "") : stageText(t, scene), waiting: null, onOpenDecision: undefined, gap: undefined, note: undefined,
     replay: { at: film.n + 1, total: film.scenes.length, next: film.n + 1 < film.scenes.length ? () => setFilm((f) => f && { ...f, n: Math.min(f.n + 1, f.scenes.length - 1) }) : null, leave: () => setFilm(null) } };
   return createPortal(
-    <OfficeView scene={scene} screens={now.screens} elsewhere={now.elsewhere} told={told} status={at.status} net={at.net} escRef={esc} gap={gap} {...office}
+    <OfficeView scene={scene} screens={screens} elsewhere={now.elsewhere} told={told} status={check?.status ?? at.status} net={at.net} escRef={esc} gap={gap} {...office}
       narration={at.held ?? (drawing ? t("state.drawing") : office.narration)} waiting={drawing ? null : office.waiting} note={office.note ?? (scene.held === "workerOff" ? at.held : undefined)}
       costs={office.costs ?? at.costs} said={office.said ?? at.said} onReplay={onReplay} {...then} />,
     host,

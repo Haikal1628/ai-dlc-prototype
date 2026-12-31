@@ -91,7 +91,7 @@ Dikerjakan Haikal (dengan Claude Code), semuanya diuji dengan agent tiruan saja.
 | 19.5 A-3, A-5 file APK | Belum dibuat: menunggu izin mengunduh image Docker untuk diukur, dan persetujuan bentuk kontraknya |
 | 19.6 R-1 sampai R-4 | `deploy.ts` dan `run.ts` bersama, `apps/engine/src/{engine,ports}.ts`, `modules/aidlc` |
 | 19.7 bagian mesin | `packages/shared/src/aidlc/model.ts`, `apps/engine/src/{agents,claude,product,figma}.ts` |
-| 19.8 bagian mesin | `packages/shared/src/aidlc/product.ts`, `apps/engine/src/{product,now-shots}.ts` |
+| 19.8 bagian mesin | Versi Alvien (`product.ts`, `screens-now.ts`), ditambah pengecekan yang belum ada di sana; daftarnya di usulan-kontrak bagian 19.8 |
 
 Yang berubah untuk pekerjaan sehari-hari:
 

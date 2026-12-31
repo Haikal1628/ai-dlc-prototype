@@ -14,6 +14,8 @@ export const PROJECT_AGENTS = ["Architect", "Designer", "Security"] as const sat
 export type ProjectAgent = (typeof PROJECT_AGENTS)[number];
 /** On from the start in a project that begins without code: its screens are made from nothing (PRD 1.33, Alvien, 28 Dec 2026). */
 export const NEW_APP_AGENTS: readonly ProjectAgent[] = ["Designer"];
+/** A new app that starts from an idea (PRD 1.53): the agents that wrote its technical guide and its design also work on its requests. */
+export const PLANNED_APP_AGENTS: readonly ProjectAgent[] = ["Architect", "Designer"];
 export const SLA_RANGE = { min: 1, max: 720 } as const;
 /** High-risk paths: how many, and how long each. */
 export const PATHS_MAX = 100;

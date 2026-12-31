@@ -330,69 +330,6 @@ describe("what a chosen model and effort come to (PRD 19.7)", () => {
   });
 });
 
-describe("a new look for a product that exists (PRD 19.8)", () => {
-  const CODE = "export const nama = 'Toko Ana';\n:root { --merek: #0a5bd3; font-family: 'Inter'; }\n";
-  const app = (files: Record<string, string> = {}) => { const dir = path.join(ROOT, `app-${n++}`); put(dir, { "src/stock.ts": CODE, "public/logo.svg": "<svg/>", ...files }); return dir; };
-  const KEEP = [{ kind: "name", value: "Toko Ana", source: "file src/stock.ts:1" }, { kind: "logo", value: "public/logo.svg", source: "file public/logo.svg:1" }, { kind: "colour", value: "#0a5bd3", source: "(file src/stock.ts:2)" }, { kind: "type", value: "Inter", source: "file src/stock.ts:2" }];
-  const planned = (more: object = {}): Act => (cwd) => { put(cwd, { "product/prd.md": CODE_PRD }); return log({ ...PLAN, screens: PLAN.screens.map((s) => ({ ...s, path: `/${s.id}` })), identity: KEEP, ...more }); };
-  const drawn: Act = (cwd, turn) => { GOOD.design(cwd, turn); put(cwd, { "product/DESIGN.md": "# Design\n## Identity\nToko Ana, public/logo.svg, #0A5BD3, Inter\n" }); return log({ done: true }); };
-  const now = async (screens: readonly { id: string }[], to: string) => screens.map((s, i) => { if (i) return { screen: s.id, pictures: [], why: "It asks for a sign-in." }; put(to, { "stock-desktop-light.png": "png" }); return { screen: s.id, pictures: ["stock-desktop-light.png"] }; });
-  test("it is drawn like a new product's: references, pages, the look; its functions, identity and screens of today are told to who draws and who judges", async () => {
-    const w = world({ prdCode: planned(), design: drawn }, { code: app(), redo: true, now }), r = await w.go();
-    expect(w.roles()).toEqual(["prdCode", "references", "read", "design", "look", "guide"]);
-    expect(r).toMatchObject({ ok: true, state: "ready", look: { passed: true }, now: [{ screen: "stock", pictures: ["stock-desktop-light.png"] }, { screen: "low", pictures: [], why: "It asks for a sign-in." }], plan: { identity: KEEP } });
-    expect(w.seen[0]!.prompt).toContain("The person asked for a new look of this app.");
-    for (const s of w.seen.filter((x) => x.role === "design" || x.role === "look")) for (const said of ["colour: #0a5bd3", "brand/logo.svg", "product/now/stock-desktop-light.png", "A function that is gone or new is a fault."]) expect(s.prompt).toContain(said);
-    expect(w.seen.find((s) => s.role === "design")!.files).toContain("product/now/stock-desktop-light.png");
-    // The search hears of the kind of product alone.
-    expect(w.seen.find((s) => s.role === "references")!.prompt).not.toContain("Toko");
-    expect(w.read("prototype/brand/logo.svg")).toBe("<svg/>");
-    expect(existsSync(path.join(w.outDir, "app"))).toBe(false);
-  });
-  test("the look it has now never passes for the new one: the app's DESIGN.md is there to read in the app only", async () => {
-    const old = "# Design\n## Identity\nToko Ana, public/logo.svg, #0a5bd3, Inter\n";
-    const w = world({ prdCode: planned(), design: drawn }, { code: app({ "DESIGN.md": old }), redo: true, now });
-    expect(await w.go()).toMatchObject({ ok: true });
-    const files = w.seen.find((s) => s.role === "design")!.files;
-    expect([files.includes("product/DESIGN.md"), files.includes("product/app/DESIGN.md")]).toEqual([false, true]);
-  });
-  test("a logo the person sent is used, and two of one name stay two", async () => {
-    const attachments = path.join(ROOT, `sent-${n++}`);
-    put(attachments, { "baru.svg": "<svg id='new'/>" });
-    const logos = [{ kind: "logo", value: "attachments/baru.svg", source: "brief" }, { kind: "logo", value: "light/mark.svg", source: "file light/mark.svg:1" }, { kind: "logo", value: "dark/mark.svg", source: "file dark/mark.svg:1" }];
-    const identity = [KEEP[0], ...logos, KEEP[2], KEEP[3]];
-    const design: Act = (cwd, turn) => { drawn(cwd, turn); put(cwd, { "product/DESIGN.md": `Toko Ana #0a5bd3 Inter ${logos.map((l) => l.value).join(" ")}\n` }); return log({ done: true }); };
-    const w = world({ prdCode: planned({ identity }), design }, { code: app({ "light/mark.svg": "<svg id='light'/>", "dark/mark.svg": "<svg id='dark'/>" }), redo: true, now, attachments });
-    expect(await w.go()).toMatchObject({ ok: true });
-    expect(["baru", "mark", "dark-mark"].map((f) => w.read(`prototype/brand/${f}.svg`))).toEqual(["<svg id='new'/>", "<svg id='light'/>", "<svg id='dark'/>"]);
-    for (const f of ["brand/baru.svg", "brand/mark.svg", "brand/dark-mark.svg"]) expect(w.seen.find((s) => s.role === "design")!.prompt).toContain(f);
-  });
-  test("identity nobody found is asked, not made up; one that points nowhere goes back", async () => {
-    const w = world({ prdCode: (cwd, turn) => planned(turn === 1 ? { identity: [KEEP[0], { ...KEEP[1], value: "public/gone.svg" }, { ...KEEP[2], value: "blue", source: "src" }] } : { identity: KEEP.slice(0, 1), questions: [{ text: "Which logo?", options: ["None", "I will send it"], blocking: true }] })(cwd, turn) }, { code: app(), redo: true, now });
-    expect(await w.go()).toMatchObject({ ok: true, state: "asks" });
-    for (const said of ['"public/gone.svg" is none', 'the colour "blue" does not say where it comes from', "identity names no type"]) expect(w.seen[1]!.prompt).toContain(said);
-    expect(w.roles()).toEqual(["prdCode", "prdCode"]);
-  });
-  test("an identity DESIGN.md leaves out goes back like anything broken, and a list without requests is refused", async () => {
-    const w = world({ prdCode: planned(), design: (cwd, turn) => { drawn(cwd, turn); put(cwd, { "product/DESIGN.md": "Toko Ana public/logo.svg Inter\n" }); return log({ done: true }); }, fix: (cwd, turn) => { drawn(cwd, turn); return log({ left: [] }); } }, { code: app(), redo: true, now });
-    expect(await w.go()).toMatchObject({ ok: true, look: { rounds: 1, passed: true } });
-    expect(w.seen.find((s) => s.role === "fix")!.prompt).toContain("DESIGN.md does not name the colour that stays: #0a5bd3.");
-    expect(await world({ prdCode: planned({ requests: [] }) }, { code: app(), redo: true, now }).go()).toMatchObject({ ok: false, reason: "prd", problems: expect.arrayContaining(["The list of requests is empty: nothing would bring the new look into the app."]) });
-  });
-  test("work that breaks off after the search goes on there, with the pictures of today and nothing paid twice; keeping the look still draws nothing", async () => {
-    const keep = path.join(ROOT, `keep-${n++}`), code = app(), o = { code, redo: true, now, keep };
-    const broken = world({ prdCode: planned(), design: () => log(null, [], { is_error: true }) }, o);
-    expect(await broken.go()).toMatchObject({ ok: false });
-    const on = world({ prdCode: planned(), design: drawn }, { ...o, now: async () => { throw new Error("taken again"); } });
-    expect(await on.go()).toMatchObject({ ok: true, now: [{ screen: "stock", pictures: ["stock-desktop-light.png"] }, { screen: "low" }] });
-    expect(on.roles()).toEqual(["design", "look", "guide"]);
-    expect(on.read("now/stock-desktop-light.png")).toBe("png");
-    const same = world({ guide: (cwd) => { put(cwd, { "product/architecture.md": "# As built\n" }); return log({ parts: [], requests: [] }); } }, { code });
-    expect(await same.go()).toMatchObject({ ok: true });
-    expect(same.roles()).toEqual(["prdCode", "style", "guide"]);
-  });
-});
-
 describe("a person asks for changes of a result", () => {
   test("the agents work on that version; references already paid for are not searched again, and a screen that is gone loses its page", async () => {
     const first = world(); await first.go();

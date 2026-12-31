@@ -29,16 +29,15 @@ async function world(name: string, over: Partial<Record<ProductRole, Act>> = {},
   const browser: BrowserCheck = async (_dir, entry, to, with_) => {
     mkdirSync(to, { recursive: true });
     // Named as tools/browser-check.ts names them.
-    const seen = [entry, ...(with_?.also ?? [])].flatMap((page, i) => ["desktop-light", "phone-dark"].map((l) => ({ shot: `${i ? page.replace(/[^a-z0-9]+/g, "-") : "home"}-${l}.png`, page, status: null, at: page })));
-    const shots = seen.map((s) => path.join(to, s.shot));
+    const shots = [entry, ...(with_?.also ?? [])].flatMap((page, i) => ["desktop-light", "phone-dark"].map((l) => path.join(to, `${i ? page.replace(/[^a-z0-9]+/g, "-") : "home"}-${l}.png`)));
     for (const s of shots) writeFileSync(s, `picture ${path.basename(s)}`);
-    return { command: { command: "browser check", exit: 0, ms: 1, tail: "" }, pass: true, shots, seen };
+    return { command: { command: "browser check", exit: 0, ms: 1, tail: "" }, pass: true, shots };
   };
   const engine = new Engine({
     dir, home: `${dir}-home`, browserCheck: browser, ...more,
     agents: { ...stubAgents(), product: (i) => makeProduct({ ...i, runner, photograph: async (urls, to) => ({ shots: urls.map((url, i) => { writeFileSync(path.join(to, `reference-${i + 1}-desktop.jpg`), "jpg"); return { url, files: [`reference-${i + 1}-desktop.jpg`] }; }), skipped: [] }) }) },
   });
-  const start = async (from: "idea" | "code" = "idea", redo = false) => { const r = await engine.submit(RINA, "Shop", IDEA, { product: from, ...(redo ? { redo } : {}) }); return engine.advance(r.id); };
+  const start = async (from: "idea" | "code" = "idea") => { const r = await engine.submit(RINA, "Shop", IDEA, { product: from }); return engine.advance(r.id); };
   const onMain = async (f: string) => { const r = await gitRun(["show", `refs/heads/main:${f}`], dir); return r.exit === 0 ? r.stdout ?? "" : null; };
   return { dir, engine, roles, prompts, start, onMain, titles: async () => (await engine.since(1, {})).events.map((e) => e.title) };
 }
@@ -132,22 +131,6 @@ describe("a run that writes the product's plan", () => {
     expect((await w.engine.decideG1(1, RINA, "approve", "", r.baselineVersion!)).stage).toBe("merged");
     const changed = (await gitRun(["diff", "--name-only", "refs/heads/main~1", "refs/heads/main"], w.dir)).out.trim().split("\n").filter((f) => !f.startsWith(".aidlc/"));
     expect(changed).toEqual(["DESIGN.md", "docs/product/architecture.md", "docs/product/prd.md", "docs/product/requests.json"]);
-  });
-
-  test("a new look for a project that exists: pictures of today beside the new ones reach the approval, and main gets both", async () => {
-    const w = await world("product-redo", {
-      prdCode: (cwd) => { put(cwd, { "product/prd.md": CODE_PRD.replaceAll("src/stock.ts:2", "src/greet.ts:1") }); return log({ ...PLAN, screens: [{ id: "stock", name: "Stock", path: "/stock.html" }, { id: "low", name: "Low stock" }, { id: "help", name: "Help", path: "/help" }],
-        identity: [{ kind: "name", value: "Toko", source: "brief" }, { kind: "logo", value: "none", source: "brief" }, { kind: "colour", value: "#123456", source: "brief" }, { kind: "type", value: "Inter", source: "brief" }] }); },
-      design: (cwd, turn) => { GOOD.design(cwd, turn); put(cwd, { "product/DESIGN.md": "Toko #123456 Inter\n" }); return log({ done: true }); },
-    });
-    await slipIn(w.dir, { "stock.html": "<!doctype html><title>Stock</title>" });
-    const r = await w.start("code", true), p = r.product!;
-    expect([r.stage, p.redo, w.roles]).toEqual(["g1", true, ["prdCode", "references", "read", "design", "look", "guide"]]);
-    expect(p.result!.now).toEqual([{ screen: "stock", pictures: ["stock-desktop-light.png", "stock-phone-dark.png"] }, { screen: "low", pictures: [], why: "Nobody could tell at which address this screen opens." }]);
-    expect(p.result!.pictures).toContain("stock-desktop-light.png");
-    expect((await w.engine.decideG1(1, RINA, "approve", "", r.baselineVersion!)).stage).toBe("merged");
-    expect(await w.onMain(".aidlc/runs/1/product/now/stock-desktop-light.png")).toBe("picture home-desktop-light.png");
-    expect(await w.onMain("stock.html")).toContain("Stock");
   });
 
   const slipIn = async (dir: string, files: Record<string, string>) => {

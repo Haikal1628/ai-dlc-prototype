@@ -48,6 +48,8 @@ export const EVENT_TITLES = {
   causeAsked: "Root cause asked for",
   causeFound: "Root cause found",
   anotherWay: "Another way asked for",
+  // a request made from a security report looks at its findings once more when the code went on (PRD 19.9)
+  findingsAgain: "Findings looked at again",
   rework: "Rework {n}/{max}",
   replan: "Replan {n}/{max}",
   reworkOpen: "Rework {n}",

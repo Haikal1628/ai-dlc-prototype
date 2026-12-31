@@ -7,8 +7,9 @@ import type { AgentInput } from "../src/agents";
 import { realBrowserCheck, screensDir, type BrowserCheck, type BrowserRun } from "../src/browser";
 import { readPreviewSlot } from "../src/deploy";
 import { Engine } from "../src/engine";
-import { git } from "../src/git";
+import { git, head } from "../src/git";
 import { screensOf } from "../src/screens";
+import { opened, takeScreens } from "../src/screens-now";
 import { openOnServer, serverSettings } from "../src/server-pages";
 import { stubAgents, type StubScript } from "../src/stub";
 import type { With } from "../tools/browser-check";
@@ -141,6 +142,14 @@ describe.skipIf(!hasChromium)("the app in a real browser", () => {
     expect(p.qa[0]!.screens?.length).toBe(shots.length);
     expect(await answers(`${p.calls[0]!.more!.server}/health`)).toBeNull();
   });
+  test("pictures of the app as it is come from its own server; a page behind the sign-in is named, not pictured as the sign-in", async () => {
+    const p = await project("sp-now"), sha = await head(p.dir), settings = (await serverSettings(p.dir, "refs/heads/main", sha))!;
+    const shots = path.join(p.home, "now"), all = [{ id: "home", name: "Home", page: "/" }, { id: "about", name: "About", page: "/about" }, { id: "jobs", name: "Jobs", page: "/jobs" }, { id: "gone", name: "Gone", page: "/gone" }];
+    const r = await takeScreens(all, shots, async (screens, out) => opened(await openOnServer({ repo: p.dir, home: path.join(p.home, "deploy"), id: 9, dir: p.dir, out, pollMs: 100, check: realBrowserCheck, sha, settings, before: null, also: [], screens, only: true, notes: [], guessed: true })));
+    expect(r.pictures).toEqual(["about", "home"].flatMap((s) => ["desktop-dark", "desktop-light", "phone-dark", "phone-light"].map((l) => `${s}-${l}.png`)));
+    expect(r.unseen).toEqual([{ screen: "jobs", why: "the app asks to sign in first (it went on to /login)" }, { screen: "gone", why: "the app answered 404 for /gone" }]);
+  });
+
   test("a new fault goes back with the server's own words; one the app had before is a note", async () => {
     const old = APP("jobs.map(() => '<li>undefined</li>').join('')").replace("<h1>Bengkel</h1>", "<h1>Bengkel undefined</h1>");
     const p = await project("sp-faults", { app: old, next: old.replace('return page("<h1>Tentang</h1>")', '{ console.error("tabel hilang"); return new Response("x", { status: 500, headers: { "content-type": "text/html" } }); }') });

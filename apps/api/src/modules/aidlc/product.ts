@@ -1,9 +1,9 @@
 // A project's product plan (PRD 19.2, docs/aidlc/rancangan-agent-produk.md) as the web reads it: whether one can be made and
 // from what, the approved plan's list with what was sent of it, and a plan's documents and pictures as its run holds them.
 import path from "node:path";
-import { and, desc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { runDir } from "@starterkit/shared/aidlc/events";
-import type { ProductFrom } from "@starterkit/shared/aidlc/product";
+import type { ProductFrom, ProductProposal } from "@starterkit/shared/aidlc/product";
 import { ENDED_STAGES } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import type { AidlcProductDto, AidlcRunProductDto } from "@starterkit/shared/contracts/aidlc";
@@ -12,7 +12,7 @@ import { notFound } from "../../kernel/errors";
 import type { Ctx } from "../auth";
 import { mergeOf } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
-import { agentsFor, latestOrgPolicy } from "./org-policy";
+import { agentsFor, latestOrgPolicy, type OrgPolicy } from "./org-policy";
 import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
 import { conditionalAgents } from "./rules";
@@ -35,14 +35,15 @@ async function standing(tx: InTx, x: Project): Promise<{ from: ProductFrom | nul
   const plan = plans.find((p) => !dropped(p)) ?? null;
   const none = (why: AidlcProductDto["why"]) => ({ from: null, why, plan });
   if (plan) return none(inApp(plan) ? "made" : "going");
-  if (!x.productPlan) return none("off");
   if (!(await notBuiltYet(tx, x))) return { from: "code", why: null, plan };
   // An idea is planned before anything else is asked for: a request at work would not know the plan.
   const [other] = await tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, x.id), isNull(r.product), notInArray(r.stage, [...ENDED_STAGES]))).limit(1);
   return other ? none("started") : { from: "idea", why: null, plan };
 }
+/** A plan brings its own agents, whatever the project's switches say (they are for its requests); only an Admin's choice for every project keeps one away. */
+export const planRoles = (x: Project, org: OrgPolicy | null) => agentsFor([...new Set([...conditionalAgents(x), ...NEEDS])], org);
 const agentsOff = async (tx: InTx, x: Project) => {
-  const on = agentsFor(conditionalAgents(x), await latestOrgPolicy(tx));
+  const on = planRoles(x, await latestOrgPolicy(tx));
   return NEEDS.filter((a) => !on.includes(a));
 };
 
@@ -53,11 +54,21 @@ function stands(plan: Run | null): void {
 /** A plan may start from this now; refused in words otherwise. Read under the project row's lock, so two sends can't both pass. */
 export async function planCheck(tx: InTx, x: Project, from: ProductFrom): Promise<void> {
   const s = await standing(tx, x);
-  if (s.why === "off") throw refuse("invalid_state", "refusal.productOff");
   stands(s.plan);
   if (s.why === "started") throw refuse("invalid_state", "refusal.productStarted");
   if (s.from !== from) throw refuse("invalid_state", from === "idea" ? "refusal.productFrom" : "refusal.productNoCode");
   if ((await agentsOff(tx, x)).length) throw refuse("invalid_state", "refusal.productAgents");
+}
+
+/** How far each plan on a page of the Planning list is: approved or not, and how many of its requests were sent and are in the app. One read, whatever the number of plans. */
+export async function planProgress(tx: InTx, plans: readonly Run[]): Promise<Map<string, { approved: boolean; requests: number; sent: number; done: number }>> {
+  const made = plans.filter((x) => x.product && inApp(x)), projects = [...new Set(made.map((x) => x.projectId))];
+  const rows = projects.length ? await tx.select().from(r).where(and(inArray(r.projectId, projects), isNotNull(r.productRequest))) : [];
+  return new Map(plans.filter((x) => x.product).map((x) => {
+    const list = inApp(x) ? state(x).product?.result?.requests ?? [] : [];
+    const of = list.map(({ id }) => rows.filter((s) => s.projectId === x.projectId && s.productRequest === id && !dropped(s)));
+    return [x.id, { approved: inApp(x), requests: list.length, sent: of.filter((s) => s.length).length, done: of.filter((s) => s.some(inApp)).length }];
+  }));
 }
 
 /** The approved plan's list, each with the run it was sent as. */
@@ -89,7 +100,7 @@ export function productOf(ctx: Ctx): Promise<AidlcProductDto> {
   return inSpace(ctx, async (tx) => {
     const x = await projectRow(tx, ctx.space!.id), { from, why, plan } = await standing(tx, x);
     return {
-      on: x.productPlan, from, why, agentsOff: await agentsOff(tx, x),
+      from, why, agentsOff: await agentsOff(tx, x),
       plan: plan && { runId: plan.id, number: plan.number, from: plan.product!, approved: inApp(plan) },
       requests: await listOf(tx, x, plan),
     };
@@ -126,11 +137,19 @@ export async function runProduct(ctx: Ctx, runId: string): Promise<AidlcRunProdu
   return { version: at.run.baselineVersion ?? null, prd: prd ?? null, guide: guide ?? null, design: design ?? null };
 }
 
-/** One picture of a drawn screen, by the name the plan gives it: no other name reads anything. */
-export async function productPicture(ctx: Ctx, runId: string, name: string): Promise<Response> {
-  const at = await heldBy(ctx, runId);
-  if (!at?.run.product!.result!.pictures.includes(name)) throw notFound("picture");
-  const bytes = await fileAt(at.dir, at.commit, path.posix.join(runDir(at.run.id), "product/pictures", name));
+/**
+ * Where a plan's picture lies under its run's folder; null for any name the plan does not give. `before`: the screen as the app had
+ * it when its new look was made (PRD 19.8). The ending may be left out: the web's own path to the API lets no dot through.
+ */
+export function pictureFile(plan: Pick<ProductProposal, "pictures" | "restyle"> | null | undefined, asked: string, of: "pictures" | "before"): string | null {
+  const name = asked.endsWith(".png") ? asked : `${asked}.png`;
+  return (of === "before" ? plan?.restyle?.before : plan?.pictures)?.includes(name) ? path.posix.join("product", of, name) : null;
+}
+/** One picture of a drawn screen: only one the plan itself names, and only ever answered as a picture. */
+export async function productPicture(ctx: Ctx, runId: string, asked: string, of: "pictures" | "before" = "pictures"): Promise<Response> {
+  const at = await heldBy(ctx, runId), file = pictureFile(at?.run.product!.result, asked, of);
+  if (!at || !file) throw notFound("picture");
+  const bytes = await fileAt(at.dir, at.commit, path.posix.join(runDir(at.run.id), file));
   // The bytes come from a folder agents wrote in: only a PNG is ever answered as one.
   if (!bytes || Buffer.from(bytes.subarray(0, 8)).toString("hex") !== "89504e470d0a1a0a") throw notFound("picture");
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });

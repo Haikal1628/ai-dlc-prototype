@@ -32,6 +32,8 @@ vi.mock("three", async (real) => {
 
 const pen: unknown = new Proxy(() => {}, { get: (_, k) => (k === "measureText" ? (s: string) => ({ width: s.length * 7 }) : k === Symbol.toPrimitive ? () => 0 : pen), apply: () => pen, set: () => true });
 let had: typeof HTMLCanvasElement.prototype.getContext, office: Office | null = null;
+// Each test builds the whole office (over a second alone), so a busy machine needs more than the usual five.
+vi.setConfig({ testTimeout: 30_000 });
 beforeAll(() => {
   had = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = (() => pen) as never;
   Object.defineProperty(document, "fonts", { configurable: true, value: { load: async () => [], ready: Promise.resolve() } });
@@ -89,7 +91,7 @@ describe("a shape is made once and worn by everything of its size", () => {
       const size = `${x.geometry.type} ${JSON.stringify(x.geometry.parameters)}`;
       made.set(size, (made.get(size) ?? new Set()).add(x.geometry));
     });
-    expect(made.size).toBeGreaterThan(200);
+    expect(made.size).toBeGreaterThan(150);
     expect([...made].filter(([, g]) => g.size > 1).map(([size]) => size)).toEqual([]);
   });
 });

@@ -131,25 +131,22 @@ Isi paket pilihan (preset) masih menunggu Alvien. Bawaan pindah ke Opus 5.6 (M-6
 
 ## 19.8
 
-Mesin sudah siap. Pilihan D-1 di formulir dan tampilan sebelum/sesudah D-4 bagian sisi web, dengan mockup yang disetujui Alvien dulu.
+Memakai kontrak versi Alvien (PRD 1.53): `ProductPlan.restyle` dengan `asked`, `identity`, dan `decide`, `ProductScreen.page`, serta
+`ProductProposal.restyle` dengan `before` dan `unseen`. Usulan bentuk lain dari sisi mesin dicabut saat kedua versi digabung.
 
-```ts
-// Meminta: requestRecord({ …, product: "code", redo: true }) atau engine.submit(…, { product: "code", redo: true })
-export interface IdentityPart { kind: "name" | "logo" | "colour" | "type"; value: string; source: string }  // "none": orangnya bilang tidak ada
-export interface ScreenNow { screen: string; pictures: string[]; why?: string }                             // why: kenapa tidak ada gambarnya
-// ProductProposal: identity?: IdentityPart[]; now?: ScreenNow[]    ProductScreen: path?: string
-```
+Yang ditambahkan ke versi itu, tanpa field baru:
 
-- Tanpa `redo`, tampilan yang ada hanya dicatat, seperti sebelumnya.
-- Identitas ditemukan di kode dengan letaknya, atau ditanyakan sebagai pertanyaan yang menahan. Tidak pernah dikarang.
-- Gambar layar sekarang ada di `.aidlc/runs/<id>/product/now/`, gambar rancangan barunya di `product/pictures/`. Keduanya memakai id layar yang
-  sama, jadi bisa ditaruh berdampingan.
-- Layar yang butuh masuk dulu, tidak ada, atau rusak tidak punya gambar "sekarang"; `why` menjelaskan kenapa.
-- Kode project tidak disentuh di tahap ini. Perubahannya lewat daftar request yang disetujui.
+- Nama aplikasi dibuang dari kalimat yang dikirim ke pencarian internet (`kindUnnamed`), jadi yang keluar hanya jenis produknya.
+- Logo yang dikirim orang bersama request bisa dipakai, dengan sumber `file attachments/<nama>`.
+- Dua logo dengan nama berkas yang sama (terang dan gelap) tetap dua berkas di `brand/`.
+- Logo yang digambar di dalam kode disebutkan ke UI/UX Designer, supaya gambarnya disalin apa adanya.
+- Warna dari kode harus satu nilai (`#0a5bd3`), bukan nama variabel.
+- Layar yang mengalihkan ke halaman lain tidak dianggap sebagai gambar layar itu, juga bila halaman lain itu bukan halaman masuk.
+- Aplikasi HP difoto pada ukuran HP saja.
 
 ## Yang perlu dari sisi web
 
 1. Baris tes yang dipensiunkan di kartu G1, alasan rilis tertahan di kartu G3, tombol rilis ulang, dan tawaran port sudah dibuat sederhana oleh
    sisi mesin. Mohon ditinjau: `g1-facts.tsx`, `release-hold.tsx`, `release-again.tsx`, `port-clash-notice.tsx`.
 2. 19.7: halaman Agents, penyimpanan, dan perbandingan M-5.
-3. 19.8: pilihan di formulir dan tampilan sebelum/sesudah.
+3. 19.8: tampilan sebelum dan sesudah, layar yang tidak bisa difoto beserta alasannya, dan `decide`.
