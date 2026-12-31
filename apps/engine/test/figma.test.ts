@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crc32 } from "node:zlib";
@@ -15,6 +15,9 @@ import { changedScreens, type ScreensJob } from "../src/figma-screens";
 import { figmaAddress, pngSize, PICTURE_MAX_BYTES, type Download } from "../src/figma-pictures";
 import { sh } from "../src/proc";
 import { SCRATCH, track } from "./helpers";
+
+// Starting a program takes a tenth of a second or more on Windows, and some tests here start many: bun's own 5 s is too short.
+setDefaultTimeout(60_000);
 
 /** Fake agents and a fake downloader only: nothing here starts the CLI, reaches Figma or opens a connection. */
 const KEY = "AbCdEfGhIjKlMnOpQrStUv", OTHER = "ZzYyXxWwVvUuTtSsRrQqPp", PLAN = "team::1234567890";

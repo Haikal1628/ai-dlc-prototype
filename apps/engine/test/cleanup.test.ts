@@ -1,6 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+// Starting a program takes a tenth of a second or more on Windows, and some tests here start many: bun's own 5 s is too short.
+setDefaultTimeout(60_000);
 
 test("a run of the tests leaves nothing behind, tracked or not, and takes away what a killed run left, never a running one's", async () => {
   const ended = Bun.spawn([process.execPath, "-e", "0"]);

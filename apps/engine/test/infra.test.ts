@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runCi } from "../src/ci";
@@ -6,6 +6,9 @@ import { apply, gate, ticksOnly } from "../src/gate";
 import { git, head } from "../src/git";
 import { readProject } from "../src/project";
 import { freshProject, SCRATCH } from "./helpers";
+
+// Starting a program takes a tenth of a second or more on Windows, and some tests here start many: bun's own 5 s is too short.
+setDefaultTimeout(60_000);
 
 const write = (dir: string, file: string, text: string) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
 const noKill = path.join(SCRATCH, "no-such-kill-file");

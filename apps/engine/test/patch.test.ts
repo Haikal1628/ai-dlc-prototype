@@ -1,9 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git, head } from "../src/git";
 import { DOC_CAP, DOC_CUT, PATCH_CAP, PATCH_CUT, PATCH_FILES, patchesOf } from "../src/patch";
 import { freshProject } from "./helpers";
+
+// Starting a program takes a tenth of a second or more on Windows, and some tests here start many: bun's own 5 s is too short.
+setDefaultTimeout(60_000);
 
 // PRD 0.59 (See the work): an edit event carries the file's real change, redacted and capped; stub-only, no agent runs.
 const cfg = { lockedPaths: ["tests/acceptance"] };

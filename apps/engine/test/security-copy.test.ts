@@ -1,10 +1,13 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { copyRepo, type RepoCopy } from "../src/security-copy";
 import { type Scanners, scanCode, scanSecrets } from "../src/security-scan";
+
+// Starting a program takes a tenth of a second or more on Windows, and some tests here start many: bun's own 5 s is too short.
+setDefaultTimeout(60_000);
 
 const root = mkdtempSync(path.join(tmpdir(), "security-copy-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
