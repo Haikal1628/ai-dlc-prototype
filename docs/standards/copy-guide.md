@@ -44,7 +44,9 @@ destructive: short, explicit about impact, never dramatic.
   Built by `writeLetter` (`apps/api/src/kernel/letter.ts`); still no exclamation marks and no emoji.
 - **American spelling** (authorization, canceled, color, behavior).
 - **No exclamation marks, no emoji, no ALL CAPS** in source strings (except acronyms). The `eyebrow` overline style may render uppercase via CSS; its source text stays sentence case.
-- **Placeholders** show format, never act as labels: label "Search", placeholder "Name or email".
+- **Placeholders** show format, never act as labels: label "Search", placeholder "Name or email". An example or instruction in
+  a field says plainly what to write and fits every project: no project's name, and nothing only one kind of application has
+  (Alvien, 31 Dec 2026).
 
 ## 4. Patterns
 
