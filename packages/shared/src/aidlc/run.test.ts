@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LOOK_CHECK, LOOK_ROUNDS, POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  LOOK_CHECK, LOOK_ROUNDS, STRUCTURE_CHECK, POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer, upgradeToFull
 } from "./run";
 import { answerOf } from "./admin-decisions";
@@ -98,6 +98,19 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
         }
         const many = [...Array.from({ length: EVIDENCE_CRITERIA_MAX - 1 }, () => goal), look];
         expect(judged({ ...atCiAgain(), looks: LOOK_ROUNDS, lookReworks: LOOK_ROUNDS, reworks: LOOK_ROUNDS }, many).stage).toBe("building");
+      });
+      it("the structure of the code counts in the same rounds (PRD 19.4 S-5), and each time it is said what is left", () => {
+        const order = { criterion: STRUCTURE_CHECK, met: false, evidence: "src/lib/money.ts:12 does what format-money.ts does." }, said = (r: RunState) => r.log.at(-1)!.text;
+        let r = judged(atCiAgain(), [goal, order]);
+        expect(r).toMatchObject({ stage: "building", looks: 1, reworks: 1 });
+        expect(said(r)).toContain("Only the structure of the code is left to fix: round 1 of 5.");
+        r = judged(r, [goal, look, order]);
+        expect(said(r)).toContain("Only the look and the structure of the code are left to fix: round 2 of 5.");
+        for (let i = 3; i <= LOOK_ROUNDS; i++) r = judged(r, [goal, look]);
+        expect(judged(r, [goal, { ...goal, met: false }, order]).stage).toBe("building");
+        r = judged(r, [goal, order]);
+        expect(r).toMatchObject({ stage: "verified", verdict: "FAIL" });
+        expect(said(r)).toContain("The structure of the code still has open points after 5 rounds;");
       });
       it("the look's rounds do not use up the plan's send-backs, and a person who asks again gives them back", () => {
         const broken = [{ ...goal, met: false }], r = judged({ ...atCiAgain(), looks: 3, lookReworks: 3, reworks: 3 }, broken);

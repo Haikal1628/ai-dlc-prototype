@@ -262,3 +262,26 @@ export function healthText(h: Health): string {
   const answer = h.status == null ? "did not answer" : `answered ${h.status}`;
   return `${where} ${answer} at ${h.url} after ${h.checks} check${h.checks === 1 ? "" : "s"} (last ${h.ms} ms).${h.ok ? "" : " Not healthy."}`;
 }
+
+/**
+ * Why a release did not start (PRD 19.6 R-1): found before anything in production changed, so the run waits at G3 again and
+ * nothing is rolled back. `address`: a program that is not this project's live app answers there; `project` when it is the
+ * live app of another project of this computer (R-2), by its id. `keys`: names only, never values.
+ */
+export type ReleaseBlock = { kind: "address"; address: string; project?: { id: string; name: string } } | { kind: "keys"; keys: string[] };
+const PROJECT_ID = /^[0-9a-zA-Z-]{1,64}$/;
+export function validReleaseBlock(x: unknown): ReleaseBlock | null {
+  if (!isObject(x)) return null;
+  if (x.kind === "keys") return Array.isArray(x.keys) && x.keys.length > 0 && x.keys.length <= MAX_SECRETS && validNames(x.keys) ? { kind: "keys", keys: [...(x.keys as string[])] } : null;
+  if (x.kind !== "address" || urlProblem(x.address, false) || new URL(x.address as string).href !== x.address) return null;
+  if (x.project === undefined) return { kind: "address", address: x.address as string };
+  const p = x.project;
+  if (!isObject(p) || typeof p.id !== "string" || !PROJECT_ID.test(p.id) || typeof p.name !== "string" || p.name !== p.name.trim() || !p.name || p.name.length > MAX_PROBLEM || /[\0-\x1f\x7f]/.test(p.name)) return null;
+  return { kind: "address", address: x.address as string, project: { id: p.id, name: p.name } };
+}
+/** The block in words for the run log: what stands in the way, and that production is as it was. */
+export function releaseBlockText(b: ReleaseBlock): string {
+  const why = b.kind === "keys" ? (b.keys.length === 1 ? `The deploy key ${b.keys[0]} is not set.` : `The deploy keys ${b.keys.join(", ")} are not set.`)
+    : b.project ? `The live app of ${b.project.name} uses this project's address, ${b.address}.` : `Another program on this computer uses this project's address, ${b.address}.`;
+  return `${why} Nothing in production changed: once that is solved, release again.`;
+}

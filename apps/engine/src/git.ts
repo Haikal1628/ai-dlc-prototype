@@ -29,9 +29,14 @@ export async function git(dir: string, ...args: string[]): Promise<Ran> {
  */
 export const names = async (dir: string, command: "diff" | "ls-files" | "ls-tree", ...args: string[]): Promise<string[]> =>
   ((await git(dir, command, "-z", ...args)).stdout ?? "").split("\0").filter(Boolean);
-/** Lines added and removed per file of a diff (`args`: what to compare); 0 for a binary file. */
-export async function lineCounts(dir: string, ...args: string[]): Promise<{ path: string; added: number; removed: number }[]> {
-  return (await names(dir, "diff", "--numstat", "--no-renames", ...args)).map((row) => {
+/**
+ * Before a git command that shows or counts a change: which files are text is read from `.gitattributes` as it was at `rev`,
+ * never as the change has it. One line there (`*.ts -diff`) would hide all of its code from whoever judges it.
+ */
+export const attrsAt = (rev: string): string => `--attr-source=${rev}`;
+/** Lines added and removed per file of a diff from `base` (`args`: to what, when that is not the working copy); 0 for a binary file. */
+export async function lineCounts(dir: string, base: string, ...args: string[]): Promise<{ path: string; added: number; removed: number }[]> {
+  return ((await git(dir, attrsAt(base), "diff", "--numstat", "--no-renames", "-z", base, ...args)).stdout ?? "").split("\0").filter(Boolean).map((row) => {
     const [added, removed, ...file] = row.split("\t") as [string, string, ...string[]];
     return { path: file.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
   });
@@ -82,4 +87,10 @@ export async function freeLocks(dir: string, branch: string, leftMs = LEFT_BEHIN
       if (Date.now() >= Math.min(at + leftMs, until)) { rmSync(lock, { force: true }); break; }
     }
   }
+}
+/** The files that were moved or renamed between two commits, by their new name: a move is no new code. */
+export async function movedFiles(dir: string, from: string, to: string): Promise<Map<string, string>> {
+  const r = await gitRun(["diff", "-M", "--diff-filter=R", "--name-status", "-z", `${from}..${to}`], dir), parts = (r.stdout ?? "").split("\0"), out = new Map<string, string>();
+  if (r.exit === 0) for (let i = 0; i + 2 < parts.length; i += 3) out.set(parts[i + 2]!, parts[i + 1]!);
+  return out;
 }

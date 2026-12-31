@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readSettings, topFolders, writeAreas } from "../../parts-git";
+import { codeFolders, readSettings, topFolders, writeAreas } from "../../parts-git";
 
 let dir = "";
 const g = (...a: string[]) => {
@@ -42,6 +42,19 @@ describe("parts in the target repository (PRD 0.85, contract 0.79 §3.1)", () =>
     g("add", "-A");
     g("commit", "-q", "-m", "more");
     expect((await topFolders(dir, ["src/"])).sort()).toEqual(["src/(shop)/", "src/admin/", "src/résumé/", "src/shop/", "src/toko kue/", "src/挨拶/"].sort());
+  });
+
+  it("finds the code folders that came after the settings, beside those they name, and never the engine's own", async () => {
+    expect(await codeFolders(dir, ["src/"])).toEqual(["src/"]);
+    for (const d of ["app/menu", "src/shop/kasir"]) {
+      mkdirSync(path.join(dir, d), { recursive: true });
+      writeFileSync(path.join(dir, d, "a.ts"), "1");
+    }
+    g("add", "-A");
+    g("commit", "-q", "-m", "another framework");
+    expect(await codeFolders(dir, ["src/"])).toEqual(["src/", "app/"]);
+    // The settings name a folder deeper down: the ones beside it are found, the folder around them is not taken whole.
+    expect(await codeFolders(dir, ["src/shop"])).toEqual(["src/shop", "app/", "src/admin/"]);
   });
 
   it("commits the areas on main, keeps the other settings, and a second write of the same areas changes nothing", async () => {

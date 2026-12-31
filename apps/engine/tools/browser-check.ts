@@ -23,7 +23,9 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { play, screenText, type Screen } from "./screen-steps";
 
 /** `faults`: the problems, in their order, without where they were seen, so the engine can tell which of them the version before had too. */
-export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[] }
+export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[]; /** What each picture of a page shows. */ seen?: Seen[] }
+/** `shot`: the picture's file name; `page`: what was asked for; `status`: how it was answered (null: not known); `at`: the address the browser was at when the picture was taken. */
+export interface Seen { shot: string; page: string; status: number | null; at: string }
 /** What the engine knows besides the page, as the `--with` file. A plan's own `screens.json` is such a file too. */
 export interface With {
   /** Pages the change wrote, opened beside the entry. The engine picked them. */
@@ -36,6 +38,8 @@ export interface With {
   before?: string;
   /** The project's own server, started by the engine for this check: `http://127.0.0.1:<port>`. */
   server?: string;
+  /** An app for phones (PRD 19.5 A-2): opened at phone size only. */
+  phone?: boolean;
   /** What the engine has to say to whoever reads the report. */
   notes?: string[];
 }
@@ -56,6 +60,10 @@ interface Look { view: (typeof VIEWS)[number]; scheme: (typeof SCHEMES)[number] 
 const LOOKS: readonly Look[] = VIEWS.flatMap((view) => SCHEMES.map((scheme) => ({ view, scheme })));
 /** The two a state is tried in: enough to see it on both screens and in both themes. */
 const USED: readonly Look[] = [LOOKS[0]!, LOOKS[3]!];
+/** Every size and theme, or for an app for phones those of a phone. */
+const looksOf = (more: With): readonly Look[] => (more.phone ? LOOKS.filter((l) => l.view.mobile) : LOOKS);
+/** The window the first page is opened in to see where it leads. */
+const firstView = (more: With) => { const { width, height } = looksOf(more)[0]!.view; return { viewport: { width, height } }; };
 const at = (l: Look) => `${l.view.name} ${l.view.width}px, ${l.scheme}`;
 const MAX_PAGES = 12, LOAD_MS = 15_000, SETTLE_MS = 400, DATA_MS = 3_000;
 /** How long a page may take to answer once it is open, and what each step of a state adds to that. */
@@ -86,6 +94,10 @@ const IN_APP_LINKS = `[...document.querySelectorAll("a[href^='#']")].map((a) => 
 const APP_LINKS = `[...document.querySelectorAll("a[href]:not([download])")].flatMap((a) => { const h = a.getAttribute("href") ?? ""; if (h.startsWith("#")) return h.length > 1 && !document.getElementById(h.slice(1)) ? [h] : []; return a.origin === location.origin ? [a.pathname + a.search] : []; })`;
 const SCREEN_TEXT = `document.body ? document.body.innerText : ""`;
 const TOO_WIDE = `document.documentElement.scrollWidth - document.documentElement.clientWidth`;
+/** An app for phones scrolls inside its screen, not as a page: how much of the longest such part lies below the screen, and how much one is too wide. */
+const INSIDE = `(() => { let tall = 0, wide = 0; for (const e of document.querySelectorAll("*")) { if (!/auto|scroll/.test(getComputedStyle(e).overflowY) || !e.getClientRects().length || e.clientHeight < 200) continue; tall = Math.max(tall, e.scrollHeight - e.clientHeight); wide = Math.max(wide, e.scrollWidth - e.clientWidth); } return { tall, wide }; })()`;
+/** A list that goes on for ever ends here, for its picture. */
+const TALLEST = 6_000;
 const SHOWS_OR_RUNS = `!!document.body && (document.body.innerText.trim() !== "" || document.scripts.length > 0 || !!document.querySelector("img,svg,canvas,video,iframe,input,button,select,textarea"))`;
 const slug = (s: string) => (s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "home").slice(0, 40);
 const short = (s: string, n = 160) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
@@ -183,7 +195,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
   try { return await Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(STUCK)), ms); })]); } finally { clearTimeout(timer); }
 }
 /** Opens one page, watches it load, lets `use` act on it (in `steps` steps), then reads what a person would see. False when that is not worth another try. */
-async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; url: string; name: string; l: Look; to: Findings; shot?: string; steps?: number; use?: (page: Page, boxes: string[]) => Promise<void> }): Promise<boolean> {
+async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; phone?: boolean; url: string; name: string; l: Look; to: Findings; shot?: string; seen?: (status: number | null, at: string) => void; steps?: number; use?: (page: Page, boxes: string[]) => Promise<void> }): Promise<boolean> {
   const { name, to, origin } = o, where = at(o.l), page = await ctx.newPage(), boxes: string[] = [];
   page.on("dialog", (d) => { boxes.push(d.message()); d.accept().catch(() => {}); });
   page.on("pageerror", (e) => to.add(`Script error: ${short(e.message)}`, name, where));
@@ -214,8 +226,9 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
     to.notes.add(`${name} ${when} to an address outside the project, so no picture of it was taken`);
     return true;
   };
+  let status: number | null = null;
   try {
-    try { await page.goto(o.url, { waitUntil: "load", timeout: LOAD_MS }); } catch (e) {
+    try { status = (await page.goto(o.url, { waitUntil: "load", timeout: LOAD_MS }))?.status() ?? null; } catch (e) {
       const why = String(e);
       if (/Timeout/.test(why)) { to.add(`The page did not finish loading in ${LOAD_MS / 1000} seconds`, name, where); return false; }
       const net = /net::(ERR_\w+)/.exec(why)?.[1];
@@ -238,8 +251,15 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
         if (m) to.add(`The word "${m[1] ?? m[2]}" shows on screen, in the line "${short(line, 100)}": a missing value printed as text`, name, where);
       }
       const wide = await page.evaluate<number>(TOO_WIDE);
+      const inside = o.phone ? await page.evaluate<{ tall: number; wide: number }>(INSIDE) : { tall: 0, wide: 0 };
       if (wide > 1) to.add("The page is wider than the screen: the whole page scrolls sideways", name, `${where}, ${wide}px too wide`);
-      if (o.shot) await page.screenshot({ path: o.shot, fullPage: true });
+      else if (inside.wide > 1) to.add("What a screen holds is wider than the screen, so part of it cannot be seen", name, `${where}, ${inside.wide}px too wide`);
+      if (o.shot) {
+        if (inside.tall > 1) { await page.setViewportSize({ width: o.l.view.width, height: Math.min(TALLEST, o.l.view.height + inside.tall) }); await page.waitForTimeout(SETTLE_MS); }
+        await page.screenshot({ path: o.shot, fullPage: true });
+        const u = new URL(page.url());
+        o.seen?.(status, u.pathname + u.search + u.hash);
+      }
       return true;
     })());
   } catch (e) {
@@ -252,7 +272,7 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
 }
 
 export async function browserCheck(dir: string, entry: string, out: string, more: With = {}): Promise<BrowserReport> {
-  const shots: string[] = [], screens: string[] = [], now = new Findings(), disk = onDisk(dir);
+  const shots: string[] = [], screens: string[] = [], seen: Seen[] = [], now = new Findings(), disk = onDisk(dir);
   const server = more.server, origin = server ?? ORIGIN;
   const url = (page: string) => { if (server) return server + page; const file = fileOf(page); return `${ORIGIN}/${file.split("/").map(encodeURIComponent).join("/")}${page.slice(file.length)}`; };
   /** What the engine picked, not the project's settings: such a page may need what is not here. */
@@ -275,14 +295,25 @@ export async function browserCheck(dir: string, entry: string, out: string, more
     for (const l of looks) {
       const ctx = await context(l, read);
       try {
-        for (const p of pages) if (!stuck.has(p) && !(await look(ctx, { origin, server: !!server, url: url(p.startsWith("#") ? entry + p : p), name: p, l, to, ...(shot ? { shot: shot(p, l) } : {}) }))) stuck.add(p);
+        for (const p of pages) if (!stuck.has(p) && !(await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(p.startsWith("#") ? entry + p : p), name: p, l, to, ...(shot ? { shot: shot(p, l), seen: (status, at) => seen.push({ shot: path.basename(shot(p, l)), page: p.startsWith("#") ? entry + p : p, status, at }) } : {}) }))) stuck.add(p);
       } finally { await ctx.close(); }
     }
   };
   try {
     const { pages, shells } = server ? { pages: await pagesOn(browser, server, entry, more, now), shells: new Set<string>() } : await toOpen(browser, disk, entry, more, now);
     const shot = (name: string, l: Look) => { const f = path.join(out, `${name}-${l.view.name}-${l.scheme}.png`); if (!shots.includes(f)) shots.push(f); return f; };
-    await open(pages, LOOKS, disk, now, (p, l) => shot(p === entry ? "home" : slug(p.replace(/^[#/]+/, "")), l));
+    // Two pages never share a picture: a long address is cut, and one may be called "home" itself.
+    const names = new Map<string, string>();
+    const called = (p: string) => {
+      if (!names.has(p)) {
+        const name = p === entry ? "home" : slug(p.replace(/^[#/]+/, "")), used = new Set(names.values());
+        let one = name;
+        for (let n = 2; used.has(one) || (one === "home" && p !== entry); n++) one = `${name}-${n}`;
+        names.set(p, one);
+      }
+      return names.get(p)!;
+    };
+    await open(pages, looksOf(more), disk, now, (p, l) => shot(called(p), l));
     /** The page each state was tried on. */
     const tried = new Map<string, string>();
     for (const [n, s] of (more.screens ?? []).entries()) {
@@ -294,16 +325,16 @@ export async function browserCheck(dir: string, entry: string, out: string, more
       if (isPicked(fileOf(page))) for (const x of [name, page]) picked.add(x);
       tried.set(name, page);
       screens.push(`${line} on ${page}: ${screenText(s)}.`);
-      for (const l of USED) {
+      for (const l of more.phone ? looksOf(more) : USED) {
         const ctx = await context(l, disk);
         let stopped: string | null = null, loaded = true;
         try {
-          loaded = await look(ctx, { origin, server: !!server, url: url(page), name, l, to: now, shot: shot(`screen-${n + 1}-${slug(s.name)}`, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); } });
+          loaded = await look(ctx, { origin, server: !!server, phone: !!more.phone, url: url(page), name, l, to: now, shot: shot(`screen-${n + 1}-${slug(s.name)}`, l), steps: s.steps.length, use: async (p, boxes) => { stopped = await play(p, s, boxes); } });
         } finally { await ctx.close(); }
         if (!loaded) break;
         if (!stopped) continue;
         // What works on a desktop and not on a phone may sit behind a menu there: for a person to look at.
-        if (l.view.mobile) now.notes.add(`On a phone only: ${line}: ${stopped}`);
+        if (l.view.mobile && !more.phone) now.notes.add(`On a phone only: ${line}: ${stopped}`);
         else { now.add(`${line}: ${stopped}`, page, at(l)); break; }
       }
     }
@@ -313,7 +344,7 @@ export async function browserCheck(dir: string, entry: string, out: string, more
     const known = new Set<string>();
     if (more.before && now.faults.size) {
       const then = new Findings();
-      await open([...new Set([...pages, ...tried.values()])], LOOKS, inCommit(dir, more.before), then);
+      await open([...new Set([...pages, ...tried.values()])], looksOf(more), inCommit(dir, more.before), then);
       for (const what of then.faults.keys()) known.add(what);
     }
     const problems: string[] = [], faults: string[] = [], notes = [...now.notes];
@@ -323,7 +354,7 @@ export async function browserCheck(dir: string, entry: string, out: string, more
       else if (missing) notes.push(`${missing}, which this browser has not got, so this may be no fault: ${said(what, f)}`);
       else { problems.push(said(what, f)); faults.push(what); }
     }
-    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)) };
+    return { problems, faults, notes, pages, screens, shots: shots.filter((f) => existsSync(f)), seen };
   } finally {
     await browser.close();
   }
@@ -340,7 +371,7 @@ async function ignored(dir: string, file: string, entry: string): Promise<boolea
  * picked must open by itself; `shells`: those that do not.
  */
 async function toOpen(browser: Browser, read: Read, entry: string, more: With, to: Findings): Promise<{ pages: string[]; shells: Set<string> }> {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), out: string[] = [], shells = new Set<string>();
+  const ctx = await browser.newContext(firstView(more)), out: string[] = [], shells = new Set<string>();
   try {
     await serve(ctx, read, entry);
     for (const p of [entry, ...(more.also ?? []).filter((x) => x !== entry)]) {
@@ -370,7 +401,7 @@ async function onServer(browser: Browser, server: string, page: string): Promise
 }
 /** The pages of an app on its own server: the first one, those it links to inside the app, and those the change wrote. */
 async function pagesOn(browser: Browser, server: string, entry: string, more: With, to: Findings): Promise<string[]> {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), out = new Set<string>();
+  const ctx = await browser.newContext(firstView(more)), out = new Set<string>();
   try {
     await onlyServer(ctx, server);
     const home = await pageAt(ctx, server, entry).catch(() => null);
@@ -409,7 +440,7 @@ if (import.meta.main) {
     if (!given.server && !existsSync(path.join(o.dir, o.entry))) throw new Error(`${o.entry} does not exist in the project.`);
     const r = await browserCheck(o.dir, o.entry, o.out, given);
     // Problems last: the log and the agents get the end of a long report.
-    if (r.pages.length) console.log(`Opened ${r.pages.length} page(s) (${r.pages.join(", ")}) at desktop 1440px and phone 390px, light and dark: ${r.shots.length} screenshots.`);
+    if (r.pages.length) console.log(`Opened ${r.pages.length} page(s) (${r.pages.join(", ")}) at ${given.phone ? "" : "desktop 1440px and "}phone 390px, light and dark: ${r.shots.length} screenshots.`);
     for (const s of r.screens) console.log(s);
     for (const n of r.notes) console.log(`NOTE ${n}`);
     for (const p of r.problems) console.log(`PROBLEM ${p}`);

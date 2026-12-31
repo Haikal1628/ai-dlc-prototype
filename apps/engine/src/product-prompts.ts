@@ -1,5 +1,5 @@
 import { LOOK_ROUNDS } from "@starterkit/shared/aidlc/run";
-import { DESIGNED_SCREENS, LOOK_PASS, PRODUCT_MAX, PRIORITIES, LOOK_ASPECTS, type LookFinding, type ProductPlan, type ProductScreen } from "@starterkit/shared/aidlc/product";
+import { DESIGNED_SCREENS, IDENTITY_KINDS, LOOK_PASS, PRODUCT_MAX, PRIORITIES, LOOK_ASPECTS, logoNames, type IdentityPart, type LookFinding, type ProductPlan, type ProductScreen, type ScreenNow } from "@starterkit/shared/aidlc/product";
 import { FOUNDATION_USE, UI_RULES_FIRST, UI_SKILLS } from "./prompts";
 
 /** The rejected answer, for the one correction: the call that corrects it is a new one and remembers nothing. */
@@ -145,7 +145,11 @@ export const PRODUCT_SCHEMA: Record<ProductRole, object> = {
   look: object({ scores: list({ aspect, score: { type: "integer", minimum: 1, maximum: 5 }, evidence: str }), findings: list({ screen: str, aspect, picture: str, what: str, fix: str }), notSeen: strs }),
 };
 
-PRODUCT_SCHEMA.prdCode = PRODUCT_SCHEMA.prd;
+/** Of an app that exists: also where a screen opens and what a new look keeps, asked for only when there is to be one. */
+{
+  const prd = PRODUCT_SCHEMA.prd as { properties: Record<string, unknown> }, rest = Object.fromEntries(Object.entries(prd.properties).filter(([k]) => k !== "screens"));
+  PRODUCT_SCHEMA.prdCode = object({ ...rest, screens: list({ id: str, name: str, path: str }, ["path"]), identity: list({ kind: { type: "string", enum: IDENTITY_KINDS }, value: str, source: str }) }, ["identity"]);
+}
 
 const lines = (xs: readonly string[]) => xs.map((x) => `- ${x}`).join("\n");
 /** A long list would pass what Windows takes as a command line; what is cut is said. */
@@ -163,9 +167,26 @@ export const prdPrompt = (problems: readonly string[], changes: number | false =
  * that version already had. Every later one counts, not the last alone: a question may have been asked and answered in between.
  */
 const change = (since: number | false) => (since === false ? "" : `\n\nA person read the version that lies in product/ and asked for changes: product/idea.md says which, in every answer from Q&A §${since + 1} on. Change what those touch, everywhere it shows, and leave the rest word for word as it is.`);
-export const prdCodePrompt = (problems: readonly string[], own: readonly string[], changes: number | false): string => problems.length
+/** What a new look of an app that exists asks of the System Analyst (PRD 19.8). */
+const REDO_PLAN = `
+
+The person asked for a new look of this app. Its look changes; what it can do does not.
+- "identity": what stays as it is, one entry for each: its name, its logo (the picture's path from the project's root, "attachments/<name>" for one the person sent, or, when the code draws it, the path of the file with that drawing), each brand colour (one value, as the code writes it) and each brand typeface, with
+  "source": "file <path>:<line>" (line 1 for a picture), "brief" or "Q&A §1". What the code does not show is a blocking question, never a guess; the value "none" stands only for what the person said there is none of.
+  What the person asked to change of it stands here as they want it, with "brief" or the answer as its source. "kind" never holds the app's name.
+- "screens": give each its "path", the address it opens at in the running app, such as "/stock" (for plain pages the file, such as "/stock.html"); leave it out when it needs an id or a sign-in you do not have.
+- "requests": the steps that bring the new look into the app, each naming what of section E must work as before on its screens. None adds or drops a function. What you would add or drop is a
+  question that is not blocking, with keeping it as the first option: only a person decides that.`;
+/** What the Designer and QA are told besides, when the app exists already and gets a new look. */
+export const redoNote = (identity: readonly IdentityPart[], now: readonly ScreenNow[]): string => `
+
+This app exists already: product/app/ is a copy of its code, to read only, and this is a new look for it. Section E of the PRD is what a person can do in it today: every screen still offers all of
+it that the screen has now, under the names the app uses. A function that is gone or new is a fault.
+${identity.some((p) => p.value !== "none") ? `These stay exactly as they are, whatever else changes; DESIGN.md names each under "Identity":\n${lines(identity.filter((p) => p.value !== "none").map((p) => `${p.kind}: ${p.value}${p.kind !== "logo" ? "" : logoNames(identity).has(p.value) ? ` (on a page: brand/${logoNames(identity).get(p.value)})` : ` (drawn in code: copy that drawing from product/app/${p.value} into the page as it is, line for line)`}`))}` : "The person said that it has no identity to keep."}
+${now.some((n) => n.pictures.length) ? `Pictures of the screens as they are now, to know what they hold and what to do better:\n${lines(now.flatMap((n) => n.pictures.map((p) => `product/now/${p}`)))}` : "There are no pictures of the screens as they are now: read their code."}`;
+export const prdCodePrompt = (problems: readonly string[], own: readonly string[], changes: number | false, redo = false): string => problems.length
   ? `${again("product/prd.md and your answer", problems)}\n\nCorrect the file too. A claim the code does not show becomes a guess in section J or a question; never point at a line you did not read.`
-  : `Write the PRD of the app in product/app/.${own.length ? `\n\nThe project's own documents that may hold a PRD, to be kept and completed:\n${lines(own.map((f) => `product/app/${f}`))}` : ""}${change(changes)}`;
+  : `Write the PRD of the app in product/app/.${own.length ? `\n\nThe project's own documents that may hold a PRD, to be kept and completed:\n${lines(own.map((f) => `product/app/${f}`))}` : ""}${redo ? REDO_PLAN : ""}${change(changes)}`;
 export const stylePrompt = (changes: number | false): string => `Write product/DESIGN.md for the app in product/app/.${change(changes)}`;
 export const guidePrompt = (problems: readonly string[], changes: number | false = false): string => problems.length
   ? `${again("your answer", problems)}\n\nproduct/architecture.md is written already: change it only where the correction asks for it.`

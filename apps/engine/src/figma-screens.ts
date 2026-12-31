@@ -4,12 +4,15 @@
  * merge changed. A call like every other agent's (`--safe-mode`, file tools only): it never sees Figma.
  */
 import { DESIGN_LIMITS, screenIdOk, type DesignScreen } from "@starterkit/shared/aidlc/figma";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSetting } from "@starterkit/shared/aidlc/model";
+import { modelRefused } from "./agents";
 import type { Runner } from "./claude";
 import { readToolLog } from "./figma-log";
 
 export interface ScreensJob {
   runner: Runner;
+  /** The UI/UX Designer's model (PRD 19.7); this step stays at low effort. Absent: as always. */
+  agent?: AgentSetting;
   /** A copy of the project as merged. */
   dir: string;
   /** The files the merge changed. */
@@ -23,7 +26,7 @@ export interface ScreensJob {
   signal?: AbortSignal;
 }
 /** `screens` empty: the change touched no screen, so there is nothing to draw. */
-export type ScreensResult = { cost: number; ms: number; costLowerBound: boolean } & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: "screens" | "stopped" });
+export type ScreensResult = { cost: number; ms: number; costLowerBound: boolean } & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: "screens" | "model" | "stopped" });
 
 const TOOLS = "Read,Glob,Grep", NAME_MAX = 60, LIST_MAX = 8_000;
 const SCHEMA = {
@@ -71,12 +74,13 @@ export async function changedScreens(j: ScreensJob): Promise<ScreensResult> {
   const r = await j.runner([
     "-p", prompt(j), "--append-system-prompt", SYSTEM,
     "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA),
-    "--model", AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
+    "--model", j.agent?.model ?? AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
   ], j.dir, 0, undefined, j.signal);
   const log = readToolLog(r.stdout), spent = { cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log };
   if (!log && j.signal?.aborted) return { ok: false, reason: "stopped", ...spent };
+  if ((!log || log.failed || r.exit !== 0) && modelRefused(log ? log.result : r.out.trim().slice(-500))) return { ok: false, reason: "model", ...spent };
   const screens = log && !log.failed && r.exit === 0 ? screensOf(log.structured, j.known) : null;
   return screens ? { ok: true, screens, ...spent } : { ok: false, reason: "screens", ...spent };
 }

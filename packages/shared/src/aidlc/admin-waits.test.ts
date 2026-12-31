@@ -74,6 +74,13 @@ describe("Release approval (G3, kontrak G3)", () => {
     expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "Run parked"), ev(50, "Run resumed"), ev(60, "G3 released")])).toEqual({ releaseApproval: 40 * MIN, paused: 20 * MIN });
   });
 
+  it("a release turned back waits on a person again; one asked again after it was closed counts its own wait only (PRD 19.6)", () => {
+    seq = 0;
+    expect(stepTimes([ev(0, "Merged"), ev(1, "Waiting for G3"), ev(11, "G3 released"), ev(12, "Release not started"), ev(12, "Waiting for G3"), ev(32, "G3 released"), ev(33, "Live")])).toEqual({ releaseApproval: 30 * MIN });
+    seq = 0;
+    expect(stepTimes([ev(0, "Merged"), ev(1, "Run parked"), ev(5, "Parked run closed"), ev(100, "Release asked again"), ev(101, "Waiting for G3"), ev(106, "G3 released"), ev(107, "Live")])).toEqual({ releaseApproval: 5 * MIN });
+  });
+
   it("after the merge a park outside the release decision counts nothing: deploy not ready, a rollback that failed after Live", () => {
     seq = 0;
     expect(stepTimes([

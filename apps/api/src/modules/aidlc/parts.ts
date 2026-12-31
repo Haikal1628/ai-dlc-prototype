@@ -8,7 +8,7 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { users } from "../users";
-import { readSettings, topFolders, writeAreas, type RepoSettings } from "./parts-git";
+import { readSettings, codeFolders, FEATURES, partsBase, topFolders, writeAreas, type RepoSettings } from "./parts-git";
 import { keptReason, refuse, refuseAs } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcParts as pt, aidlcProjects as p, aidlcRuns as r } from "./schema";
@@ -54,9 +54,10 @@ async function settingsOf(repoPath: string): Promise<{ dir: string; s: RepoSetti
   return s ? { dir: repo.path, s } : null;
 }
 
-/** Where the Builder may write: the settings' builderPaths, or "src/" when the repository names none (or is not there). */
+/** Where the code is: the settings' builderPaths, or "src/" when the repository names none (or is not there). */
 const builderOf = (s: RepoSettings | undefined) => (s?.builderPaths.length ? s.builderPaths : ["src/"]);
-const baseOf = (s: RepoSettings | undefined) => builderOf(s)[0]!;
+/** Where a new part's folder goes: in the settings' first builderPath, or "src/" when the repository names none (or is not there). */
+const baseOf = async (repo: { dir: string; s: RepoSettings } | null) => partsBase(repo?.dir ?? null, repo?.s.builderPaths[0] ?? "src/");
 
 /** A part the requester chose (PRD 1.10): one the project has now, or the whole app. */
 function chosenPart(id: string, parts: readonly Part[]): string {
@@ -108,8 +109,8 @@ export function suggestParts(ctx: Ctx, b: SuggestPartsBody): Promise<SuggestPart
     if (b.again) used += 1;
     if (used !== x.partsSuggests) await tx.update(p).set({ partsSuggests: used }).where(eq(p.id, x.id));
     const repo = await settingsOf(x.repoPath);
-    const folders = repo ? await topFolders(repo.dir, repo.s.builderPaths) : [];
-    return { parts: await model().suggest({ description: b.description, folders, base: baseOf(repo?.s) }), suggestsLeft: SUGGEST_AGAIN_MAX - used };
+    const base = await baseOf(repo), folders = repo ? await topFolders(repo.dir, base.endsWith(FEATURES) ? [base] : await codeFolders(repo.dir, repo.s.builderPaths)) : [];
+    return { parts: await model().suggest({ description: b.description, folders, base }), suggestsLeft: SUGGEST_AGAIN_MAX - used };
   });
 }
 
@@ -119,7 +120,7 @@ export function placePart(ctx: Ctx, b: PlacePartBody): Promise<PlacePartDto> {
     await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id);
     const parts = (await rowsOf(tx, x.id)).map(shape);
-    const out = await model().place(b.sentence, parts, baseOf((await settingsOf(x.repoPath))?.s));
+    const out = await model().place(b.sentence, parts, await baseOf(await settingsOf(x.repoPath)));
     const from = out.takenFrom ? parts.find((y) => y.id === out.takenFrom) : undefined;
     return { part: out.part, takenFrom: from ? { id: from.id, name: from.name } : null };
   });
@@ -155,7 +156,7 @@ export function saveParts(ctx: Ctx, b: SavePartsBody): Promise<AidlcPartsDto> {
       return { id, name: y.name, sentence: y.sentence, paths: y.paths };
     });
     const repo = await settingsOf(x.repoPath);
-    const problem = partsRefusal(parts, { builderPaths: builderOf(repo?.s), sharedPaths: repo?.s.sharedPaths ?? [] });
+    const problem = partsRefusal(parts, { builderPaths: repo ? await codeFolders(repo.dir, builderOf(repo.s)) : builderOf(undefined), sharedPaths: repo?.s.sharedPaths ?? [] });
     if (problem) throw refuseAs("bad_request", problem);
     const rows = await rowsOf(tx, x.id), before = rows.map(shape);
     if (JSON.stringify(before) === JSON.stringify(parts)) return partsDto(tx, x);

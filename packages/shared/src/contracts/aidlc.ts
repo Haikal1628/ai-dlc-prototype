@@ -47,6 +47,8 @@ export const AidlcProjectDto = z.object({
    * `beforePlan`: nothing is built in the app yet, so a new request's design is drawn before its plan is approved.
    */
   figma: z.object({ choice: z.enum(FIGMA_CHOICES), url: z.string().nullable(), version: z.string().nullable(), screens: z.int(), last: z.object({ state: z.enum(DESIGN_JOB_STATES), at: z.string() }).nullable(), beforePlan: z.boolean() }),
+  /** Its deploy settings name a port that another project here has too, with its own pair to use instead (PRD 19.6 R-4); null once answered. */
+  portClash: z.object({ port: z.int(), project: z.string(), staging: z.int(), production: z.int() }).nullable().optional(),
   /** The product is planned first (PRD 19.2): its PRD, design, technical guide and list of requests, approved once. Absent or false: off. */
   productPlan: z.boolean().optional(),
   /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
@@ -56,6 +58,13 @@ export const AidlcProjectDto = z.object({
    * it can be turned off here; one a deploy script put live runs where that script put it.
    */
   liveApp: z.object({ run: z.int(), runId: z.uuid(), ours: z.boolean(), check: LiveCheckDto.nullable(), off: LiveOffDto.nullable() }).nullable(),
+  /**
+   * The version in main that is not live and can be released without a new request (PRD 19.6 R-3): the request merged last,
+   * once its release was cancelled, closed, stopped or rolled back (`stage`). `unfinished`: its release failed and could not be put
+   * back, so production may still run it. `may`: the caller may ask for it
+   * (`POST …/runs/{id}/release-again` checks again). Null: nothing to release. Absent on the answer to a settings change.
+   */
+  releasable: z.object({ run: z.int(), runId: z.uuid(), title: z.string(), stage: z.enum(["merged", "rolledBack", "rejected", "killed"]), unfinished: z.literal(true).optional(), may: z.boolean() }).nullable().optional(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -69,6 +78,9 @@ export type ConnectAidlcProjectBody = z.infer<typeof ConnectAidlcProjectBody>;
 /** Archive project (true) or restore it (false), PRD 1.31. */
 export const ArchiveAidlcProjectBody = z.strictObject({ archived: z.boolean() });
 export type ArchiveAidlcProjectBody = z.infer<typeof ArchiveAidlcProjectBody>;
+/** A new project whose deploy settings name another project's ports (PRD 19.6 R-4): its own two, or the same ones. */
+export const AidlcOwnPortsBody = z.strictObject({ own: z.boolean() });
+export type AidlcOwnPortsBody = z.infer<typeof AidlcOwnPortsBody>;
 /** Turn the live app off, with a reason, or on again (PRD 8.6). */
 export const LiveAppBody = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal(false), reason: z.string().trim().min(1, "Say why the live app is turned off.").max(500) }),
@@ -364,6 +376,9 @@ export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
 /** Open a closed request again (PRD 1.38): it is paused where it was closed; what happens next is a decision ("parked"). */
 export const AidlcReopenBody = z.strictObject({ reason });
 export type AidlcReopenBody = z.infer<typeof AidlcReopenBody>;
+/** Release the version in main again (PRD 19.6 R-3): the test server, then the release approval as always; no agent works. */
+export const AidlcReleaseAgainBody = z.strictObject({ reason });
+export type AidlcReleaseAgainBody = z.infer<typeof AidlcReleaseAgainBody>;
 
 /**
  * PRD 11.1: a person's check of QA's result. `verdictSeq` is the verdict event the caller read (viewer.review), refused

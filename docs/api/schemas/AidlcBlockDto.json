@@ -22,7 +22,8 @@
         "needsRole",
         "notLatestRelease",
         "killSwitchOn",
-        "productionBusy"
+        "productionBusy",
+        "newerLive"
       ]
     },
     "d": {

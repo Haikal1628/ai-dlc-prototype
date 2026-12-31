@@ -51,7 +51,7 @@ export function pictureNotes(t: T, d: Pick<AidlcDesignDto, "check" | "basis">, k
 
 const WHY = {
   notConnected: "design.why.notConnected", noPlan: "design.why.noPlan", stopped: "design.why.stopped", interrupted: "design.why.interrupted", noMerge: "design.why.noMerge",
-  noDesign: "design.why.noDesign", budget: "design.why.budget", version: "design.why.version",
+  noDesign: "design.why.noDesign", budget: "design.why.budget", version: "design.why.version", model: "design.why.model",
 } as const satisfies Record<string, MessageKey>;
 /**
  * A failed design in words. Only its pictures missing: the drawing is safe in Figma. Otherwise why, and, once drawing had

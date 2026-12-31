@@ -34,6 +34,8 @@ const DeployKeys = dynamic(() => import("./project-deploy-keys").then((m) => m.D
 /** Only a project that plans its product first shows it (PRD 19.2). */
 const ProjectProduct = dynamic(() => import("./project-product").then((m) => m.ProjectProduct), { ssr: false });
 const LiveAppLine = dynamic(() => import("./components/live-app-line").then((m) => m.LiveAppLine), { ssr: false });
+const ReleaseAgainLine = dynamic(() => import("./components/release-again").then((m) => m.ReleaseAgainLine), { ssr: false });
+const PortClashNotice = dynamic(() => import("./components/port-clash-notice").then((m) => m.PortClashNotice), { ssr: false });
 const ProjectCareDialog = dynamic(() => import("./project-care").then((m) => m.ProjectCareDialog), { ssr: false });
 import type { CareAction } from "./project-care";
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace, useLiveSwitch } from "./use-aidlc";
@@ -170,8 +172,10 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
           {!archived && <NewRequest />}
         </>} />
       <SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} />
+      {p.portClash && !archived && <ChunkBoundary><PortClashNotice space={space} clash={p.portClash} manage={manage} /></ChunkBoundary>}
       {archived && <Notice>{t("projectManage.archivedNotice")}</Notice>}
       {app && <ChunkBoundary><LiveAppLine app={app} always={archived} /></ChunkBoundary>}
+      {p.releasable && <ChunkBoundary><ReleaseAgainLine space={space} version={p.releasable} archived={archived} /></ChunkBoundary>}
       {care && <ChunkBoundary><ProjectCareDialog space={space} project={p} action={care} onClose={() => setCare(null)} /></ChunkBoundary>}
       {p.notLive && !archived && (
         <NoOwnerNotice href={managesMembers(can) ? `${pathname}?tab=members` : null} />

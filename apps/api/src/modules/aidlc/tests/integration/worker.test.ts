@@ -116,7 +116,7 @@ describe("aidlc.advance", () => {
     const set = cause === "repoMissing" ? { repoPath: `${DIR}/gone` } : cause === "liveOff" ? { live: true } : { killedAt: new Date(), killReason: "Agents edited the wrong files." };
     await db.update(aidlcProjects).set(set).where(eq(aidlcProjects.id, projectId));
     const before = await runRow(id);
-    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why });
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents(), live: false })).toEqual({ stepped: false, more: false, why });
     const after = await runRow(id);
     expect(after.stage).toBe("parked");
     const run = (after.record as { run: { parkCause: string; log: { card?: { what: string; cause: string; causedBy: string; next: string } }[] } }).run;

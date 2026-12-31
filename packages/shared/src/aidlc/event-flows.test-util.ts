@@ -3,8 +3,8 @@ import {
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged,
   callFailed, planCheckDropped, planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, stopRun, reopenRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
-  decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  rootCauseReady, QA_NO_ANSWER, LOOK_CHECK, LOOK_ROUNDS, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
+  decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, releaseBlocked, decideReleaseAgain, rollbackFailed, stagingChecked,
+  rootCauseReady, QA_NO_ANSWER, LOOK_CHECK, LOOK_ROUNDS, planMisplaced, STRUCTURE_CHECK, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
   productAsks, productDoing, productPiece, productReady,
 } from "./run";
 import { PRODUCT_PIECES, type ProductProposal } from "./product";
@@ -65,6 +65,11 @@ export function eventFlows(): RunState[] {
   // Only the look comes back: its rounds, then G2 with what is still open
   let look = building();
   for (let i = 0; i <= LOOK_ROUNDS; i++) look = w(qaResult(ciResult(buildReady(look, T, M), true, T, 500, open), "FAIL", T, M, open, undefined, undefined, [{ criterion: LOOK_CHECK, met: false, evidence: "M-01 on screen-1.png." }]));
+  // So does the structure of the code, alone or with the look
+  for (const checks of [[STRUCTURE_CHECK], [LOOK_CHECK, STRUCTURE_CHECK]]) {
+    let left = building();
+    for (let i = 0; i <= LOOK_ROUNDS; i++) left = w(qaResult(ciResult(buildReady(left, T, M), true, T, 500, open), "FAIL", T, M, open, undefined, undefined, checks.map((criterion) => ({ criterion, met: false, evidence: "src/a.ts:3." }))));
+  }
   // A standstill in QA (PRD 19.1): evidence asked for, asked in vain, the root cause and other ways, then a person
   const judge = (r: RunState, verdict: "FAIL" | "INCONCLUSIVE" | "BLOCKED", criterion = "AC-1 the file has a header row") =>
     w(qaResult(r.stage === "qa" ? r : ciResult(buildReady(r, T, M), true, T, 500, open), verdict, T, M, open, verdict === "BLOCKED" ? "technical" : undefined, undefined, [{ criterion, met: false, evidence: "No picture shows it." }]));
@@ -95,6 +100,10 @@ export function eventFlows(): RunState[] {
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
   for (const c of SYSTEM_STOPS) w(systemStop(building(), c as SystemStop, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
+  // A plan that puts files where the structure has no place goes back by itself, twice, then a person is asked
+  let astray = triaged(intakeDone(newRun({ id: 9, ...FULL, requester: "Rina", at: T }), T), T);
+  for (let i = 0; i < 3; i++) astray = w(planMisplaced(astray, `The plan ${i ? "names new files another way than docs/structure.md asks" : "puts new files where docs/structure.md has no place for them"}: src/x/a.ts.`, T, M));
+  if (astray.stage !== "parked") throw new Error(`expected a person to be asked, not ${astray.stage}`);
   w(stepCostStopped(building(), T, M, "Builder", 3));
   w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));
   w(sharedTouched(building(), ["src/lib/money.ts"], T));
@@ -140,12 +149,20 @@ export function eventFlows(): RunState[] {
   w(effectApplied(w(decideRollback(live, OWNER, "Users report errors.", T)), { kind: "rollback", sha: "e".repeat(40) }, T));
   w(deployCommandFailed(ready, "The start command exited 1.", T));
   w(deployCommandFailed(releasing, "The release command exited 1.", T));
+  // A release turned back before it began (PRD 19.6), and a version released again from the project's page
+  w(releaseBlocked(releasing, { kind: "address", address: "http://127.0.0.1:13707/", project: { id: "p-1", name: "lapak-kerja" } }, T));
+  w(releaseBlocked(releasing, { kind: "address", address: "http://127.0.0.1:13707/" }, T));
+  w(releaseBlocked(releasing, { kind: "keys", keys: ["DEPLOY_TOKEN", "API_KEY"] }, T));
+  w(decideReleaseAgain(effectApplied(decideG3(g3, OWNER, "cancel", "Not this week.", T)!, { kind: "stopStaging", sha: "" }, T), OWNER, "The address is free now.", T));
   w(deployCommandFailed(w(decideG3(g3, OWNER, "cancel", "Not now.", T)), "The stop command exited 1.", T));
   // sync before merge (PRD section 7): main moved after G2, re-checked, then merged on the same approval or asked again
   const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
   w(mergeAfterSync(recheck([]), T));
   w(mergeAfterSync(recheck(["src/report.ts"]), T));
-  w(mergeAfterSync({ ...recheck([]), verdict: "FAIL", looks: LOOK_ROUNDS }, T));
+  for (const checks of [[LOOK_CHECK], [STRUCTURE_CHECK], [LOOK_CHECK, STRUCTURE_CHECK]]) {
+    const r = recheck([]), open = checks.map((criterion) => ({ criterion, met: false, evidence: "src/a.ts:3." }));
+    w(mergeAfterSync({ ...r, verdict: "FAIL", looks: LOOK_ROUNDS, log: [...r.log, { ...r.log.at(-1)!, criteria: open }] }, T));
+  }
   w(decideParked(w(systemStop(merging, "stepFailed", "It was tried several times and failed each time. The details are in the server log.", T)), ADMIN, "replan", "Not this way.", T));
   w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
   // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop
@@ -221,6 +238,9 @@ export function eventFlows(): RunState[] {
   w(effectApplied(agreed, { kind: "merge", sha: "d".repeat(40) }, T));
   parked(mergeConflicted(agreed, ["DESIGN.md"], T), "resume");
   w(productPiece(product("code"), "prdCode", T, M));
+  // An agent that works as an Admin chose (PRD 19.7): the titles that name no effort.
+  const chosen: RunState = { ...building(), agentSettings: { Builder: { effort: "max" } } };
+  w(buildReady(w(ciResult(w(buildReady(chosen, T, M, [], "max")), false, T, 500)), T, M, [], "max"));
   return out;
 }
 export const PROPOSAL: ProductProposal = {

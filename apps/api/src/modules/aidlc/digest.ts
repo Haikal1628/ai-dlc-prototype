@@ -36,9 +36,9 @@ export const digestEnd = (now: number) => jakartaDayStart(now - 8 * HOUR) + 8 * 
 const dayOf = (end: number) => new Date(end).toISOString().slice(0, 10);
 
 /** What each event says of its run. A run counts once, by the last of its outcomes not reported yet. */
-/** Null: a closed request opened again (PRD 1.38) is no longer an outcome to tell. */
+/** Null: a closed request opened again (PRD 1.38), or one whose release was asked again (PRD 19.6), is no longer an outcome to tell. */
 const OUTCOME: Partial<Record<EventTitleKey, "added" | "released" | "rolledBack" | "closed" | null>> = {
-  merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed", requestReopened: null,
+  merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed", requestReopened: null, releaseAsked: null,
 };
 const RETRIED: readonly EventTitleKey[] = ["stepRetried", "stepInterrupted", "ciFailed"];
 /**

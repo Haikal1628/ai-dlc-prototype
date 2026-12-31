@@ -100,7 +100,8 @@ writeFileSync("coverage.txt", "90%"); writeFileSync("src/greet.ts", "// reformat
   });
 
   test("but for the lock file of a package list this run changed, once the checks are green", async () => {
-    const list = (v: string) => JSON.stringify({ name: "aidlc-sample", private: true, dependencies: { kopi: v } });
+    // Its scripts stay as they were: a change of how the tests run is another matter (`guarded.test.ts`).
+    const list = (v: string) => JSON.stringify({ name: "aidlc-sample", version: v, private: true, scripts: { test: "bun test" } });
     const t = await setup("after-ci-lock", `${LEAVES}if (!(await Bun.file("package.json").text()).includes("1.0.0")) process.exit(1);\n`,
       { builds: [{ "package.json": list("0.9.0") }, { "package.json": list("1.0.0") }] }, { paths: ["package.json"], files: { "lain/package.json": "{}", "bun.lock": "none yet" } });
     expect((await t.run(FULL)).stage).toBe("verified");

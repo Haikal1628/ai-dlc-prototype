@@ -18,7 +18,7 @@ const SAMPLE: Record<(typeof BLOCK_CODES)[number], BlockCode> = {
   decidedG1: { code: "decidedG1" }, directedCode: { code: "directedCode" },
   reasonRequired: { code: "reasonRequired" }, baselineChanged: { code: "baselineChanged", version: "v2" }, commitChanged: { code: "commitChanged", sha: "abcdef1" },
   notMember: { code: "notMember" }, cannotRequest: { code: "cannotRequest" }, needsRole: { code: "needsRole", act: "g2", role: "Approver", escalated: true },
-  notLatestRelease: { code: "notLatestRelease", run: 12 }, killSwitchOn: { code: "killSwitchOn" }, productionBusy: { code: "productionBusy", run: 7 },
+  notLatestRelease: { code: "notLatestRelease", run: 12 }, killSwitchOn: { code: "killSwitchOn" }, productionBusy: { code: "productionBusy", run: 7 }, newerLive: { code: "newerLive", run: 8 },
 };
 
 describe("block reasons", () => {

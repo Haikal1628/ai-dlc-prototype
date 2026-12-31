@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { misplaced, readStructure, standardAsked, standardFor, STRUCTURE_KINDS, tooLong, unreadPlaces } from "./structure";
+
+const RULES = readFileSync(new URL("../../../../apps/engine/rules/structure.md", import.meta.url), "utf8");
+const of = (kind: (typeof STRUCTURE_KINDS)[number]) => readStructure(standardFor(kind, RULES))!;
+const names = (files: string[], kind: (typeof STRUCTURE_KINDS)[number] = "web", free: string[] = ["test/acceptance/"]) => misplaced(files, of(kind), free).map((x) => x.file);
+
+describe("New Order's standard (PRD 19.4 S-1)", () => {
+  it("each kind is a whole structure file: folders, names and the longest file", () => {
+    for (const k of STRUCTURE_KINDS) {
+      const text = standardFor(k, RULES);
+      expect(readStructure(text), k).toMatchObject({ kebab: true, longest: 400 });
+      expect(text).not.toContain("Kind:");
+      expect(text.match(/^## .+/gm), k).toEqual(["## Names", "## When a file is split", "## One place for colours and styles", "## Before you add something"]);
+      expect(of(k).places, k).toContain("src/features/<name>/");
+    }
+  });
+  it("the System Analyst asks for one with a line of its own; anything else is a layout", () => {
+    expect(["Standard: web", "# Code structure\n\nStandard: `page`\n", "- **Standard:** service.", "Standard: mobile"].map(standardAsked)).toEqual(["web", "page", "service", "mobile"]);
+    expect(["Standard: desktop", "", "Standard: web\n\n| `src/` | x |", "The web standard"].map(standardAsked)).toEqual([null, null, null, null]);
+  });
+});
+
+describe("where a new file lies", () => {
+  it("in an app for phones", () => {
+    expect(names(["src/app/_layout.tsx", "src/app/(tabs)/index.tsx", "src/app/jobs/[id].tsx", "src/app/+not-found.tsx", "src/features/job-listings/components/job-card.tsx", "src/styles/tokens.ts", "scripts/preview.ts", "test/unit/rules.test.ts"], "mobile")).toEqual([]);
+    expect(names(["app/index.tsx", "src/screens/home.tsx", "components/job-card.tsx"], "mobile")).toEqual(["app/index.tsx", "src/screens/home.tsx", "components/job-card.tsx"]);
+  });
+  it("in a folder the structure names, with the names a framework needs", () => {
+    expect(names(["src/app/(shop)/[id]/page.tsx", "src/app/[[...all]]/page.tsx", "src/app/@modal/(.)photo/page.tsx", "src/app/_parts/x.tsx", "src/features/job-listings/components/job-card.tsx", "src/features/job-listings/rules.test.ts",
+      "src/styles/tokens.css", "src/lib/globals.d.ts", "src/components/ui/button.module.css", "test/unit/lib/money.test.ts", "src/db/migrations/0001_first_tables.sql"])).toEqual([]);
+    // The files Next.js reads beside its pages, an identifier in the address, a language, a dotted address and a page before a page.
+    expect(names(["src/proxy.ts", "src/instrumentation.ts", "src/app/jobs/[jobId]/page.tsx", "src/app/jobs/[jobId].tsx", "src/app/sitemap.xml/route.ts", "src/app/.well-known/security.txt/route.ts", "src/app/(..)(..)photo/page.tsx",
+      "src/lib/i18n/en-US.ts", "src/app/zh-Hant/page.tsx", "src/app/+html.tsx", "src/app/(home,search)/index.tsx", "src/app/hello+api.ts"])).toEqual([]);
+    expect(names(["src/app/[jobId]/JobPage.tsx", "src/app/(Shop)/page.tsx", "src/app/My.Page/page.tsx"])).toEqual(["src/app/[jobId]/JobPage.tsx", "src/app/(Shop)/page.tsx", "src/app/My.Page/page.tsx"]);
+    expect(names(["src/index.html", "src/about.html"], "page")).toEqual([]);
+    expect(names(["src/server.ts"], "service")).toEqual([]);
+  });
+  it("elsewhere, or named another way, it is told", () => {
+    expect(names(["src/website-terdiri-3/index.ts", "app/page.tsx", "src/page.tsx", "src/features/loose.ts", "src/components/Button.tsx", "src/features/JobListings/rules.ts", "src/lib/format_money.ts", "src/pages/deep/x.html"]))
+      .toEqual(["src/website-terdiri-3/index.ts", "app/page.tsx", "src/page.tsx", "src/features/loose.ts", "src/components/Button.tsx", "src/features/JobListings/rules.ts", "src/lib/format_money.ts", "src/pages/deep/x.html"]);
+    expect(misplaced(["src/lib/formatMoney.ts"], of("web"))).toEqual([{ file: "src/lib/formatMoney.ts", odd: "formatMoney.ts" }]);
+    expect(names(["src/sub/x.html"], "page")).toEqual(["src/sub/x.html"]);
+  });
+  it("says nothing of files that are no code, at the root, in dot folders, in docs or locked", () => {
+    expect(names(["next.config.ts", ".github/x.ts", "docs/example.ts", "assets/logo.svg", "data/list.json", "test/acceptance/Run-1.accept.test.ts", "content/news.md"])).toEqual([]);
+  });
+});
+
+describe("a project's own structure file", () => {
+  it("another technology and its own names are read as written; a text without a table checks nothing", () => {
+    const own = readStructure("# Layout\n| Folder | What |\n|---|---|\n| `app/Http/`, `app/Models/` | see `resources/x/` |\n| `resources/views/<name>.blade.php` | views |\n```\n| `no/` |\n```\n")!;
+    expect(own).toEqual({ places: ["app/Http/", "app/Models/", "resources/views/<name>.blade.php"], kebab: false, longest: null });
+    expect(misplaced(["app/Http/Controllers/JobController.php", "resources/views/home.blade.php", "src/x.php"], own).length).toBe(1);
+    expect(readStructure("We keep code in `src/`.")).toBeNull();
+    expect(readStructure("| `../outside/` | x |\n| plain | x |")).toBeNull();
+  });
+  it("a folder is read in the ways people write one; what cannot be read is told, an address is neither", () => {
+    const text = "| `src/pages/*.tsx` | x |\n| `src/{name}/` | x |\n| `packages/*/src/` | x |\n| `Halaman Utama/` | x |\n| `app/$id/` | x |\n| `lib/**` | x |\n| `GET /jobs` and `/jobs/:id` | x |\n| `../up/` and `src/a|b/` | x |";
+    expect(readStructure(text)!.places).toEqual(["src/pages/<name>.tsx", "src/<name>/", "packages/<name>/src/", "Halaman Utama/", "app/<name>/", "lib/"]);
+    expect(unreadPlaces("| `../up/`, `src/{a/` | x |\n| `GET /jobs`, `/jobs`, `https://a.b/c` | x |")).toEqual(["../up/", "src/{a/"]);
+    expect(misplaced(["src/pages/home.tsx", "packages/ui/src/a.ts", "Halaman Utama/x.js"], readStructure(text)!)).toEqual([]);
+  });
+  it("kebab-case with an exception behind it is no rule a machine can hold", () => {
+    const say = (l: string) => readStructure(`| \`src/\` | x |\n\n${l}`)!.kebab;
+    expect(["- File and folder names: `kebab-case`", "File and folder names: kebab-case.", "- File and folder names: `kebab-case`, but components are PascalCase"].map(say)).toEqual([true, true, false]);
+  });
+  it("the longest file counts for code, not for tests or SQL", () => {
+    const s = of("web");
+    expect([tooLong("src/lib/a.ts", 401, s), tooLong("src/lib/a.ts", 400, s), tooLong("test/unit/a.test.ts", 900, s), tooLong("src/db/a.sql", 900, s), tooLong("src/styles/globals.css", 2424, s), tooLong("src/index.html", 900, of("page"))]).toEqual([true, false, false, false, true, false]);
+  });
+});

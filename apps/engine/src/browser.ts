@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { BrowserReport, With } from "../tools/browser-check";
+import type { BrowserReport, Seen, With } from "../tools/browser-check";
 import type { CiCommand } from "./ci";
 import { scrubbedEnv, sh } from "./proc";
 
@@ -18,6 +18,8 @@ export interface BrowserRun {
   broken?: string;
   /** The problems: `said` as the report words them, `what` without the pages and sizes they showed on. */
   found?: { what: string; said: string }[];
+  /** What each picture of a page shows, by the picture's file name. */
+  seen?: Seen[];
 }
 export type BrowserCheck = (dir: string, entry: string, out: string, more?: With, signal?: AbortSignal) => Promise<BrowserRun>;
 
@@ -53,11 +55,11 @@ export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {},
     broken = r.stopped === "asked" ? "a person stopped the work" : r.stopped ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
     text = `${text}\nThe browser check could not run: ${broken}`.trim();
   }
-  const command = `${BROWSER_COMMAND} (${more.server ? "the app on its own server" : entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, desktop and phone, light and dark)`;
+  const command = `${BROWSER_COMMAND} (${more.server ? "the app on its own server" : entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, ${more.phone ? "phone" : "desktop and phone"}, light and dark)`;
   return {
     command: { command, exit: broken === undefined ? r.exit : r.exit || 3, ms: r.ms, tail: text.split("\n").slice(-30).join("\n") },
     pass: broken === undefined && r.exit === 0, shots: pictures(out),
-    ...(report?.faults?.length === report?.problems.length && report?.faults?.length ? { found: report.faults.map((what, n) => ({ what, said: report.problems[n]! })) } : {}), ...(broken === undefined ? {} : { broken }),
+    ...(report?.faults?.length === report?.problems.length && report?.faults?.length ? { found: report.faults.map((what, n) => ({ what, said: report.problems[n]! })) } : {}), ...(report?.seen?.length ? { seen: report.seen } : {}), ...(broken === undefined ? {} : { broken }),
   };
 };
 

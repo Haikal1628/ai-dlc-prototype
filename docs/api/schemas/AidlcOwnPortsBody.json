@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcOwnPortsBody",
+  "type": "object",
+  "properties": {
+    "own": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "own"
+  ],
+  "additionalProperties": false
+}

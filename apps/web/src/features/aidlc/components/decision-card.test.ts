@@ -249,7 +249,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(cls("Put it live")).not.toBe(cls("Keep on the test server"));
     expect(cls("Put it live")).not.toBe(cls("Cancel release"));
     await act(async () => button(el, "Cancel release").click());
-    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The change stays in the app's code.");
+    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The change stays in the app's code, and can be released later from the project's page, unless a newer version is added first.");
   });
   it("release and hold send at once; cancel asks for a reason first and is sent only with one", async () => {
     const onDecide = vi.fn();

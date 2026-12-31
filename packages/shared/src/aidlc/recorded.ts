@@ -35,7 +35,7 @@ const logEv = (e: RunEvent): LogEv => ({
   ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
   ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
   ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
-  ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}),
+  ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}), ...(e.releaseBlock ? { releaseBlock: e.releaseBlock } : {}),
   ...(e.fields?.length ? { fields: [...e.fields] } : {}), ...(e.model ? { model: e.model } : {}), ...(e.roster ? { roster: [...e.roster] } : {}),
 });
 

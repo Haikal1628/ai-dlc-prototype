@@ -196,7 +196,7 @@ describe("every other agent stays as it was", () => {
       const a = claudeAgents({ runner, model: "m", version: "x", noLimits });
       // The product phase makes many calls of its own: `product.test.ts` holds each of them to the same flags.
       expect(typeof a.product).toBe("function");
-      const roles = Object.entries(a).filter(([k, v]) => typeof v === "function" && k !== "product") as [string, (x: AgentInput) => Promise<unknown>][];
+      const roles = Object.entries(a).filter(([k, v]) => typeof v === "function" && k !== "product" && k !== "modelsFor") as [string, (x: AgentInput) => Promise<unknown>][];
       expect(roles.map(([k]) => k).sort()).toEqual(["architect", "builder", "designer", "planCheck", "planner", "qa", "security"]);
       for (const [, go] of roles) await go(i);
       expect(seen).toHaveLength(roles.length);
@@ -528,6 +528,7 @@ describe("the screens a merge changed", () => {
     const one = { id: "cart", name: "Cart" };
     for (const bad of [null, {}, { screens: [one, one] }, { screens: [{ id: "Cart", name: "x" }] }, { screens: [{ id: "design-system", name: "x" }] }, { screens: [{ id: "cart", name: " " }] }, { screens: Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: "S" })) }]) expect((await ask(bad)).r).toMatchObject({ ok: false, reason: "screens", cost: 0.5 });
     expect((await ask({ screens: [one] }, {}, { is_error: true })).r).toMatchObject({ ok: false, reason: "screens" });
+    expect((await ask({ screens: [one] }, {}, { is_error: true, result: "There's an issue with the selected model (claude-haiku-5-5). It may not exist or you may not have access to it." })).r).toMatchObject({ ok: false, reason: "model" });
     expect((await ask(null, { runner: async () => ({ exit: 1, out: "", stdout: "cut", ms: 9 }) })).r).toEqual({ ok: false, reason: "screens", cost: 0, ms: 9, costLowerBound: true });
   });
   test("a long list fits a Windows command line; stopped, it does not start", async () => {

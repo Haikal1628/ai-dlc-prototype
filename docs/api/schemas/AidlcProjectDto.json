@@ -346,6 +346,43 @@
       ],
       "additionalProperties": false
     },
+    "portClash": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "project": {
+              "type": "string"
+            },
+            "staging": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "production": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "port",
+            "project",
+            "staging",
+            "production"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "productPlan": {
       "type": "boolean"
     },
@@ -466,6 +503,55 @@
             "ours",
             "check",
             "off"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "releasable": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "runId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "title": {
+              "type": "string"
+            },
+            "stage": {
+              "type": "string",
+              "enum": [
+                "merged",
+                "rolledBack",
+                "rejected",
+                "killed"
+              ]
+            },
+            "unfinished": {
+              "type": "boolean",
+              "const": true
+            },
+            "may": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "run",
+            "runId",
+            "title",
+            "stage",
+            "may"
           ],
           "additionalProperties": false
         },

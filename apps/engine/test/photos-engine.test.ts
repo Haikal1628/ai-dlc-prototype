@@ -105,7 +105,6 @@ describe("a photo the approved plan names", () => {
 describe("a plan whose photos cannot be put in the project is refused before a person reads it", () => {
   test.each([
     ["not attached", [{ from: "lain.png", to: TO }], "The plan puts the photo lain.png in the project, but no attached picture has that name."],
-    ["outside the code", [{ from: "Foto toko.png", to: "docs/toko.png" }], "The plan puts the photo Foto toko.png where the Software Engineer may not write: docs/toko.png."],
     ["in the locked tests", [{ from: "Foto toko.png", to: "test/acceptance/toko.png" }], "The plan puts the photo Foto toko.png where the Software Engineer may not write: test/acceptance/toko.png."],
     ["git ignores it", [{ from: "Foto toko.png", to: "src/local/toko.png" }], "The plan puts the photo Foto toko.png where git ignores it in this project: src/local/toko.png."],
     ["a list that cannot be read", [{ from: "Foto toko.png", to: "../toko.png" }], "The plan lists photos, but plan-summary.json is not in its format, so they cannot be copied."],

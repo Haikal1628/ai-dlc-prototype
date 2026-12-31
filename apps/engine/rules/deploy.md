@@ -1,7 +1,8 @@
 # Deploy settings of this project
 
 From the Orchestrator: rules, not data. They are for a request or a plan that asks for a test server, a release or going live. For
-any other request leave deploy as it is and do not bring it up.
+any other request leave deploy as it is and do not bring it up. One exception: an app for phones without `preview` gets that with its first plan, whatever
+the request says (see "An app for phones (Expo)").
 
 ## This project now
 
@@ -112,11 +113,60 @@ Leave out the step the app does not have. Never import the app in the start scri
 does not find them, and Bun then loads whatever package has that name on the internet. The server, `src/server.ts` here, listens on
 `PORT` and `HOST` and has the `/health` route. Raise `healthTimeoutSec` to what installing and building take.
 
+## An app for phones (Expo)
+
+Set `preview` only, with the command `["bun", "scripts/preview.ts"]`, the health address `/health` and `"healthTimeoutSec": 600`: that is its web
+version, for QA and for the person who gives the final approval. Leave out `staging` and `production`: a file to install on a phone cannot be made yet.
+This is the whole script. A wide window shows the app in a frame as large as a phone:
+
+```ts
+/** Shows the app in a browser from a clean checkout: its packages, its web version, then a server for those files. */
+import path from "node:path";
+
+for (const step of [["install", "--frozen-lockfile"], ["run", "build"]]) {
+  const done = Bun.spawnSync([process.execPath, ...step], { stdout: "inherit", stderr: "inherit", env: { ...process.env, CI: "1", EXPO_NO_TELEMETRY: "1" } });
+  if (!done.success) process.exit(1);
+}
+const root = path.resolve(import.meta.dir, "../dist");
+const files = new Set([...new Bun.Glob("**/*").scanSync({ cwd: root })].map((f) => f.replaceAll("\\", "/")));
+// A wide window shows the app in a frame as large as a phone, and the app measures itself by that frame.
+// It stands last in the head: before the page has said how wide it is, a phone counts as wide too.
+const FRAME = "/phone-frame";
+const wide = `<script>if (window.top === window && innerWidth > 600 && Math.min(screen.width, screen.height) > 600) location.replace("${FRAME}?" + encodeURIComponent(location.pathname + location.search + location.hash));</script>`;
+const app = async (file: string) => (await Bun.file(path.join(root, file)).text()).replace("</head>", () => `${wide}</head>`);
+// With `"output": "static"` Expo writes a file for each screen (`jobs/[id].html`), with "single" one for all of them.
+const screens = [...files].filter((f) => f.endsWith(".html")).sort((a, b) => a.split("[").length - b.split("[").length).map((file) => ({ file, at: new RegExp("^" + file
+  .replace(/\.html$/, "").replace(/\([^)]*\)\//g, "").replace(/(^|\/)index$/, "").split("/").map((p) => (p.startsWith("[...") ? ".+" : p.startsWith("[") ? "[^/]+" : p.replace(/\W/g, "\\$&"))).join("/") + "/?$") }));
+const frame = `<!doctype html><title>Phone</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#d7dae0">
+<iframe title="App" width="390" height="844" style="border:0;border-radius:24px;max-height:96vh"></iframe>
+<script>let to; try { to = new URL(decodeURIComponent(location.search.slice(1)) || "/", location.origin); } catch {}
+document.querySelector("iframe").src = to && to.origin === location.origin ? to.href : "/";</script></body>`;
+const page = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+
+Bun.serve({
+  hostname: process.env.HOST ?? "127.0.0.1",
+  port: Number(process.env.PORT ?? 3000),
+  async fetch(req) {
+    const at = new URL(req.url).pathname;
+    if (at === "/health") return new Response("ok");
+    if (at === FRAME) return page(frame);
+    let name = "";
+    try { name = decodeURIComponent(at.slice(1)); } catch { /* no file has this name */ }
+    if (!name.endsWith(".html") && files.has(name)) return new Response(Bun.file(path.join(root, name)));
+    // Every other address is a screen of the app, which finds it itself.
+    if (/^(?:_expo|assets)\/|\.(?:js|css|map|json|png|jpe?g|gif|svg|webp|ico|ttf|otf|woff2?|mp[34]|wasm|txt|xml)$/i.test(name)) return new Response("Not found", { status: 404 });
+    return page(await app(files.has(name) ? name : screens.find((s) => s.at.test(name))?.file ?? "index.html"));
+  },
+});
+```
+
 ## The acceptance test
 
-One criterion is enough: the settings start the app, and its health address and its first page answer. This test shows it; count the
-`../` from the test's folder to the project's root folder. The project's checks have two minutes in all, so for an app that takes long to
-install and build, start its server alone in this test: the deploy check below does the rest.
+An app for phones needs no such test: its build takes longer than the tests may, and the deploy check below starts it. For any other app one
+criterion is enough: the settings start the app, and its health address and its first page answer. This test shows it; count the
+`../` from the test's folder to the project's root folder. The tests have two minutes in all; the packages
+are installed and the app is built before them. So for an app that takes long to install and build, start its server alone in this test: the
+deploy check below does the rest.
 
 ```ts
 import { expect, test } from "bun:test";

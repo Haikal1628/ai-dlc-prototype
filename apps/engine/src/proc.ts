@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, renameSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 /** Child processes for the engine: a scrubbed environment (no tokens, no keys, PRD §9) and a hard time limit. */
 
@@ -193,3 +193,5 @@ export function retried(f: () => void): void {
   }
 }
 export const replaceFile = (tmp: string, file: string): void => retried(() => renameSync(tmp, file));
+/** The same for a folder made beside the one it replaces. */
+export const replaceFolder = (next: string, dir: string): void => retried(() => { rmSync(dir, { recursive: true, force: true }); renameSync(next, dir); });

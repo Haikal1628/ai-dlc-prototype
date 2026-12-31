@@ -160,7 +160,7 @@ describe("a project from no deploy settings to a live app", () => {
     put(dir, { "index.html": "<!doctype html><title>Tasks</title><h1>Tasks</h1>", ".gitignore": "node_modules/\n" });
     await commit(dir, "a page");
     const guide = await deployGuide(dir, ports), examples = (kind: string) => [...guide.matchAll(new RegExp(`^\`\`\`${kind}\\n([\\s\\S]*?)^\`\`\`$`, "gm"))].map((m) => m[1]!);
-    const { deploy } = JSON.parse(examples("json")[0]!) as { deploy: Record<string, unknown> }, [server, , check] = examples("ts") as [string, string, string];
+    const { deploy } = JSON.parse(examples("json")[0]!) as { deploy: Record<string, unknown> }, its = examples("ts"), server = its[0]!, check = its.find((x) => x.includes("bun:test"))!;
     const seen: AgentInput[] = [];
     /** Agents that follow the guide: its test as the plan's acceptance test, then its settings and its server. */
     const engine = (script: StubScript) => {

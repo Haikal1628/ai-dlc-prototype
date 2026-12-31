@@ -1,3 +1,4 @@
+import { effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings } from "./model";
 import { ACTOR_NAMES } from "./names";
 /**
  * AI-DLC run state machine (PRD v0.6 §4-§7), shared by the web simulation and the local agent engine.
@@ -9,7 +10,7 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
-import { healthText, readinessOk, readinessText, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
+import { healthText, readinessOk, readinessText, releaseBlockText, validHealth, validReadiness, validReleaseBlock, type Health, type Readiness, type ReleaseBlock } from "./deploy";
 import type { BoundPlanSummary, PlanField, PlanSummary } from "./plan-summary";
 import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import { EVIDENCE_CRITERIA_MAX, type Evidence, type QaCriterion } from "./evidence";
@@ -18,6 +19,7 @@ import type { ProductFrom, ProductPiece, ProductQuestion, ProductProposal, Produ
 import { STAGES, type Stage } from "./stages";
 import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
+import { mayWriteCode, noProjectFile, topFile } from "./writable";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
 /** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
@@ -99,6 +101,8 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const LOOK_ROUNDS = 5;
 /** QA's finding on the look of the parts a change built (prompts.ts). "Screen check" is about broken screens: no look. */
 export const LOOK_CHECK = "Design check";
+/** QA's finding on how the code is laid out (PRD 19.4 S-5): the same bounded rounds as the look, since the work itself passed. */
+export const STRUCTURE_CHECK = "Structure check";
 /** QA's one finding when its call gave no answer that can be read (the Claude adapter): it says nothing about the change. */
 export const QA_NO_ANSWER = "QA output";
 /**
@@ -116,7 +120,7 @@ export interface OtherWay { for: string[]; cause?: string; way?: string }
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; whatToTry?: string; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; whatToTry?: string; health?: Health; readiness?: Readiness; releaseBlock?: ReleaseBlock; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
 /** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
 export interface Clash { run: number; files: string[] }
 /**
@@ -216,6 +220,8 @@ export interface RunState {
   reopenedAt?: number;
   /** Model and effort per agent role (TR-12). */
   models: Models;
+  /** The model and effort chosen per agent when the request was sent (PRD 19.7 M-3): fixed from then on. Absent: as always. */
+  agentSettings?: AgentSettings;
   policyVersion: string;
   /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
   baselineVersion: string | null;
@@ -284,11 +290,18 @@ export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not rec
 /** The area id of a request for the whole app (contract 0.79 section 3.2; the web's `WHOLE_APP`). */
 export const WHOLE_APP_AREA = "app";
 /** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom }): RunState {
+function settingsAsked(x: AgentSettings | undefined): { agentSettings?: AgentSettings } {
+  if (!x || !Object.keys(x).length) return {};
+  const agentSettings = readAgentSettings(x);
+  if (!agentSettings) throw new Error(SETTINGS_UNREADABLE);
+  return { agentSettings };
+}
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom; /** With `product: "code"`: a new look, not the one it has (PRD 19.8 D-1). */ redo?: boolean; agentSettings?: AgentSettings }): RunState {
   return {
-    ...(i.product ? { product: { from: i.product, answers: [] } } : {}),
+    ...(i.product ? { product: { from: i.product, ...(i.redo && i.product === "code" ? { redo: true as const } : {}), answers: [] } } : {}),
     ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
     ...(i.designFirst ? { designFirst: true as const } : {}),
+    ...settingsAsked(i.agentSettings),
     ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
@@ -504,11 +517,11 @@ export type BlockCode =
   | { code: "notLatestRelease"; run: number }
   // A release refused by the project (kontrak G3 section 3), both read by the API: the kill switch is on, or another
   // run's release or rollback is still changing production.
-  | { code: "killSwitchOn" } | { code: "productionBusy"; run: number };
+  | { code: "killSwitchOn" } | { code: "productionBusy"; run: number } | { code: "newerLive"; run: number };
 export const BLOCK_CODES = [
   "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "reasonRequired",
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
-  "killSwitchOn", "productionBusy",
+  "killSwitchOn", "productionBusy", "newerLive",
 ] as const satisfies readonly BlockCode["code"][];
 const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this paused request", kill: "the kill switch", stop: "whether this request stops", request: "a request", g3: "the release approval", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
@@ -541,6 +554,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "notLatestRelease": return `Only the latest release can be rolled back: request ${b.run} is live now.`;
     case "killSwitchOn": return "The kill switch is on: nothing is released until the project Admin turns it off.";
     case "productionBusy": return `Production is being changed by request ${b.run}: release once it has finished.`;
+    case "newerLive": return `Request ${b.run} brought a newer version, which is live or being released. It holds this change too, so this one can't be released while that one is.`;
   }
 }
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
@@ -977,6 +991,15 @@ export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaul
   if (assigned(r, "Architect")) return add({ ...r, turn: "Architect" }, ...done);
   return planned(r, at, ...done);
 }
+/** How often a plan goes back by itself for where it puts files, before a person is asked. */
+const PLAN_BACKS = 2;
+/** The plan puts new files where the project's code structure has no place for them (PRD 19.4 S-3): it is written again before anyone reads it. */
+export function planMisplaced<R extends RunState>(r: R, reason: string, at: number, m: Meter, by: "Planner" | "Architect" = "Planner"): R {
+  if (!only(r, "planning")) return r;
+  const since = r.log.slice(r.log.findLastIndex((e) => e.person || e.title === "Run parked") + 1);
+  if (since.filter((e) => e.title === "Plan sent back").length >= PLAN_BACKS) return gateFailed(r, reason, at, m, by);
+  return add(r, ev(by, "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms }), ev("Orchestrator", "Plan sent back", reason, at));
+}
 // ---- a run that writes the product's plan (PRD 19.2): PRD, references, design, guide; one approval; into main as documents
 
 /** Who does each piece. QA judges inside the design's rounds, so its turn is no stage of its own. */
@@ -1055,11 +1078,14 @@ export function testsReady<R extends RunState>(r: R, at: number, m: Meter): R {
     `Edge and failure cases the acceptance test leaves out, if any, in the test folder only; locked before the Software Engineer starts. Cost ${usd(m.cost)}.`, at, { ...m }));
 }
 /** The Builder pushed its change: CI runs next. A retry runs at high effort (cascade, §7). */
-/** The Software Engineer finished; `fields`: the kinds of work it changed (pesanan C3), on its event for the 3D desk. */
-export function buildReady<R extends RunState>(r: R, at: number, m: Meter, fields: readonly PlanField[] = []): R {
+/**
+ * The Software Engineer finished; `fields`: the kinds of work it changed (pesanan C3), on its event for the 3D desk. `effort`: the
+ * one it worked at; one an Admin chose is on the event itself, not in the title.
+ */
+export function buildReady<R extends RunState>(r: R, at: number, m: Meter, fields: readonly PlanField[] = [], effort?: string): R {
   if (!only(r, "building")) return r;
   const high = r.ci > 0 || r.reworks > 0 || r.replans > 0 || !!r.open?.length;
-  return enter(r, "ci", at, ev("Builder", high ? "Fix pushed (effort high)" : "Code and self-tests pushed (effort medium)",
+  return enter(r, "ci", at, ev("Builder", high ? (effort && effort !== "high" ? "Fix pushed" : "Fix pushed (effort high)") : effort && effort !== "medium" ? "Code and self-tests pushed" : "Code and self-tests pushed (effort medium)",
     `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m, ...(fields.length ? { fields: [...fields] } : {}) }));
 }
 /** CI finished. A failure retries until the CI limit, then parks; with no limits it always retries. */
@@ -1069,7 +1095,7 @@ export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${usedOf({ used: n, max: p.noLimits ? null : p.ci })})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (!p.noLimits && n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
-  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${p.noLimits ? n : `${n} of ${p.ci}`} used. The Software Engineer retries.`, at));
+  return enter(nr, "building", at, ev("Orchestrator", effortAt(r.agentSettings?.Builder?.effort ?? "medium", 2) === "high" ? "Retry at high effort" : "The Software Engineer tries again", `CI round ${p.noLimits ? n : `${n} of ${p.ci}`} used. The Software Engineer retries.`, at));
 }
 /** The engine's own sentence on a "QA verdict" event when the QA Engineer left no note: a restatement, not QA's words. */
 export const QA_VERDICT_TEXT = {
@@ -1112,10 +1138,10 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     // The verdict stays FAIL: the card says QA did not pass it and recommends nothing. Only a person may take it as it is.
     if (n > LOOK_ROUNDS) {
       return enter(failed, "verified", at, ev("Orchestrator", "Verified PR: waiting for G2",
-        `The look still has open points after ${LOOK_ROUNDS} rounds; they are listed for whoever decides. Evidence bundle attached. The requester, a Product Owner or an Admin decides.`, at));
+        `${OPEN_POINTS[finishOf(criteria)]} after ${LOOK_ROUNDS} rounds; they are listed for whoever decides. Evidence bundle attached. The requester, a Product Owner or an Admin decides.`, at));
     }
     return enter({ ...failed, looks: n, lookReworks: (failed.lookReworks ?? 0) + 1, reworks: failed.reworks + 1, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
-      ev("Orchestrator", `Rework ${failed.reworks + 1}`, `Only the look is left to fix: round ${n} of ${LOOK_ROUNDS}. The Software Engineer fixes the code from QA's findings.`, at));
+      ev("Orchestrator", `Rework ${failed.reworks + 1}`, `${LEFT_TO_FIX[finishOf(criteria)]} left to fix: round ${n} of ${LOOK_ROUNDS}. The Software Engineer fixes the code from QA's findings.`, at));
   }
   if (p.noLimits) return failedAgain(failed, at, p, criteria);
   return sentBack(failed, at, p, FIX_QA, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
@@ -1132,7 +1158,7 @@ function unstuck<R extends RunState>(r: R): R {
  */
 function criterionKey(r: RunState, criterion: string): string {
   const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), c = flat(criterion), plan = r.planSummary?.criteria ?? [];
-  if (c === flat(LOOK_CHECK) || c === "screen check") return c;
+  if (c === flat(LOOK_CHECK) || c === flat(STRUCTURE_CHECK) || c === "screen check") return c;
   const said = Number(/^ac (\d{1,2})\b/.exec(c)?.[1] ?? 0);
   if (said > 0 && (!plan.length || said <= plan.length)) return `AC-${said}`;
   // The longest one in it: "log in with Google" also holds the words of "log in".
@@ -1142,7 +1168,7 @@ function criterionKey(r: RunState, criterion: string): string {
 /** The criteria of a verdict that are not met, one entry each, by their key; the request as a whole when QA named none. */
 function stillOpen(r: RunState, criteria: readonly QaCriterion[] | undefined, look: boolean): { key: string; name: string }[] {
   const out = new Map<string, string>();
-  for (const c of criteria ?? []) if (!c.met && (look || c.criterion.trim() !== LOOK_CHECK)) { const key = criterionKey(r, c.criterion); if (!out.has(key)) out.set(key, plainName(c.criterion)); }
+  for (const c of criteria ?? []) if (!c.met && (look || !isFinish(c))) { const key = criterionKey(r, c.criterion); if (!out.has(key)) out.set(key, plainName(c.criterion)); }
   return out.size ? [...out].map(([key, name]) => ({ key, name })) : [{ key: "request", name: "the request as a whole" }];
 }
 /** A criterion in one short line of a sentence: no line break, no quote that would end one, no sentence that ends inside it. */
@@ -1189,10 +1215,19 @@ export function rootCauseReady<R extends RunState>(r: R, at: number, m: Meter, f
   return add({ ...r, turn: null, ...(last && said ? { ways: [...r.ways!.slice(0, -1), { ...last, ...said }] } : {}) }, ev("Architect", "Root cause found",
     `${said ? `Cause: "${said.cause}". Another way: "${said.way}".` : "root-cause.md: why it keeps failing and another way."} Cost ${usd(m.cost)}.`, at, { ...m }));
 }
-/** QA found nothing wrong but the look. A list at its cap may hide a goal that is not met: then it is not only the look. */
+/** A finding on how the result looks or how its code is laid out, not on what it does. */
+const isFinish = (c: QaCriterion): boolean => [LOOK_CHECK, STRUCTURE_CHECK].includes(c.criterion.trim());
+const finishOf = (criteria?: readonly QaCriterion[]): "look" | "structure" | "both" => {
+  const open = new Set(criteria?.filter((c) => !c.met).map((c) => c.criterion.trim()));
+  return !open.has(STRUCTURE_CHECK) ? "look" : open.has(LOOK_CHECK) ? "both" : "structure";
+};
+const LEFT_TO_FIX = { look: "Only the look is", structure: "Only the structure of the code is", both: "Only the look and the structure of the code are" } as const;
+const OPEN_POINTS = { look: "The look still has open points", structure: "The structure of the code still has open points", both: "The look and the structure of the code still have open points" } as const;
+const ONLY_IN = { look: "the look", structure: "the structure of the code", both: "the look and the structure of the code" } as const;
+/** QA found nothing wrong but the look or the code's structure. A list at its cap may hide a goal that is not met: then it is not only that. */
 const onlyLook = (criteria?: readonly QaCriterion[]): boolean => {
   const open = criteria?.filter((c) => !c.met) ?? [];
-  return open.length > 0 && criteria!.length < EVIDENCE_CRITERIA_MAX && open.every((c) => c.criterion.trim() === LOOK_CHECK);
+  return open.length > 0 && criteria!.length < EVIDENCE_CRITERIA_MAX && open.every(isFinish);
 };
 /** At G2 with only its look not passed, after every round for it was used: a person may approve it as it is. */
 export const lookLeftOpen = (r: RunState): boolean => r.stage === "verified" && r.verdict === "FAIL" && (r.looks ?? 0) >= LOOK_ROUNDS;
@@ -1434,14 +1469,14 @@ export function plannedFiles(text: string): string[] {
 /**
  * The files the plan's task list changes that no area and no shared folder holds, where the Software Engineer may write at
  * all. Read from the tasks alone: they say what will be changed, the other documents may name a file to leave alone.
- * A file at the root has no folder to know it by, so only the ones the settings name count.
+ * A file at the root has no folder to know it by, so only the ones the settings name and the usual ones (`topFile`) count.
  */
 export function looseFiles(tasks: string, cfg: { builderPaths: readonly string[]; lockedPaths: readonly string[]; sharedPaths: readonly string[]; areas: readonly Area[] }): string[] {
   const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
   const words = new Set(tasks.split(/[\s`'"(),;:\[\]]+/).map((w) => w.replace(/^\.\//, "").replace(/\.+$/, "")));
-  const root = cfg.builderPaths.filter((p) => !p.includes("/") && words.has(p));
+  const root = [...words].filter((w) => !w.includes("/") && (cfg.builderPaths.includes(w) || topFile(w)));
   const held = [...cfg.areas.flatMap((a) => a.paths), ...cfg.sharedPaths, ...cfg.lockedPaths];
-  return [...new Set([...root, ...plannedFiles(tasks)])].filter((f) => under(f, cfg.builderPaths) && !under(f, held));
+  return [...new Set([...root, ...plannedFiles(tasks)])].filter((f) => mayWriteCode(f, cfg) && !under(f, held) && (!noProjectFile(f) || under(f, cfg.builderPaths)));
 }
 /**
  * The early clash warning (kontrak-agent-0.79 section 4, pesanan B3): when the plan reaches G1, each other active run of
@@ -1689,13 +1724,14 @@ const short = (sha: string) => sha.slice(0, 7);
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
 /** `added`: main had no deploy settings and this request brings them; `fixed`: main's could not be read and this request repairs
  * them. Either way they count from the next run. */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean; fixed?: boolean; /** A rebase: the product's rules this run changes were changed in main too, so its plan is written and approved again. */ planAgain?: boolean } = {}): R {
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean; fixed?: boolean; /** An app for phones, which has no release yet (PRD 19.5). */ phone?: boolean; /** A rebase: the product's rules this run changes were changed in main too, so its plan is written and approved again; `tests`: an old test it retires was. */ planAgain?: boolean | "tests" } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
   if (e.kind === "rebase" && o.planAgain) {
     return enter({ ...done, replanning: false, ...(r.turn ? { turn: null } : {}) }, "planning", at, ev("Orchestrator", "Run branch restarted from main",
-      `aidlc/run-${r.id} from main at ${short(e.sha)}. The product's PRD was changed there in the same place, so the plan is written again and a person approves it.`, at));
+      o.planAgain === "tests" ? `aidlc/run-${r.id} from main at ${short(e.sha)}. An old test this plan retires was changed there, so the plan is written again and a person approves it.`
+        : `aidlc/run-${r.id} from main at ${short(e.sha)}. The product's PRD was changed there in the same place, so the plan is written again and a person approves it.`, at));
   }
   if (e.kind === "rebase") return add(done, ev("Orchestrator", "Run branch restarted from main", `aidlc/run-${r.id} from main at ${short(e.sha)}; the run's own files kept.`, at));
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
@@ -1713,7 +1749,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
-  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.added || o.fixed ? `This request ${o.added ? "adds" : "fixes"} the deploy settings. They apply from the next run, so this run ends at the merge.` : "This project has no deploy set up. The run ends at the merge.", at));
+  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.phone ? "An app for phones is tried in a browser with each request. It has no release yet, so the run ends at the merge." : o.added || o.fixed ? `This request ${o.added ? "adds" : "fixes"} the deploy settings. They apply from the next run, so this run ends at the merge.` : "This project has no deploy set up. The run ends at the merge.", at));
   return enter(done, "merged", at, merged);
 }
 /**
@@ -1772,7 +1808,7 @@ export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
   if (!s || r.stage !== "verified") return r;
   // The person took the look as it was; what is open on the combined code may be something else.
   if (lookLeftOpen(r)) {
-    return add(r, ev("Orchestrator", "Final approval asked again", `On the combined code QA found open points in the look only. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
+    return add(r, ev("Orchestrator", "Final approval asked again", `On the combined code QA found open points in ${ONLY_IN[finishOf(r.log.findLast((e) => e.criteria)?.criteria)]} only. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
   }
   if (r.verdict !== "PASS") return r;
   if (s.overlap.length) {
@@ -1939,6 +1975,57 @@ export function decideG3<R extends RunState>(r: R, v: Viewer, d: "release" | "ho
   }
   if (d === "hold") return add(r, human(v, "G3 held", `The release waits; the test server keeps running.${said(reason)}`, at));
   return add({ ...r, applying: { kind: "stopStaging", by: v.person } }, human(v, "G3 cancelled", `Nothing is released. The test server is stopped next; the code stays in main.${said(reason)}`, at));
+}
+/**
+ * What would make the release fail was found before anything in production changed (PRD 19.6 R-1): the run waits at G3 again,
+ * its test server still running, and the next "release" is all it takes once the cause is gone.
+ */
+export function releaseBlocked<R extends RunState>(r: R, reported: ReleaseBlock, at: number): R {
+  if (!only(r, "releasing") || r.applying?.kind !== "release") return r;
+  const block = validReleaseBlock(reported);
+  return enter({ ...r, applying: null }, "g3", at, ev("Orchestrator", "Release not started", releaseBlockText(reported), at, block ? { releaseBlock: block } : {}), WAITING_G3(at));
+}
+/** The last word on this run's release: given, turned back before it began, or asked for again. */
+const lastRelease = (r: RunState): LogEv | undefined => r.log.findLast((e) => e.title === "G3 released" || e.title === "Release not started" || e.title === "Release asked again");
+/** Why the release a person gave did not start, for the G3 card; null when none was turned back. */
+export const releaseHold = (r: RunState): LogEv | null => { const e = lastRelease(r); return r.stage === "g3" && e?.title === "Release not started" ? e : null; };
+/** Whether production is, or is becoming, this run's: a release was given that neither was turned back nor was rolled back. */
+export const releaseStands = (r: RunState): boolean => r.stage !== "rolledBack" && lastRelease(r)?.title === "G3 released";
+/**
+ * Why this run's version cannot be released from the project's page (PRD 19.6 R-3), or null: it is in main, set up to go
+ * live, and not live because its release failed, was cancelled or was closed. Which run is offered is the caller's rule.
+ */
+export function releaseAgainProblem(r: RunState): string | null {
+  if (!deploySha(r)) return "This request's change was not set up to go live, so there is nothing to release.";
+  if (!AGAIN_FROM.includes(r.stage)) return "This request's release is not over, so it can't be started again.";
+  return r.applying ? APPLYING_PROBLEM : null;
+}
+const AGAIN_FROM: readonly Stage[] = ["merged", "rolledBack", "rejected", "killed"];
+/**
+ * The one run of a project whose version may be released again: the one merged last, since main then holds every earlier
+ * change too. Null when no version ever reached main with a way to go live.
+ */
+export function versionInMain<T extends { run: RunState }>(runs: readonly T[]): T | null {
+  return runs.reduce<T | null>((best, x) => (mergedAt(x.run) > (best ? mergedAt(best.run) : -1) ? x : best), null);
+}
+const mergedAt = (r: RunState): number => (deploySha(r) ? r.log.findLast((e) => e.title === "Merged")!.at : -1);
+/**
+ * The run that was merged after this one and is live or being released, or null. Then this one stays out of production: main's
+ * order is the order of the versions, and the newer one would be gone from production with nobody told.
+ */
+export function newerLive<T extends { run: RunState }>(runs: readonly T[], r: RunState): T | null {
+  return runs.find((x) => (x.run.stage === "live" || x.run.stage === "releasing") && mergedAt(x.run) > mergedAt(r)) ?? null;
+}
+/** Going on with a parked run would bring its version towards production: not when what is left is to undo a release. */
+export const resumesRelease = (r: RunState): boolean => r.parkCause !== "rollbackFailed" && r.from != null && DEPLOY_STAGES.includes(r.from) && r.from !== "live";
+/** The run whose "g3" seat may ask for its release again: whoever could release it. */
+export const releaseSeat = (r: RunState): RunState => ({ ...r, stage: "g3", applying: null });
+/** A person asks for the release of a version that is in main and not live: readiness, the test server, then G3 as always. No agent works. */
+export function decideReleaseAgain<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
+  if (releaseAgainProblem(r) || blockReason(v, releaseSeat(r), "g3")) return null;
+  const { closedWith: _done, ...was } = r;
+  return enter({ ...was, closed: false, parkCause: null, from: null, escalated: false, applying: { kind: "staging", ready: false, sha: deploySha(r) } } as unknown as R, "staging", at,
+    human(v, "Release asked again", `The version in main goes to the test server, then waits for the release approval. No agent works on it.${said(reason)}`, at));
 }
 /** Production's health check after the release: healthy is live; not healthy puts the previous version back at once. */
 export function productionChecked<R extends RunState>(r: R, reported: Health, at: number): R {

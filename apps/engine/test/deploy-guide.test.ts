@@ -52,7 +52,7 @@ describe("the deploy guide's examples", () => {
   });
 
   test("the page server and the acceptance test work as they stand, and the test fails without the settings or the server", async () => {
-    const p = await page("page"), [server, , check] = examples(p.guide, "ts") as [string, string, string], TEST = "test/acceptance/run-1.accept.test.ts";
+    const p = await page("page"), [server, , , check] = examples(p.guide, "ts") as [string, string, string, string], TEST = "test/acceptance/run-1.accept.test.ts";
     const run = () => sh([process.execPath, "test", `./${TEST}`], p.dir, 60_000);
     put(p.dir, { [TEST]: check });
     expect((await run()).exit).not.toBe(0);
@@ -93,6 +93,27 @@ describe("the deploy guide's examples", () => {
     let after = "";
     try { expect((await app.get("/")).text).toBe("installed and built"); } finally { after = await app.stop(); }
     expect(after).toBe("stopped");
+  });
+});
+
+describe("the preview of an app for phones", () => {
+  test("builds the web version, answers every screen's address, and shows a wide window a frame as large as a phone", async () => {
+    const p = await page("phone");
+    put(p.dir, {
+      "package.json": JSON.stringify({ name: "app", scripts: { build: "bun build.ts" } }), "scripts/preview.ts": examples(p.guide, "ts")[2]!,
+      "build.ts": 'const { mkdirSync, writeFileSync } = require("node:fs"); mkdirSync("dist/js", { recursive: true }); writeFileSync("dist/index.html", \'<html><head><meta name="viewport" content="width=device-width"></head><body>App</body></html>\'); writeFileSync("dist/js/a.js", "1");',
+    });
+    const app = await serve(p.dir, "scripts/preview.ts");
+    try {
+      const home = await app.get("/");
+      expect(home).toMatchObject({ status: 200, type: expect.stringContaining("text/html") });
+      // After the page's own width, or a phone would count as a wide window.
+      expect(home.text.indexOf("/phone-frame")).toBeGreaterThan(home.text.indexOf("viewport"));
+      expect((await app.get("/jobs/5")).text).toBe(home.text);
+      expect((await app.get("/phone-frame?%2Fjobs%2F5")).text).toContain('width="390" height="844"');
+      expect([(await app.get("/js/a.js")).status, (await app.get("/js/b.js")).status, (await app.get("/package.json")).status]).toEqual([200, 404, 404]);
+    } finally { await app.stop(); }
+    expect(previewOf({ preview: { command: ["bun", "scripts/preview.ts"], health: "/health" }, healthTimeoutSec: 600 })).toMatchObject({ ok: true });
   });
 });
 

@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import { maskText } from "@starterkit/shared/log-redact";
-import { git, PLAIN } from "./git";
+import { attrsAt, git, PLAIN } from "./git";
 import { isRunFile } from "./project";
 
 /**
@@ -36,7 +36,7 @@ const capped = (diff: string) => cut(diff, PATCH_CAP, PATCH_CUT);
 export const DOC_CAP = 8000;
 export const DOC_CUT = "cut at 8,000 characters, the full document is in the branch";
 const OWN_DOCS: Partial<Record<Actor, readonly string[]>> = {
-  Planner: ["goal-baseline.md", "spec.md", "plan.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md"], Designer: ["design.md", "sketch.svg"],
+  Planner: ["goal-baseline.md", "spec.md", "plan.md", "structure.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md", "structure.md"], Designer: ["design.md", "sketch.svg"],
 };
 const ownDoc = (file: string, own?: { runId: number; actor: Actor }) =>
   !!own && (OWN_DOCS[own.actor] ?? []).some((name) => file === `.aidlc/runs/${own.runId}/${name}`) && !secretLooking(file);
@@ -57,7 +57,7 @@ export async function patchesOf(
       continue;
     }
     if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
-    const diff = (await git(dir, "diff", ...PLAIN, base, "--", `:(literal)${file}`)).stdout ?? "";
+    const diff = (await git(dir, attrsAt(base), "diff", ...PLAIN, base, "--", `:(literal)${file}`)).stdout ?? "";
     if (!diff.trim() || /^Binary files |^GIT binary patch/m.test(diff)) { out.push({ file }); continue; }
     shown++;
     out.push({ file, patch: capped(diff) });

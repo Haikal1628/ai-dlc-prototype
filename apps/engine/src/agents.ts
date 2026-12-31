@@ -1,6 +1,7 @@
 import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
+import { modelName } from "@starterkit/shared/aidlc/model";
 import type { CiRun } from "./ci";
 import type { PortsFolder } from "./ports";
 import type { ProductResult } from "./product";
@@ -54,13 +55,14 @@ export interface DesignFile { name: string; file: string }
 export type Finding = QaCriterion;
 /** What one call cost. `lost`: it ended without saying (cut off at its time limit, or it crashed); `cost` is 0 then. */
 export interface CallMeter extends Meter { lost?: true }
-export interface PlannerOut { meter: CallMeter; effort?: string; question?: Question; defaults?: string[] }
+/** `lacks`: what it had to write and did not, so the step is done again. */
+export interface PlannerOut { meter: CallMeter; effort?: string; question?: Question; defaults?: string[]; lacks?: string }
 /** `departures`: each place the change does not do what the plan or design.md says, and why; empty when it follows both. */
 export interface BuilderOut { meter: CallMeter; effort?: string; question?: Question; departures?: string[] }
 /** `notChecked`: what QA says it did not check; empty when nothing was left out, absent when it did not tell. */
 export interface QaOut { meter: CallMeter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; notChecked?: string[]; whatToTry?: string; note?: string }
 /** One step of a role that writes a file: the Solution Architect or the UI/UX Designer. */
-export interface WorkOut { meter: CallMeter; effort?: string; question?: Question }
+export interface WorkOut { meter: CallMeter; effort?: string; question?: Question; lacks?: string }
 /** The plan check (PRD 12.13 item 4): `check` null when the answer was not usable. */
 export interface PlanCheckOut { meter: CallMeter; effort?: string; check: PlanCheck | null }
 export interface SecurityFinding { level: Severity; title: string; file?: string; advice: string }
@@ -68,6 +70,8 @@ export interface SecurityOut { meter: CallMeter; effort?: string; findings: Secu
 export interface Agents {
   /** Model and effort per role, recorded on every run (TR-12). */
   models: Models;
+  /** The same for one run, when an Admin chose its agents' models (`RunState.agentSettings`). Absent: `models` for all. */
+  modelsFor?(run: RunState): Models;
   planner(i: AgentInput): Promise<PlannerOut>;
   builder(i: AgentInput): Promise<BuilderOut>;
   qa(i: AgentInput): Promise<QaOut>;
@@ -87,6 +91,21 @@ export class CallFailed extends Error {
     this.name = "CallFailed";
   }
 }
+/**
+ * The coding tool does not take the model chosen for this agent (PRD 19.7): the step stops and says so, and no other model takes its
+ * place. In a role whose missing answer would be read as a judgement (QA), too.
+ */
+export class ModelRefused extends CallFailed {
+  constructor(model: string, meter: CallMeter) {
+    super(`Claude Code does not take the model chosen for this agent, ${modelName(model)}. An Admin can choose another one on the Agents page. That counts for new requests, so this one has to be sent again.`, meter);
+    this.name = "ModelRefused";
+  }
+}
+/**
+ * What Claude Code answers for a model that is not there or that this sign-in may not use. Only its own last word is asked (`result`), or
+ * what it left when it wrote none: never the whole stream, which holds the project's files ("Model Stock does not exist").
+ */
+export const modelRefused = (answer: string): boolean => /issue with the selected model|not_found_error[^\n]{0,80}model: ?claude-|\bclaude-[a-z]+-[\w.-]*[^\n]{0,60}(?:does not exist|may not exist|not[ _]found|not available|no access|don't have access|do not have access)/i.test(answer);
 /**
  * An agent call that reached its own dollar limit (PRD 0.98 section 7, pesanan A4): the adapter throws it with what the
  * call cost, and the engine parks the run with the cause `stepCostLimit` and that cost on the step's event.

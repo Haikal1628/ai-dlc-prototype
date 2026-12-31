@@ -42,19 +42,34 @@ describe("engine: the G2 evidence on the Verified PR event", () => {
     expect(JSON.stringify(e)).not.toContain("whatToTry");
   });
 
-  test("a locked test of an earlier request that the branch changed is said at G2, also when it changed before this run's own tests were locked", async () => {
-    const dir = await freshProject("evidence-old-test");
+  test("a locked test of an earlier request that the branch changed is as it was once the plan is approved, and said at G2 where nothing puts it back", async () => {
+    const dir = await freshProject("evidence-old-test"), OLD = "test/acceptance/greet.accept.test.ts";
     const engine = new Engine({ dir, home: `${dir}-home`, agents: stubAgents() });
+    const was = readFileSync(path.join(dir, OLD), "utf8");
+    // What a run planned before the gate refused it may still carry on its branch.
+    const empty = async () => {
+      writeFileSync(path.join(dir, OLD), "");
+      await git(dir, "add", "-A");
+      await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "Emptied");
+    };
+    const g2 = async (id: number) => {
+      const r = await engine.advance(id);
+      expect(r.stage).toBe("verified");
+      return r.log.find((x) => x.title === "Verified PR: waiting for G2")?.evidence;
+    };
     const plan = await engine.advance((await engine.submit(RINA, "Export monthly report to CSV", "Admins download the monthly report as CSV.")).id);
     expect(plan.stage).toBe("g1");
-    // What a run planned before the gate refused it may still carry on its branch.
-    writeFileSync(path.join(dir, "test/acceptance/greet.accept.test.ts"), "");
-    await git(dir, "add", "-A");
-    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "Emptied");
+    await empty();
     await engine.decideG1(plan.id, RINA, "approve", "");
-    const r = await engine.advance(plan.id);
-    expect(r.stage).toBe("verified");
-    expect(r.log.find((x) => x.title === "Verified PR: waiting for G2")?.evidence).toMatchObject({ lockedUnchanged: false, configUnchanged: true });
+    expect(await g2(plan.id)).toMatchObject({ lockedUnchanged: true, configUnchanged: true });
+    expect(readFileSync(path.join(dir, OLD), "utf8")).toBe(was);
+    await engine.decideG2(plan.id, RINA, "reject", "Only a test.");
+    // A light run has no plan a person approves, so nothing puts it back.
+    const light = await engine.submit(RINA, "Fix typo in the greeting label", "The greeting label has a typo.");
+    for (let i = 0; i < 10 && (await engine.peek(light.id)).stage !== "building"; i++) await engine.step(light.id);
+    expect((await engine.peek(light.id)).stage).toBe("building");
+    await empty();
+    expect(await g2(light.id)).toMatchObject({ lockedUnchanged: false, configUnchanged: true });
   });
 
   test("a project that locks no test folder has no locked test changed", async () => {

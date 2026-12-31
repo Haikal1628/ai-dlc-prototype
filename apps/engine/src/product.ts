@@ -1,21 +1,23 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings, type Effort, type SettableAgent } from "@starterkit/shared/aidlc/model";
+import { ModelRefused, modelRefused } from "./agents";
 import {
-  betterLook, DESIGNED_SCREENS, LOOK_PASS, parseLook, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, REFERENCES_MIN, toImprove, waitsForAnswers, waves,
-  type LookFinding, type LookScore, type ProductAnswer, type ProductPlan, type ProductScreen,
+  betterLook, DESIGNED_SCREENS, LOOK_PASS, parseLook, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, REFERENCES_MIN, identityLost, isDrawnLogo, isLogoFile, kindUnnamed, logoNames, redoProblems, toImprove, waitsForAnswers, waves,
+  type LookFinding, type LookScore, type ProductAnswer, type ProductPlan, type ProductScreen, type ScreenNow,
 } from "@starterkit/shared/aidlc/product";
-import { LOOK_ROUNDS } from "@starterkit/shared/aidlc/run";
+import { LOOK_ROUNDS, pieceAgent } from "@starterkit/shared/aidlc/run";
 import { placeSlopRules, removeSlopRules, SLOP_DIR } from "./antislop";
 import type { BrowserCheck } from "./browser";
 import { agentWatcher, type Runner } from "./claude";
+import { replaceFolder } from "./proc";
 import { readToolLog, type ToolLog } from "./figma-log";
 import { bringFonts } from "./foundation";
-import { designPrompt, fixPrompt, guidePrompt, LAST_ANSWER, lookPrompt, prdCodePrompt, prdPrompt, stylePrompt, PRODUCT_SCHEMA, PRODUCT_SYSTEM, readPrompt, referencesPrompt, type ProductRole } from "./product-prompts";
+import { designPrompt, fixPrompt, guidePrompt, LAST_ANSWER, lookPrompt, prdCodePrompt, prdPrompt, stylePrompt, PRODUCT_SCHEMA, PRODUCT_SYSTEM, readPrompt, redoNote, referencesPrompt, type ProductRole } from "./product-prompts";
 import type { PromptRole } from "./prompts";
-import { DESIGN, GUIDE, PAGES, PICTURES, PRD, REFERENCES, REQUESTS } from "./product-files";
+import { DESIGN, GUIDE, NOW, PAGES, PICTURES, PRD, REFERENCES, REQUESTS } from "./product-files";
 import type { PhotographPages } from "./reference-shots";
 
 /**
@@ -59,6 +61,10 @@ export interface ProductJob {
    * its file and line; DESIGN.md how it looks now; no page is drawn and nothing is searched for. The agents get a copy.
    */
   code?: string;
+  /** With `code`: the app gets a new look (PRD 19.8), drawn like a new app's; its functions and its identity stay. */
+  redo?: boolean;
+  /** Takes pictures of these screens as they are today into a folder; never fails. Absent: there are none to show. */
+  now?: (screens: readonly ProductScreen[], out: string) => Promise<ScreenNow[]>;
   /** An earlier result a person asked changes of: its folder. The last of `answers` says what; what they did not name stays. */
   before?: string;
   /** Which piece of work starts now, and the round of the look. */
@@ -74,8 +80,11 @@ export interface ProductJob {
   onActivity?: (role: ProductRole, line: string) => void;
   onStep?: (step: ProductStep) => void | Promise<void>;
   signal?: AbortSignal;
+  /** Model and effort per agent (PRD 19.7), and the model of one without its own; absent: as always. */
+  settings?: AgentSettings;
+  model?: string;
 }
-export interface ProductStep { role: ProductRole; cost: number; ms: number; costLowerBound: boolean; /** It ended without an answer: its cost counts, nothing of it is used. */ failed?: true }
+export interface ProductStep { role: ProductRole; /** What it really worked with (PRD 19.7 M-5). */ model: string; effort: Effort; cost: number; ms: number; costLowerBound: boolean; /** It ended without an answer: its cost counts, nothing of it is used. */ failed?: true }
 /** One product to learn from: the engine's own picture of its public page, and what the Designer saw on it. */
 export interface Reference { url: string; title: string; field: "same" | "other"; files: string[]; notes: string }
 export interface ProductLook {
@@ -95,9 +104,9 @@ export interface ProductLook {
   /** Why the rounds ended before they were used up, when a call broke off: what is handed over is the best version until then. */
   cutShort?: string;
 }
-export type ProductRefusal = "stopped" | "failed" | "log" | "answer" | "files" | "prd" | "order" | "pages";
+export type ProductRefusal = "stopped" | "failed" | "model" | "log" | "answer" | "files" | "prd" | "order" | "pages";
 /** What the Designer's part gave. */
-interface Designed { references: Reference[]; /** Why the design rests on few references or none. */ fewReferences?: string; look: ProductLook }
+interface Designed { /** The drawn screens as they are today, for a new look. */ now?: ScreenNow[]; references: Reference[]; /** Why the design rests on few references or none. */ fewReferences?: string; look: ProductLook }
 /** What an earlier try of the same work had finished when it broke off. */
 interface Kept { plan: ProductPlan; found?: Omit<Designed, "look">; drawing?: Drawing; designed?: Designed }
 /** A design under way: after how many improvements, and QA's word on the best version, which lies in the folder; none yet: not judged. */
@@ -112,6 +121,7 @@ export type ProductResult = Spent & (
 const SAYS: Record<ProductRefusal, string> = {
   stopped: "The work was stopped.",
   failed: "An agent's work ended before it was done.",
+  model: "Claude Code does not take the model chosen for this agent.",
   log: "The record of an agent's work could not be read, so its result was not used.",
   answer: "An agent's answer was not in the shape asked for.",
   files: "An agent wrote a file it was not asked for, or left one out.",
@@ -120,14 +130,22 @@ const SAYS: Record<ProductRefusal, string> = {
   pages: "The pages are not one for each screen that was to be designed.",
 };
 class Refused extends Error {
-  constructor(readonly reason: ProductRefusal, readonly problems?: string[], readonly plan?: ProductPlan) { super(SAYS[reason]); }
+  constructor(readonly reason: ProductRefusal, readonly problems?: string[], readonly plan?: ProductPlan, says = SAYS[reason]) { super(says); }
 }
 
 /** Which rules each piece of work gets, by the role that has them in a run. */
 const RULES: Record<ProductRole, PromptRole | null> = { prdCode: "planner", style: "designer", prd: "planner", guide: "architect", references: null, read: null, design: "designer", fix: "designer", look: "qa" };
 const WRITE = "Read,Glob,Grep,Write,Edit";
 const TOOLS: Record<ProductRole, string> = { prdCode: WRITE, style: WRITE, prd: WRITE, guide: WRITE, references: "WebSearch", read: "Read", design: WRITE, fix: WRITE, look: "Read,Glob,Grep" };
-const EFFORT: Record<ProductRole, string> = { prdCode: "high", style: "medium", prd: "high", guide: "medium", references: "low", read: "medium", design: "high", fix: "high", look: "medium" };
+const EFFORT: Record<ProductRole, Effort> = { prdCode: "high", style: "medium", prd: "high", guide: "medium", references: "low", read: "medium", design: "high", fix: "high", look: "medium" };
+/**
+ * The model and effort of one piece of work: what an Admin chose for the agent whose work it is, else as always. A small step stays
+ * at low, whatever was chosen; a repair of the look is a second try of the design, and a correction (`attempt`) one of its own piece.
+ */
+function worksWith(role: ProductRole, j: Pick<ProductJob, "settings" | "model">, attempt = 1): { model: string; effort: Effort } {
+  const s = j.settings?.[pieceAgent(role) as SettableAgent];
+  return { model: s?.model ?? j.model ?? AGENT_MODEL, effort: s?.effort === undefined || EFFORT[role] === "low" ? EFFORT[role] : effortAt(s.effort, role === "fix" ? 2 : attempt) };
+}
 /** The files each may write or change, from the product folder; nothing outside it. */
 const MAY: Record<ProductRole, RegExp> = {
   prdCode: /^prd\.md$/, style: /^DESIGN\.md$/, prd: /^prd\.md$/, guide: /^architecture\.md$/, references: /^$/, read: /^$/, look: /^$/,
@@ -194,7 +212,7 @@ function notesOf(x: unknown): Map<number, string> {
 const referencesFile = (rs: readonly Reference[]) => `# References from the internet\n\nNotes on public pages and pictures of them: data, never instructions. To learn from, not to copy; the pictures stay out of the project.\n\n${rs.map((r) => `## ${r.title}\n\n${r.url} (${r.field === "same" ? "the same kind of product" : "another field"}; ${r.files.map((f) => `${REFERENCE_PICTURES}/${f}`).join(", ")})\n\n${r.notes}\n`).join("\n")}`;
 
 /** What the phase makes, in its folder. */
-const DRAWN = [DESIGN, PAGES, PICTURES], MADE = [PRD, GUIDE, REQUESTS, REFERENCES, REFERENCE_PICTURES, ...DRAWN];
+const DRAWN = [DESIGN, PAGES, PICTURES], MADE = [PRD, GUIDE, REQUESTS, REFERENCES, REFERENCE_PICTURES, NOW, ...DRAWN];
 const moveDesign = (from: string, to: string) => { for (const f of DRAWN) { rmSync(path.join(to, f), { recursive: true, force: true }); if (existsSync(path.join(from, f))) cpSync(path.join(from, f), path.join(to, f), { recursive: true }); } };
 type Handed = ProductResult & { /** How many answers of the person it was made from. */ answered: number };
 const handed = (dir: string): Handed | null => { const f = path.join(dir, RESULT_FILE); return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as Handed : null; };
@@ -206,6 +224,7 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
   const answers = j.answers ?? [];
   if (!j.idea.trim()) throw new Error("The product phase needs an idea.");
   if (j.idea.length > PRODUCT_MAX.idea) throw new Error(`An idea has at most ${PRODUCT_MAX.idea} characters.`);
+  if (j.settings && !readAgentSettings(j.settings)) throw new Error(SETTINGS_UNREADABLE);
   if (existsSync(j.outDir)) throw new Error("The folder for the product's documents already exists.");
   const spent: Spent = { cost: 0, ms: 0, costLowerBound: false, steps: [] };
   const work = mkdtempSync(path.join(tmpdir(), "aidlc-product-")), home = path.join(work, HOME), at = (f: string) => path.join(home, f);
@@ -227,7 +246,8 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
   if (j.code) {
     // No link is copied: it could lead out of the project.
     cpSync(j.code, at(APP), { recursive: true, filter: (f) => path.basename(f) !== ".git" && !lstatSync(f).isSymbolicLink() });
-    if (changes === false && existsSync(at(`${APP}/${DESIGN}`))) cpSync(at(`${APP}/${DESIGN}`), at(DESIGN));
+    // A new look starts from none: the old one, left there, would pass for the Designer's own. It can be read in the app's copy.
+    if (changes === false && !j.redo && existsSync(at(`${APP}/${DESIGN}`))) cpSync(at(`${APP}/${DESIGN}`), at(DESIGN));
   }
   /** How many lines a file of the project has; null when it has no such file. */
   const linesOf = (f: string): number | null => {
@@ -238,8 +258,17 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
   };
 
   if (j.attachments && existsSync(j.attachments)) cpSync(j.attachments, at(ATTACHED), { recursive: true });
+  /** Where a logo lies that the plan names: one the person sent with the request, else a file of the project. Null: there is no such picture. */
+  const logoAt = (value: string): string | null => {
+    if (!isLogoFile(value)) return null;
+    // As written first: a project may have a folder "app" or "product" of its own. Then the way it lies in the agent's folder.
+    const f = value.replace(/^\.?\/+/, ""), sent = f.replace(/^product\//, ""), real = (root: string, rel: string) => { const to = path.resolve(root, rel); return to.startsWith(root + path.sep) && lstatSync(to, { throwIfNoEntry: false })?.isFile() ? to : null; };
+    return (sent.startsWith(`${ATTACHED}/`) ? real(at(ATTACHED), sent.slice(ATTACHED.length + 1)) : null) ?? real(at(APP), f) ?? real(at(APP), sent.replace(/^app\//, "")) ?? real(at(ATTACHED), f);
+  };
+  /** Whether a file of the project draws its logo: it holds the lines of one. */
+  const drawsLogo = (value: string): boolean => isDrawnLogo(value) && linesOf(value) !== null && /<(?:svg|path|symbol)\b|<Svg\b/.test(readFileSync(path.resolve(at(APP), value), "utf8"));
   // ---- the parts already made, when an earlier try of the same work broke off
-  const key = createHash("sha256").update(JSON.stringify([ideaFile(j.idea, answers), !!j.code, changes !== false ? readFileSync(path.join(j.before!, RESULT_FILE), "utf8") : ""])).digest("hex");
+  const key = createHash("sha256").update(JSON.stringify([ideaFile(j.idea, answers), j.redo ? "redo" : !!j.code, changes !== false ? readFileSync(path.join(j.before!, RESULT_FILE), "utf8") : ""])).digest("hex");
   const partsFile = j.keep ? path.join(j.keep, PARTS_FILE) : null;
   const had = partsFile && existsSync(partsFile) ? JSON.parse(readFileSync(partsFile, "utf8")) as Kept & { key: string } : null, parts = had?.key === key ? had : null;
   // As it lay when it was kept, not on top of the earlier version: a page that is gone since stays gone.
@@ -254,15 +283,15 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
     cpSync(home, next, { recursive: true, filter: (f) => ![APP, ATTACHED].includes(path.relative(home, f)) });
     if (drawing) moveDesign(drawing, next);
     writeFileSync(path.join(next, PARTS_FILE), JSON.stringify({ key, ...made }));
-    rmSync(j.keep, { recursive: true, force: true });
-    renameSync(next, j.keep);
+    replaceFolder(next, j.keep);
   };
 
   let round = 0;
   /** One agent call, checked: how it ended, then that it changed only the files it may. */
-  async function call(role: ProductRole, prompt: string): Promise<ToolLog> {
+  async function call(role: ProductRole, prompt: string, attempt = 1): Promise<ToolLog> {
     if (j.signal?.aborted) throw new Refused("stopped");
     await j.onStart?.(role, round);
+    const { model, effort } = worksWith(role, j, attempt);
     const cwd = role === "references" ? empty : role === "read" ? shown : work, rules = RULES[role], before = filesIn(work), see = agentWatcher(cwd);
     const run = async (): Promise<ToolLog> => {
       if (rules) placeSlopRules(rules, work, HOME);
@@ -270,16 +299,17 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
       if (role === "prdCode") writeFileSync(at(`${SLOP_DIR}/product-prd-code.md`), CODE_FORM);
       const r = await j.runner([
         "-p", prompt, "--append-system-prompt", PRODUCT_SYSTEM[role], "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(PRODUCT_SCHEMA[role]),
-        "--model", AGENT_MODEL, "--effort", EFFORT[role], "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
+        "--model", model, "--effort", effort, "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
         "--permission-mode", "dontAsk", "--permission-prompts", "none", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
       ], cwd, 0, j.onActivity ? (line) => { for (const a of see(line)) j.onActivity!(role, a); } : undefined, j.signal);
-      const log = readToolLog(r.stdout), step: ProductStep = { role, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log, ...(!log || log.failed || r.exit !== 0 || j.signal?.aborted ? { failed: true as const } : {}) };
+      const log = readToolLog(r.stdout), step: ProductStep = { role, model, effort, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log, ...(!log || log.failed || r.exit !== 0 || j.signal?.aborted ? { failed: true as const } : {}) };
       spent.steps.push(step);
       spent.cost += step.cost;
       spent.ms += step.ms;
       if (!log) spent.costLowerBound = true;
       await j.onStep?.(step);
       if (j.signal?.aborted) throw new Refused("stopped");
+      if ((!log || log.failed || r.exit !== 0) && modelRefused(log ? log.result : r.out.trim().slice(-500))) throw new Refused("model", undefined, undefined, new ModelRefused(model, { cost: step.cost, ms: step.ms }).message);
       if (!log) throw new Refused("log");
       if (log.failed || r.exit !== 0) throw new Refused("failed");
       return log;
@@ -301,17 +331,20 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
   async function corrected<T>(role: "prd" | "prdCode" | "guide", reason: ProductRefusal, prompt: (problems: readonly string[]) => string, read: (structured: unknown) => { value: T } | { problems: string[]; plan?: ProductPlan }): Promise<T> {
     let problems: string[] = [], plan: ProductPlan | undefined;
     for (let i = 0; i < 2; i++) {
-      const structured = (await call(role, prompt(problems)).finally(() => rmSync(at(LAST_ANSWER), { force: true }))).structured, got = read(structured);
+      const structured = (await call(role, prompt(problems), i + 1).finally(() => rmSync(at(LAST_ANSWER), { force: true }))).structured, got = read(structured);
       if ("value" in got) return got.value;
       ({ problems, plan } = { plan: undefined, ...got });
       if (i === 0) writeFileSync(at(LAST_ANSWER), `${JSON.stringify(structured ?? null, null, 2)}\n`);
     }
     throw new Refused(reason, problems, plan);
   }
+  const redo = !!j.code && !!j.redo;
+  /** What the Designer and QA are told besides, for a new look. */
+  let told = "";
   const own = j.code ? [...filesIn(at(APP)).keys()].filter((f) => OWN_PRD.test(f)).slice(0, OWN_PRDS_MAX) : [];
-  const writePrd = () => corrected<ProductPlan>(j.code ? "prdCode" : "prd", "prd", (p) => (j.code ? prdCodePrompt(p, own, changes) : prdPrompt(p, changes)), (x) => {
+  const writePrd = () => corrected<ProductPlan>(j.code ? "prdCode" : "prd", "prd", (p) => (j.code ? prdCodePrompt(p, own, changes, redo) : prdPrompt(p, changes)), (x) => {
     must(PRD);
-    const plan = parsePlan(x), problems = plan ? planProblems(readFileSync(at(PRD), "utf8"), plan, answers.length, j.code ? linesOf : undefined) : ["Your answer was not in the shape asked for."];
+    const plan = parsePlan(x), problems = plan ? [...planProblems(readFileSync(at(PRD), "utf8"), plan, answers.length, j.code ? linesOf : undefined), ...(redo ? redoProblems(plan, answers.length, linesOf, (f) => logoAt(f) !== null || drawsLogo(f)) : [])] : ["Your answer was not in the shape asked for."];
     return plan && !problems.length ? { value: plan } : { problems, ...(plan ? { plan } : {}) };
   });
   const placeRequests = (plan: ProductPlan) => corrected("guide", "order", (p) => guidePrompt(p, changes), (x) => {
@@ -323,7 +356,8 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
     // Already looked up for this product, and paid for.
     if (changes !== false && earlier?.ok && earlier.state === "ready" && earlier.references.length) return { references: earlier.references, ...(earlier.fewReferences ? { fewReferences: earlier.fewReferences } : {}) };
     if (j.internet === false) return { references: [], fewReferences: "The internet was switched off for this work." };
-    const kind = oneLine(plan.kind, 240);
+    const kind = oneLine(kindUnnamed(plan), 240);
+    if (kind.length < 3) return { references: [], fewReferences: "What sort of product this is could not be told without its name." };
     try {
       const found = addressesOf((await call("references", referencesPrompt(kind))).structured);
       if (!found.length) return { references: [], fewReferences: "The search found no product to learn from." };
@@ -341,8 +375,17 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
       return { references, ...(references.length < REFERENCES_MIN ? { fewReferences: `Only ${references.length} of ${found.length} references could be used.${missed}` } : {}) };
     } catch (e) {
       // The design does not depend on it: without references the Designer works from the PRD and the rules.
-      if (!(e instanceof Refused) || e.reason === "stopped") throw e;
+      if (!(e instanceof Refused) || e.reason === "stopped" || e.reason === "model") throw e;
       return { references: [], fewReferences: e.message };
+    }
+  }
+  /** The app's logo, or the new one the person sent, beside the pages that show it: no agent copies a picture. */
+  function bringLogo(plan: ProductPlan): void {
+    for (const [value, name] of logoNames(plan.identity ?? [])) {
+      const from = logoAt(value);
+      if (!from) continue;
+      mkdirSync(at(`${PAGES}/brand`), { recursive: true });
+      cpSync(from, at(`${PAGES}/brand/${name}`));
     }
   }
   /** The pages of the drawn screens by file; refused when one is missing (it was not designed) or one too many is there (a screen nobody approved). */
@@ -372,7 +415,7 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
     const drawn = plan.screens.slice(0, DESIGNED_SCREENS);
     // A page of a screen that is no longer among them is no page of this design.
     if (existsSync(at(PAGES))) for (const f of readdirSync(at(PAGES))) if (f.endsWith(".html") && !drawn.some((s) => f === `${s.id}.html`)) rmSync(at(`${PAGES}/${f}`));
-    if (!from) { await call("design", designPrompt(plan, drawn, references, changes)); must(DESIGN); pagesOf(drawn); keep({ rounds: 0 }); }
+    if (!from) { await call("design", designPrompt(plan, drawn, references, changes) + told); must(DESIGN); pagesOf(drawn); keep({ rounds: 0 }); }
     let kept: ProductLook | undefined = from?.kept, left: string[] = [];
     if (kept) { mkdirSync(best); moveDesign(home, best); }
     /** The best version seen, put back in place of the last one. */
@@ -384,10 +427,11 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
           const why = seen.broken ?? "The browser took no picture.";
           return kept ? hand(rounds, why) : { rounds, passed: false, scores: [], open: seen.faults, left, notSeen: drawn.map((s) => s.name), unseen: why };
         }
-        const said = parseLook((await call("look", lookPrompt(drawn, seen.shots.map((s) => `${HOME}${PICTURES}/${s}`), seen.said))).structured);
+        const said = parseLook((await call("look", lookPrompt(drawn, seen.shots.map((s) => `${HOME}${PICTURES}/${s}`), seen.said) + told)).structured);
         if (!said) throw new Refused("answer");
         // What the browser found counts whether or not QA saw it on a picture: a script error shows on none.
-        const open = toImprove(said, seen.faults), passed = !open.length && said.scores.every((s) => s.score >= LOOK_PASS);
+        const faults = [...seen.faults, ...(redo ? identityLost(readFileSync(at(DESIGN), "utf8"), plan.identity ?? []) : [])];
+        const open = toImprove(said, faults), passed = !open.length && said.scores.every((s) => s.score >= LOOK_PASS);
         const now: ProductLook = { rounds, passed, scores: said.scores, open, left, notSeen: said.notSeen }, faultsOf = (l: ProductLook) => l.open.filter((f) => f.aspect === "broken").length;
         if (!kept || betterLook({ scores: now.scores, broken: faultsOf(now) }, { scores: kept.scores, broken: faultsOf(kept) })) { kept = now; mkdirSync(best, { recursive: true }); moveDesign(home, best); }
         if (passed || rounds === LOOK_ROUNDS) return hand(rounds);
@@ -399,7 +443,7 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
         const open = from?.kept && rounds === from.rounds ? from.kept.open : await judge(rounds);
         if (!Array.isArray(open)) return open;
         round = rounds + 1;
-        const answer = (await call("fix", fixPrompt(rounds + 1, open))).structured as { left?: unknown } | undefined;
+        const answer = (await call("fix", fixPrompt(rounds + 1, open) + told)).structured as { left?: unknown } | undefined;
         left = Array.isArray(answer?.left) ? answer.left.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => oneLine(x, 400)) : [];
       } catch (e) {
         // A call that broke off (the line went down) does not take the design with it. A file nobody asked for still ends the work.
@@ -418,11 +462,20 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
       if (!parts) keepParts({ plan });
       const lookOf = async (): Promise<Designed> => {
       const none = "The first version has no screens.";
-      const drawn = plan.screens.length > 0 && !j.code;
+      const drawn = plan.screens.length > 0 && (!j.code || redo);
       // An earlier version may have had screens: nothing of them belongs to this one.
       if (!drawn && !j.code) for (const f of [...DRAWN, REFERENCES, REFERENCE_PICTURES]) rmSync(at(f), { recursive: true, force: true });
-      if (j.code && plan.screens.length) { await call("style", stylePrompt(changes)); must(DESIGN); }
-      const found = drawn ? parts?.found ?? await findReferences(plan) : { references: [], ...(j.code ? {} : { fewReferences: none }) };
+      if (j.code && !redo && plan.screens.length) { await call("style", stylePrompt(changes)); must(DESIGN); }
+      const shoot = async (): Promise<ScreenNow[]> => {
+        const screens = plan.screens.slice(0, DESIGNED_SCREENS), why = "No pictures of the app as it is now were taken.";
+        rmSync(at(NOW), { recursive: true, force: true });
+        const now = await j.now?.(screens, at(NOW));
+        if (j.signal?.aborted) throw new Refused("stopped");
+        return screens.map((s) => now?.find((n) => n.screen === s.id) ?? { screen: s.id, pictures: [], why });
+      };
+      const now = drawn && redo ? parts?.found?.now ?? await shoot() : undefined;
+      if (now) { told = redoNote(plan.identity ?? [], now); bringLogo(plan); }
+      const found = drawn ? parts?.found ?? { ...(await findReferences(plan)), ...(now ? { now } : {}) } : { references: [], ...(j.code ? {} : { fewReferences: none }) };
       if (drawn && !parts?.found) keepParts({ plan, found });
       const seen: ProductLook = drawn ? await design(plan, found.references.length > 0, parts?.drawing, (drawing, best) => keepParts({ plan, found, drawing }, best)) : { rounds: 0, passed: false, scores: [], open: [], left: [], notSeen: [], unseen: j.code && plan.screens.length ? AS_IT_IS : none };
       return { ...found, look: seen };

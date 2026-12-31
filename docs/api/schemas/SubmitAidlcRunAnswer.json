@@ -277,7 +277,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -350,7 +351,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -423,7 +425,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -496,7 +499,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -569,7 +573,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -642,7 +647,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {
@@ -715,7 +721,8 @@
                         "needsRole",
                         "notLatestRelease",
                         "killSwitchOn",
-                        "productionBusy"
+                        "productionBusy",
+                        "newerLive"
                       ]
                     },
                     "d": {

@@ -71,24 +71,84 @@ const words = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[\
 const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w.length > 6 && w.endsWith("nya") ? w.slice(0, -3) : w);
 const content = (text: string) => words(text).filter((w) => !STOP.has(w));
 
-/** Stub suggestion: one part per sentence after the first (the overview), named from its first three words that carry meaning. */
+/**
+ * What people call the parts of an app, in either language, with the short English name its folder gets (PRD 19.4 S-6). Longer
+ * phrases first where one holds another. `PEOPLE` first: a sentence that lists three of them says how the app is divided.
+ */
+const PEOPLE: Readonly<Record<string, string>> = {
+  admin: "admin", administrator: "admin", "back office": "admin", backoffice: "admin", pengelola: "admin",
+  customer: "customers", pelanggan: "customers", pembeli: "customers", buyer: "customers", shopper: "customers", konsumen: "customers",
+  "pencari kerja": "job-seekers", "job seeker": "job-seekers", pelamar: "job-seekers", applicant: "job-seekers", candidate: "job-seekers", kandidat: "job-seekers",
+  perusahaan: "companies", company: "companies", companies: "companies", employer: "companies", "pemberi kerja": "companies",
+  karyawan: "staff", pegawai: "staff", staf: "staff", staff: "staff", employee: "staff", cashier: "cashier", kasir: "cashier",
+  penjual: "sellers", seller: "sellers", merchant: "sellers", vendor: "vendors", pemasok: "suppliers", supplier: "suppliers",
+  pemilik: "owner", owner: "owner", manajer: "managers", manager: "managers", anggota: "members", member: "members", warga: "residents", resident: "residents",
+  siswa: "students", murid: "students", mahasiswa: "students", student: "students", guru: "teachers", dosen: "teachers", teacher: "teachers", "orang tua": "parents", parent: "parents",
+  dokter: "doctors", doctor: "doctors", pasien: "patients", patient: "patients", kurir: "couriers", courier: "couriers", sopir: "drivers", driver: "drivers",
+  penyewa: "tenants", tenant: "tenants", tamu: "guests", guest: "guests", pengunjung: "visitors", visitor: "visitors", relawan: "volunteers", volunteer: "volunteers", mekanik: "mechanics", mechanic: "mechanics",
+};
+const THINGS: Readonly<Record<string, string>> = {
+  lowongan: "jobs", "job posting": "jobs", vacancy: "jobs", vacancies: "jobs", lamaran: "applications", "job application": "applications",
+  produk: "products", product: "products", barang: "products", katalog: "catalog", catalog: "catalog", catalogue: "catalog", menu: "menu", keranjang: "cart", cart: "cart", checkout: "checkout",
+  pesanan: "orders", order: "orders", pembayaran: "payments", payment: "payments", tagihan: "invoices", faktur: "invoices", invoice: "invoices", penjualan: "sales", sales: "sales", pembelian: "purchases", purchase: "purchases",
+  stok: "stock", stock: "stock", persediaan: "stock", gudang: "warehouse", warehouse: "warehouse", inventory: "inventory", inventaris: "inventory", pengiriman: "shipping", shipping: "shipping", delivery: "shipping",
+  laporan: "reports", report: "reports", grafik: "charts", chart: "charts", dasbor: "dashboard", dashboard: "dashboard", statistik: "statistics", statistic: "statistics",
+  jadwal: "schedule", schedule: "schedule", kalender: "calendar", calendar: "calendar", reservasi: "bookings", pemesanan: "bookings", booking: "bookings", reservation: "bookings", "janji temu": "appointments", appointment: "appointments",
+  absensi: "attendance", kehadiran: "attendance", attendance: "attendance", gaji: "payroll", payroll: "payroll", cuti: "leave", keuangan: "finance", finance: "finance", anggaran: "budget", budget: "budget",
+  promo: "promotions", promosi: "promotions", promotion: "promotions", diskon: "discounts", discount: "discounts", voucher: "vouchers", ulasan: "reviews", review: "reviews",
+  artikel: "articles", article: "articles", berita: "news", news: "news", blog: "blog", galeri: "gallery", gallery: "gallery", acara: "events", event: "events", kursus: "courses", course: "courses", kelas: "classes", ujian: "exams", exam: "exams", nilai: "grades", grade: "grades",
+  notifikasi: "notifications", notification: "notifications", pesan: "messages", message: "messages", chat: "chat", obrolan: "chat", dokumen: "documents", document: "documents", pengaturan: "settings", settings: "settings", profil: "profile", profile: "profile", akun: "accounts", account: "accounts",
+  "masuk akun": "sign-in", login: "sign-in", "sign in": "sign-in", registrasi: "registration", pendaftaran: "registration", registration: "registration", bantuan: "help", help: "help", servis: "services", layanan: "services", service: "services", tugas: "tasks", task: "tasks", proyek: "projects", project: "projects", tiket: "tickets", ticket: "tickets", pengaduan: "complaints", keluhan: "complaints", complaint: "complaints",
+};
+const TERMS = [...Object.entries(PEOPLE), ...Object.entries(THINGS)].map(([say, id]) => ({ say, id, words: say.split(" ").map(stem), who: say in PEOPLE })).sort((a, b) => b.words.length - a.words.length);
+interface Term { id: string; say: string; who: boolean }
+/** The parts a text names, in its order, each once. `say`: as the text puts it. */
+function terms(text: string): Term[] {
+  const ws = words(text), low = ws.map(stem), out: Term[] = [];
+  for (let i = 0; i < low.length;) {
+    const hit = TERMS.find((t) => t.words.every((w, k) => low[i + k] === w));
+    if (hit && !out.some((o) => o.id === hit.id)) out.push({ id: hit.id, who: hit.who, say: ws.slice(i, i + hit.words.length).join(" ") });
+    i += hit?.words.length ?? 1;
+  }
+  return out;
+}
+const capital = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}`;
+const INDONESIAN = /\b(?:yang|dan|di|ke|dari|untuk|dengan|atau|pada|dalam|oleh|agar|supaya|bisa|akan|adalah|tidak|semua|setiap|terdiri|mem\w{3,}|men\w{3,}|ber\w{3,})\b/i;
+
+/** A sentence about the parts themselves, such as "The site has 3 parts". */
+const OVERVIEW = /\b(?:bagian|terdiri|consists?|parts|sections|modules|modul)\b/i;
+/**
+ * Stub suggestion: one part per sentence after the first (the overview); where a sentence lists three or more people, one for each of
+ * them, then what the other sentences name besides. Its folder has the short English name of what it is about, never a piece of the
+ * sentence, and its name is the project's own word. A sentence that names nothing known keeps its place under a number.
+ */
 /** `base`: the folder a part with no matching top folder goes under, the Builder's first path ("src/" when none is set). */
 export function stubSuggest(i: { description: string; folders: readonly string[]; base?: string }): Part[] {
   const sentences = i.description.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
-  const picked = (sentences.length > 1 ? sentences.slice(1) : sentences).slice(0, PARTS_MAX);
-  const used = new Set<string>(), ids = new Set<string>();
-  return picked.map((sentence) => {
-    const keep = content(sentence).slice(0, 3);
-    const name = keep.length ? `${keep[0]![0]!.toUpperCase()}${keep[0]!.slice(1)}${keep.slice(1).map((w) => ` ${w}`).join("")}` : sentence.slice(0, 40);
-    let id = partId(name);
-    for (let n = 2; ids.has(id); n++) id = `${partId(name)}-${n}`;
+  const every = sentences.map((sentence) => ({ sentence, found: terms(sentence) })), list = every.find((x) => x.found.filter((t) => t.who).length >= 3);
+  const all = (every.length > 1 ? every.slice(1) : every).filter((x) => x !== list), known = all.filter((x) => x.found.length > 0);
+  // Each person of the list with the sentence that is about them, when there is one.
+  const people = list?.found.filter((t) => t.who).map((t) => ({ sentence: known.find((x) => x.found[0]!.id === t.id)?.sentence ?? list.sentence, found: [t] })) ?? [];
+  const telling = all.filter((x) => x.found.length > 0 || !OVERVIEW.test(x.sentence)), picked = list ? [...people, ...known.filter((x) => !people.some((p) => p.sentence === x.sentence))] : telling.length ? telling : all;
+  const used = new Set<string>(), ids = new Set<string>(), out: Part[] = [];
+  for (const { sentence, found } of picked) {
+    if (out.length === PARTS_MAX) break;
+    // A sentence about parts that are all there already adds none.
+    const term = found.find((t) => !ids.has(t.id));
+    if (found.length && !term) continue;
+    const keep = content(sentence), word = keep.find((w) => /^[a-z]/.test(w));
+    const first = term?.id ?? (word && !INDONESIAN.test(sentence) ? partId(word) : "part");
+    let id = first === "part" ? `part-${out.length + 1}` : first;
+    for (let n = 2; ids.has(id); n++) id = `${first}-${n}`;
     ids.add(id);
+    const name = term ? capital(term.say) : keep.length ? capital(keep.slice(0, 3).join(" ")) : sentence.slice(0, 40);
     // A top folder named by one of the sentence's words, not taken by another part; else a folder named after the part.
-    const vocab = new Set(content(sentence).map(stem));
+    const vocab = new Set([...keep, ...(term ? [term.id] : [])].map(stem));
     const folder = i.folders.find((f) => !used.has(f) && vocab.has(stem(f.replace(/\/+$/, "").split("/").at(-1)!.toLowerCase())));
     if (folder) used.add(folder);
-    return { id, name, sentence, paths: [folder ?? `${i.base ?? "src/"}${id}/`] };
-  });
+    out.push({ id, name, sentence, paths: [folder ?? `${i.base ?? "src/"}${id}/`] });
+  }
+  return out;
 }
 
 /** How many of a text's words a part uses (its name and sentence), and the first one in the text's order. */

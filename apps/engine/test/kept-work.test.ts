@@ -44,7 +44,7 @@ describe("a refused change is not paid for twice (run #3, 23 Dec 2026)", () => {
 describe("a file no part holds, named by the plan's tasks", () => {
   const cfg = { builderPaths: ["src/", "test/", "package.json", "README.md"], lockedPaths: ["test/acceptance/"], sharedPaths: ["src/shared/"], areas: [{ id: "a", name: "Page", paths: ["src/page/"] }] };
   test("only what the tasks name, where the Software Engineer may write, outside every part, shared folder and locked test", () => {
-    expect(looseFiles("- [ ] Buat `package.json` dengan skrip dev\n- [ ] src/page/index.html, src/other/a.ts, src/shared/b.ts\n- [ ] run test/acceptance/x.test.ts\n- [ ] docs/readme.md", cfg)).toEqual(["package.json", "src/other/a.ts"]);
+    expect(looseFiles("- [ ] Buat `package.json` dengan skrip dev\n- [ ] src/page/index.html, src/other/a.ts, src/shared/b.ts\n- [ ] run test/acceptance/x.test.ts\n- [ ] docs/readme.md", cfg)).toEqual(["package.json", "src/other/a.ts", "docs/readme.md"]);
     expect(looseFiles("- [ ] src/page/index.html", cfg)).toEqual([]);
   });
   test("it is on the run for the approval, by its path alone", () => {

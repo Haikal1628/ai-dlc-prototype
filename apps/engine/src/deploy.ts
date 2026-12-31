@@ -3,8 +3,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
+import { OWN_PORTS_FILE, type PortClash, type PortMoves, portMoves, withOwnPorts } from "@starterkit/shared/aidlc/own-ports";
 import { forgetWorktree, gitRun, halfMade } from "./git";
-import { portAnswers } from "./ports";
+import { answersOn, freePorts, portAnswers, type PortsFolder } from "./ports";
 import { alive, projectEnv, replaceFile, sh, stopPid, stopRest } from "./proc";
 
 /**
@@ -40,13 +41,24 @@ export type Secrets = (name: string) => string | undefined;
 export const deployDir = (home: string) => path.join(home, "deploy");
 const slotFile = (home: string, target: HealthTarget) => path.join(deployDir(home), `${target}.json`);
 
-/** What a commit's `.aidlc/project.json` holds under `deploy`, not judged yet: null when the file is missing there. */
-export async function deployAt(repo: string, sha: string): Promise<{ raw: unknown } | { ok: false; problem: string } | null> {
+/** The project's own ports in place of the ones its settings name (PRD 19.6 R-4), from its history's folder, a run's folder too. */
+export async function ownPortMoves(repo: string): Promise<PortMoves> {
+  const dir = await gitRun(["rev-parse", "--git-common-dir"], repo);
+  if (dir.exit !== 0) return {};
+  try { return portMoves(JSON.parse(readFileSync(path.resolve(repo, dir.out.trim(), OWN_PORTS_FILE), "utf8"))); } catch { return {}; }
+}
+
+/**
+ * What a commit's `.aidlc/project.json` holds under `deploy`, not judged yet: null when the file is missing there. With the
+ * project's own ports in it, unless `written`: what an agent who changes the file has to see.
+ */
+export async function deployAt(repo: string, sha: string, written = false): Promise<{ raw: unknown } | { ok: false; problem: string } | null> {
   const r = await gitRun(["show", `${sha}:.aidlc/project.json`], repo);
   if (r.exit !== 0) return null;
   let all: unknown;
   try { all = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
-  return { raw: all && typeof all === "object" ? (all as Record<string, unknown>).deploy : undefined };
+  const raw = all && typeof all === "object" ? (all as Record<string, unknown>).deploy : undefined;
+  return { raw: written || raw === undefined ? raw : withOwnPorts(raw, await ownPortMoves(repo)) };
 }
 /** The project's deploy settings at a commit: null when `.aidlc/project.json` has none (or the file is missing there). */
 export async function readDeploy(repo: string, sha: string): Promise<DeployRead | null> {
@@ -71,6 +83,35 @@ export async function readOwnerDeploy(repo: string, sha: string): Promise<Deploy
  */
 export async function readReleaseDeploy(repo: string, sha: string): Promise<DeployRead | null> {
   return (await readOwnerDeploy(repo, sha)) ?? readDeploy(repo, sha);
+}
+
+/** The port on this computer the live app of a project has, by the settings it went live with; null: nothing live here. */
+export async function livePort(repo: string, home: string): Promise<number | null> {
+  const slot = readSlot(home, "production"), was = slot?.sha ? await readReleaseDeploy(repo, slot.sha) : null;
+  if (!was?.ok || !isLoopback(was.deploy.production.health)) return null;
+  return portOf(was.deploy.production.health);
+}
+
+/** The port an address uses, also when it does not name it. */
+export const portOf = (url: string): number => { const u = new URL(url); return Number(u.port || (u.protocol === "https:" ? 443 : 80)); };
+/** The ports of this computer that main's deploy settings use; `production` null: its live app is on another server. */
+async function portsOnMain(repo: string): Promise<{ staging: number; production: number | null } | null> {
+  const d = await readDeploy(repo, "refs/heads/main");
+  return d?.ok ? { staging: portOf(d.deploy.staging.health), production: isLoopback(d.deploy.production.health) ? portOf(d.deploy.production.health) : null } : null;
+}
+/**
+ * A new project's ports against the other projects' of this computer (PRD 19.6 R-4): two made from one repository name the
+ * same, so only one of them could be live. The first that has one of them too, and a free pair of the project's own.
+ */
+export async function portClash(repo: string, ports: PortsFolder, others: readonly { id: string; name: string; repo: string }[]): Promise<PortClash | null> {
+  const named = await portsOnMain(repo);
+  if (!named) return null;
+  const mine = [named.production, named.staging].filter((x) => x !== null);
+  for (const o of others) {
+    const theirs = await portsOnMain(o.repo), port = mine.find((x) => x === theirs?.staging || x === theirs?.production);
+    if (port !== undefined) return { port, project: { id: o.id, name: o.name }, named, own: await freePorts(ports, () => false, async (x) => mine.includes(x) || (await answersOn(x))) };
+  }
+  return null;
 }
 
 /** A commit's `deploy.preview` (kontrak-agent-0.79 section 5): null when the commit or the setting is not there. */

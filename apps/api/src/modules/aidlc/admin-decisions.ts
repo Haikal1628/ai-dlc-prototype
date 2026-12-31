@@ -218,7 +218,7 @@ const GATE_TEXT: Record<AuditGate, string> = {
 };
 const OUTCOME_TEXT: Record<DecisionOutcome, string> = {
   approved: "Approved", sentBack: "Sent back", rejected: "Rejected", answered: "Answered", tryAgain: "Chose: try again", newPlan: "Chose: new plan",
-  closed: "Closed", reopened: "Reopened", released: "Released", held: "Held", cancelled: "Cancelled", rolledBack: "Rolled back", stopped: "Stopped",
+  closed: "Closed", reopened: "Reopened", releaseAsked: "Release asked again", released: "Released", held: "Held", cancelled: "Cancelled", rolledBack: "Rolled back", stopped: "Stopped",
 };
 const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", none: "No suggestion" } as const;
 
@@ -261,8 +261,8 @@ export async function adminDecision(ctx: Ctx, rawId: string | undefined): Promis
     const [x] = await detailRows(tx).where(eq(d.id, id)).limit(1);
     if (!x) throw notFound("Decision");
     const run = (x.record as RunRecord).run, at = x.decision.decidedAt.getTime(), seq = x.decision.seq;
-    // Opening a closed request again (PRD 1.38) is a wait's start, never the end of one.
-    const opener = x.decision.choice === "reopen" ? undefined : OPENED_BY[x.decision.gate as AuditGate];
+    // Opening a closed request again (PRD 1.38), or releasing a version again (PRD 19.6), is a wait's start, never the end of one.
+    const opener = ["reopen", "again"].includes(x.decision.choice) ? undefined : OPENED_BY[x.decision.gate as AuditGate];
     const [events, opened] = await Promise.all([
       tx.select({ event: ev.event }).from(ev).where(and(eq(ev.runId, x.runId), gte(ev.seq, seq - AROUND_BEFORE), lt(ev.seq, seq + AROUND_AFTER + 1))).orderBy(asc(ev.seq)),
       opener

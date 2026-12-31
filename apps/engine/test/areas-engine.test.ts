@@ -54,9 +54,8 @@ describe("settings: areas and shared folders (contract 3.1)", () => {
     expect(cfg.areas).toEqual(AREAS);
     expect(cfg.sharedPaths).toEqual(["shared/"]);
   });
-  test("each refusal: a path outside the builder's, a shared path, a bad id, a duplicate id, a shared folder inside an area", async () => {
+  test("each refusal: a shared path, a bad id, a duplicate id, a shared folder inside an area", async () => {
     const bad: [string, Record<string, unknown>, RegExp][] = [
-      ["outside", { areas: [{ id: "docs", name: "Docs", paths: ["docs/"] }] }, /outside the app's code: docs\//],
       ["overlap", { areas: [AREAS[0], { id: "auth", name: "Sign in", paths: ["api/auth/"] }] }, /share a folder/],
       ["id", { areas: [{ id: "Task API", name: "Task API", paths: ["api/"] }] }, /lower-case letters, digits and dashes/],
       ["duplicate", { areas: [AREAS[0], { ...AREAS[1], id: "api" }] }, /same id: api/],
@@ -68,6 +67,9 @@ describe("settings: areas and shared folders (contract 3.1)", () => {
       expect((e as Error).message, name).toMatch(/\.aidlc\/project\.json/);
       expect((e as Error).message, name).toMatch(why);
     }
+  });
+  test("an area may have folders that came after the project was made (PRD 19.3 M-2)", async () => {
+    expect((await readProject(await project("areas-later", { areas: [{ id: "docs", name: "Docs", paths: ["docs/"] }] }))).areas[0]!.paths).toEqual(["docs/"]);
   });
 });
 

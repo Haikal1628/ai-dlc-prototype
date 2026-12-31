@@ -10,6 +10,8 @@ export const FIGMA_PREFIX = "mcp__figma__";
 export interface ToolCall { id: string; name: string; input: Record<string, unknown>; done: boolean; error: boolean; text: string }
 export interface ToolLog {
   calls: ToolCall[]; complete: boolean; connected: boolean; failed: boolean; subtype: string; cost: number; ms: number; structured: unknown;
+  /** What the CLI itself said last: for a call that failed, why. */
+  result: string;
 }
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
@@ -51,7 +53,7 @@ export function readToolLog(stdout: string | undefined): ToolLog | null {
   return {
     calls: all.filter((c) => c.name !== "StructuredOutput"), complete: all.every((c) => c.done || c.name === "StructuredOutput"),
     connected: server?.status === "connected" || server?.status === "pending", failed: end.is_error === true, subtype: String(end.subtype ?? ""),
-    cost, ms: num(end.duration_ms) ?? 0, structured: end.structured_output,
+    cost, ms: num(end.duration_ms) ?? 0, structured: end.structured_output, result: typeof end.result === "string" ? end.result : "",
   };
 }
 

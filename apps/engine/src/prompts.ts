@@ -10,6 +10,7 @@ import { approvedScreens, PRODUCT_DOCS } from "./product-files";
 import { visibleText } from "./request-text";
 import { CAUSE_LINE, WAY_LINE } from "./root-cause";
 import { EVIDENCE_SCREENS_FILE, SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
+import { oldTests, retiredLines } from "./retired";
 
 /**
  * Role prompts (PRD §4.2, §10). The fixed part goes in the system prompt, the same on every call of a role (it caches);
@@ -129,7 +130,7 @@ Name each control by the words a person reads there (its label, placeholder or t
 "Interface" section of spec.md. "see" holds texts that show after the steps, written as the page writes them; never one that depends on
 the day, the time or chance. A date field takes 2026-12-27. Write the file again whenever you write the plan again.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
-a locked test is never a default: retiring or rewriting one is a person's decision, asked as a blocking question.
+a locked test is never a default: retiring one is a person's decision, asked for with the list "retiredTests" when your task has one, else as a blocking question.
 On a replan, rewrite only plan.md and tasks.md, using QA's findings, and correct ${SCREENS_FILE} where a state in it is wrong (a word the page
 rightly writes another way); never drop a state to get past it. The Goal Baseline and the tests stay as they are.
 ${SLOP}
@@ -146,8 +147,10 @@ Acceptance criteria and locked tests never fix a look (colour codes, typeface, r
 ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
 Never edit the acceptance tests. CI runs the project's tests after you; you cannot run them yourself.
+When package.json names packages, CI installs them first, and it runs the "build" script when there is one. So name each package the code uses there, with
+its exact version, and never write a lock file: CI makes it and it is kept. Leave node_modules and what the build makes to .gitignore.
 When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,
-a release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.
+a release, going live or the preview of an app for phones, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
 Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: it was approved at G1, design.md came after.
 A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
@@ -301,7 +304,7 @@ const AGENT_ACTORS: ReadonlySet<string> = new Set(["Planner", "Architect", "Desi
 /** Why the gate refused the last change, while no agent has finished anything since; null otherwise. */
 function refusedBefore(r: AgentInput["run"]): string | null {
   for (const e of [...(r.log ?? [])].reverse()) {
-    if (e.actor === "Orchestrator" && (e.title === "Gate failed" || e.title === "Change outside the area")) return e.text;
+    if (e.actor === "Orchestrator" && (e.title === "Gate failed" || e.title === "Change outside the area" || e.title === "Plan sent back")) return e.text;
     if (AGENT_ACTORS.has(e.actor) && e.title !== "Change refused") return null;
   }
   return null;
@@ -391,6 +394,32 @@ export function testDir(paths: { lockedPaths: string[] }): string | null {
   const dir = paths.lockedPaths.find((p) => p.endsWith("/") || !/\.[^/]+$/.test(p));
   return dir === undefined ? null : dir.endsWith("/") ? dir : `${dir}/`;
 }
+/**
+ * Old acceptance tests a request makes untrue (PRD 19.3 M-1): the System Analyst lists them for the approval, the plan check looks at
+ * the list, and those after it are told what the approved plan took out. Only in a project that has old tests, or with a list.
+ */
+function retiredBlock(role: PromptRole, i: AgentInput, paths: { lockedPaths: string[] }): string | null {
+  const list = retiredLines(shortPlan(i.run.planSummary, i.run.baselineVersion)?.retiredTests ?? []).map((l) => `- ${l}`);
+  if (role === "planner" && !i.run.replanning) {
+    const own = acceptanceFile(i.run.id, paths), old = oldTests(i.dir, paths.lockedPaths).filter((f) => f !== own);
+    if (!old.length) return null;
+    return block("Old acceptance tests", [
+      "These are of earlier requests. They run on every change and stay as they are, unless this request makes one untrue: it orders the",
+      "opposite of what the test checks, or takes away what it looks at. No agent may change such a test, and the work can't pass while it runs.",
+      'So look for them, and list each in plan-summary.json under one more key, "retiredTests": a list of',
+      '{"criterion": <the number of the AC-n that replaces it>, "file": "<its path>", "test": "<its name, word for word>", "reason": "<one plain sentence, for the person approving>"}.',
+      'Two tests of one name: put the names of their describe blocks before it, as in "cart > adds up". Leave "test" out only when every test in that file is untrue. Once the plan is approved the Orchestrator takes exactly these out of the checks.',
+      "This list is how you ask for that decision, so it needs no blocking question. Never list a test because it is hard to pass, slow or badly written, and never one",
+      "that still holds, a snapshot or a helper. Say in goal-baseline.md what no longer holds in words, without the old test's AC number: every AC number there counts as one of this plan. When you are not sure that the request really means it, ask. The criterion that replaces it has a test of its own. Leave the key out when there is none.",
+      ...old.slice(0, 60).map((f) => `- ${f}`), ...(old.length > 60 ? [`- and ${old.length - 60} more in the same folders`] : []),
+    ].join("\n"));
+  }
+  if (!list.length) return null;
+  if (role === "planCheck") return block("Old tests this plan retires", ["With the approval these leave the checks. Open each and say so when the request does not make it untrue, or when no new test covers what replaces it:", ...list].join("\n"));
+  if (role === "builder" || role === "planner") return block("Old tests the approved plan retired", ["The Orchestrator took these out of the checks. What they said no longer holds; every other locked test does:", ...list].join("\n"));
+  if (role === "qa" || role === "security") return block("Old tests the approved plan retired", ["A person approved this and the Orchestrator did it, so in the diff it is no violation. Any other change to a locked test is one:", ...list].join("\n"));
+  return null;
+}
 /** The System Analyst's acceptance test in that folder: one path for the roles that write or read it. */
 export function acceptanceFile(id: number, paths: { lockedPaths: string[] }): string | null {
   const dir = testDir(paths);
@@ -405,6 +434,9 @@ export const SCREENS_DIR = "screens";
 /** Where it puts the pictures of the design approved with the plan (a new app in Figma), for the length of one call. */
 export const DESIGN_DIR = "approved-design";
 
+const KEY_FILES = "files that hold keys or passwords, such as .env (.env.example, with made-up values, is fine)";
+const offLimits = (locked: readonly string[]) => [...locked, ".aidlc/", ".git/", KEY_FILES].join(", ");
+
 /** The rule files placed for one call, by their paths in the working copy. */
 export const RULES_TITLE = "Rule and skill files for this call";
 export const rulesBlock = (rules: readonly string[]): string => block(`${RULES_TITLE} (removed after your answer)`, rules.map((f) => `- ${f}`).join("\n"));
@@ -413,10 +445,11 @@ export const rulesBlock = (rules: readonly string[]): string => block(`${RULES_T
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
  * `guide`: the deploy guide this role gets, as a file in its working copy (`deploy-guide.ts`).
+ * `structure`: what this role is told of the project's code structure (`structure.ts`).
  * `design`: the pictures of the design approved with the plan, for the Software Engineer and QA (paths in its working copy).
  * `shots`: the browser's screenshots as QA, the Software Engineer on a rework or the UI/UX Designer can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null, design: string[] = []): string {
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] }, diffInFile = false, shots: string[] = [], rules: string[] = [], guide: string | null = null, design: string[] = [], structure: string | null = null): string {
   const r = i.run, first = designsFirst(r);
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
@@ -435,12 +468,15 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (attached) parts.push(attached);
   const photos = photosBlock(role, i);
   if (photos) parts.push(photos);
+  const retired = retiredBlock(role, i, paths);
+  if (retired) parts.push(retired);
   if (rules.length) parts.push(rulesBlock(rules));
   if (guide) {
     parts.push(block("Deploy guide (from the Orchestrator, removed after your answer)", role === "qa" || role === "security"
       ? `This change touches the project's deploy settings. Read ${guide}: its last part says what to look at.`
-      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up.`));
+      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up. One exception: an app for phones without a preview gets that with its first plan, as the guide says for Expo.`));
   }
+  if (structure) parts.push(block("Where the code goes", structure));
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
   // Designed before G1: what was asked of the plan there was asked of the design too.
@@ -524,8 +560,8 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("The plan in short form", p ? JSON.stringify({ build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, ...(p.photos ? { photos: p.photos } : {}) }, null, 2) : "none"));
   }
   if (role === "planner") {
-    parts.push(block("The Software Engineer may change only", paths.builderPaths.length
-      ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.${guide ? " For the deploy settings alone, also .aidlc/project.json (see the deploy guide)." : ""}`
+    parts.push(block("Where the Software Engineer may write", paths.builderPaths.length
+      ? `Everywhere in the project, its settings files at the root included, but ${offLimits(paths.lockedPaths)}. The project's code was in ${paths.builderPaths.join(", ")} when it was set up: keep to that unless the request changes it.${guide ? " For the deploy settings alone, also .aidlc/project.json (see the deploy guide)." : ""}`
       : "nothing: this project lets no agent change code. Ask a blocking question if the request needs code."));
     parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
   }
@@ -535,8 +571,8 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("A light-path attempt was set aside", `${why}\nIt changed: ${setAsideText(aside.setAside)}. That code is gone; plan the change on the full path.`));
   }
   if (role === "builder") {
-    parts.push(block("You may change", paths.builderPaths.join(", ")));
-    parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
+    parts.push(block("You may change", paths.builderPaths.length ? `every file of the project the task needs, its settings files at the root included, but the ones below. Its code was in ${paths.builderPaths.join(", ")} when it was set up` : "nothing"));
+    parts.push(block("Never change", [...paths.lockedPaths, KEY_FILES, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
   }
   if (role === "security" || role === "qa" || (role === "architect" && findsCause(r))) {
     const title = "The change on this branch (git diff from the run's start, without the run's own documents)";
@@ -559,10 +595,12 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       "with its exact words from this list.",
     ].join("\n")));
   }
+  /** An app for phones has no pictures of a desktop. */
+  const wide = shots.some((f) => /-desktop-/.test(f));
   if (role === "qa" && shots.length) {
     parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
       "Open these with Read and look at them as the person who asked for this would. First the page in use (screen-<n>-<state>-...),",
-      "then desktop light and phone dark of every page; the others when something looks off. Names: <page or state>-<desktop|phone>-<light|dark>.png.",
+      `then ${wide ? "desktop light and phone dark" : "phone light and phone dark"} of every page; the others when something looks off. Names: <page or state>-<${wide ? "desktop|phone" : "phone"}>-<light|dark>.png.`,
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }
@@ -586,15 +624,15 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "designer" && shots.length) {
     parts.push(block("The page as it is now (screenshots taken before your design, removed after your answer)", [
-      "Open desktop light and phone dark of each page with Read before you design, the others when you need them. This is what people",
+      `Open ${wide ? "desktop light and phone dark" : "phone light and phone dark"} of each page with Read before you design, the others when you need them. This is what people`,
       "use today: say in design.md what of it stays, what changes and where the new part goes, and leave alone what the tasks do not",
-      "touch. Names: <page>-<desktop|phone>-<light|dark>.png.",
+      `touch. Names: <page>-<${wide ? "desktop|phone" : "phone"}>-<light|dark>.png.`,
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }
   if (role === "builder" && shots.length) {
     parts.push(block("Your last version in a browser (screenshots, removed after your answer)", [
-      "Open the ones a finding or the CI output is about with Read, and at least one desktop and one phone page, before you change",
+      `Open the ones a finding or the CI output is about with Read, and at least one ${wide ? "desktop and one phone page" : "page in light and one in dark"}, before you change`,
       "anything people see: fix what you see there too when it breaks modern.md. They show the page before this attempt.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));

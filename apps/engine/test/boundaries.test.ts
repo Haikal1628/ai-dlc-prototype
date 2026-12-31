@@ -29,6 +29,10 @@ describe("engine boundaries (AGENTS.md §1)", () => {
     expect(violations(bad, "tools").map((v) => v.split(":")[0])).toEqual(bad.map((b) => b.f));
     expect(violations([{ f: "tools/ok.ts", src: `import { chromium } from "playwright-core";\nimport path from "node:path";` }], "tools")).toEqual([]);
   });
+  // A bare rename fails on Windows when an indexer or an editor reads the folder at that moment; lock.ts has a wait of its own.
+  test("src/ puts a file or folder in place through proc.ts, which rides out Windows holding it", () => {
+    expect(read("src").filter(({ src }) => /\brenameSync\b/.test(src)).map(({ f }) => path.basename(f)).sort()).toEqual(["lock.ts", "proc.ts"]);
+  });
   test("tests never start the Claude CLI or reach the network", () => {
     expect(violations(read("test").filter(({ f }) => !f.endsWith("boundaries.test.ts") && !f.endsWith("boundaries.ts")), "test")).toEqual([]);
   });

@@ -11,6 +11,8 @@ export interface EvidenceFacts {
   ci: CiRun | null;
   acceptanceTests: string[];
   lockedUnchanged: boolean;
+  /** Old tests the approved plan took out of the checks, one line each. */
+  retired?: string[];
   changedFiles: string[];
   testsChanged: string[];
   /** Unit tests the Builder added or changed: tests changed outside the locked paths. */
@@ -85,7 +87,8 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "",
     "## 3. Acceptance tests",
     list(f.acceptanceTests, "none"),
-    `Locked acceptance tests unchanged: ${yes(f.lockedUnchanged)}`,
+    `Locked acceptance tests unchanged: ${yes(f.lockedUnchanged)}${f.retired?.length ? ", but for the old ones the approved plan retired:" : ""}`,
+    ...(f.retired ?? []).map((x) => `- ${x}`),
     "",
     "## 4. Diff against the baseline",
     "Files changed:",

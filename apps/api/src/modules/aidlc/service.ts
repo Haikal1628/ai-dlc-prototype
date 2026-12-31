@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, decideReleaseAgain, releaseAgainProblem, releaseSeat, releaseStands, newerLive, resumesRelease, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { noDeadline } from "@starterkit/shared/aidlc/due";
 import type { LiveCheck } from "@starterkit/shared/aidlc/live-check";
@@ -18,6 +18,7 @@ import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { deployOf } from "@starterkit/shared/aidlc/deploy";
+import type { PortClash } from "@starterkit/shared/aidlc/own-ports";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { reviewedAs, reviewOpen } from "@starterkit/shared/aidlc/human-review";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
@@ -78,7 +79,8 @@ export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
 /** The folder or GitHub address a project's approved changes go to. */
 const sentTo = (source: unknown) => { const s = source as { kind: string; path?: string; url?: string } | null; return s?.path ?? s?.url ?? null; };
-export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
+/** `me`: the caller, for what they may release again; left out where a settings change is answered. */
+export async function projectDto(tx: InTx, x: Project, me?: string): Promise<AidlcProjectDto> {
   // The defaults a project's own settings fall back to: the newest ground rules of the organisation (Q12).
   const org = await latestOrgPolicy(tx);
   return {
@@ -92,10 +94,16 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     figma: { ...(await projectFigma(tx, x)), beforePlan: await notBuiltYet(tx, x) },
     productPlan: x.productPlan,
     archived: await isSpaceArchived(tx, x.spaceId),
+    portClash: clashShown(x),
     liveApp: await liveAppOf(tx, x),
+    ...(me ? { releasable: await releasableOf(tx, x, me) } : {}),
     createdAt: iso(x.createdAt),
   };
 }
+/** The question a new project's ports ask (PRD 19.6 R-4), until it is answered or a version of it went live. */
+export const portClashIn = (x: Project): PortClash | null =>
+  x.setup === "ready" && !liveSlot(x.id) ? (x.setupSource as { portClash?: PortClash | null } | null)?.portClash ?? null : null;
+const clashShown = (x: Project): AidlcProjectDto["portClash"] => { const c = portClashIn(x); return c && { port: c.port, project: c.project.name, ...c.own }; };
 /** A run list row: the record's triage, status, limits against the project's policy and the role it waits on (PRD 12.4). */
 const row = (policy: Policy) => (x: Run) => {
   const run = (x.record as RunRecord).run;
@@ -127,7 +135,7 @@ export async function projectRow(tx: InTx, spaceId: string, lock = false): Promi
 }
 
 export function projectOf(ctx: Ctx) {
-  return inSpace(ctx, async (tx) => projectDto(tx, await projectRow(tx, ctx.space!.id)));
+  return inSpace(ctx, async (tx) => projectDto(tx, await projectRow(tx, ctx.space!.id), ctx.user.id));
 }
 
 export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
@@ -386,13 +394,38 @@ async function lastVerdict(tx: InTx, runId: string): Promise<Verdict | null> {
 }
 /**
  * The number of the project's run whose release is in production now (kontrak G3 section 3): the latest "G3 released"
- * whose run was not rolled back (a rollback puts the release before it back). Null when nothing was released. Reads at
- * most 100 releases, newest first: one that far back would be live only after 100 rollbacks in a row.
+ * that stands (`releaseStands`: a rollback puts the release before it back, and one turned back before it began, or asked
+ * again since, never took its place). Null when nothing was released. Reads at most 100 releases, newest first: one that
+ * far back would be live only after 100 rollbacks in a row.
  */
 async function liveRelease(tx: InTx, projectId: string): Promise<number | null> {
-  const releases = await tx.select({ number: r.number, stage: r.stage }).from(d).innerJoin(r, eq(r.id, d.runId))
+  const releases = await tx.select({ id: r.id, number: r.number, stage: r.stage }).from(d).innerJoin(r, eq(r.id, d.runId))
     .where(and(eq(r.projectId, projectId), eq(d.gate, "g3"), eq(d.choice, "release"))).orderBy(desc(d.decidedAt), desc(d.id)).limit(100);
-  return releases.find((x) => x.stage !== "rolledBack")?.number ?? null;
+  for (const x of releases) {
+    if (x.stage === "live" || x.stage === "releasing") return x.number;
+    if (x.stage === "rolledBack") continue;
+    const [run] = await tx.select({ record: r.record }).from(r).where(eq(r.id, x.id));
+    if (run && releaseStands((run.record as RunRecord).run)) return x.number;
+  }
+  return null;
+}
+/** The project's run merged last with a version that can go live (`versionInMain`, read from the events): the only one ever released again. */
+async function lastVersion(tx: InTx, projectId: string): Promise<Run | null> {
+  const [x] = await tx.select({ run: r }).from(ev).innerJoin(r, eq(r.id, ev.runId))
+    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), eq(sql`${ev.event}->>'title'`, EVENT_TITLES.merged), isNotNull(sql`${ev.event}->>'version'`)))
+    .orderBy(desc(ev.at), desc(r.number)).limit(1);
+  return x?.run ?? null;
+}
+/**
+ * The version in main that waits for nothing but a release (PRD 19.6 R-3), and whether this person may ask for it. `unfinished`: this
+ * computer's own record still names it as the one in production, so its rollback never ended, whatever was decided since.
+ */
+async function releasableOf(tx: InTx, x: Project, me: string): Promise<AidlcProjectDto["releasable"]> {
+  const last = await lastVersion(tx, x.id), run = last && (last.record as RunRecord).run;
+  if (!run || releaseAgainProblem(run)) return null;
+  const { project } = await people(tx, x.spaceId);
+  const may = !("code" in viewerCode(project, me, "g3", releaseSeat(run), Date.now())) && !(await isSpaceArchived(tx, x.spaceId));
+  return { run: last.number, runId: last.id, title: last.title, stage: run.stage as "merged" | "rolledBack" | "rejected" | "killed", ...(run.parkCause === "rollbackFailed" || liveSlot(x.id)?.run === last.number ? { unfinished: true as const } : {}), may };
 }
 /**
  * Why the project refuses a release now (kontrak G3 section 3), null when it takes one: the kill switch is on, or another
@@ -400,7 +433,13 @@ async function liveRelease(tx: InTx, projectId: string): Promise<number | null> 
  * two releases, or a release and a rollback, never change production at once.
  */
 async function releaseBlock(tx: InTx, project: Project, runId: string): Promise<BlockCode | null> {
-  return project.killedAt ? { code: "killSwitchOn" } : productionBusy(tx, project, runId);
+  return project.killedAt ? { code: "killSwitchOn" } : (await productionBusy(tx, project, runId)) ?? (await newerBlock(tx, project, runId));
+}
+/** A version merged after this run's is live or being released (`newerLive`): this one does not go over it. */
+async function newerBlock(tx: InTx, project: Project, runId: string): Promise<BlockCode | null> {
+  const rows = await tx.select({ id: r.id, number: r.number, record: r.record }).from(r).where(and(eq(r.projectId, project.id), ne(r.source, "recorded"), or(eq(r.id, runId), inArray(r.stage, ["live", "releasing"]))));
+  const all = rows.map((y) => ({ ...y, run: (y.record as RunRecord).run })), own = all.find((y) => y.id === runId), newer = own && newerLive(all, own.run);
+  return newer ? { code: "newerLive", run: newer.number } : null;
 }
 /**
  * Another run changing production now: one releasing, or the release in production rolling back or parked with its
@@ -639,6 +678,10 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
       const refused = await releaseBlock(tx, x, locked.id);
       if (refused) throw new ApiError("invalid_state", blockText(refused));
     }
+    if (b.gate === "parked" && b.choice === "resume" && resumesRelease(rec.run)) {
+      const newer = await newerBlock(tx, x, locked.id);
+      if (newer) throw new ApiError("invalid_state", blockText(newer));
+    }
     if (b.gate === "parked" && b.choice !== "close" && rec.run.parkCause === "rollbackFailed") {
       const busy = await productionBusy(tx, x, locked.id);
       if (busy) throw new ApiError("invalid_state", blockText(busy));
@@ -646,7 +689,8 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (b.gate === "rollback" && rec.run.stage === "live") {
       // Only the release in production now (kontrak G3 section 3): a newer one would be taken out unseen.
       const live = await liveRelease(tx, x.id);
-      if (live != null && live !== locked.number) throw new ApiError("invalid_state", blockText({ code: "notLatestRelease", run: live }));
+      const there = liveSlot(x.id)?.run ?? live;
+      for (const run of [live, there]) if (run != null && run !== locked.number) throw new ApiError("invalid_state", blockText({ code: "notLatestRelease", run }));
     }
     // What the card showed, worked out again from the run as it stood before the decision (decision 24); the G2 checks
     // are not on the run yet, so G2 has none (fail closed).
@@ -664,8 +708,9 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
-    // What is released or put back is to run, also when a person had turned the live app off before (`switchLive`).
-    if (x.liveOff && ((b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close" && rec.run.parkCause === "rollbackFailed")))
+    // What is put back is to run, also when a person had turned the live app off before (`switchLive`). A release says so once
+    // nothing stands in its way (`onRelease` in the worker): one turned back leaves the app off.
+    if (x.liveOff && (b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close" && rec.run.parkCause === "rollbackFailed")))
       await tx.update(p).set({ liveOff: null }).where(eq(p.id, x.id));
     await recordDecision(tx, {
       spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
@@ -775,6 +820,43 @@ export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
       role: v.role, boundTo: null, reason: b.reason,
     });
     await recordActivity(tx, actor, { action: "aidlc.reopen", target: runTarget(locked), after: { role: v.role, reason: b.reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * Releases the version in main that is not live (PRD 19.6 R-3): its release failed, was cancelled, closed or stopped. Whoever
+ * may release it asks; the readiness check and the test server follow, then the release approval as always, and no agent works.
+ * Only the version merged last, since it holds every earlier change too. The project's lock first, as a release takes it.
+ */
+export function releaseAgain(ctx: Ctx, id: string, b: AidlcReleaseAgainBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const x = await projectRow(tx, ctx.space!.id, true);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("request");
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    const v = viewerFor(project, actor.user.id, "g3", releaseSeat(rec.run), now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const sha = deploySha(rec.run);
+    if (!sha) throw refuse("invalid_state", "refusal.releaseNoVersion");
+    const run = decideReleaseAgain(rec.run, v, b.reason, now);
+    if (!run) throw refuse("invalid_state", "refusal.releaseNotNow");
+    const last = await lastVersion(tx, x.id);
+    if (last && last.id !== locked.id) throw refuse("invalid_state", "refusal.releaseNewer", { n: last.number });
+    if (x.killedAt || (await orgKilled(tx))) throw new ApiError("invalid_state", blockText({ code: "killSwitchOn" }));
+    const out = recordWith(rec, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    await recordDecision(tx, {
+      spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: "g3", choice: "again", personId: actor.user.id,
+      role: v.role, boundTo: sha, reason: b.reason,
+    });
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.release_again", target: runTarget(locked), after: { role: v.role, boundTo: sha, reason: b.reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });

@@ -1,12 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { findsCause, QA_NO_ANSWER, SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import { CallFailed, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
+import { AGENT_MODEL, effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings, type Effort, type SettableAgent } from "@starterkit/shared/aidlc/model";
+import { findsCause, QA_NO_ANSWER, SEVERITIES, type Agent, type Models, type Question, type RunState, type Severity } from "@starterkit/shared/aidlc/run";
+import { CallFailed, ModelRefused, modelRefused, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import { placeDeployGuide, removeDeployGuide } from "./deploy-guide";
+import { placeStructure, removeStructure } from "./structure";
 import { typedBlocks } from "./typing";
 import { DESIGN_DIR, DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
@@ -71,9 +72,9 @@ const TOOLS: Record<Role, string> = {
   architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep", planCheck: "Read,Glob,Grep",
 };
 
-/** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
-export function effortFor(_actor: Agent, attempt: number): "medium" | "high" {
-  return attempt <= 1 ? "medium" : "high";
+/** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, or at the one an Admin chose, and every retry of the role a step higher (PRD 19.7 M-4). */
+export function effortFor(actor: Agent, attempt: number, settings?: AgentSettings): Effort {
+  return effortAt(settings?.[actor as SettableAgent]?.effort ?? "medium", attempt);
 }
 
 const QUESTION = {
@@ -126,6 +127,8 @@ export interface ClaudeOptions {
   runner: Runner;
   /** One model for every role first (PRD §10 point 3); an alias such as "sonnet" or a full name. */
   model: string;
+  /** Model and effort per agent (PRD 19.7), for a run that has none of its own (`RunState.agentSettings`, which wins). */
+  settings?: AgentSettings;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
   paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
@@ -265,7 +268,7 @@ export function agentWatcher(dir: string, qa?: { attempt: number; count: number 
     return [];
   };
 }
-interface Called { ok: boolean; meter: CallMeter; structured: unknown; message: string; effort: string }
+interface Called { ok: boolean; meter: CallMeter; structured: unknown; message: string; effort: string; lacks: string | null }
 
 function parseOut(r: Ran): Record<string, unknown> | null {
   const text = (r.stdout ?? r.out).trim();
@@ -290,11 +293,18 @@ function asQuestion(x: unknown): Question | undefined {
 }
 
 export function claudeAgents(o: ClaudeOptions): Agents {
+  const settingsOf = (run: RunState | undefined): AgentSettings => run?.agentSettings ?? o.settings ?? {};
+  /** Only what stands on the lists reaches a command line: a stored value may be from another version of the app, or written by hand. */
+  const checkedSettings = (run: RunState): AgentSettings => {
+    const s = readAgentSettings(settingsOf(run));
+    if (!s) throw new Error(SETTINGS_UNREADABLE);
+    return s;
+  };
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     // The plan check is none of the agents: its work is not shown as one of theirs.
     const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
-    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.tries ?? i.attempt);
+    const own = LIMITS[role], settings = checkedSettings(i.run), model = settings[ACTOR[role] as SettableAgent]?.model ?? o.model, effort = effortFor(ACTOR[role], i.tries ?? i.attempt, settings);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
@@ -307,18 +317,18 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const designDir = i.design?.length ? path.join(i.dir, i.runDir, DESIGN_DIR) : null;
     const design = designDir ? i.design!.map((f) => `${i.runDir}${DESIGN_DIR}/${path.basename(f.name)}`) : [];
     if (designDir) { mkdirSync(designDir, { recursive: true }); for (const f of i.design!) copyFileSync(f.file, path.join(designDir, path.basename(f.name))); }
-    const rules = placeSlopRules(role, i.dir, i.runDir, role === "architect" && findsCause(i.run)), guide = await placeDeployGuide(role, i);
+    const rules = placeSlopRules(role, i.dir, i.runDir, role === "architect" && findsCause(i.run)), guide = await placeDeployGuide(role, i), structure = await placeStructure(role, i, paths.lockedPaths);
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide, design),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide, design, structure),
       "--append-system-prompt", SYSTEM[role],
       ...(shown ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
-      "--model", o.model, "--effort", effort,
+      "--model", model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
     ];
-    let r: Ran;
+    let r: Ran, lacks: string | null = null;
     try {
       // The terminal's own listener (--live) and the engine's for this call (the web's "See the work"): either or both.
       const watch = shown ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
@@ -331,6 +341,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       if (designDir) rmSync(designDir, { recursive: true, force: true });
       if (rules.length) removeSlopRules(i.dir, i.runDir);
       if (guide) removeDeployGuide(i);
+      if (structure) lacks = removeStructure(role, i);
     }
     // Cut off by a person: no answer to judge in any role (QA's would read as inconclusive).
     if (r.stopped === "asked") throw new Error(`${ACTOR[role]} run was stopped by a person.`);
@@ -341,7 +352,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit(meter, l.usd);
     const message = typeof j?.result === "string" && j.result ? j.result
       : r.stopped ? `it was still running after ${l.minutes} minutes` : r.out.trim().slice(-500) || `exit ${r.exit}`;
-    return { ok: r.exit === 0 && !!j && j.is_error !== true, meter, structured: j?.structured_output, message, effort };
+    const ok = r.exit === 0 && !!j && j.is_error !== true;
+    if (!ok && modelRefused(message)) throw new ModelRefused(model, meter);
+    return { ok, meter, structured: j?.structured_output, message, effort, lacks };
   }
   async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
@@ -350,19 +363,20 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const question = asQuestion(s.question);
     const strings = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === "string" && d.trim() !== "") : []);
     const defaults = strings(s.defaults), departures = strings(s.departures);
-    return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
+    return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}), ...(c.lacks ? { lacks: c.lacks } : {}) };
   }
-  const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
+  const models = (settings: AgentSettings): Models => {
+    const label = (role: Role) => `${settings[ACTOR[role] as SettableAgent]?.model ?? o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
+    return { Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"), Designer: label("designer"), Security: label("security") };
+  };
   const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
     const w = await work(role, i);
-    return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}) };
+    return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}), ...(w.lacks ? { lacks: w.lacks } : {}) };
   };
   return {
-    models: {
-      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"),
-      Designer: label("designer"), Security: label("security"),
-    },
-    product: (i) => makeProduct({ ...i, runner: o.runner, photograph: realReferenceShots }),
+    models: models(o.settings ?? {}),
+    modelsFor: (run) => models(settingsOf(run)),
+    product: (i) => makeProduct({ ...i, settings: i.settings ?? o.settings, model: o.model, runner: o.runner, photograph: realReferenceShots }),
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
     architect: step("architect"),

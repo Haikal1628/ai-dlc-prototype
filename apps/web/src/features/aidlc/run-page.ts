@@ -1,5 +1,5 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
-import { deploySha, impactCode, isEnded, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
+import { deploySha, impactCode, isEnded, releaseHold, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { inApp } from "@starterkit/shared/aidlc/home-runs";
 import { sendLeft } from "@starterkit/shared/aidlc/source-push";
@@ -74,9 +74,11 @@ export function g3Ready(r: RunState): DecisionReady | null {
   if (at < 0) return null;
   const readiness = r.log[at]!.readiness!;
   const health = r.log.slice(at).findLast((e) => e.health?.target === "staging")?.health ?? null;
+  // Keys taken away since that check, as the release that did not start found them (PRD 19.6).
+  const held = releaseHold(r)?.releaseBlock, gone = held?.kind === "keys" ? held.keys : [];
   return {
     settings: readiness.config,
-    keys: { set: readiness.secrets.filter((s) => s.set).length, total: readiness.secrets.length },
+    keys: { set: readiness.secrets.filter((s) => s.set && !gone.includes(s.name)).length, total: readiness.secrets.length },
     server: health ? { ok: health.ok, status: health.status, ms: health.ms, checks: health.checks, url: health.url } : null,
   };
 }

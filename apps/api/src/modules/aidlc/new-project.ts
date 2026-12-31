@@ -9,12 +9,14 @@
  */
 import { BRAND } from "@starterkit/shared/brand";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
+import { movesOf, OWN_PORTS_FILE, type PortClash } from "@starterkit/shared/aidlc/own-ports";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
-import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcHomeQuery, AidlcNewProjectDto, AidlcOwnPortsBody, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { keptText } from "@starterkit/shared/aidlc/kept-problems";
 import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
@@ -24,12 +26,14 @@ import { type Ctx, currentMutationActor } from "../auth";
 import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
 import { isProjectCreator } from "./admin-creators";
+import { changesProduction } from "./live-watch";
 import { checkFolder, checkLocation, newAppSettings, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
+import { resolveRepo } from "./repos";
 import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
-import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
+import { APP_ROOT, homeOf, inSpace, manager, portClashIn, projectDto, projectRow, reposRoot } from "./service";
 
 /**
  * Who may create a project (PRD 0.74 "Siapa"): the app's Admin, read again inside the transaction. The one place this
@@ -93,12 +97,15 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
 /** `by`: who created the project or pressed Retry; the source's push setting is logged as them. */
 const Job = z.object({ spaceId: z.uuid(), projectId: z.uuid(), by: z.uuid() });
 
+/** The new project's ports against the other projects' (`worker.ts`, which reads them with the engine). */
+type ClashOf = (x: { id: string; repoPath: string }) => Promise<PortClash | null>;
+
 /**
  * The worker's job: make the folder, then mark the setup ready or failed in words. It may run again after a crash and
  * changes nothing the second time (`setupRepo`). The source's push setting is the last step, logged once, as the
  * project's creator.
  */
-export async function setupProjectJob(on: typeof db, data: unknown, o: { final?: boolean; setup?: typeof setupRepo; signal?: AbortSignal } = {}): Promise<void> {
+export async function setupProjectJob(on: typeof db, data: unknown, o: { final?: boolean; setup?: typeof setupRepo; signal?: AbortSignal; clash?: ClashOf } = {}): Promise<void> {
   const job = Job.parse(data);
   const { spaceId, projectId } = job;
   const at = { spaceIds: [spaceId], userId: null };
@@ -129,10 +136,12 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
     else if (source!.kind === "folder" && (error = await again())) { /* refused in words */ }
     else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = keptText("kept.sourceClosed", { app: BRAND.name });
   }
+  // PRD 19.6 R-4. It only tells: a comparison that fails leaves the project as ready as it is.
+  const portClash = error ? null : await o.clash?.({ id: x.id, repoPath: x.repoPath }).catch(() => null);
   await withSpace(at, async (tx) => {
     const [now] = await tx.select().from(p).where(eq(p.id, projectId)).for("update");
     if (!now || now.setup !== "pending") return;
-    await tx.update(p).set({ setup: error ? "failed" : "ready", setupError: error }).where(eq(p.id, projectId));
+    await tx.update(p).set({ setup: error ? "failed" : "ready", setupError: error, ...(portClash ? { setupSource: { ...(now.setupSource as object), portClash } } : {}) }).where(eq(p.id, projectId));
     if (!error && source!.kind === "folder") {
       const [by] = await tx.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, job.by));
       if (by) await recordActivity(tx, { user: by }, { action: "aidlc.setup_push", target: target(now), after: { source: source!.path } });
@@ -140,8 +149,8 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
   }, on);
 }
 
-export const setupHandlers = (on: typeof db): Record<typeof QUEUES.aidlcSetup, JobHandler> => ({
-  [QUEUES.aidlcSetup]: async (job) => { await setupProjectJob(on, job.data, { final: job.final ?? false, signal: job.signal }); },
+export const setupHandlers = (on: typeof db, clash?: ClashOf): Record<typeof QUEUES.aidlcSetup, JobHandler> => ({
+  [QUEUES.aidlcSetup]: async (job) => { await setupProjectJob(on, job.data, { final: job.final ?? false, signal: job.signal, clash }); },
 });
 
 const STOPPED = keptText("kept.stopped");
@@ -179,6 +188,29 @@ export function retrySetup(ctx: Ctx) {
     const [y] = await tx.update(p).set({ setup: "pending", setupError: null, setupSource: { ...(x.setupSource as object), job } }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.setup_retry", target: target(x), after: { retry: true } });
     await enqueue(QUEUES.aidlcSetup, { spaceId: x.spaceId, projectId: x.id, by: actor.user.id }, { key: x.id, tx, id: job });
+    return projectDto(tx, y!);
+  });
+}
+
+/**
+ * The answer to a new project whose address another project here has too (PRD 19.6 R-4): its own two ports, written beside its
+ * history and never into the code, or the same ones. Asked once, and not any more once a version of it went live.
+ */
+export function answerPorts(ctx: Ctx, b: AidlcOwnPortsBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await manager(tx, ctx);
+    const x = await projectRow(tx, ctx.space!.id, true);
+    const clash = portClashIn(x);
+    if (!clash) throw refuse("invalid_state", "refusal.portsNotNow");
+    // A release under way read the old address already: the app would answer there while everything looks at the new one.
+    if (await changesProduction(tx, x.id)) throw refuse("invalid_state", "refusal.liveBusy");
+    if (b.own) {
+      const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
+      if ("problem" in repo) throw refuse("invalid_state", "refusal.portsNoFolder");
+      writeFileSync(path.join(repo.path, ".git", OWN_PORTS_FILE), `${JSON.stringify(movesOf(clash))}\n`);
+    }
+    const [y] = await tx.update(p).set({ setupSource: { ...(x.setupSource as object), portClash: null } }).where(eq(p.id, x.id)).returning();
+    await recordActivity(tx, actor, { action: "aidlc.own_ports", target: target(x), after: { own: b.own, ...(b.own ? clash.own : {}) } });
     return projectDto(tx, y!);
   });
 }

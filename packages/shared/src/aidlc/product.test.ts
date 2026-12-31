@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betterLook, LOOK_ASPECTS, parseLook, toImprove, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, waves, type ProductPlan } from "./product";
+import { betterLook, isLogoFile, kindUnnamed, LOOK_ASPECTS, logoNames, parseLook, redoProblems, toImprove, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, waves, type IdentityPart, type ProductPlan } from "./product";
 
 const PRD = `# Product PRD
 ## A. Product
@@ -91,6 +91,32 @@ describe("a product PRD in Mega-SDD's form", () => {
     expect(parsePlan(plan())).toEqual(plan());
     for (const bad of [null, {}, { ...plan(), kind: "" }, { ...plan(), requests: [{ id: "R-1" }] }, { ...plan(), questions: [{ text: "Which?", options: ["one"], blocking: true }] }]) expect(parsePlan(bad)).toBeNull();
     expect(parsePlan({ ...plan(), questions: [{ text: "Which?", options: ["a", "b"], blocking: true, suggested: 5 }] })?.questions[0]).toEqual({ text: "Which?", options: ["a", "b"], blocking: true });
+  });
+});
+
+describe("what stays of an app that gets a new look", () => {
+  const files: Record<string, number> = { "src/a.ts": 9, "public/logo.svg": 1, ".env": 3 }, code = (f: string) => files[f] ?? null;
+  const part = (kind: IdentityPart["kind"], value: string, source = "file src/a.ts:2"): IdentityPart => ({ kind, value, source });
+  const keep = [part("name", "Toko Ana"), part("logo", "public/logo.svg"), part("colour", "#0a5bd3"), part("type", "Inter")];
+  const said = (over: Partial<ProductPlan> = {}) => redoProblems(plan({ identity: keep, ...over }), 0, code);
+  it("takes a colour in the ways code writes one, and no sentence", () => {
+    expect(said()).toEqual([]);
+    for (const ok of ["#0a5bd3ff", "0xFF0A5BD3", "rgb(10, 91, 211)", "222.2 47.4% 11.2%", "oklch(0.6 0.2 250 / 80%)", "color(display-p3 0.1 0.3 0.8)", "navy", "indigo-600", "Colors.indigo", "Color(0xFF0A5BD3)", "lightgoldenrodyellow", "DarkSlateGray", "white", "stone-50"]) expect(said({ identity: [...keep, part("colour", ok)] }), ok).toEqual([]);
+    for (const bad of ["blue and white", "the brand's own blue", "#xyz", "", "10 blues", "primary", "TODO", "brand", "theme.primary", "var(--brand)", "rgb(var(--brand))"]) expect(said({ identity: [...keep, part("colour", bad)] }), bad).toEqual([expect.stringContaining("a colour is one value")]);
+  });
+  it("a logo is a picture, never a hidden or another file", () => {
+    for (const bad of [".env", "src/a.ts", "public/gone.svg"]) expect(said({ identity: [keep[0]!, part("logo", bad, "brief"), keep[2]!, keep[3]!] }), bad).toEqual([expect.stringContaining("the logo is a picture")]);
+    expect(redoProblems(plan({ identity: [keep[0]!, part("logo", "src/logo.tsx", "file src/logo.tsx:1"), keep[2]!, keep[3]!] }), 0, (f) => ({ "src/a.ts": 9, "src/logo.tsx": 20 })[f] ?? null)).toEqual([]);
+    expect([...logoNames([part("logo", "src/logo.tsx")])]).toEqual([]);
+    expect([".git/logo.svg", "a/.x.png", "logo.svg.ts", "Logo.PNG"].map(isLogoFile)).toEqual([false, false, false, true]);
+    expect([...logoNames([part("logo", "a/logo.svg"), part("logo", "b/logo.svg"), part("logo", "b/logo.svg"), part("logo", "x/b/Logo.svg"), part("logo", "none"), part("name", "x")])]).toEqual([["a/logo.svg", "logo.svg"], ["b/logo.svg", "b-logo.svg"], ["x/b/Logo.svg", "x-b-Logo.svg"]]);
+  });
+  it("the search on the internet is told the kind without the app's name", () => {
+    const told = (kind: string, name = "Toko Ana") => kindUnnamed({ kind, identity: [part("name", name)] });
+    expect(told("Stock list of TOKO-ANA in Bandung")).toBe("Stock list of in Bandung");
+    expect(told("A stock list for toko anak shops")).toBe("A stock list for toko anak shops");
+    expect(told("Aplikasi kasir untuk warung kecil", "Kasir")).toBe("Aplikasi untuk warung kecil");
+    expect(told("A list", "none")).toBe("A list");
   });
 });
 

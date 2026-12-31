@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 /** The documents of the product phase by name, where each goes in the project, and what a product run may leave there. */
-export const PRD = "prd.md", GUIDE = "architecture.md", REQUESTS = "requests.json", REFERENCES = "references.md", DESIGN = "DESIGN.md", PAGES = "prototype", PICTURES = "pictures";
+export const PRD = "prd.md", GUIDE = "architecture.md", REQUESTS = "requests.json", REFERENCES = "references.md", DESIGN = "DESIGN.md", PAGES = "prototype", PICTURES = "pictures", /** The screens as they were before a new look. */ NOW = "now";
 export const PRODUCT_DOCS = "docs/product/";
 /** The product's PRD, as a person approved it. */
 export const PRODUCT_PRD = `${PRODUCT_DOCS}${PRD}`;
@@ -14,7 +14,7 @@ export const SHOWN = "product";
 
 export function productMay(file: string, runDir: string): boolean {
   if (file === REFERENCES_FILE || Object.values(PLACES).includes(file) || file === `${runDir}${ARTIFACTS.product}`) return true;
-  return [PAGES, PICTURES].some((d) => file.startsWith(`${runDir}${SHOWN}/${d}/`));
+  return [PAGES, PICTURES, NOW].some((d) => file.startsWith(`${runDir}${SHOWN}/${d}/`));
 }
 /** The newest approved screens the project holds, as a folder in it; null when it has none. */
 export function approvedScreens(dir: string): string | null {

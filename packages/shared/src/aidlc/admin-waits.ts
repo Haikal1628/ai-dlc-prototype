@@ -19,13 +19,13 @@ const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back" 
   blockingQuestion: "question", questionAnswered: "back",
   waitingG1: "planApproval",
   g1Approved: "build", designReady: "build",
-  ciFailed: "fixTests", retryHigh: "fixTests", fixPushed: "fixTests",
+  ciFailed: "fixTests", retryHigh: "fixTests", retryAgain: "fixTests", fixPushed: "fixTests", fixPushedAt: "fixTests",
   rework: "fixReview", securityBack: "fixReview", g2Rework: "fixReview", g2ReworkN: "fixReview",
-  codePushed: "checks", ciGreen: "checks", autoTestsReady: "checks", securityClear: "checks", qaVerdict: "checks",
+  codePushed: "checks", codePushedAt: "checks", ciGreen: "checks", autoTestsReady: "checks", securityClear: "checks", qaVerdict: "checks",
   waitingG2: "finalApproval",
   runParked: "paused", budgetReached: "paused", killSwitchOn: "paused", runResumed: "back",
   g2Approved: "adding",
-  merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "releaseApproval", g3Cancelled: "none",
+  merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "releaseApproval", g3Cancelled: "none", releaseNotStarted: "none", releaseAsked: "none",
   g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", requestReopened: "again", killed: "end",
 };
 
@@ -45,7 +45,7 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
     const key = parseTitle(evs[i]!.title)?.key;
     const to = key ? STEP_OF[key] : undefined;
     // A closed request counts for no step while it is closed; reopened (PRD 1.38), it is in the pause it was closed in.
-    if (to === "end") { if (!evs.slice(i).some((e) => e.title === EVENT_TITLES.requestReopened)) break; step = null; continue; }
+    if (to === "end") { if (!evs.slice(i).some((e) => e.title === EVENT_TITLES.requestReopened || e.title === EVENT_TITLES.releaseAsked)) break; step = null; continue; }
     if (key === "merged") merged = true;
     if (to === "back") {
       // A resume ends the pause, an answer the question, wherever it sits; the run goes back to the newest one still open.
@@ -55,7 +55,8 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
       else { const [, prior] = open.splice(at, 1)[0]!; step = at === open.length ? prior : open.at(-1)![0]; if (at < open.length) open[at]![1] = prior; }
     } else if (to === "again") step = open.at(-1)?.[0] ?? "paused";
     else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = merged && step === null ? null : to; }
-    else if (to === "none") step = null;
+    // A version released again (PRD 19.6) leaves whatever stopped it before behind.
+    else if (to === "none") { step = null; if (key === "releaseAsked") open.length = 0; }
     else if (to) step = to;
     const next = evs[i + 1];
     if (step && next && next.at > evs[i]!.at) out[step] = (out[step] ?? 0) + (next.at - evs[i]!.at);

@@ -78,8 +78,8 @@ const OVER = /^(G[12] rejected|Parked run closed|Kill switch|Area not found)$/;
 
 export function replayOf(run: RunState, recorded: boolean, events: readonly RunEvent[]): Moment[] {
   const log = [...events].sort((a, b) => a.seq - b.seq).filter((e) => !isDemo(e));
-  // A closed request that was opened again (PRD 1.38) did not end there.
-  const over = Math.max(lastAt(log, OVER) > lastAt(log, /^Request reopened$/) ? lastAt(log, OVER) : -1, -1), end = over < 0 ? log.length : over;
+  // A closed request that was opened again (PRD 1.38), or whose version was released again (PRD 19.6), did not end there.
+  const over = Math.max(lastAt(log, OVER) > lastAt(log, /^(Request reopened|Release asked again)$/) ? lastAt(log, OVER) : -1, -1), end = over < 0 ? log.length : over;
   const listed = log.some((e) => e.roster), question = log.findLast((e) => e.title === "Blocking question for the Owner");
   const out: { key: string; run: RunState; n: number }[] = [], marks: RunEvent[] = [];
   for (let i = 0; i < end; i++) {

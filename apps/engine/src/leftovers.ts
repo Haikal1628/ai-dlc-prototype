@@ -1,7 +1,8 @@
 import { lstat, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { git, gitRun, names } from "./git";
+import { git, gitRun, names, ORCHESTRATOR } from "./git";
+import { scrubbedEnv } from "./proc";
 
 /**
  * What git does not show the gate: files the project's .gitignore leaves out (`dist/`, `.env`, a package folder). Left in a
@@ -10,7 +11,7 @@ import { git, gitRun, names } from "./git";
 
 /** Folders a package manager fills. They stay between the steps: installing again costs minutes. */
 const PACKAGES = ["node_modules", ".venv", "venv", "vendor"];
-const isPackages = (entry: string) => PACKAGES.includes(path.posix.basename(entry));
+export const isPackages = (entry: string) => PACKAGES.includes(path.posix.basename(entry));
 
 /** What git ignores in `dir`: single files, and a folder with nothing else in it as one name that ends in a slash. */
 export const ignoredIn = (dir: string): Promise<string[]> => names(dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory");
@@ -18,6 +19,16 @@ export const ignoredIn = (dir: string): Promise<string[]> => names(dir, "ls-file
 /** Throws away every ignored file of a run's own folder but installed packages. One a program still holds open stays until the next step. */
 export async function cleanIgnored(dir: string): Promise<void> {
   await gitRun(["clean", "-q", "-ffdx", ...PACKAGES.flatMap((p) => ["-e", p])], dir);
+}
+
+/**
+ * Puts what a run keeps in git even where the project's .gitignore leaves it out (`.*`, or a test folder): the run's own
+ * documents, and the acceptance tests. Else a plan would be approved whose tests nobody holds and no check runs.
+ */
+export async function holdIgnored(dir: string, lockedPaths: readonly string[] = []): Promise<void> {
+  const left = (await names(dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--", ".aidlc/runs", ...lockedPaths))
+    .filter((f) => f.startsWith(".aidlc/runs/") || /[._](?:test|spec)\.[cm]?[jt]sx?$/.test(f));
+  for (let i = 0; i < left.length; i += 100) await git(dir, "add", "-f", "--", ...left.slice(i, i + 100).map((f) => `:(literal)${f}`));
 }
 
 /**
@@ -59,18 +70,55 @@ const LOCKS: Record<string, string> = {
   "Gemfile.lock": "Gemfile", "Cargo.lock": "Cargo.toml", "go.sum": "go.mod",
 };
 
+/** Of `files`, the lock files of a package list this run changed since `base`: one beside it, or above it, where several packages of one repository share it. */
+async function ownLocks(dir: string, base: string, head: string, files: readonly string[]): Promise<string[]> {
+  const changed = await names(dir, "diff", "--name-only", `${base}..${head}`);
+  return files.filter((f) => {
+    const from = LOCKS[path.posix.basename(f)], dir = path.posix.dirname(f), lists = path.posix.basename(f) === "pnpm-lock.yaml" ? [from, "pnpm-workspace.yaml"] : [from];
+    return from !== undefined && changed.some((c) => lists.includes(path.posix.basename(c)) && (dir === "." || c.startsWith(`${dir}/`)));
+  });
+}
+
+/**
+ * The version to start the app from in the checks that need it running: `head` with the lock files the install just wrote. They
+ * reach the branch only once every check is green, and a start command that installs exactly what the lock file says (`bun install
+ * --frozen-lockfile`) refuses a package list that is ahead of it: no agent could ever repair that. A commit on no branch; `head`
+ * itself when there is nothing to add. `more`: files the Orchestrator put in the project's format, which go to the branch too.
+ */
+export async function withLocks(dir: string, base: string, head: string, more: readonly string[] = []): Promise<string> {
+  const locks = [...await ownLocks(dir, base, head, await names(dir, "ls-files", "--others", "--modified", "--deduplicate", "--exclude-standard")), ...more];
+  const there = (await Promise.all(locks.map(async (f) => ((await lstat(path.join(dir, f)).catch(() => null))?.isFile() ? f : null)))).filter((f) => f !== null);
+  if (!there.length) return head;
+  // An index of its own: the folder's is left as it is.
+  const tmp = await mkdtemp(path.join(tmpdir(), "aidlc-index-")), env = { ...scrubbedEnv(), GIT_INDEX_FILE: path.join(tmp, "index") };
+  const run = async (...args: string[]) => {
+    const r = await gitRun(args, dir, 120_000, env);
+    if (r.exit !== 0) throw new Error(`git ${args[0]} failed (${r.exit}): ${r.out.trim()}`);
+    return (r.stdout ?? r.out).trim();
+  };
+  try {
+    await run("read-tree", head);
+    await run("add", "--", ...there.map((f) => `:(literal)${f}`));
+    const tree = await run("write-tree");
+    if (tree === (await git(dir, "rev-parse", `${head}^{tree}`)).out.trim()) return head;
+    return await run(...ORCHESTRATOR, "commit-tree", tree, "-p", head, "-m", "What the checks add to the change");
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  }
+}
+
 /**
  * Puts a run's folder back to `head` after the project's checks ran in it: what they left (reports, snapshots, reformatted
  * code) is no agent's change and passed no gate. One kind stays when they were green: the lock file beside a package list
  * this run changed since `base`. No agent can write it, and without it main would name packages it holds no versions of.
  */
 export async function afterChecks(dir: string, base: string, head: string, green: boolean): Promise<void> {
-  const changed = green ? await names(dir, "diff", "--name-only", `${base}..${head}`) : [];
+  // Packages the project's .gitignore forgot: tens of thousands of files git would read first, to throw them away after.
+  for (const f of await names(dir, "ls-files", "--others", "--exclude-standard", "--directory")) {
+    if (f.endsWith("/") && path.posix.basename(f) === "node_modules") await rm(path.join(dir, f), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  }
   await git(dir, "add", "-A");
-  const keep = (await names(dir, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AM", head)).filter((f) => {
-    const from = LOCKS[path.posix.basename(f)];
-    return from !== undefined && changed.includes(path.posix.join(path.posix.dirname(f), from));
-  });
+  const keep = green ? await ownLocks(dir, base, head, await names(dir, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AM", head)) : [];
   const stays = keep.map((f) => `:(literal)${f}`);
   // Set aside as git objects, not by name: the reset would take them.
   const tree = stays.length ? (await git(dir, "write-tree")).out.trim() : null;

@@ -57,8 +57,8 @@ function ownStep(e: RunEvent): FlowKey | null {
   if (t.startsWith("Verified PR") || t.startsWith("G2")) return "finalApproval";
   if (t === "Merged") return "added";
   // The deploy (kontrak G3). A test server stopped after a cancelled release stays with the release approval that asked it.
-  if (t === "Deploy readiness checked" || t === "Test server healthy" || t === "Test server not healthy" || t === "Test server did not start") return "testServer";
-  if (t === "Waiting for G3" || t.startsWith("G3 ")) return "releaseApproval";
+  if (t === "Deploy readiness checked" || t === "Release asked again" || t === "Test server healthy" || t === "Test server not healthy" || t === "Test server did not start") return "testServer";
+  if (t === "Waiting for G3" || t === "Release not started" || t.startsWith("G3 ")) return "releaseApproval";
   if (/^(Production (not )?healthy|Live|Rolling back|Roll back asked|Rolled back|Rollback failed|Release failed)$/.test(t)) return "live";
   // The plan's first agent opens the plan; one after it (the Solution Architect) stays there by itself.
   if (t === "Step started") return e.text.startsWith("QA") ? "qa" : e.text.startsWith("Builder") ? "build" : /^(Planner|BusinessAnalyst)\b/.test(e.text) ? "plan" : null;
@@ -144,6 +144,11 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: r
       return usd > 0 ? { code: "cost", usd, tone: "neutral" } : null;
     }
     case "planApproval": case "finalApproval": case "releaseApproval": {
+      // A release turned back before it began, or asked again (PRD 19.6), is decided anew: the word before it no longer stands.
+      if (key === "releaseApproval") {
+        const undone = log.findLast((e) => /^(Release not started|Release asked again|G3 (released|cancelled))$/.test(e.title))?.title;
+        if (undone && !undone.startsWith("G3 ")) return null;
+      }
       const result = last((e) => decisionOf(e.title));
       return result ? { code: "decision", result, tone: DECISION_TONE[result] } : null;
     }

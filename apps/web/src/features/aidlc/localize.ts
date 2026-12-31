@@ -43,6 +43,7 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "notLatestRelease": return t("block.notLatestRelease", { run: b.run });
       case "killSwitchOn": return t("block.killSwitchOn");
       case "productionBusy": return t("block.productionBusy", { run: b.run });
+      case "newerLive": return t("block.newerLive", { run: b.run });
       case "cannotRequest": return t("block.cannotRequest", { owner: a("Owner"), admin: a("Admin") });
       case "needsRole":
         // PRD 0.78, 1.09 and 1.34: G1, G2, G3, a rollback, an answer and stopping one request belong to the requester, a Product Owner or an Admin, whatever seat the code names.

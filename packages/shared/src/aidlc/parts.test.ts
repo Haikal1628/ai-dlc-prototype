@@ -27,11 +27,11 @@ describe("parts (PRD 0.85; engine contract 0.79 §3.1)", () => {
 
   it("stub suggestion: one part per sentence after the first (the overview), named from its words, placed on a matching top folder", () => {
     const s = stubSuggest({ description: "An online shop. Customers browse products and pay at checkout. Our staff use the admin dashboard to handle orders and stock.", folders: ["src/admin/", "src/shop/", "src/lib/"] });
-    expect(s.map((p) => p.name)).toEqual(["Customers browse products", "Staff admin dashboard"]);
+    expect(s.map((p) => p.name)).toEqual(["Customers", "Staff"]);
     expect(s.map((p) => p.sentence)).toEqual(["Customers browse products and pay at checkout.", "Our staff use the admin dashboard to handle orders and stock."]);
     expect(s[1]!.paths).toEqual(["src/admin/"]);
     // No folder matches: a folder named after the part, under src/.
-    expect(s[0]!.paths).toEqual(["src/customers-browse-products/"]);
+    expect(s[0]!.paths).toEqual(["src/customers/"]);
     // Under the Builder's first folder when the repository names one (a part outside builderPaths is refused, §3.1).
     expect(stubSuggest({ description: "A tasks app.", folders: [], base: "app/" })[0]!.paths).toEqual(["app/tasks/"]);
     // A single sentence is one part; never more than six.
@@ -63,8 +63,24 @@ describe("parts (PRD 0.85; engine contract 0.79 §3.1)", () => {
 
   it("a part suggested from an Indonesian description is named from its words, not from \"di\", \"untuk\" or \"dan\"", () => {
     const s = stubSuggest({ description: "Toko kopi online. Untuk pelanggan: melihat menu dan memesan. Di belakang, karyawan mengelola stok untuk semua cabang.", folders: ["src/stok/"] });
-    expect(s.map((p) => p.name)).toEqual(["Pelanggan melihat menu", "Belakang karyawan mengelola"]);
+    expect(s.map((p) => p.name)).toEqual(["Pelanggan", "Karyawan"]);
     expect(s[1]!.paths).toEqual(["src/stok/"]);
+    expect(s[0]!.paths).toEqual(["src/customers/"]);
+  });
+
+  it("a folder has the short English name of its part, never a piece of the sentence (PRD 19.4 S-6)", () => {
+    const at = (description: string) => stubSuggest({ description, folders: [], base: "src/features/" }).map((p) => [p.name, p.paths[0]!.slice("src/features/".length, -1)]);
+    const lapak = "Lapak kerja adalah tempat mencari kerja. Website terdiri dari 3 bagian. Pencari kerja melamar lowongan dan melihat statusnya. Perusahaan memasang lowongan. Sedangkan admin memantau semuanya.";
+    expect(at(lapak)).toEqual([["Pencari kerja", "job-seekers"], ["Perusahaan", "companies"], ["Admin", "admin"]]);
+    expect(at("Lapak kerja. Website terdiri dari 3 bagian: pencari kerja, perusahaan, dan admin.")).toEqual([["Pencari kerja", "job-seekers"], ["Perusahaan", "companies"], ["Admin", "admin"]]);
+    // The list and then a sentence for some: nobody of the list is lost, and one that repeats a part goes to the next thing it names.
+    expect(at("Lapak kerja. Ada tiga: pencari kerja, perusahaan, dan admin. Pencari kerja melamar. Perusahaan menilai pelamar. Perusahaan juga melihat laporan.")).toEqual([["Pencari kerja", "job-seekers"], ["Perusahaan", "companies"], ["Admin", "admin"], ["Laporan", "reports"]]);
+    expect(at("Website terdiri dari 3 bagian: pencari kerja, perusahaan, dan admin. Pencari kerja melamar lowongan. Sedangkan admin memantau semua.").map((x) => x[1])).toEqual(["job-seekers", "companies", "admin"]);
+    // One that names nothing known is still a part.
+    expect(at("Sistem klinik. Pasien mendaftar sendiri. Apotek menyiapkan obat.")).toEqual([["Pasien", "patients"], ["Apotek menyiapkan obat", "part-2"]]);
+    // Nothing known: an English word of the sentence, or a number; Indonesian words never become a folder.
+    expect(at("A garden app. Seeds are planted here.")).toEqual([["Seeds planted", "seeds"]]);
+    expect(at("Aplikasi kebun. Benih yang ditanam dicatat. Panen yang sudah siap ditandai.")).toEqual([["Benih ditanam dicatat", "part-1"], ["Panen siap ditandai", "part-2"]]);
   });
 
   it("words every request says count for no part in English either", () => {

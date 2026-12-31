@@ -25,9 +25,9 @@ afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); }); //
 describe("no attachments: every role's prompt is what it was, byte for byte", () => {
   // The prompts of 23 Dec 2026 before this block, for this input with dir "D:/nowhere/w". QA's and Security's are those of
   // 28 Dec 2026: the title over the diff no longer says "code only", since the deploy settings are in it.
-  // The Planner's and the Builder's are those of 29 Dec 2026: a change has no size limit any more.
+  // The Planner's and the Builder's are those of 30 Dec 2026: the Software Engineer may write anywhere but in a few places (PRD 19.3 M-2).
   const TODAY: Record<string, string> = {
-    planner: "c2378c685bdb0ef574cf77cec063cedbec5620970f4eb16c7c2438041ff2a8eb", builder: "3a95763949480423ec2e64a8b78b91cf835ab7590f00dc5b82b4debcc699bb5f",
+    planner: "f8d1aea148bcaa869c77b6db717d7eca351c1ae8dcf0da04ed07a2a9ab7dc98b", builder: "ac83aa847b4c09a9f2d442379c6b6c0b98d180bb6424a8d5703aeb5420c02d5a",
     qa: "27088f9c062b03dfdf57c8e9acddb1d4cca4173dc5d21235790ed89dcc3c791c", planCheck: "5a848f71842423569ebdaad62cb1f0d8bd3db3248e96aaecc184955441a1dd47",
     architect: "8590fa0fd0bc99f7f22a6edbf6cc95fa63202c696c05707c15ec9b6fa057c827", designer: "8590fa0fd0bc99f7f22a6edbf6cc95fa63202c696c05707c15ec9b6fa057c827",
     security: "27088f9c062b03dfdf57c8e9acddb1d4cca4173dc5d21235790ed89dcc3c791c",

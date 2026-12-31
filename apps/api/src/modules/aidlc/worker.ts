@@ -1,14 +1,15 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import type { PortClash } from "@starterkit/shared/aidlc/own-ports";
 import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
-import { dropWorktree, homeSecrets, previewTree, readPreviewSlot, type Secrets, stopRunPreview } from "@starterkit/engine/src/deploy";
+import { dropWorktree, homeSecrets, livePort, portClash, previewTree, readPreviewSlot, type Secrets, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { drawDesign } from "@starterkit/engine/src/figma";
 import { download } from "@starterkit/engine/src/figma-pictures";
 import { changedScreens } from "@starterkit/engine/src/figma-screens";
@@ -33,6 +34,7 @@ import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
+import { allProjectSpaces } from "./app-admin";
 import { watchFor } from "./watch";
 import { liveHandlers, liveWatch, type Look } from "./live-watch";
 import { activitySink } from "./activity";
@@ -116,7 +118,7 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
     // Requests sent while the parts were being saved start now.
     await wakeWaiting(on, { projectId: z.object({ projectId: z.uuid() }).parse(job.data).projectId });
   },
-  ...setupHandlers(on),
+  ...setupHandlers(on, (x) => portClashOf(on, x)),
   ...pushHandlers(on),
   ...liveHandlers(on, look),
   ...figmaHandlers(on, FIGMA_TOOLS),
@@ -489,6 +491,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
     onPrepared: copyAttached, approvedDesign: () => approvedPictures(on, spaceId, runId), signal: cut.signal, secrets: secretsOf(deployHome(project.id), keys),
+    projectOnPort: (port) => projectOnPort(on, project.id, port),
+    // The version released is to run, also when a person had turned the live app off before (`switchLive`).
+    onRelease: async () => { await withSpace(at, (tx) => tx.update(p).set({ liveOff: null }).where(eq(p.id, project.id)), on); },
   });
   const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
   // A release or a rollback has production to itself: the watch may be starting the version that goes (`live-watch.ts`).
@@ -524,6 +529,28 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     for (const q of queued) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: q.id }, { key: q.id });
   }
   return { stepped: true, more: out.more };
+}
+
+/** The other project of this computer whose live app has a port (PRD 19.6 R-2), for a release that finds its address taken. */
+async function projectOnPort(on: typeof db, own: string, port: number): Promise<{ id: string; name: string } | null> {
+  const spaceIds = await allProjectSpaces(on);
+  if (!spaceIds.length) return null;
+  const others = await withSpace({ spaceIds, userId: null }, (tx) => tx.select({ id: p.id, name: p.name, repoPath: p.repoPath }).from(p)
+    .where(and(inArray(p.spaceId, spaceIds), ne(p.id, own), isNull(p.liveOff))), on);
+  for (const x of others) {
+    const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
+    if (!("problem" in repo) && (await livePort(repo.path, deployHome(x.id))) === port) return { id: x.id, name: x.name };
+  }
+  return null;
+}
+
+/** A new project's ports against every other project's here (PRD 19.6 R-4), once its folder is made. */
+export async function portClashOf(on: typeof db, x: { id: string; repoPath: string }): Promise<PortClash | null> {
+  const mine = resolveRepo(x.repoPath, reposRoot(), APP_ROOT), spaceIds = await allProjectSpaces(on);
+  if ("problem" in mine || !spaceIds.length) return null;
+  const rows = await withSpace({ spaceIds, userId: null }, (tx) => tx.select({ id: p.id, name: p.name, repoPath: p.repoPath }).from(p).where(and(inArray(p.spaceId, spaceIds), ne(p.id, x.id))), on);
+  const others = rows.flatMap((o) => { const repo = resolveRepo(o.repoPath, reposRoot(), APP_ROOT); return "problem" in repo ? [] : [{ id: o.id, name: o.name, repo: repo.path }]; });
+  return portClash(mine.path, portsHome(x.id), others);
 }
 
 /** The worker's loop over the live apps (`live-watch.ts`), with the engine's look; returns stop. */

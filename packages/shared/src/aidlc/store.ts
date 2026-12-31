@@ -4,6 +4,7 @@
  * API worker a Postgres store, and both pass the same contract (`store-contract.ts`). Pure: no I/O here; MemoryRunStore
  * is the reference store the contract is checked on.
  */
+import type { AgentSettings } from "./model";
 import type { ProductFrom } from "./product";
 import { eventsSince, makeEvent, type RunEvent } from "./events";
 import { isAgentActor, newRun, type Agent, type ConditionalAgent, type Policy, type RunState, type Stage } from "./run";
@@ -85,7 +86,7 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
       ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}), ...(e.area ? { area: e.area } : {}),
       ...(e.roster ? { roster: e.roster } : {}), ...(e.security ? { security: e.security } : {}),
       ...(e.findings ? { findings: e.findings } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.criteria ? { criteria: e.criteria } : {}), ...(e.notChecked ? { notChecked: e.notChecked } : {}), ...(e.whatToTry ? { whatToTry: e.whatToTry } : {}),
-      ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.fields?.length ? { fields: e.fields } : {}),
+      ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}), ...(e.releaseBlock ? { releaseBlock: e.releaseBlock } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.fields?.length ? { fields: e.fields } : {}),
       // The model the event was spent on (stamped when it was logged, pesanan C4 b), else the run's model for the agent.
       ...(isAgentActor(e.actor) && (e.model ?? rec.run.models[e.actor]) ? { model: e.model ?? rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
     }));
@@ -106,7 +107,7 @@ export function withoutOpen({ open, lost }: Pick<RunRecord, "open" | "lost">): P
  * A new request as a record nothing has touched in git yet: its run branch is the first effect to apply (Option A), so the
  * engine adopts it through the store like one it opened itself. What the API writes for "submit a request".
  */
-export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string; roles?: readonly ConditionalAgent[]; designFirst?: boolean; product?: ProductFrom }): { record: RunRecord<never, never>; events: RunEvent[] } {
+export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string; roles?: readonly ConditionalAgent[]; designFirst?: boolean; product?: ProductFrom; redo?: boolean; agentSettings?: AgentSettings }): { record: RunRecord<never, never>; events: RunEvent[] } {
   const run: RunState = { ...newRun(i), applying: { kind: "start" } };
   const blank: RunRecord<never, never> = {
     run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null,

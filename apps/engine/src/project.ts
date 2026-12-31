@@ -9,7 +9,8 @@ import { gitRun } from "./git";
  * A target project's settings, read by the engine from `.aidlc/project.json` on the base branch. An agent never changes
  * them, but for the Builder's `deploy` key (`deployOnlyChange`, checked by the gate; reviewed at G2 as a high-risk path,
  * and in effect only once merged). `ci`: the commands CI runs, in order.
- * `builderPaths`: where the Builder may write. `lockedPaths`: acceptance tests, written by the Planner before G1 and
+ * `builderPaths`: where the project's code was when it was set up; no limit for the Builder (`mayWriteCode`), but an empty
+ * list means that no agent changes code. `lockedPaths`: acceptance tests, written by the Planner before G1 and
  * never changed by an agent after. A change has no size limit (Alvien, 29 Dec 2026): `maxDiffLines` in an older file is ignored.
  */
 /**
@@ -25,11 +26,10 @@ export interface ProjectConfig {
 }
 
 /**
- * The areas of the settings, refused like a missing `ci` when they break a rule of section 3.1: a folder outside
- * `builderPaths`, two areas sharing a folder, an id that is not lower-case letters, digits and dashes, a duplicate id, a
+ * The areas of the settings, refused like a missing `ci` when they break a rule of section 3.1: two areas sharing a folder, an id that is not lower-case letters, digits and dashes, a duplicate id, a
  * shared folder inside an area. The rules are the web's own for its parts (`partsProblem`), so both sides refuse the same.
  */
-function areasOf(raw: Record<string, unknown>, builderPaths: string[]): { areas: Area[]; sharedPaths: string[] } {
+function areasOf(raw: Record<string, unknown>): { areas: Area[]; sharedPaths: string[] } {
   const sharedPaths = strs(raw.sharedPaths);
   if (raw.areas !== undefined && !Array.isArray(raw.areas)) throw new Error(".aidlc/project.json: areas must be a list");
   const areas: Area[] = (Array.isArray(raw.areas) ? raw.areas : []).map((a) => {
@@ -37,7 +37,7 @@ function areasOf(raw: Record<string, unknown>, builderPaths: string[]): { areas:
     if (!x || typeof x.id !== "string" || typeof x.name !== "string") throw new Error(".aidlc/project.json: every area needs an id and a name");
     return { id: x.id, name: x.name, paths: strs(x.paths) };
   });
-  const problem = partsProblem(areas.map((a) => ({ ...a, sentence: "" })), { builderPaths, sharedPaths });
+  const problem = partsProblem(areas.map((a) => ({ ...a, sentence: "" })), { builderPaths: [""], sharedPaths });
   if (problem) throw new Error(`.aidlc/project.json: ${problem}`);
   return { areas, sharedPaths };
 }
@@ -93,8 +93,8 @@ export async function readProject(dir: string): Promise<ProjectConfig> {
   if (!ci.length) throw new Error(".aidlc/project.json has no CI command");
   const highRiskPaths = Array.isArray(raw.highRiskPaths) ? strs(raw.highRiskPaths) : [...DEFAULT_HIGH_RISK_PATHS];
   const browser = browserOf(raw.browser);
-  const builderPaths = strs(raw.builderPaths);
-  return { ci, builderPaths, lockedPaths: strs(raw.lockedPaths), highRiskPaths, ...(browser ? { browser } : {}), ...areasOf(raw, builderPaths) };
+  const builderPaths = raw.builderPaths === undefined ? ["src/"] : strs(raw.builderPaths);
+  return { ci, builderPaths, lockedPaths: strs(raw.lockedPaths), highRiskPaths, ...(browser ? { browser } : {}), ...areasOf(raw) };
 }
 
 /**

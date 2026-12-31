@@ -76,6 +76,40 @@ Dikerjakan Haikal (dengan Claude Code). Semua diuji dengan agent tiruan saja; la
 | P-1 sampai P-4 di mesin | Selesai | `src/product.ts`, `src/product-step.ts`; migrasi `0063_aidlc_product_plan` |
 | P-1 sampai P-4 di website | Dibangun di sisi web atas persetujuan Alvien, mohon ditinjau | `apps/web/src/features/aidlc/project-product.tsx`, `components/product-plan.tsx` |
 
+## PRD 19.3 sampai 19.8 (31 Des 2026)
+
+Dikerjakan Haikal (dengan Claude Code), semuanya diuji dengan agent tiruan saja. Bentuk kontraknya di
+[usulan-kontrak-19.3-19.6.md](usulan-kontrak-19.3-19.6.md).
+
+| Butir | Tempatnya |
+| --- | --- |
+| 19.3 M-1 tes lama dipensiunkan lewat G1 | `plan-summary.ts`, `apps/engine/src/retired.ts` |
+| 19.3 M-2 Software Engineer boleh menulis di seluruh project, kecuali setelan New Order, git, tes terkunci, dan berkas kunci | `packages/shared/src/aidlc/writable.ts`, `apps/engine/src/gate.ts` |
+| 19.3 M-3, M-4 paket dipasang dan project di-build sebelum pengecekan | `apps/engine/src/packages.ts`, `apps/engine/src/ci.ts` |
+| 19.4 S-1 sampai S-6 susunan kode | `apps/engine/rules/structure.md`, `packages/shared/src/aidlc/{structure,parts}.ts`, `apps/engine/src/{structure,tidy}.ts`, `apps/engine/tools/tidy.ts` |
+| 19.5 A-1, A-2, A-4 aplikasi HP | `apps/engine/src/phone-app.ts`, `apps/engine/rules/{structure,deploy}.md`, `apps/engine/tools/browser-check.ts` |
+| 19.5 A-3, A-5 file APK | Belum dibuat: menunggu izin mengunduh image Docker untuk diukur, dan persetujuan bentuk kontraknya |
+| 19.6 R-1 sampai R-4 | `deploy.ts` dan `run.ts` bersama, `apps/engine/src/{engine,ports}.ts`, `modules/aidlc` |
+| 19.7 bagian mesin | `packages/shared/src/aidlc/model.ts`, `apps/engine/src/{agents,claude,product,figma}.ts` |
+| 19.8 bagian mesin | `packages/shared/src/aidlc/product.ts`, `apps/engine/src/{product,now-shots}.ts` |
+
+Yang berubah untuk pekerjaan sehari-hari:
+
+- `builderPaths` tidak lagi membatasi Software Engineer. Hanya daftar kosong yang ditulis sengaja yang tetap berarti "tidak ada agent yang mengubah kode".
+- Tes, pemasangan paket, atau build yang sudah gagal sebelum perubahan tidak dihitung sebagai salah perubahan itu, selama gagalnya sama. Yang berbeda
+  menahan perubahan bila menyebut berkas project, selain itu dititipkan ke QA sebagai catatan.
+- Tes terkunci dijalankan sekali lagi dengan menyebut namanya bila perubahan menyentuh cara tes berjalan. Ini berlaku untuk `bun test`, vitest,
+  dan jest; alat lain hanya dititipkan ke QA.
+- Project yang punya `docs/structure.md`: berkas baru di luar susunannya, bernama lain dari aturannya, atau terlalu panjang membuat CI merah. Kode lama
+  tidak ikut dinilai. Project tanpa berkas itu diperiksa seperti sebelumnya, sampai request jalur lengkap berikutnya mencatatnya.
+- Format dirapikan Orchestrator dengan Prettier milik project, dan ESLint-nya hanya menghitung kesalahan yang baru. Alat lain tetap lewat CI project sendiri.
+- Paket yang meminta login menghentikan run sekali. Sesudah dilanjutkan, sisanya diperiksa tanpa paket itu.
+- Aplikasi HP (Expo) dicoba dan dilihat lewat versi web-nya pada ukuran HP. Kamera, notifikasi, dan tombol kembali Android belum diperiksa siapa pun.
+- Project aplikasi HP hanya punya server uji per request (`deploy.preview`). File APK belum bisa dibuat, dan log run mengatakannya.
+- Rencana pertama aplikasi HP selalu membawa `deploy.preview` dan `scripts/preview.ts`. Project lama yang belum punya hanya diberi tahu, tidak ditahan.
+- Project dikenali sebagai aplikasi HP dari paketnya (Expo dan React Native, juga di dalam folder monorepo) atau dari baris `Kind: mobile` di susunan kodenya.
+- Tes terkunci dianggap jalan hanya bila alat tesnya menulis hasilnya. Tes yang dilewati oleh setelan, atau yang gagalnya ditelan (`|| true`), menahan perubahan.
+
 ## Yang sudah dan belum dicoba dengan Claude sungguhan
 
 Alur G1 sampai G3 lewat terminal sudah dijalankan dua kali dengan Claude pada 22 Des 2026, keduanya sampai Live (PRD bagian

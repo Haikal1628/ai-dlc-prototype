@@ -50,8 +50,8 @@ export type DesignBasis = (typeof DESIGN_BASES)[number];
 /** The agent calls of one design, in order. `screens`: which screens a merge changed; `version`: the file kept as it was. */
 export const DESIGN_STEPS = ["screens", "file", "version", "draw", "check", "repair", "recheck", "pictures"] as const;
 export type DesignStep = (typeof DESIGN_STEPS)[number];
-/** What one call cost; `costLowerBound`: it was cut before it said so. */
-export interface DesignCall { step: DesignStep; cost: number; ms: number; costLowerBound: boolean }
+/** What one call cost; `costLowerBound`: it was cut before it said so. `model`, `effort`: what it worked with; absent in older records. */
+export interface DesignCall { step: DesignStep; cost: number; ms: number; costLowerBound: boolean; model?: string; effort?: string }
 /** The name of the file's version kept before version `v` is drawn, for whoever has to put the file back. */
 export const keptVersionName = (v: string): string => `Before v${v}`;
 export const figmaUrl = (fileKey: string): string => `https://www.figma.com/design/${fileKey}`;

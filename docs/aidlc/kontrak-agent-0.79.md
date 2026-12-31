@@ -66,11 +66,13 @@ does not need to know who owns an area.
 }
 ```
 
-- Both fields are optional. With no `areas`, the project has one implicit area `app` covering all of `builderPaths`, so
+- Both fields are optional. With no `areas`, the project has one implicit area `app` covering the whole project, so
   today's behaviour is unchanged.
-- `readProject` refuses (a clear error, like a missing `ci`): an area path outside `builderPaths`; two areas that share a
+- `readProject` refuses (a clear error, like a missing `ci`): two areas that share a
   path; an `id` that is not lower-case letters, digits and dashes; a duplicate `id`; a `sharedPaths` entry inside an area.
-- `builderPaths` stays the outer limit. `lockedPaths` and `.aidlc/` stay off limits to the Builder, as today.
+- `builderPaths` is no limit any more (PRD 19.3 M-2, 30 Dec 2026): it says where the code was when the project was set up. Off
+  limits to the Builder are `lockedPaths`, `.aidlc/`, `.git/` and files that hold keys such as `.env`
+  (`packages/shared/src/aidlc/writable.ts`). An empty list still means that no agent changes code.
 
 ### 3.2 A run's area
 
@@ -82,7 +84,7 @@ does not need to know who owns an area.
 
 ### 3.3 Gate (`gate.ts`, Builder only)
 
-- Allowed: under the run's area paths or under `sharedPaths` (always inside `builderPaths`, never `lockedPaths` or `.aidlc/`).
+- Allowed: under the run's area paths or under `sharedPaths` (never a file that is off limits, section 3.1).
 - Under another area's paths: refused, with "The change touches the area <name>, which this request is not for: <file>."
   This is the existing refusal path and counts as rework.
 - Under `sharedPaths`: allowed, plus one event "Touches shared code" listing the files, and the run moves to the full path
@@ -194,7 +196,7 @@ person approves that plan, and the engine copies it.
   most 5. `from` is an attached png, jpeg, gif or webp; `to` is a plain path (letters, digits, `.`, `-`, `_`, `/`) that ends as
   the same kind of picture. No key means no photos; older plans read as before (`planSummaryOf`).
 - **After the System Analyst** (`photosRefused`): a plan whose photos cannot be copied never reaches G1. Refused, with the
-  reason in the log: no such attachment, a path outside `builderPaths` or in `lockedPaths`, a path through a link or over a
+  reason in the log: no such attachment, a path off limits to the Builder (section 3.1), a path through a link or over a
   folder, a path git ignores, or a list that does not pass its format.
 - **At G1** the card has a row "Photos to add". A photo in another area opens that area with the approval, as a task does.
 - **Before the Software Engineer** (`apps/engine/src/photos.ts`) the engine copies each photo and logs "Photos put in the

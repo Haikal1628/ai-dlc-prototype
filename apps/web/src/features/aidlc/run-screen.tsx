@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from "react";
 import { decisionDue } from "@starterkit/shared/aidlc/due";
 import { mayPushAgain, pushOutcome } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { designsFirst, isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { designsFirst, isDeployEffect, limits, parkedWays, releaseHold, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -121,6 +121,7 @@ const ProductPlan = dynamic(() => import("./components/product-plan"), { ssr: fa
 /** The run's design in Figma, on demand: most projects have none, and the card reads it with the page. */
 const DesignCard = dynamic(() => import("./components/design-card"), { ssr: false });
 /** Move to the full path, stop the request, check QA's result: the last only when the API offers it (viewer.review). */
+const ReleaseHold = dynamic(() => import("./components/release-hold").then((m) => m.ReleaseHold), { ssr: false });
 const RunDialogs = dynamic(() => import("./components/run-dialogs"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
@@ -203,7 +204,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const proposed = run.product?.result, productPlan = proposed && <ChunkBoundary><ProductPlan space={space} id={id} from={run.product!.from} plan={proposed} deciding={gate === "g1"} onShown={markPlanSeen} /></ChunkBoundary>;
   const undone = rolledBack(run);
   const noDeploy = run.log.find((e) => e.title === "No deploy set up");
-  const approval = gate === "g3" ? finalApproval(run) : null;
+  const approval = gate === "g3" ? finalApproval(run) : null, held = releaseHold(run)?.releaseBlock;
 
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
@@ -344,6 +345,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             product={gate === "g1" && productPlan ? { view: productPlan, ready: planSeen } : undefined}
             design={plan === "none" ? undefined : { view: !drawing && <ChunkBoundary><DesignCard {...designCard} plan="part" notes={mayNote ? { all: designNotes.notes, set: designNotes.set, remove: designNotes.remove } : undefined} /></ChunkBoundary>, ready, notes: mayNote ? designNotes.notes : {}, screens: seenDesign?.screens ?? [], onRemove: designNotes.remove }}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
+            hold={held && <ChunkBoundary><ReleaseHold block={held} keysHref={project.data?.setup.state === "ready" ? keysHref ?? undefined : undefined} /></ChunkBoundary>}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             release={gate === "g3" ? {
               title: run.title, users: shortPlan(run.planSummary, run.baselineVersion)?.build ?? run.text, before: d.production,
@@ -406,7 +408,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           }) }} />
         )} /></ChunkBoundary>
       )}
-      {run.stage === "merged" && noDeploy && (d.deployReady
+      {run.stage === "merged" && noDeploy && (noDeploy.text.startsWith("An app for phones ") ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.deployPhone")}</p> : d.deployReady
         ? <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t(noDeploy.text.startsWith("This request ") ? "run.deployOwn" : "run.deployReady")}</p>
         : <ChunkBoundary><NoDeploy project={project.data?.id ?? null} /></ChunkBoundary>)}
       {/* Decided (or sent back): the plan stays readable here, and an approved one leads to the list of requests on the project's page. */}

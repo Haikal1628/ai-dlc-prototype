@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runCi } from "../src/ci";
-import { alive, projectEnv, sh, stopPid } from "../src/proc";
+import { alive, projectEnv, replaceFolder, sh, stopPid } from "../src/proc";
 import { readProject } from "../src/project";
 import { freshProject, SCRATCH } from "./helpers";
 
@@ -125,4 +125,17 @@ describe("the project's checks", () => {
     expect(r.commands[0]!.tail).toEndWith("It was still running after 3 seconds, so the engine stopped it.");
     expect(alive(pidIn(r.commands[0]!.tail))).toBe(false);
   });
+});
+
+test("a folder another program holds for a moment is still put in place, whole", async () => {
+  const at = path.join(SCRATCH, `held-${process.pid}`), next = `${at}.next`;
+  try {
+    for (const [d, f] of [[at, "old"], [next, "new"]] as const) { mkdirSync(d, { recursive: true }); writeFileSync(path.join(d, f), ""); }
+    // Windows refuses to rename a folder some program works in; elsewhere this only shows the swap itself.
+    const holds = Bun.spawn([BUN, "-e", 'console.log("in"); setTimeout(() => {}, 700)'], { cwd: next, stdout: "pipe", windowsHide: true });
+    await holds.stdout.getReader().read();
+    replaceFolder(next, at);
+    expect([readdirSync(at), existsSync(next)]).toEqual([["new"], false]);
+    await holds.exited;
+  } finally { for (const d of [at, next]) rmSync(d, { recursive: true, force: true }); }
 });

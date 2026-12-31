@@ -1,11 +1,11 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcOwnPortsBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { designPicture, runDesign } from "./designs";
 import { designAgain } from "./figma-job";
-import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
+import { homeWithCreate, newProject, answerPorts, removeProject, retrySetup } from "./new-project";
 import { deployKeys, setDeployKey } from "./deploy-keys";
 import { switchLive } from "./live-watch";
 import { archiveProject, connectProject, deleteProject } from "./project-manage";
@@ -24,7 +24,7 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, releaseAgain, submitRun, updateProject } from "./service";
 import { productOf, productPicture, runProduct } from "./product";
 import { workerSeen } from "./worker-seen";
 
@@ -105,6 +105,8 @@ export const aidlcController = () =>
       { guard: null },
     )
     .post("/v1/spaces/:spaceId/aidlc/project/setup/retry", (c) => retrySetup(c.ctx), { guard: { space: "aidlc.manage" } })
+    // Its own ports, or the ones another project of the same repository has too (PRD 19.6 R-4).
+    .post("/v1/spaces/:spaceId/aidlc/project/ports", async (c) => answerPorts(c.ctx, await body(c, AidlcOwnPortsBody)), { guard: { space: "aidlc.manage" } })
     // A project that is set up (PRD 1.31): connected to an empty GitHub repository, archived or restored, deleted by an Admin.
     .post("/v1/spaces/:spaceId/aidlc/project/source", async (c) => connectProject(c.ctx, await body(c, ConnectAidlcProjectBody)), { guard: { space: "aidlc.manage" } })
     .post("/v1/spaces/:spaceId/aidlc/project/archive", async (c) => archiveProject(c.ctx, await body(c, ArchiveAidlcProjectBody)), { guard: { space: "aidlc.manage", archivedToo: true } })
@@ -251,6 +253,14 @@ export const aidlcController = () =>
       async (c) => {
         const b = await body(c, AidlcReopenBody);
         return reopenRequest(c.ctx, idParam(c.params.id, "run"), b);
+      },
+      { guard: { space: "aidlc.view" } },
+    )
+    .post(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/release-again",
+      async (c) => {
+        const b = await body(c, AidlcReleaseAgainBody);
+        return releaseAgain(c.ctx, idParam(c.params.id, "run"), b);
       },
       { guard: { space: "aidlc.view" } },
     )

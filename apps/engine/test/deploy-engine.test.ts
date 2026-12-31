@@ -433,19 +433,77 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(await answer(staging)).toBeNull();
   });
 
-  test("a deploy key removed after the readiness check fails the release before production is touched", async () => {
-    const { engine, secrets, production, home } = await setup("deploy-key-gone");
+  test("a deploy key removed after the readiness check: the release does not start, waits at G3 again, and goes live once the key is back", async () => {
+    const { engine, secrets, production, staging, home } = await setup("deploy-key-gone");
     const r = await toG3(engine);
     secrets.delete("DEPLOY_TOKEN");
     const out = await engine.decideG3(r.id, RINA, "release", "Checked");
-    expect(titles(out)).toContain("Release failed");
-    expect(out.log.find((x) => x.title === "Release failed")?.text).toContain("DEPLOY_TOKEN");
+    expect(out).toMatchObject({ stage: "g3", applying: null });
+    expect(titles(out).slice(-3)).toEqual(["G3 released", "Release not started", "Waiting for G3"]);
+    expect(out.log.at(-2)).toMatchObject({ releaseBlock: { kind: "keys", keys: ["DEPLOY_TOKEN"] } });
     expect(await answer(production)).toBeNull();
     expect(readSlot(home, "production")).toBeNull();
-    // A first release: the words never name a previous version there was none of.
-    const after = await engine.advance(r.id);
-    expect(after.stage).toBe("rolledBack");
-    expect(after.log.findLast((x) => x.title === "Rolled back")?.text).toContain("no version before this one");
+    expect((await answer(staging))?.status).toBe(200);
+    secrets.set("DEPLOY_TOKEN", TOKEN);
+    expect((await engine.decideG3(r.id, RINA, "release", "Key is back")).stage).toBe("live");
+  });
+
+  test("another program on production's address: nothing is stopped or put back, the live version stays, and the second release works with no agent called", async () => {
+    const s = await setup("deploy-address-taken"), { dir, home, engine, production } = s;
+    const a = await toG3(engine);
+    // A first release: its address is another project's live app.
+    const other = Bun.serve({ hostname: "127.0.0.1", port: production, fetch: () => new Response("lapak") });
+    const asked: number[] = [], begun: string[] = [];
+    const agents = new Proxy(stubAgents(), { get: (t, k) => (typeof t[k as keyof typeof t] === "function" ? () => { throw new Error(`agent ${String(k)} called`); } : t[k as keyof typeof t]) });
+    const named = new Engine({ dir, home, agents, secrets: (n) => s.secrets.get(n), deployPollMs: 100,
+      projectOnPort: async (port) => { asked.push(port); return { id: "p-1", name: "lapak-kerja" }; }, onRelease: async () => { begun.push("release"); } });
+    try {
+      const out = await named.decideG3(a.id, RINA, "release", "Go");
+      expect(out.stage).toBe("g3");
+      expect(out.log.at(-2)).toMatchObject({ title: "Release not started", releaseBlock: { kind: "address", address: `http://127.0.0.1:${production}/health`, project: { id: "p-1", name: "lapak-kerja" } } });
+      expect([asked, begun]).toEqual([[production], []]);
+      expect(titles(out)).not.toContain("Rolling back");
+      expect((await answer(production))?.text).toBe("lapak");
+      expect(readSlot(home, "production")).toBeNull();
+      // Nobody can say whose it is: the address alone.
+      const plain = await engine.decideG3(a.id, RINA, "release", "Go");
+      expect(plain.log.at(-2)?.releaseBlock).toEqual({ kind: "address", address: `http://127.0.0.1:${production}/health` });
+    } finally { await other.stop(true); }
+    expect((await named.decideG3(a.id, RINA, "release", "Free now")).stage).toBe("live");
+    expect(begun).toEqual(["release"]);
+    const first = (await answer(production))?.text;
+    // The version live now has the address: it stops and makes room, as before.
+    const b = await toG3(engine);
+    expect((await named.decideG3(b.id, RINA, "release", "Go")).stage).toBe("live");
+    expect((await answer(production))?.text).not.toBe(first);
+  });
+
+  test("a version in main that is not live is released again: cancelled, then closed for a missing key, with no agent called", async () => {
+    const s = await setup("deploy-again"), { dir, home, engine, production, secrets } = s;
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "cancel", "Not today");
+    const agents = new Proxy(stubAgents(), { get: (t, k) => (typeof t[k as keyof typeof t] === "function" ? () => { throw new Error(`agent ${String(k)} called`); } : t[k as keyof typeof t]) });
+    const quiet = new Engine({ dir, home, agents, secrets: (n) => secrets.get(n), deployPollMs: 100 });
+    secrets.delete("DEPLOY_TOKEN");
+    await expect(quiet.decideReleaseAgain(a.id, DIMAS, "Now")).rejects.toThrow("Release approval is decided by");
+    expect((await quiet.decideReleaseAgain(a.id, RINA, "Now")).stage).toBe("staging");
+    expect(await quiet.advance(a.id)).toMatchObject({ stage: "parked", parkCause: "deployNotReady" });
+    expect((await quiet.decideParked(a.id, ADMIN, "close", "No key yet")).stage).toBe("rejected");
+    await quiet.advance(a.id);
+    secrets.set("DEPLOY_TOKEN", TOKEN);
+    await quiet.decideReleaseAgain(a.id, RINA, "The key is here");
+    expect((await quiet.advance(a.id)).stage).toBe("g3");
+    expect((await quiet.decideG3(a.id, RINA, "release", "Go")).stage).toBe("live");
+    expect((await answer(production))?.text).toBe(a.log.find((x) => x.title === "Merged")!.version!);
+    await expect(quiet.decideReleaseAgain(a.id, RINA, "Again")).rejects.toThrow("not over");
+    // Rolled back by a person, it may go live once more; an older version than the newest in main may not.
+    await quiet.decideRollback(a.id, RINA, "Wrong price");
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "cancel", "Later");
+    await expect(quiet.decideReleaseAgain(a.id, RINA, "Again")).rejects.toThrow(`Run ${b.id} brought a newer version to main`);
+    await quiet.decideReleaseAgain(b.id, RINA, "Now it may");
+    expect((await quiet.advance(b.id)).stage).toBe("g3");
+    expect((await quiet.decideG3(b.id, RINA, "release", "Go")).stage).toBe("live");
   });
 });
 
@@ -456,6 +514,61 @@ function crashTo(home: string, id: number, change: (run: Record<string, unknown>
   change(rec.run);
   writeFileSync(file, JSON.stringify(rec, null, 2));
 }
+
+describe("a version that was parked on its way to production", () => {
+  test("is not released over one merged after it that is live: not by going on, not at the release approval", async () => {
+    const { engine, secrets, production } = await setup("deploy-older");
+    const a = await toG3(engine), waits = await toG3(engine);
+    expect([a.stage, waits.stage]).toEqual(["g3", "staging"]);
+    await engine.decideG3(a.id, RINA, "cancel", "Not today");
+    const next = await engine.advance(waits.id);
+    expect(next.stage).toBe("g3");
+    // The one before is parked on its way there for a missing key; the newer one goes live meanwhile.
+    await engine.decideG3(waits.id, RINA, "cancel", "Later");
+    secrets.delete("DEPLOY_TOKEN");
+    await engine.decideReleaseAgain(waits.id, RINA, "Now");
+    expect((await engine.advance(waits.id)).stage).toBe("parked");
+    secrets.set("DEPLOY_TOKEN", TOKEN);
+    const newest = await toG3(engine);
+    expect((await engine.decideG3(newest.id, RINA, "release", "Go")).stage).toBe("live");
+    const live = await answer(production);
+    await expect(engine.decideParked(waits.id, ADMIN, "resume", "The key is here")).rejects.toThrow(`Request ${newest.id} brought a newer version`);
+    expect(await answer(production)).toEqual(live);
+    // Rolled back, the newer one is no longer in the way.
+    expect((await engine.decideRollback(newest.id, RINA, "Wrong label")).stage).toBe("rolledBack");
+    await engine.decideParked(waits.id, ADMIN, "resume", "The key is here");
+    expect((await engine.advance(waits.id)).stage).toBe("g3");
+    expect((await engine.decideG3(waits.id, RINA, "release", "Go")).stage).toBe("live");
+  });
+
+  test("released again after a rollback that never finished, it is turned back before anything starts when the address is still taken", async () => {
+    const s = await setup("deploy-again-taken"), { home, dir, secrets, production } = s;
+    let off = 0;
+    const engine = new Engine({ dir, home, agents: stubAgents(), secrets: (n) => secrets.get(n), deployPollMs: 100, projectOnPort: async () => ({ id: "p-1", name: "lapak-kerja" }), onRelease: async () => { off += 1; } });
+    await engine.decideG3((await toG3(engine)).id, RINA, "release", "Go");
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "release", "Go");
+    // Another program takes the address the moment the live version leaves it, so nothing can be put back.
+    let other = null as ReturnType<typeof Bun.serve> | null, on = true;
+    const grab = (async () => { while (on && !other) { try { other = Bun.serve({ hostname: "127.0.0.1", port: production, fetch: () => new Response("other") }); } catch { await Bun.sleep(5); } } })();
+    try {
+      expect(await engine.decideRollback(b.id, RINA, "Wrong label")).toMatchObject({ stage: "parked", parkCause: "rollbackFailed" });
+      on = false;
+      await grab;
+      await engine.decideParked(b.id, ADMIN, "close", "Later");
+      await engine.decideReleaseAgain(b.id, RINA, "Again");
+      expect((await engine.advance(b.id)).stage).toBe("g3");
+      const before = off, r = await engine.decideG3(b.id, RINA, "release", "Go");
+      expect(r.stage).toBe("g3");
+      expect(r.log.at(-2)?.releaseBlock).toMatchObject({ kind: "address", project: { name: "lapak-kerja" } });
+      expect([off, titles(r).filter((x) => x === "Rolling back").length]).toEqual([before, 0]);
+    } finally { on = false; await other?.stop(true); }
+    expect((await engine.decideG3(b.id, RINA, "release", "The address is free")).stage).toBe("live");
+    expect(off).toBe(3);
+    // Never its own version before: what is put back next is the first one.
+    expect(readSlot(home, "production")!.history!.map((h) => h.run)).toEqual([1]);
+  });
+});
 
 describe("engine deploy after a crash (review of step 3)", () => {
   test("a test server step tried again stops the server its last try started, then starts a fresh one", async () => {

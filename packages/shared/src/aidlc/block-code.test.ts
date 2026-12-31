@@ -32,8 +32,8 @@ describe("block codes", () => {
   const RETIRED = ["requestedRun", "decidedG1", "directedCode"];
   it("every code is reachable (BLOCK_CODES lists exactly the codes the rules give, plus the retired ones)", () => {
     // notLatestRelease is the API's (apps/api aidlc service.ts): only it sees which of the project's releases is live.
-    // killSwitchOn and productionBusy too: the project's kill switch and its other runs.
-    expect(new Set([...cases.map(([, w]) => w.code), ...RETIRED, "notLatestRelease", "killSwitchOn", "productionBusy"])).toEqual(new Set(BLOCK_CODES));
+    // killSwitchOn, productionBusy and newerLive too: the project's kill switch and its other runs.
+    expect(new Set([...cases.map(([, w]) => w.code), ...RETIRED, "notLatestRelease", "killSwitchOn", "productionBusy", "newerLive"])).toEqual(new Set(BLOCK_CODES));
   });
   it("blockText is the English sentence; a viewer code names the person it was asked for", () => {
     expect(blockText({ code: "alreadyDecided", person: "Ana", at: T })).toBe("Already decided by Ana, at 08:00 UTC.");

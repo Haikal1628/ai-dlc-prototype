@@ -4,7 +4,7 @@
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
 import { PLAN_FIELDS, type PlanField } from "./plan-summary";
-import { validAccount, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
+import { validAccount, validHealth, validReadiness, validReleaseBlock, type Health, type Readiness, type ReleaseBlock } from "./deploy";
 import { validCriteria, validEvidence, validNotChecked, validWhatToTry, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
@@ -91,6 +91,8 @@ export interface RunEvent {
   health?: Health;
   /** v4, optional: the readiness check before the test server starts (names only, never values). */
   readiness?: Readiness;
+  /** v4, optional (PRD 19.6): why a release did not start, on "Release not started". */
+  releaseBlock?: ReleaseBlock;
   /** The Goal Baseline version or commit a decision was bound to. */
   version?: string;
   /** A person's decision that directed the code (out of the G2 pool after it). */
@@ -156,6 +158,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.whatToTry) out.whatToTry = e.whatToTry;
     if (e.health) out.health = e.health;
     if (e.readiness) out.readiness = e.readiness;
+    if (e.releaseBlock) out.releaseBlock = e.releaseBlock;
     if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
     if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy, ...(e.preview.account ? { account: e.preview.account } : {}) };
     if (e.fields?.length) out.fields = [...e.fields];
@@ -185,7 +188,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
   if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined || e.notChecked !== undefined || e.whatToTry !== undefined
-    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined || e.fields !== undefined)) return null;
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.releaseBlock !== undefined || e.clash !== undefined || e.preview !== undefined || e.fields !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -234,6 +237,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const readiness = validReadiness(e.readiness);
     if (!readiness) return null;
     out.readiness = readiness;
+  }
+  if (e.releaseBlock !== undefined) {
+    const block = validReleaseBlock(e.releaseBlock);
+    if (!block) return null;
+    out.releaseBlock = block;
   }
   if (e.doc !== undefined) {
     if (typeof e.doc !== "string") return null;

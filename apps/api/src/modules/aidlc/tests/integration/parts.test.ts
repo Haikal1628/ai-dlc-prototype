@@ -54,6 +54,21 @@ describe("parts", () => {
     });
   });
 
+  it("a new part's folder follows the project's structure, also before there is any code (PRD 19.4 S-6)", async () => {
+    await create();
+    const suggest = async () => (await json(await call("POST", `${f.base}/parts/suggest`, { token: f.token.owen, body: { description: "A job site. Job seekers apply. Admin checks the companies." } }))).parts.map((x: { paths: string[] }) => x.paths[0]);
+    const doc = (text: string) => { mkdirSync(path.join(DIR, "docs"), { recursive: true }); writeFileSync(path.join(DIR, "docs/structure.md"), text); g("add", "-A"); g("commit", "-q", "-m", "structure"); };
+    expect(await suggest()).toEqual(["src/job-seekers/", "src/admin/"]);
+    doc("| Where | What |\n| --- | --- |\n| `src/features/<name>/` | one thing |\n");
+    expect(await suggest()).toEqual(["src/features/job-seekers/", "src/features/admin/"]);
+    const place = await json(await call("POST", `${f.base}/parts/place`, { token: f.token.owen, body: { sentence: "Companies post jobs" } }));
+    expect(place.part.paths).toEqual(["src/features/companies/"]);
+    doc("| Where | What |\n| --- | --- |\n| `src/<name>/` | one thing |\n");
+    expect(await suggest()).toEqual(["src/job-seekers/", "src/admin/"]);
+    g("rm", "-q", "-r", "src", "docs"); g("commit", "-q", "-m", "empty");
+    expect(await suggest()).toEqual(["src/features/job-seekers/", "src/features/admin/"]);
+  });
+
   it("suggest: from the PO's words and the repository's top folders; Suggest again at most 5 times per split", async () => {
     await create();
     const s = await json(await call("POST", `${f.base}/parts/suggest`, { token: f.token.owen, body: { description: "An online shop. Customers browse the shop and pay. Staff use the admin dashboard." } }));

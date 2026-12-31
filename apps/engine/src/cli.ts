@@ -41,6 +41,7 @@ Commands:
   g2 <id> approve|rework|reject            decide G2 (the requester, a Product Owner or an Admin)
   g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
                                            keep the test server, or cancel the release (the change stays in main)
+  release-again <id>                       release the version in main that is not live: the test server, then G3 (as for G3)
   rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
   answer <id> <answer>                     answer a blocking question with an option or in your own words; --reason adds a note for the agent
   parked <id> resume|replan|close          act on a parked run
@@ -237,6 +238,7 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "g1": return engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason);
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
     case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
+    case "release-again": return engine.decideReleaseAgain(id(a1), viewer(opt.as), reason);
     case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
     case "answer": if (!a2) throw new Usage("answer needs the answer: one of the options, or your own words."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);

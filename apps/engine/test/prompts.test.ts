@@ -124,7 +124,7 @@ describe("prompts: a person's direction reaches the agent that acts on it", () =
   });
   test("the Builder ticks a finished task's box in tasks.md and, when asked, sets the deploy key; nothing else under .aidlc/, in both of its texts", () => {
     expect(taskPrompt("builder", input({}), PATHS)).toContain("the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file");
-    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,\na release or going live, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.');
+    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"). When the request or the plan asks for a test server,\na release, going live or the preview of an app for phones, set the deploy key of .aidlc/project.json as the deploy guide in the run folder says. Change nothing else under .aidlc/.');
     expect(SYSTEM.builder).not.toContain("anything else under .aidlc/");
   });
   test("the deploy guide is named to whoever plans and builds, for a request about it only; who judges the settings is sent to its last part", () => {
@@ -184,7 +184,7 @@ describe("prompts: the UI/UX Designer covers what a screen needs", () => {
 
 describe("prompts: the plan names only files the Software Engineer may write", () => {
   test("the System Analyst is told the Builder's folders", () => {
-    expect(taskPrompt("planner", input(), { builderPaths: ["app/", "lib/"], lockedPaths: ["e2e/"] })).toMatch(/may change only\napp\/, lib\//);
+    expect(taskPrompt("planner", input(), { builderPaths: ["app/", "lib/"], lockedPaths: ["e2e/"] })).toMatch(/may write\nEverywhere in the project[^\n]* e2e\/, .aidlc\/, .git\/[^\n]*was in app\/, lib\//);
     expect(SYSTEM.planner).toMatch(/each file inside the folders the Software Engineer may change/);
   });
 });

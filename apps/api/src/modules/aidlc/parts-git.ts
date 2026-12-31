@@ -4,6 +4,7 @@
  * private index, then `update-ref` with the old tip, so a `main` that moved meanwhile refuses instead of losing a commit.
  * Never this repository: the caller resolves the path inside the repositories root (`resolveRepo`).
  */
+import { readStructure, STRUCTURE_FILE } from "@starterkit/shared/aidlc/structure";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,6 +37,24 @@ export async function readSettings(dir: string): Promise<RepoSettings | null> {
   }
 }
 
+/**
+ * Where the project's code is on `main`: the settings' builderPaths, and every folder at the top that came later (PRD 19.3 M-2: a
+ * request may bring another framework with folders of its own, and nobody writes those in the settings).
+ */
+export async function codeFolders(dir: string, builderPaths: readonly string[]): Promise<string[]> {
+  const later = async (at: string): Promise<string[]> => {
+    const r = await git(dir, ["ls-tree", "-z", "-d", "--name-only", `refs/heads/main:${at}`]), out: string[] = [];
+    for (const n of r.exit === 0 ? r.out.split("\0").filter((x) => x && (at || x !== ".aidlc")) : []) {
+      const f = `${at}${n}/`;
+      if (builderPaths.some((b) => f.startsWith(b.endsWith("/") ? b : `${b}/`))) continue;
+      // The settings name a folder in this one: those beside it are the ones that came later.
+      if (builderPaths.some((b) => b.startsWith(f))) out.push(...await later(f)); else out.push(f);
+    }
+    return out;
+  };
+  return [...builderPaths, ...await later("")];
+}
+
 /** The top folders under the Builder's paths on `main` ("src/admin/"), for a suggestion from the code; [] for an empty repository. */
 export async function topFolders(dir: string, builderPaths: readonly string[]): Promise<string[]> {
   const out: string[] = [];
@@ -44,6 +63,19 @@ export async function topFolders(dir: string, builderPaths: readonly string[]): 
     if (r.exit === 0) out.push(...r.out.split("\0").filter(Boolean).map((n) => `${b}${n}/`));
   }
   return out;
+}
+
+/** Where New Order's own layout keeps what people do in the app, one folder each (PRD 19.4 S-1). */
+export const FEATURES = "features/";
+/**
+ * The folder a new part's own folder goes in (PRD 19.4 S-6): `base`, or its features folder when the project's docs/structure.md says so,
+ * or when the project has no code yet and its first request will lay it out that way.
+ */
+export async function partsBase(dir: string | null, base: string): Promise<string> {
+  const at = `${base.endsWith("/") ? base : `${base}/`}${FEATURES}`;
+  const doc = dir === null ? null : await git(dir, ["show", `refs/heads/main:${STRUCTURE_FILE}`]);
+  if (dir !== null && doc?.exit === 0) return readStructure(doc.out)?.places.includes(`${at}<name>/`) ? at : base;
+  return base === "src/" && (dir === null || !(await topFolders(dir, await codeFolders(dir, [base]))).length) ? at : base;
 }
 
 /** The highest run number `main` already holds, 0 for none: a repository the AI worked in before brings its runs along. */

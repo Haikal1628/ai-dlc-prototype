@@ -16,7 +16,7 @@ import { AGENTS, assigned, designsFirst, type Actor, type Agent, type RunState, 
 const ENTERS: readonly [RegExp, Stage][] = [
   [/^(Live|Roll back asked)$/, "live"], [/^G3 released$/, "releasing"], [/^Waiting for G3$/, "g3"], [/^Deploy readiness checked$/, "staging"],
   [/^Merged$/, "merged"], [/^Verified PR/, "verified"], [/^CI green$/, "qa"], [/^((Fix|Code and self-tests) pushed|Synced with main)/, "ci"],
-  [/^(Retry at high effort|Rework \d|G1 approved|Replan ready|G2: rework requested \()/, "building"],
+  [/^(Retry at high effort|The Software Engineer tries again|Rework \d|G1 approved|Replan ready|G2: rework requested \()/, "building"],
   [/^(Replan \d|Manual replan|Rerouted to|Moved to the full path|G1: changes requested|Triage: full)/, "planning"],
   [/^Triage: light/, "building"], [/^Waiting for G1$/, "g1"], [/^Request snapshot taken$/, "triage"], [/^Request sent$/, "intake"],
 ];

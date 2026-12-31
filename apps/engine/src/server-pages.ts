@@ -25,6 +25,8 @@ export interface ServerPages {
   /** The version to open, how it starts, and the version before the change (null: nothing to compare with). */
   sha: string; settings: ServerSettings; before: string | null;
   also: string[]; screens?: Screen[]; notes: string[]; guessed: boolean;
+  /** An app for phones: only at phone size. */
+  phone?: boolean;
 }
 /** `instead`: the server says nothing about this change, so the pages are opened from their files, with this said. */
 export type ServerRun = BrowserRun | { instead: string | null };
@@ -63,7 +65,7 @@ export async function openOnServer(o: ServerPages): Promise<ServerRun> {
     const got = await on(o.sha, o.settings.read, async (app) => {
       if (!app.healthy) return { app };
       const server = new URL(app.url).origin;
-      const run = await o.check(o.dir, PAGE, o.out, { server, also: o.also, ...(o.screens ? { screens: o.screens } : {}), notes: o.notes, guessed: o.guessed }, o.signal);
+      const run = await o.check(o.dir, PAGE, o.out, { server, ...(o.phone ? { phone: true } : {}), also: o.also, ...(o.screens ? { screens: o.screens } : {}), notes: o.notes, guessed: o.guessed }, o.signal);
       const log = `${previewFolder(o.home, o.id)}.log`;
       return { app, run, said: !run.pass && existsSync(log) ? readFileSync(log, "utf8").trim().slice(-LAST) : "" };
     });
@@ -79,7 +81,7 @@ export async function openOnServer(o: ServerPages): Promise<ServerRun> {
     const found = run.found;
     if (!found?.length) return told(run);
     // What the page had before this change is not this change's to repair.
-    const then = await earlier((old) => o.check(o.dir, PAGE, `${o.out}-before`, { server: new URL(old.url).origin, also: [...o.also, ...(o.screens ?? []).flatMap((s) => (s.page && !s.page.startsWith("#") ? [s.page] : []))], guessed: true }, o.signal));
+    const then = await earlier((old) => o.check(o.dir, PAGE, `${o.out}-before`, { server: new URL(old.url).origin, ...(o.phone ? { phone: true } : {}), also: [...o.also, ...(o.screens ?? []).flatMap((s) => (s.page && !s.page.startsWith("#") ? [s.page] : []))], guessed: true }, o.signal));
     const known = new Set(then?.found?.map((f) => f.what) ?? []), open = found.filter((f) => !known.has(f.what));
     const tail = found.filter((f) => known.has(f.what)).reduce((t, f) => t.replace(`PROBLEM ${f.said}`, () => `NOTE There before this change: ${f.said}`), run.command.tail);
     return told({

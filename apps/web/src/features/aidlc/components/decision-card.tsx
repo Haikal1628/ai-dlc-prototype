@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { DesignScreen } from "@starterkit/shared/aidlc/figma";
-import type { PlanField, PlanPhoto } from "@starterkit/shared/aidlc/plan-summary";
+import type { PlanField, PlanPhoto, RetiredTest } from "@starterkit/shared/aidlc/plan-summary";
 import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
@@ -101,7 +101,7 @@ export type DecisionCardProps = {
   summary?: ReactNode;
   /** G1: the plan itself, from the structured Goal Baseline. */
   /** The plan in short form (pesanan C1); absent at G1: the card says the plan is not available in short form. */
-  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[] };
+  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[]; retiredTests?: readonly RetiredTest[] };
   /**
    * G1 of a new app: its design is approved with the plan. `view`: the design itself; `ready`: its pictures can be seen, so
    * it can be approved; `notes`: what this person wrote on its `screens`, sent only with "Ask for changes".
@@ -135,6 +135,8 @@ export type DecisionCardProps = {
   preview?: { url: string; healthy: boolean; account?: string };
   /** G2: what the run has cost (no cap, PRD 1.27). */
   cost?: { usd: number };
+  /** G3: why the last release did not start (PRD 19.6), before everything else. */
+  hold?: ReactNode;
   /** G3: the "Ready to release" block. */
   ready?: DecisionReady;
   /** G3: what is released, who approved it and what a failed release puts back. */
@@ -190,7 +192,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, due, request, summary, plan, product, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
+  const { variant, role, due, request, summary, plan, product, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, hold, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -268,6 +270,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {evidence && <ChunkBoundary><G2Facts preview={preview} whatToTry={whatToTry} change={change} checks={checks} passed={passed} said={said} details={details}
         notChecked={notChecked} notes={notes} cost={cost} onShown={markShown} /></ChunkBoundary>}
 
+      {variant === "g3" && hold}
       {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}
       {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}
 

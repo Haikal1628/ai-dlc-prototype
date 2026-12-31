@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Health } from "./deploy";
+import type { Health, ReleaseBlock } from "./deploy";
 import { parseEvent, toEvents } from "./events";
 import { viewerFor, type Project } from "./members";
 import { plainLine, plainSteps } from "./plain";
 import {
-  blockCode, blockText, buildReady, deployCommandFailed, deploySha, ciResult, decideG1, decideG2, decideG3, decideParked, decideRollback, deployReadiness, effectApplied, effectRefused,
+  blockCode, blockText, buildReady, deployCommandFailed, deploySha, ciResult, decideG1, decideG2, decideG3, decideParked, decideRollback, decideReleaseAgain, releaseAgainProblem, releaseBlocked, releaseHold, releaseStands, deployReadiness, effectApplied, effectRefused,
   failureCode, intakeDone, isEnded, kill, newRun, planReady, POLICY, productionChecked, qaResult, rollbackFailed, stagingChecked, status, steps, systemStop,
   triaged, waitingOn, withBaseline, withReviewSha, type Policy, type RunState, type Viewer,
 } from "./run";
@@ -470,5 +470,61 @@ describe("review of the deploy rules (findings 1 to 8)", () => {
     expect(k).toMatchObject({ stage: "killed", applying: null });
     expect(isEnded(k)).toBe(true);
     expect(status(k).label).not.toMatch(/Applying/);
+  });
+});
+
+describe("a release that cannot start (PRD 19.6 R-1, R-2)", () => {
+  const LAPAK: ReleaseBlock = { kind: "address", address: "http://127.0.0.1:13707/", project: { id: "p-1", name: "lapak-kerja" } };
+  it("waits at G3 again with the reason, nothing rolled back; the next release is all it takes", () => {
+    const r = releaseBlocked(releasing(), LAPAK, T + 5);
+    expect(r).toMatchObject({ stage: "g3", applying: null, parkCause: null });
+    expect(r.log.slice(-2).map((e) => e.title)).toEqual(["Release not started", "Waiting for G3"]);
+    expect(releaseHold(r)).toMatchObject({ releaseBlock: LAPAK, text: "The live app of lapak-kerja uses this project's address, http://127.0.0.1:13707/. Nothing in production changed: once that is solved, release again." });
+    expect(releaseStands(r)).toBe(false);
+    expect(waitingOn(r)).toBe("Owner");
+    const again = decideG3(r, ANA, "release", "It is off now.", T + 6)!;
+    expect(again).toMatchObject({ stage: "releasing", applying: { kind: "release", sha: MAIN } });
+    expect([releaseHold(again), releaseStands(again)]).toEqual([null, true]);
+    expect(productionChecked(again, health("production", true), T + 7).stage).toBe("live");
+  });
+  it("keys by name only, and only while a release is due", () => {
+    expect(last(releaseBlocked(releasing(), { kind: "keys", keys: ["DEPLOY_TOKEN"] }, T + 5)).title).toBe("Waiting for G3");
+    expect(releaseHold(releaseBlocked(releasing(), { kind: "keys", keys: ["A", "B"] }, T + 5))!.text).toMatch(/^The deploy keys A, B are not set\. Nothing in production changed/);
+    for (const r of [atG3(), live(), decideRollback(live(), ANA, "Errors.", T)!]) expect(releaseBlocked(r, LAPAK, T)).toBe(r);
+  });
+  it("travels through the log as it was, and one that does not hold together is no event", () => {
+    const rec = requestRecord({ id: 7, ...FULL, requester: "Rina", at: T }).record;
+    const e = recordWith(rec, releaseBlocked(releasing(), LAPAK, T + 5)).events.find((x) => x.releaseBlock)!;
+    expect(parseEvent(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    for (const bad of [{ kind: "keys", keys: [] }, { kind: "keys", keys: ["secret value"] }, { kind: "address", address: "13707" }, { ...LAPAK, project: { id: "../x", name: "x" } }, { ...LAPAK, project: { id: "p-1", name: "a\nb" } }, { kind: "other" }]) {
+      expect(parseEvent({ ...e, releaseBlock: bad }), JSON.stringify(bad)).toBeNull();
+    }
+    expect(parseEvent({ ...e, v: 3 })).toBeNull();
+  });
+});
+
+describe("a version in main that is not live is released again (PRD 19.6 R-3)", () => {
+  const cancelled = () => effectApplied(decideG3(atG3(), ANA, "cancel", "Not now.", T + 4)!, { kind: "stopStaging", sha: "" }, T + 5);
+  const closed = () => effectApplied(decideParked(deployReadiness(staging(), { config: true, secrets: [{ name: "DEPLOY_TOKEN", set: false }] }, T + 2), SARI, "close", "No key.", T + 3)!, { kind: "stopStaging", sha: "" }, T + 4);
+  const failed = () => effectApplied(deployCommandFailed(releasing(), "Address taken.", T + 5), { kind: "rollback", sha: "" }, T + 6, { nothingBefore: true });
+  it("cancelled, closed or failed: the readiness check, the test server and G3 as always, by who may release", () => {
+    for (const r of [cancelled(), closed(), failed()]) {
+      expect(releaseAgainProblem(r), r.stage).toBeNull();
+      const a = decideReleaseAgain(r, ANA, "The key is set.", T + 9)!;
+      expect(a).toMatchObject({ stage: "staging", closed: false, parkCause: null, from: null, applying: { kind: "staging", ready: false, sha: MAIN }, verdict: "PASS" });
+      expect(last(a)).toMatchObject({ title: "Release asked again", person: "Ana", text: 'The version in main goes to the test server, then waits for the release approval. No agent works on it. Reason: "The key is set.".' });
+      expect(isEnded(a)).toBe(false);
+      expect(releaseStands(a)).toBe(false);
+      const g3 = stagingChecked(deployReadiness(a, { config: true, secrets: [] }, T + 10), health("staging", true), T + 11);
+      expect(g3.stage).toBe("g3");
+      expect(productionChecked(decideG3(g3, ANA, "release", "", T + 12)!, health("production", true), T + 13).stage).toBe("live");
+      expect(steps(a).slice(-3).map((s) => [s.key, s.state])).toEqual([["staging", "current"], ["g3", "todo"], ["live", "todo"]]);
+      expect(decideReleaseAgain(r, DIMAS, "", T)).toBeNull();
+    }
+  });
+  it("not one that is live, on its way, being applied, or that was never set up to go live", () => {
+    for (const r of [live(), atG3(), releasing(), staging(), verified()]) expect(releaseAgainProblem(r), r.stage).not.toBeNull();
+    expect(releaseAgainProblem(decideParked(deployReadiness(staging(), { config: false, secrets: [] }, T + 2), SARI, "close", "No.", T + 3)!)).toMatch(/being applied/);
+    expect(releaseAgainProblem(effectApplied(merging(), { kind: "merge", sha: MAIN }, T + 1, { deploy: false }))).toMatch(/not set up to go live/);
   });
 });

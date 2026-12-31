@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DESIGN_LIMITS, DESIGN_STATES, DESIGN_THEMES, designKeys, screenIdOk, screenKey, stateKey, systemKey, keptVersionName, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, type DesignState, type DesignStep, type DesignTheme } from "@starterkit/shared/aidlc/figma";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, effortAt, readAgentSettings, type AgentSetting } from "@starterkit/shared/aidlc/model";
+import { modelRefused } from "./agents";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import type { Runner } from "./claude";
 import { checkScript, ownScript, readCheck } from "./figma-check";
@@ -44,6 +45,8 @@ const AT_ONCE = 4;
 
 export interface FigmaJob {
   runner: Runner;
+  /** The UI/UX Designer's model and effort (PRD 19.7); the steps that only copy or read stay at low. Absent: as always. */
+  agent?: AgentSetting;
   download: Download;
   /** The working copy the drawing call reads; the agent writes nothing in it. */
   dir: string;
@@ -78,7 +81,7 @@ export interface FigmaJob {
   maxUsd?: number;
 }
 export interface DesignPicture { key: string; file: string; nodeId: string; width: number; height: number }
-export type FigmaRefusal = "notConnected" | "failed" | "budget" | "log" | "otherFile" | "tool" | "script" | "version" | "stopped" | "newFile" | "answer" | "incomplete" | "pictures";
+export type FigmaRefusal = "notConnected" | "failed" | "budget" | "log" | "otherFile" | "tool" | "script" | "version" | "stopped" | "newFile" | "answer" | "incomplete" | "pictures" | "model";
 interface Spent {
   cost: number; ms: number;
   /** A call whose log could not be read cost more than `cost` says. */
@@ -121,6 +124,7 @@ const SAYS: Record<FigmaRefusal, string> = {
   answer: "The list of designed screens was not valid.",
   incomplete: "The design is missing screens or states.",
   pictures: "Some pictures of the design could not be saved.",
+  model: "Claude Code does not take the model chosen for the UI/UX Designer.",
 };
 class Refused extends Error {
   constructor(readonly reason: FigmaRefusal, readonly more: { missing?: string[]; why?: Record<string, string>; newFile?: { answer: string; keys: string[] } } = {}) { super(SAYS[reason]); }
@@ -202,7 +206,7 @@ function drawPrompt(j: FigmaJob, key: string, rules: readonly string[]): string 
       `Draw on one new page of the file named "v${j.version.now}"; a page of that name is from a try that did not finish, so empty it and use it.${j.version.before ? ` The file already holds v${j.version.before}. Its colour variables, text styles and components are the design system: use them, add what these screens need and they lack, and bring one up to date only where the project's code now differs from it. Draw the design system frames again on the new page as they now are, and leave every earlier page as it is.` : ""}`, "",
     ] : []),
     "1. Design system first. Colours as variables with a light and a dark value, text as text styles, then the components the screens need, in each of their states, every variant with its name written next to it. Start the name of a component people press with Button and of one they type or choose in with Field. Draw it as one page frame in light and one in dark.",
-    `2. Then each screen, built from those components, 1440 px wide, in every state (${DESIGN_STATES.join(", ")}), light and dark: one frame of its own for each. "data" shows real-looking fictional content, "stale" shows old data still on screen with a notice that it could not be refreshed.`,
+    `2. Then each screen, built from those components, 1440 px wide (390 px when design.md, the plan or the project's code says it is an app for phones only), in every state (${DESIGN_STATES.join(", ")}), light and dark: one frame of its own for each. "data" shows real-looking fictional content, "stale" shows old data still on screen with a notice that it could not be refreshed.`,
     `Every colour comes from a variable and every text from a text style. ${j.basis === "app"
       ? "The variables and styles hold the values the code has. Look at your frames with get_screenshot and fix what came out otherwise than in the app."
       : "In light and in dark, text stands out from what is behind it by at least 4.5:1, and the edge or fill of every button and field by at least 3:1; work the numbers out when you choose the colours. Only something switched off may be fainter. Look at your frames with get_screenshot and fix what is cut off, overlapping or unreadable."}`,
@@ -253,11 +257,11 @@ const picturePrompt = (key: string, nodes: readonly string[]) =>
  * no file yet. One that can't start or answer blocks the call (`onFailure`): Claude Code would otherwise make it.
  */
 const guard = (key: string) => ({ type: "command", command: process.execPath, args: [path.join(import.meta.dir, "figma-hook.ts"), key], timeout: 30, onFailure: "block" });
-function args(key: string, o: { prompt: string; system: string; tools: string[]; allowed: string[]; effort: string; schema?: object; usd?: number }): string[] {
+function args(key: string, o: { model?: string; prompt: string; system: string; tools: string[]; allowed: string[]; effort: string; schema?: object; usd?: number }): string[] {
   return [
     "-p", o.prompt, "--append-system-prompt", o.system,
     "--output-format", "stream-json", "--verbose", ...(o.schema ? ["--json-schema", JSON.stringify(o.schema)] : []),
-    "--model", AGENT_MODEL, "--effort", o.effort, ...(o.usd !== undefined ? ["--max-budget-usd", String(o.usd)] : []),
+    "--model", o.model ?? AGENT_MODEL, "--effort", o.effort, ...(o.usd !== undefined ? ["--max-budget-usd", String(o.usd)] : []),
     "--tools", o.tools.join(","), "--allowedTools", o.allowed.join(","),
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--restricted", "--setting-sources", "",
@@ -308,6 +312,7 @@ function check(j: FigmaJob): void {
   if (j.maxUsd !== undefined && !(Number.isFinite(j.maxUsd) && j.maxUsd > 0)) throw new Error("The Figma cost limit must be above 0.");
   if (!/^(?:[\w.-]+\/)+$/.test(j.runDir) || j.runDir.split("/").includes("..")) throw new Error("A Figma job needs the run's folder inside the working copy.");
   if (existsSync(j.outDir)) throw new Error("The folder for the design's pictures already exists.");
+  if (j.agent && !readAgentSettings({ Designer: j.agent })) throw new Error("The UI/UX Designer's settings name a model or an effort nobody can choose.");
 }
 
 /** Draws the design and keeps its pictures. Never throws for what the calls did: every refusal comes with what it cost. */
@@ -320,17 +325,19 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
   async function call(step: DesignStep, cwd: string, allowed: string[], argv: string[]): Promise<ToolLog> {
     if (j.signal?.aborted) throw new Refused("stopped");
     const r = await j.runner(argv, cwd, 0, undefined, j.signal), log = readToolLog(r.stdout);
-    const one: DesignCall = { step, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log };
+    const said = (flag: string) => argv[argv.indexOf(flag) + 1]!;
+    const one: DesignCall = { step, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log, model: said("--model"), effort: said("--effort") };
     spent.ms += one.ms;
     spent.steps.push(one);
     await j.onCall?.(one);
-    if (!log) { spent.costLowerBound = true; throw new Refused(j.signal?.aborted ? "stopped" : "log"); }
+    if (!log) { spent.costLowerBound = true; throw new Refused(j.signal?.aborted ? "stopped" : modelRefused(r.out.trim().slice(-500)) ? "model" : "log"); }
     spent.cost += log.cost;
     spent.calls.push(...log.calls.map((c) => ({ tool: c.name.replace(FIGMA_PREFIX, ""), ok: c.done && !c.error, ...(c.error ? { error: clean(c.text) } : {}) })));
     if (allowed.includes(CREATE) && "planKey" in j.file) {
       spent.failedCreates = log.calls.filter((c) => c.name === CREATE && c.error).length;
       fileKey = newFile(log.calls, j.file.planKey);
     }
+    if ((log.failed || r.exit !== 0) && !log.calls.length && modelRefused(log.result)) throw new Refused("model");
     const problem = logProblem(log.calls, allowed, fileKey);
     if (problem) throw new Refused(problem);
     if (log.subtype === "error_max_budget_usd") throw new Refused("budget");
@@ -350,7 +357,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
   try {
     if (!frames) {
       const tool = fileKey ? VERSION : CREATE;
-      const first = await call(tool === VERSION ? "version" : "file", empty, [SEARCH, tool], args(fileKey ?? "", { prompt: filePrompt(j), system: FILE_SYSTEM, tools: [SEARCH], allowed: [SEARCH, tool], effort: "low", ...left() }));
+      const first = await call(tool === VERSION ? "version" : "file", empty, [SEARCH, tool], args(fileKey ?? "", { prompt: filePrompt(j), system: FILE_SYSTEM, tools: [SEARCH], allowed: [SEARCH, tool], model: j.agent?.model, effort: "low", ...left() }));
       if (tool === VERSION && !first.calls.some((c) => c.name === VERSION && c.done && !c.error)) throw new Refused("version");
       if (tool === CREATE) await j.onFile?.(fileKey!);
 
@@ -358,7 +365,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
       let drawing: ToolLog;
       try {
         const rules = placeSlopRules("designer", j.dir, j.runDir);
-        drawing = await call("draw", j.dir, drawTools, args(fileKey!, { prompt: drawPrompt(j, fileKey!, rules), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, effort: "high", schema: ANSWER_SCHEMA, ...limit }));
+        drawing = await call("draw", j.dir, drawTools, args(fileKey!, { prompt: drawPrompt(j, fileKey!, rules), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, model: j.agent?.model, effort: j.agent?.effort ?? "high", schema: ANSWER_SCHEMA, ...limit }));
       } finally {
         removeSlopRules(j.dir, j.runDir);
       }
@@ -370,7 +377,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     // Before the pictures, so that they show the file as it is after every call that can write.
     const read = async (step: "check" | "recheck") => {
       const checkTools = [SEARCH, SCRIPT];
-      const reading = await call(step, empty, checkTools, args(key, { prompt: checkPrompt(key, [...nodes.values()]), system: CHECK_SYSTEM, tools: [SEARCH], allowed: checkTools, effort: "low", ...left() }));
+      const reading = await call(step, empty, checkTools, args(key, { prompt: checkPrompt(key, [...nodes.values()]), system: CHECK_SYSTEM, tools: [SEARCH], allowed: checkTools, model: j.agent?.model, effort: "low", ...left() }));
       const ran = reading.calls.filter((c) => c.name === SCRIPT);
       // Nobody knows what another script did: these frames are not offered for new pictures either.
       if (!ownScript(ran, nodes)) { frames = null; throw new Refused("script"); }
@@ -380,7 +387,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     if (!j.frames && check.done && (check.loose.length || (j.basis === "design" && check.contrast.length))) {
       const repairTools = [SEARCH, SCRIPT, figma("get_variable_defs"), PICTURE];
       try {
-        await call("repair", empty, repairTools, args(key, { prompt: repairPrompt(key, check, j.basis), system: repairSystem(j.basis), tools: [SEARCH], allowed: repairTools, effort: "medium", ...left() }));
+        await call("repair", empty, repairTools, args(key, { prompt: repairPrompt(key, check, j.basis), system: repairSystem(j.basis), tools: [SEARCH], allowed: repairTools, model: j.agent?.model, effort: j.agent?.effort ? effortAt(j.agent.effort, 2) : "medium", ...left() }));
       } catch (e) {
         if (e instanceof Refused && (e.reason === "otherFile" || e.reason === "tool")) frames = null;
         // A repair that stopped half way does not cost the design: it is read again as it now is.
@@ -391,7 +398,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
 
     const pictureTools = [SEARCH, PICTURE];
     // Copying ids into calls is all this one does, and the log is checked for each: low effort.
-    const shots = await call("pictures", empty, pictureTools, args(key, { prompt: picturePrompt(key, [...nodes.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, effort: "low", ...left() }));
+    const shots = await call("pictures", empty, pictureTools, args(key, { prompt: picturePrompt(key, [...nodes.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, model: j.agent?.model, effort: "low", ...left() }));
     const answers = new Map<string, string>();
     for (const c of shots.calls) if (c.name === PICTURE && !c.error && c.input.maxDimension === PICTURE_SIDE) answers.set(String(c.input.nodeId).replace("-", ":"), c.text);
 

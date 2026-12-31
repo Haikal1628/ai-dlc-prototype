@@ -9,7 +9,7 @@ export type DecisionKind = "g1" | "g2" | "g3" | "answer" | "parked";
 
 export const kindWords = (t: T, kind: DecisionKind | string): string => (["g1", "g2", "g3", "answer", "parked"].includes(kind) ? t(`home4.kind.${kind as DecisionKind}`) : kind);
 
-const CHOICES = ["g1.approve", "g1.change", "g1.reject", "g2.approve", "g2.rework", "g2.reject", "g3.release", "g3.hold", "g3.cancel", "rollback.rollback", "answer.answer", "parked.resume", "parked.replan", "parked.close", "parked.reopen"] as const;
+const CHOICES = ["g1.approve", "g1.change", "g1.reject", "g2.approve", "g2.rework", "g2.reject", "g3.release", "g3.hold", "g3.cancel", "g3.again", "rollback.rollback", "answer.answer", "parked.resume", "parked.replan", "parked.close", "parked.reopen"] as const;
 /** A stored choice in plain words (design, decision 0.31 note 2); anything else as stored. */
 export function choiceWords(t: T, kind: string, choice: string): string {
   const key = `${kind}.${choice}`;
