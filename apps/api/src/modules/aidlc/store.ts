@@ -117,3 +117,20 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
     });
   }
 }
+
+/**
+ * A project's folder was just made and its repository brings runs of its own along, up to number `last`: the requests sent with
+ * the project, which nothing has worked on yet, move behind them, or the engine would take the old run's files for theirs. Their
+ * events are written anew under the new number, since a row of the log is never changed.
+ */
+export async function moveBehind(tx: InTx, projectId: string, last: number): Promise<void> {
+  const rows = await tx.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, projectId)).orderBy(desc(aidlcRuns.number)).for("update");
+  if (!rows.some((x) => x.number <= last)) return;
+  for (const x of rows) {
+    const number = x.number + last, rec = x.record as RunRecord;
+    const events = await tx.delete(aidlcRunEvents).where(eq(aidlcRunEvents.runId, x.id)).returning();
+    if (events.length) await tx.insert(aidlcRunEvents).values(events.map((e) => ({ ...e, event: { ...(e.event as RunEvent), run: number } })));
+    await tx.update(aidlcRuns).set({ number, record: { ...rec, run: { ...rec.run, id: number } } }).where(eq(aidlcRuns.id, x.id));
+    await runChanged(tx, x.spaceId, x.id, x.seq);
+  }
+}

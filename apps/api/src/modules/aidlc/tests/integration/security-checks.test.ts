@@ -18,6 +18,7 @@ import { aidlcOrg, aidlcProjects, aidlcRuns, aidlcSecurityActivity, aidlcSecurit
 import { setupProjectJob } from "../../new-project";
 import { checkNext, copiesRoot, KEPT_MAX, purgeSecurityActivity, securitySweep, type SecurityTools } from "../../security-job";
 import { reposRoot } from "../../service";
+import { PgRunStore } from "../../store";
 import { aidlcFixture, placeProject } from "./fixture";
 
 setDefaultTimeout(60_000);
@@ -201,6 +202,25 @@ describe("Fix selected (K-4, K-11)", () => {
       expect(next).toMatchObject({ spaceId: made.spaceId, projectId: made.projectId, number: 2 });
       expect(await kept(made.spaceId)).toHaveLength(2);
     } finally { rmSync(path.join(reposRoot()!, `fix-${process.pid}`), { recursive: true, force: true }); }
+  });
+  it("of a place whose repository brings runs along: the request sent with the project moves behind them, its log too", async () => {
+    const source = path.join(base, "worked"), name = `Worked ${process.pid}`;
+    makeRepo(source, "main");
+    mkdirSync(path.join(source, ".aidlc/runs/3"), { recursive: true });
+    writeFileSync(path.join(source, ".aidlc/runs/3/request.md"), "# An older request\n");
+    git(source, "add", "-A"); git(source, "commit", "-q", "-m", "runs");
+    const x = await started(f.token.ana, { location: source.replaceAll("\\", "/") });
+    await work(x, tools({ findings: [finding, second] }));
+    const made = (await (await fix(f.token.ana, x.id, { findings: ["F-1"], projectName: name })).json()) as FixFindingsDto;
+    try {
+      await setupProjectJob(db, { spaceId: made.spaceId, projectId: made.projectId, by: f.ids.ana });
+      const [run] = await runs(made.spaceId);
+      expect([run!.id, run!.number, (run!.record as RunRecord).run.id]).toEqual([made.runId, 4, 4]);
+      const { events } = await new PgRunStore({ spaceId: made.spaceId, projectId: made.projectId }).events(4);
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.every((e) => e.run === 4)).toBe(true);
+      expect((await (await fix(f.token.ana, x.id, { findings: ["F-2"] })).json()) as FixFindingsDto).toMatchObject({ number: 5 });
+    } finally { rmSync(path.join(reposRoot()!, `worked-${process.pid}`), { recursive: true, force: true }); }
   });
 });
 

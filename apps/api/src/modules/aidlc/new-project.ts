@@ -31,9 +31,11 @@ import { changesProduction } from "./live-watch";
 import { checkFolder, checkLocation, newAppSettings, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
+import { lastRunOnMain } from "./parts-git";
 import { resolveRepo } from "./repos";
 import { refuse, refuseLocation } from "./refuse";
 import { aidlcProjects as p } from "./schema";
+import { moveBehind } from "./store";
 import { APP_ROOT, homeOf, inSpace, manager, portClashIn, projectDto, projectRow, reposRoot, type Run, sendRun, wakeWaiting } from "./service";
 
 /**
@@ -144,12 +146,14 @@ export async function setupProjectJob(on: typeof db, data: unknown, o: { final?:
     else if (source!.kind === "folder" && (error = await again())) { /* refused in words */ }
     else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = keptText("kept.sourceClosed", { app: BRAND.name });
   }
+  const repo = error ? null : resolveRepo(x.repoPath, root, APP_ROOT), last = repo && !("problem" in repo) ? await lastRunOnMain(repo.path) : 0;
   // PRD 19.6 R-4. It only tells: a comparison that fails leaves the project as ready as it is.
   const portClash = error ? null : await o.clash?.({ id: x.id, repoPath: x.repoPath }).catch(() => null);
   await withSpace(at, async (tx) => {
     const [now] = await tx.select().from(p).where(eq(p.id, projectId)).for("update");
     if (!now || now.setup !== "pending") return;
     await tx.update(p).set({ setup: error ? "failed" : "ready", setupError: error, ...(portClash ? { setupSource: { ...(now.setupSource as object), portClash } } : {}) }).where(eq(p.id, projectId));
+    if (last) await moveBehind(tx, projectId, last);
     if (!error && source!.kind === "folder") {
       const [by] = await tx.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, job.by));
       if (by) await recordActivity(tx, { user: by }, { action: "aidlc.setup_push", target: target(now), after: { source: source!.path } });
