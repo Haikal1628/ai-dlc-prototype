@@ -1,0 +1,16 @@
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+.pub-cache/
+.widget_preview/
+*.iml
+*.log
+/build/
+/coverage/
+app.*.map.json
+app.*.symbols
+
+# The key a release is signed with, and its password.
+*.jks
+*.keystore
+/android/key.properties

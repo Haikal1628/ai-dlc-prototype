@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pocket</string>
+
+    <string name="notes_title">Notes</string>
+    <string name="notes_loading">Loading your notes</string>
+    <string name="notes_empty">No notes yet. Write the first one above.</string>
+    <string name="notes_field">New note</string>
+    <string name="notes_too_long">A note has at most %1$d characters.</string>
+    <string name="notes_save">Save note</string>
+    <string name="notes_delete">Delete</string>
+
+    <string name="quote_title">Quote</string>
+    <string name="quote_loading">Loading a quote</string>
+    <string name="quote_failed">The quote did not load. Check your connection and try again.</string>
+    <string name="quote_retry">Try again</string>
+    <string name="quote_next">Another quote</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what shows before the first screen is drawn. Everything else is in ui/theme. -->
+<resources>
+    <style name="Theme.Pocket" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
