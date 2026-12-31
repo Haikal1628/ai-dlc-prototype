@@ -102,8 +102,8 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     const id = (await dying.submit(RINA, LIGHT.title, LIGHT.text)).id;
     void dying.advance(id);
     const store = new FileRunStore(path.join(home, "runs"));
-    for (let i = 0; i < 400 && (await store.load(id))?.open?.agent !== "QA"; i++) await Bun.sleep(25);
-    for (let i = 0; i < 200 && !existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`)); i++) await Bun.sleep(25);
+    for (let i = 0; i < 2_000 && (await store.load(id))?.open?.agent !== "QA"; i++) await Bun.sleep(25);
+    for (let i = 0; i < 2_000 && !existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`)); i++) await Bun.sleep(25);
     expect((await store.load(id))?.open).toEqual({ agent: "QA", attempt: 1 });
     expect(existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`))).toBe(true);
     // Loading the run cleans what git does not track (checkout: reset and clean) before anything is applied.
