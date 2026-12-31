@@ -21,7 +21,10 @@ class Run7AcceptTest {
     fun aSavedNoteIsInTheList() {
         compose.onNodeWithText("New note").performTextInput("Buy milk")
         compose.onNodeWithText("Save note").performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Delete").fetchSemanticsNodes().isNotEmpty() }
+        // Kept, the text leaves the field: until then it may stand there and in the list.
+        compose.waitUntil(timeoutMillis = 10_000) { count("Delete") == 1 && count("Buy milk") == 1 }
         compose.onNodeWithText("Buy milk").assertExists()
     }
+
+    private fun count(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
 }
