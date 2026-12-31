@@ -46,6 +46,15 @@ function world(over: Partial<Record<ProductRole, Act>> = {}, more: Partial<Produ
 }
 
 describe("the product phase: from an idea to a PRD, requests and pages", () => {
+  test("each step runs on its agent's own model and effort, and says the effort it ran at; a small low step stays low (PRD 19.7)", async () => {
+    const steps: string[] = [], w = world({}, { settings: { Designer: { model: "claude-sonnet-5-6", effort: "high" } }, onStep: (s) => { steps.push(`${s.role} ${s.effort}`); } });
+    expect((await w.go()).ok).toBe(true);
+    const opt = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+    expect(w.seen.map((s) => `${s.role} ${opt(s.args, "--model")} ${opt(s.args, "--effort")}`)).toEqual([
+      "prd claude-opus-5-5 high", "references claude-sonnet-5-6 low", "read claude-sonnet-5-6 high", "design claude-sonnet-5-6 xhigh", "look claude-opus-5-5 medium", "guide claude-opus-5-5 medium",
+    ]);
+    expect(steps).toEqual(w.seen.map((s) => `${s.role} ${opt(s.args, "--effort")}`));
+  });
   test("the four agents work in order and everything a person approves lies in one folder", async () => {
     const w = world(), r = await w.go();
     expect(w.roles()).toEqual(["prd", "references", "read", "design", "look", "guide"]);

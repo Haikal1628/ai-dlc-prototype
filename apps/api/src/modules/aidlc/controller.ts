@@ -1,6 +1,6 @@
 import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminAgentModelsBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { FixFindingsBody, NewSecurityCheckBody, SecurityActivityListQuery, SecurityCheckAgainBody, SecurityCheckListQuery } from "@starterkit/shared/contracts/aidlc-security";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
@@ -18,7 +18,7 @@ import { adminPeople, adminPerson } from "./admin-people";
 import { adminNetwork, adminNetworkRuns } from "./admin-network";
 import { adminResults } from "./admin-results";
 import { requireAppAdmin } from "./admin-access";
-import { adminAgents, adminKillHistory, adminPolicy, saveAdminPolicy, switchAdminAgent } from "./admin-settings";
+import { adminAgents, adminKillHistory, adminPolicy, saveAdminPolicy, saveAgentModels, switchAdminAgent } from "./admin-settings";
 import { adminSpending, adminSpendRequests, adminSpendRequestsCsv } from "./admin-spending";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
@@ -58,6 +58,7 @@ export const aidlcController = () =>
     .post("/v1/aidlc/admin/policy", async (c) => { requireAppAdmin(c.ctx); return saveAdminPolicy(c.ctx, await body(c, AdminPolicyBody)); }, { guard: null })
     .get("/v1/aidlc/admin/agents", (c) => adminAgents(c.ctx), { guard: null })
     .post("/v1/aidlc/admin/agents", async (c) => { requireAppAdmin(c.ctx); return switchAdminAgent(c.ctx, await body(c, AdminAgentBody)); }, { guard: null })
+    .post("/v1/aidlc/admin/agents/models", async (c) => { requireAppAdmin(c.ctx); return saveAgentModels(c.ctx, await body(c, AdminAgentModelsBody)); }, { guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })

@@ -75,6 +75,8 @@ describe("AI-DLC message catalogs", () => {
       "admin.audit.title", "h2.page.audit", "h2.page.insights", "admin.audit.col.request", "admin.audit.quoted",
       // Settings (Q36): the AI coding tool's product name and version.
       "admin.tools.codingValue",
+      // PRD 19.7: "Effort medium" as Claude Code names it, and the Agent and Model columns.
+      "admin.models.effortValue", "admin.compare.agent", "admin.compare.model",
       // Results (F-B5): the PRD's own names of two proof layers (§11.2), and the Request and Project columns.
       "admin.proof.L1", "admin.proof.L2", "admin.net.col.request", "admin.net.col.project",
       // People and access (F-B3): the Admin column and the Superadmin role keep their English names (glossary: Admin).

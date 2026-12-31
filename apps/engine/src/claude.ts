@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSettings, type Effort, effortOnTry } from "@starterkit/shared/aidlc/model";
 import { findsCause, QA_NO_ANSWER, SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import { CallFailed, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
@@ -71,9 +71,9 @@ const TOOLS: Record<Role, string> = {
   architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep", planCheck: "Read,Glob,Grep",
 };
 
-/** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
-export function effortFor(_actor: Agent, attempt: number): "medium" | "high" {
-  return attempt <= 1 ? "medium" : "high";
+/** Effort cascade (PRD §7 "Retry (cascade)", 19.7 M-4): the agent's own setting (medium when it has none) first, a level up on every retry. */
+export function effortFor(actor: Agent, attempt: number, settings?: AgentSettings): Effort {
+  return effortOnTry(settings?.[actor as keyof AgentSettings]?.effort ?? "medium", attempt);
 }
 
 const QUESTION = {
@@ -126,6 +126,8 @@ export interface ClaudeOptions {
   runner: Runner;
   /** One model for every role first (PRD §10 point 3); an alias such as "sonnet" or a full name. */
   model: string;
+  /** What an Admin set per agent (PRD 19.7): its model over `model`, its effort over medium. An agent left out works as before. */
+  settings?: AgentSettings;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
   paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
@@ -291,10 +293,11 @@ function asQuestion(x: unknown): Question | undefined {
 
 export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
+  const modelFor = (role: Role) => o.settings?.[ACTOR[role] as keyof AgentSettings]?.model ?? o.model;
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     // The plan check is none of the agents: its work is not shown as one of theirs.
     const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
-    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.tries ?? i.attempt);
+    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.tries ?? i.attempt, o.settings);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
@@ -312,7 +315,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules, guide, design),
       "--append-system-prompt", SYSTEM[role],
       ...(shown ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
-      "--model", o.model, "--effort", effort,
+      "--model", modelFor(role), "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
@@ -352,7 +355,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const defaults = strings(s.defaults), departures = strings(s.departures);
     return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
-  const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
+  const label = (role: Role) => `${modelFor(role)} via Claude Code ${o.version}, ${TOOLS[role]}`;
   const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
     const w = await work(role, i);
     return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}) };
@@ -362,7 +365,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"),
       Designer: label("designer"), Security: label("security"),
     },
-    product: (i) => makeProduct({ ...i, runner: o.runner, photograph: realReferenceShots }),
+    product: (i) => makeProduct({ ...i, runner: o.runner, photograph: realReferenceShots, ...(o.settings ? { settings: o.settings } : {}) }),
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
     architect: step("architect"),

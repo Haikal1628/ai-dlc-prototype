@@ -4,12 +4,14 @@
  * merge changed. A call like every other agent's (`--safe-mode`, file tools only): it never sees Figma.
  */
 import { DESIGN_LIMITS, screenIdOk, type DesignScreen } from "@starterkit/shared/aidlc/figma";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSetting } from "@starterkit/shared/aidlc/model";
 import type { Runner } from "./claude";
 import { readToolLog } from "./figma-log";
 
 export interface ScreensJob {
   runner: Runner;
+  /** What the UI/UX Designer thinks with (PRD 19.7); this small step takes its model only. */
+  setting?: AgentSetting;
   /** A copy of the project as merged. */
   dir: string;
   /** The files the merge changed. */
@@ -71,7 +73,7 @@ export async function changedScreens(j: ScreensJob): Promise<ScreensResult> {
   const r = await j.runner([
     "-p", prompt(j), "--append-system-prompt", SYSTEM,
     "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA),
-    "--model", AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
+    "--model", j.setting?.model ?? AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
   ], j.dir, 0, undefined, j.signal);

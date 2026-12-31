@@ -3,8 +3,9 @@ import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGES
 import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
 import { LINE_KINDS, PARKED } from "../aidlc/combined-network";
 import { DESK_IDS } from "../aidlc/desks";
+import { EFFORTS, MODEL_IDS } from "../aidlc/model";
 import { SPEND_OUTCOMES } from "../aidlc/spend-outcomes";
-import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
+import { AREA_LIMITS, ORG_RULE_RANGE, TEAM, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
 
@@ -250,19 +251,28 @@ export const AdminPolicyBody = AdminRules.extend({
 }).strict();
 export type AdminPolicyBody = z.infer<typeof AdminPolicyBody>;
 
-/** Settings / AI helpers (Q36, Q37): which trial agents are on, the model every agent thinks with, and the AI coding tool. */
+/** What one agent thinks with (PRD 19.7): its model, and the effort of its first try. */
+const AgentSetting = z.strictObject({ model: z.enum(MODEL_IDS), effort: z.enum(EFFORTS) });
+const TeamSettings = z.strictObject({ Planner: AgentSetting, Builder: AgentSetting, QA: AgentSetting, Architect: AgentSetting, Designer: AgentSetting, Security: AgentSetting });
+/** Settings / AI helpers (Q36, Q37, PRD 19.7): which trial agents are on, what each agent thinks with, what that cost, and the AI coding tool. */
 export const AdminAgentsDto = z.object({
   version: z.int().nullable(),
   /** The trial agents an Admin turned off in every project. */
   agentsOff: z.array(z.enum(TRIAL_AGENTS)),
-  /** The one model every agent runs on (`AGENT_MODEL`). */
-  model: z.string(),
+  /** What each agent thinks with in a new request. */
+  settings: TeamSettings,
+  /** Per agent and model it ran on, over the requests that ended: the average cost and how often it worked again. */
+  compare: z.array(z.object({ agent: z.enum(TEAM), model: z.string(), requests: z.int(), usd: z.number(), retries: z.number() })),
   /** `claude --version` as the newest live or recorded run noted it, and when that run last moved; null before any. */
   codingTool: z.object({ version: z.string(), seenAt: z.string() }).nullable(),
 });
 export type AdminAgentsDto = z.infer<typeof AdminAgentsDto>;
 export const AdminAgentBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), agent: z.enum(TRIAL_AGENTS), on: z.boolean() });
 export type AdminAgentBody = z.infer<typeof AdminAgentBody>;
+
+/** What every agent thinks with from the next request on (PRD 19.7, M-1). */
+export const AdminAgentModelsBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), settings: TeamSettings });
+export type AdminAgentModelsBody = z.infer<typeof AdminAgentModelsBody>;
 
 /** "Can create projects" (PRD 0.74): turn it on or off for one person. */
 export const AdminCreatorBody = z.strictObject({ on: z.boolean() });

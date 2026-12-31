@@ -7,7 +7,7 @@ import { agentsFor, areasFor, type OrgPolicy, policyFor } from "../../org-policy
 import { POLICY_VERSION } from "../../rules";
 
 const org = (o: Partial<OrgPolicy> = {}): OrgPolicy => ({
-  version: 3, ci: 1, rework: 0, replan: 0, lightMaxFiles: 5, lightMaxLines: 50, slaHours: 8, extraAreas: [], agentsOff: [], createdAt: new Date(), createdBy: null, ...o,
+  version: 3, ci: 1, rework: 0, replan: 0, lightMaxFiles: 5, lightMaxLines: 50, slaHours: 8, extraAreas: [], agentsOff: [], agentModels: {}, createdAt: new Date(), createdBy: null, ...o,
 });
 const project = { slaHours: 24, lightMaxFiles: null, lightMaxLines: null };
 
