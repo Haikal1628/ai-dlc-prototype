@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { HELP_STEPS, helpPage, helpQuestions, helpRole, helpSearch, helpSteps, helpWords, OFTEN_ASKED, opensHelp } from "./help-v2";
+import { HELP_STEPS, helpPage, helpQuestions, helpRole, helpSearch, helpSteps, helpWords, OFTEN_ASKED, opensHelp, securitySteps } from "./help-v2";
 
 // Help v2 (PRD 12, mockup .superpowers/scratch/review/help-v2.html; who decides per PRD 0.78).
 const en = getT("en"), id = getT("id");
@@ -83,6 +83,27 @@ describe("How it works", () => {
     expect(plan.who).toMatch(/You, for your own request/);
     expect(helpSteps(en, "Owner").find((s) => s.key === "finalApproval")!.who).toMatch(/you as Product Owner/);
     expect(helpSteps(en, "Admin").find((s) => s.key === "build")!.who).toBe("AI");
+  });
+});
+
+describe("checking security and fixing what it finds (PRD 19.9)", () => {
+  it("six steps for a lay reader, in both languages; the leaked secret is the person's own to replace", () => {
+    expect(securitySteps(en).map((s) => s.name)).toEqual(["Choose the code", "Start the check", "Read the report", "Tick what to fix", "Approve the plan", "Approve the result"]);
+    for (const t of [en, id]) {
+      for (const s of securitySteps(t)) { expect(`${s.name} ${s.text}`).not.toMatch(BANNED); expect(s.text.length, s.key).toBeLessThanOrEqual(150); }
+      const all = securitySteps(t).map((s) => s.text).join(" ");
+      // The buttons and the menu are named as the pages name them.
+      for (const k of ["nav.security", "checks.start", "checks.fixSelected"] as const) expect(all).toContain(t(k));
+      expect(t("hstep.security.secretNote")).toMatch(/yourself|sendiri/);
+    }
+  });
+  it("says who repairs: the Software Engineer, not the Security Engineer", () => {
+    for (const t of [en, id]) expect(helpQuestions(t, "security").page.find((x) => x.key === "fix")!.answer).toMatch(/Software Engineer.*Security Engineer (only checks|hanya memeriksa)/);
+  });
+  it("its words and steps are found by the technical name too", () => {
+    expect(helpSearch(id, null, "Member", "xss").words.map((x) => x.key)).toEqual(["weakSpot"]);
+    expect(helpSearch(id, null, "Member", "cve").words.map((x) => x.key)).toEqual(["riskyLibrary"]);
+    expect(helpSearch(id, null, "Member", "centang").security.map((x) => x.key)).toEqual(["security.pick"]);
   });
 });
 

@@ -76,9 +76,16 @@ export function helpSteps(t: T, role: HelpRole): { key: HelpStep; name: string; 
   });
 }
 
-const WORDS = ["planApproval", "finalApproval", "releaseApproval", "paused", "review", "verifiedPr"] as const;
+/** Checking security and fixing what it finds (PRD 19.9), step by step: all of them are the reader's own. */
+export const SECURITY_STEPS = ["choose", "check", "read", "pick", "plan", "result"] as const;
+export function securitySteps(t: T): { key: string; name: string; text: string; who: null; mine: true }[] {
+  return SECURITY_STEPS.map((key) => ({ key: `security.${key}`, name: t(`hstep.security.${key}.name` as never), text: t(`hstep.security.${key}.text` as never), who: null, mine: true }));
+}
+
+const WORDS = ["planApproval", "finalApproval", "releaseApproval", "paused", "review", "verifiedPr", "weakSpot", "leakedSecret", "riskyLibrary"] as const;
 const TECH: Record<(typeof WORDS)[number], string> = {
   planApproval: "G1", finalApproval: "G2", releaseApproval: "G3", paused: "parked", review: "QA verdict", verifiedPr: "Verified PR",
+  weakSpot: "SQL injection, XSS", leakedSecret: "secret", riskyLibrary: "CVE",
 };
 /** Plain word first, the technical name after it in grey. */
 export function helpWords(t: T): { key: string; word: string; tech: string; meaning: string }[] {
@@ -93,6 +100,7 @@ export function helpSearch(t: T, page: HelpPage | null, role: HelpRole, q: strin
   return {
     questions: [...qs.page, ...qs.often].filter((x) => has(x.question, x.answer)),
     steps: helpSteps(t, role).filter((x) => has(x.name, x.text)),
+    security: securitySteps(t).filter((x) => has(x.name, x.text)),
     words: helpWords(t).filter((x) => has(x.word, x.tech, x.meaning)),
   };
 }

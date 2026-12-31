@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HELP_PANEL_ID } from "@/lib/shared/help-event";
-import { helpPage, helpQuestions, helpSearch, helpSteps, helpWords, type HelpPage, type HelpQuestion, type HelpRole, type ShowMeStep } from "../help-v2";
+import { helpPage, helpQuestions, helpSearch, helpSteps, helpWords, securitySteps, type HelpPage, type HelpQuestion, type HelpRole, type ShowMeStep } from "../help-v2";
 import { useT } from "../i18n/lang";
 
 /** A Show me anchor that is on the page now (a control the page renders with `data-help`). */
@@ -15,7 +15,7 @@ const present = (anchor: string) => typeof document !== "undefined" && !!documen
 
 /**
  * Help v2's body (PRD 12 "Help v2", mockup help-v2.html): one search over questions, steps and words; three tabs,
- * Questions first ("On this page" for the open page, then "Often asked"); How it works with the viewer's steps in bold;
+ * Questions first ("On this page" for the open page, then "Often asked"); How it works with the viewer's steps in bold, then the security check's (first on its own page);
  * Words with the plain word first. The panel and the /aidlc/help page both render it. `onShowMe` runs Show me; without
  * it (the page) no Show me is offered, since the controls are on another page.
  */
@@ -33,6 +33,13 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
     <QuestionRow key={x.key} q={x} boxed={boxed} open={openKey === x.key} onToggle={() => setOpenKey(openKey === x.key ? null : x.key)}
       showMe={showable(x)} onShowMe={onShowMe} />
   );
+  const request = <Group label={t("h2.group.request")}><p className="mb-1 text-body-sm text-fg-2">{t("h2.stepsLead")}</p><Steps steps={helpSteps(t, role)} /></Group>;
+  const security = (
+    <Group label={t("h2.group.security")}>
+      <Steps steps={securitySteps(t)} />
+      <p className="mt-1 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-2">{t("hstep.security.secretNote")}</p>
+    </Group>
+  );
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       <label className="flex items-center gap-2.5 rounded-lg bg-tray px-3.5 py-3 text-fg-3 focus-within:outline-2 focus-within:outline-solid focus-within:outline-primary">
@@ -43,14 +50,15 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
       </label>
       {found ? (
         <div data-slot="help-found" className="scroll-quiet mt-4 grid min-h-0 flex-1 content-start gap-5 overflow-y-auto">
-          {found.questions.length + found.steps.length + found.words.length === 0 && <p className="text-body-sm text-fg-2" role="status">{t("h2.noMatch", { q: q.trim() })}</p>}
+          {found.questions.length + found.steps.length + found.security.length + found.words.length === 0 && <p className="text-body-sm text-fg-2" role="status">{t("h2.noMatch", { q: q.trim() })}</p>}
           {found.questions.length > 0 && <Group label={t("h2.found.questions")}>{found.questions.map((x) => ask(x, false))}</Group>}
           {found.steps.length > 0 && <Group label={t("h2.found.steps")}><Steps steps={found.steps} /></Group>}
+          {found.security.length > 0 && <Group label={t("h2.group.security")}><Steps steps={found.security} /></Group>}
           {found.words.length > 0 && <Group label={t("h2.found.words")}><Words words={found.words} /></Group>}
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab} className="mt-4 min-h-0 flex-1 gap-4">
-          <TabsList>
+          <TabsList className="shrink-0">
             <TabsTrigger value="questions">{t("h2.tab.questions")}</TabsTrigger>
             <TabsTrigger value="steps">{t("h2.tab.steps")}</TabsTrigger>
             <TabsTrigger value="words">{t("h2.tab.words")}</TabsTrigger>
@@ -59,9 +67,8 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
             {page && qs.page.length > 0 && <Group label={t("h2.onPage", { page: t(`h2.page.${page}`) })}><div className="grid gap-2">{qs.page.map((x) => ask(x, true))}</div></Group>}
             <Group label={t("h2.often")}><div className="grid">{qs.often.map((x) => ask(x, false))}</div></Group>
           </TabsContent>
-          <TabsContent value="steps" className="scroll-quiet grid min-h-0 content-start gap-3 overflow-y-auto">
-            <p className="text-body-sm text-fg-2">{t("h2.stepsLead")}</p>
-            <Steps steps={helpSteps(t, role)} />
+          <TabsContent value="steps" className="scroll-quiet grid min-h-0 content-start gap-6 overflow-y-auto">
+            {page === "security" ? <>{security}{request}</> : <>{request}{security}</>}
           </TabsContent>
           <TabsContent value="words" className="scroll-quiet min-h-0 overflow-y-auto">
             <Words words={helpWords(t)} />
@@ -106,8 +113,8 @@ function QuestionRow({ q, boxed, open, onToggle, showMe, onShowMe }: {
   );
 }
 
-/** The eight steps on a line; the viewer's own steps have a filled number and bold "who" (dot plus text, no badge). */
-function Steps({ steps }: { steps: ReturnType<typeof helpSteps> }) {
+/** Steps on a line; the viewer's own steps have a filled number and bold "who" (dot plus text, no badge). */
+function Steps({ steps }: { steps: readonly { key: string; name: string; text: string; who: string | null; mine: boolean }[] }) {
   return (
     <ol className="relative m-0 grid list-none gap-1 p-0">
       <span aria-hidden="true" className="absolute top-4 bottom-4 left-3.5 w-0.5 rounded-full bg-line" />
@@ -118,9 +125,9 @@ function Steps({ steps }: { steps: ReturnType<typeof helpSteps> }) {
           <div className="min-w-0">
             <p className="m-0 text-body font-semibold text-fg">{s.name}</p>
             <p className="m-0 text-body-sm text-fg-2">{s.text}</p>
-            <p className={cn("m-0 mt-0.5 flex items-center gap-1.5 text-caption", s.mine ? "font-semibold text-fg" : "text-fg-3")}>
+            {s.who && <p className={cn("m-0 mt-0.5 flex items-center gap-1.5 text-caption", s.mine ? "font-semibold text-fg" : "text-fg-3")}>
               <span aria-hidden="true" className={cn("size-1.5 rounded-full", s.mine ? "bg-fg" : "bg-fg-3")} />{s.who}
-            </p>
+            </p>}
           </div>
         </li>
       ))}
