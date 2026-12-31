@@ -190,7 +190,7 @@ function makeStuffs(): Stuffs {
   // The smooth ones wear a surface too, turned down to nothing: with it they share one shader with the rest, and each shader more is a wait.
   return {
     skin: S(0.6, pores, { normalScale: new THREE.Vector2(0.06, 0.06) }), cotton: S(0.88, cotton, { normalScale: new THREE.Vector2(0.2, 0.2) }), pique: S(0.9, pique, { normalScale: new THREE.Vector2(0.35, 0.35) }), knit: S(0.96, knit, { normalScale: new THREE.Vector2(0.6, 0.6) }), twill: S(0.9, twill, { normalScale: new THREE.Vector2(0.12, 0.12) }), wool: S(0.94, wool, { normalScale: new THREE.Vector2(0.14, 0.14) }),
-    leather: S(0.46, hide, { normalScale: new THREE.Vector2(0.3, 0.3) }), hair: S(0.62, strands, { normalScale: new THREE.Vector2(0.18, 0.18) }), gloss: S(0.08, pores, { normalScale: new THREE.Vector2(0, 0) }), plain: S(0.5, pores, { normalScale: new THREE.Vector2(0, 0) }),
+    leather: S(0.46, hide, { normalScale: new THREE.Vector2(0.3, 0.3) }), hair: S(0.62, strands, { normalScale: new THREE.Vector2(0.05, 0.05) }), gloss: S(0.08, pores, { normalScale: new THREE.Vector2(0, 0) }), plain: S(0.5, pores, { normalScale: new THREE.Vector2(0, 0) }),
   };
 }
 const made = new WeakMap<Shapes["sphere"], Stuffs>();

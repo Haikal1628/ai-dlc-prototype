@@ -43,11 +43,11 @@ export const CAST: Record<CastKey, Look> = {
   approver: { skin: 0xc8946c, shirt: 0xcfe0f3, collar: "shirt", placket: true, long: true, pants: 0x2f3a52, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0x1d1714, style: "short", face: { wide: 1.02, jaw: 1.08, nose: 1.08, brow: 1.2 } },
   sa: { skin: 0xe2b38e, shirt: 0x8a7cf2, collar: "shirt", placket: true, long: true, pants: 0x34363f, shoes: 0x2a2220, kind: "loafer", belt: 0x1e1a18, hair: 0x231a1a, style: "long", glasses: 0x1d1a1a, badge: true, face: { wide: 0.96, jaw: 0.92, nose: 0.92, brow: 0.8 } },
   arch: { skin: 0xb98563, shirt: 0x2fa3a3, collar: "polo", pants: 0xc4b089, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0x3a3a3a, style: "short", glasses: 0x6a6a6a, badge: true, face: { wide: 1, jaw: 1.03, nose: 1.12, brow: 1.1 } },
-  design: { skin: 0xf3d0b4, shirt: 0xf4f1ec, collar: "crew", jacket: 0xe86fa8, sleeve: 0xe86fa8, knitJ: true, long: true, pants: 0x3e4350, shoes: 0xf4f4f2, kind: "sneaker", hair: 0x2a1a2a, style: "long", badge: true, face: { wide: 0.98, jaw: 0.9, nose: 0.88, brow: 0.78 } },
+  design: { skin: 0xf3d0b4, shirt: 0xf4f1ec, collar: "crew", jacket: 0xe86fa8, sleeve: 0xe86fa8, knitJ: true, long: true, pants: 0x3e4350, shoes: 0xf4f4f2, kind: "sneaker", hair: 0x2a1a2a, style: "bangs", badge: true, face: { wide: 0.98, jaw: 0.9, nose: 0.88, brow: 0.78 } },
   se: { skin: 0xd09a72, shirt: 0x3fae74, collar: "polo", pants: 0xbfae8c, shoes: 0xf4f4f2, kind: "sneaker", belt: 0x3a2618, hair: 0x2a1a12, style: "quiff", glasses: 0x111111, phones: 0x2a2630, badge: true, face: { wide: 0.98, jaw: 1, nose: 1.02, brow: 1.1 } },
-  security: { skin: 0xa8754f, shirt: 0xc2413a, collar: "crew", long: true, knit: true, pants: 0x3a3d46, shoes: 0x2a2220, kind: "loafer", hair: 0x111111, style: "short", badge: true, face: { wide: 1.03, jaw: 1.1, nose: 1.14, brow: 1.2 } },
-  ob: { skin: 0xb98563, shirt: 0x5d7f9e, collar: "polo", pants: 0x343c4a, shoes: 0x2a2a2e, kind: "sneaker", belt: 0x222222, hair: 0x1a1410, style: "short", face: { wide: 1.01, jaw: 1.02, nose: 1.1, brow: 1.05 }, handle: true },
-  qa: { skin: 0xf3d0b4, shirt: 0x4a86e0, collar: "shirt", placket: true, pants: 0xc9b894, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0xb8642e, style: "curly", badge: true, face: { wide: 0.99, jaw: 1, nose: 0.98, brow: 1.05 } },
+  security: { skin: 0xa8754f, shirt: 0xc2413a, collar: "crew", long: true, knit: true, pants: 0x3a3d46, shoes: 0x2a2220, kind: "loafer", hair: 0x111111, style: "crop", badge: true, face: { wide: 1.03, jaw: 1.1, nose: 1.14, brow: 1.2 } },
+  ob: { skin: 0xb98563, shirt: 0x5d7f9e, collar: "polo", pants: 0x343c4a, shoes: 0x2a2a2e, kind: "sneaker", belt: 0x222222, hair: 0x1a1410, style: "crop", face: { wide: 1.01, jaw: 1.02, nose: 1.1, brow: 1.05 }, handle: true },
+  qa: { skin: 0xf3d0b4, shirt: 0x4a86e0, collar: "shirt", placket: true, pants: 0xc9b894, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0xb8642e, style: "waves", badge: true, face: { wide: 0.99, jaw: 1, nose: 0.98, brow: 1.05 } },
 };
 
 export interface Rig { g: THREE.Group; /** The trunk, its origin where the hips turn. */ body: THREE.Group; head: THREE.Group; neck: THREE.Object3D; apply(J: Joints): void; hand: THREE.Group; handL: THREE.Group }
@@ -112,7 +112,7 @@ function gear(o: Look, m: Mold) {
   }
   if (o.phones !== undefined) {
     const c = ink(o.phones), soft = tint(c, 0.6), light = ink(0x8a8f9c);
-    m.strand((t) => { const a = part(-0.12, Math.PI + 0.12, t); return [0.222 * Math.cos(a), EYE.y + 0.01 + 0.262 * Math.sin(a), 0.03]; }, 36, 10, (t) => [0.02 + 0.006 * Math.sin(t * Math.PI), 0.0105], (_t, p) => [p[0], p[1], 0], c);
+    m.strand((t) => { const a = part(-0.12, Math.PI + 0.12, t); return [0.222 * Math.cos(a), EYE.y + 0.01 + 0.233 * Math.sin(a), 0.03]; }, 36, 10, (t) => [0.02 + 0.006 * Math.sin(t * Math.PI), 0.0105], (_t, p) => [p[0], p[1], 0], c);
     for (const s of [-1, 1] as const) {
       const x = 0.187, cup = (r: number, a: number, z: number): P3 => [s * (x + (z - x) * 1.7), EYE.y - 0.016 + r * 1.6 * Math.cos(a), 0.018 + r * 1.45 * Math.sin(a)];
       m.grid(28, 9, (u, v) => { const q = [[0.026, x - 0.004], [0.038, x - 0.006], [0.043, x + 0.004], [0.042, x + 0.013], [0.04, x + 0.0135], [0.0405, x + 0.021], [0.036, x + 0.029], [0.02, x + 0.0315], [0.012, x + 0.0318], [0, x + 0.0318]][Math.round(v * 9)]!; return cup(q[0]!, u * Math.PI * 2 * s, q[1]!); }, { wrap: true, colour: (_u, v) => (v < 0.4 ? soft : v > 0.86 ? light : c) });
@@ -154,7 +154,7 @@ function build(o: Look, shapes: Shapes): Rig {
 
   body.add(head);
   const face = new Mold(), smile = new Mold(), inside = new Mold(), ball = new Mold();
-  sculpt(face, skin, f); eye(ball);
+  sculpt(face, skin, f, o.style !== "long" && o.style !== "bangs"); eye(ball);
   const speak = mouth(smile, inside, skin, f);
   mesh(head, face.build(), S.skin).name = "face";
   mesh(head, smile.build(), S.plain, false);
