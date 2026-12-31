@@ -20,15 +20,16 @@ export interface G2View {
   /** The checks in one line (PRD 1.10), each part from the logged evidence; a check that did not run says so. */
   said: G2Said[];
 }
-export type G2Said = "ciPassed" | "ciFailed" | "ciNotRun" | "qaPassed" | "qaReadOnly" | "qaNotPassed" | "qaNotRun" | "securityChecked" | "securityNotes" | "securityNotCalled";
+export type G2Said = "ciPassed" | "ciUntried" | "ciFailed" | "ciNotRun" | "qaPassed" | "qaReadOnly" | "qaOnlyRead" | "qaNotPassed" | "qaNotRun" | "securityChecked" | "securityNotes" | "securityNotCalled";
 
 /** The one line of checks: what CI, QA and the Security Engineer recorded, never a pass for a check that did not run. */
 export function g2Said(e: Evidence): G2Said[] {
+  const untried = !!e.ci?.untried;
   return [
-    !e.ci ? "ciNotRun" : e.ci.green ? "ciPassed" : "ciFailed",
-    !e.qa ? "qaNotRun" : e.qa.verdict === "PASS" && e.qa.criteria.every((c) => c.met) ? "qaPassed" : "qaNotPassed",
+    !e.ci ? "ciNotRun" : untried ? "ciUntried" : e.ci.green ? "ciPassed" : "ciFailed",
+    !e.qa ? "qaNotRun" : e.qa.verdict === "PASS" && e.qa.criteria.every((c) => c.met) ? (untried ? "qaOnlyRead" : "qaPassed") : "qaNotPassed",
     // Nobody tried those: whoever approves knows it without opening the evidence.
-    ...(e.qa?.criteria.some((c) => c.met && c.proof === "code") ? ["qaReadOnly" as const] : []),
+    ...(!untried && e.qa?.criteria.some((c) => c.met && c.proof === "code") ? ["qaReadOnly" as const] : []),
     e.safety.security === "passed" ? "securityChecked" : e.safety.security === "lowOnly" ? "securityNotes" : "securityNotCalled",
   ];
 }

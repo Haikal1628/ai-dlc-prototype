@@ -21,7 +21,7 @@ const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back" 
   g1Approved: "build", designReady: "build",
   ciFailed: "fixTests", retryHigh: "fixTests", retryAgain: "fixTests", fixPushed: "fixTests", fixPushedAt: "fixTests",
   rework: "fixReview", securityBack: "fixReview", g2Rework: "fixReview", g2ReworkN: "fixReview",
-  codePushed: "checks", codePushedAt: "checks", ciGreen: "checks", autoTestsReady: "checks", securityClear: "checks", qaVerdict: "checks",
+  codePushed: "checks", codePushedAt: "checks", ciGreen: "checks", ciUntried: "checks", stillUntried: "checks", checkedAgain: "checks", autoTestsReady: "checks", securityClear: "checks", qaVerdict: "checks",
   waitingG2: "finalApproval",
   runParked: "paused", budgetReached: "paused", killSwitchOn: "paused", runResumed: "back",
   g2Approved: "adding",

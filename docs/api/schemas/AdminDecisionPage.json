@@ -68,6 +68,7 @@
                   "closed",
                   "reopened",
                   "releaseAsked",
+                  "appChecked",
                   "released",
                   "held",
                   "cancelled",

@@ -118,6 +118,7 @@ const NoDeploy = dynamic(() => import("./components/no-deploy").then((m) => m.No
 /** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
+const UntriedNotice = dynamic(() => import("./components/untried-notice").then((m) => m.UntriedNotice), { ssr: false, loading: () => <LazyShape h={140} /> });
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
 /** A product's plan (PRD 19.2): only the request that writes one has it. */
 const ProductPlan = dynamic(() => import("./components/product-plan"), { ssr: false, loading: () => <LazyShape h={420} /> });
@@ -209,9 +210,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const noDeploy = run.log.find((e) => e.title === "No deploy set up");
   const approval = gate === "g3" ? finalApproval(run) : null, held = releaseHold(run)?.releaseBlock;
 
-  const decide = async (choice: string, reason: string) => {
+  const decide = async (choice: string, reason: string, untriedRead = false) => {
     if (!gate) return;
-    const body = decisionBody(run, gate, choice, reason, ready ? seenDesign.id : undefined);
+    const body = decisionBody(run, gate, choice, reason, ready ? seenDesign.id : undefined, untriedRead);
     if (!body) return;
     setSending(pendingKey(run, gate, choice, reason));
     const ok = await actions.decide(id, body);
@@ -219,6 +220,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     if (ok) designNotes.clear();
     if (ok) toast(t("run.decided"), next ? { action: { label: t("decision.next"), onClick: () => router.push(next.href) } } : undefined);
   };
+  const onTryAgain = d.viewer.tryAgain ? () => setAsking("tryAgain") : undefined;
   const seeWork = (desk: string) => { const actor = deskActor(desk); if (actor) openWork(actor); };
   const openWork = (actor: Actor) => {
     workFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -395,11 +397,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, files: g2?.files?.length, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
-            onDecide={({ choice, reason }) => void decide(choice, reason)} />
+            untried={gate === "g2" && run.untried ? { by: run.untried, onTryAgain } : undefined}
+            onDecide={({ choice, reason, untriedRead }) => void decide(choice, reason, untriedRead)} />
           {/* The one who decides is the one who fills them in (kontrak G3 section 6). */}
           {run.parkCause === "deployNotReady" && !blocked && !readOnly && keysHref && run.log.findLast((e) => e.readiness)?.readiness?.secrets.some((s) => !s.set) && <Link href={keysHref} className="mt-3 inline-block text-body-sm font-medium text-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("deployKeys.open")}</Link>}
         </div>
       )}
+      {/* On the final approval the card says it, with its tick. */}
+      {run.untried && gate !== "g2" && <ChunkBoundary><UntriedNotice untried={run.untried} onTryAgain={onTryAgain} /></ChunkBoundary>}
       {run.fixes && <ChunkBoundary><FixedFindings fixes={run.fixes} open={d.checkOpen !== false} /></ChunkBoundary>}
       {compared && <div id="code" className="scroll-mt-24"><ChunkBoundary><CodeCompare changes={changed} fixes={run.fixes} /></ChunkBoundary></div>}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (

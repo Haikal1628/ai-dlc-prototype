@@ -10,7 +10,7 @@ import { testNames } from "./retired";
 import { underAny as under } from "@starterkit/shared/aidlc/writable";
 import type { ProjectConfig } from "./project";
 import type { ChangeFound } from "./security-change";
-import type { Untried } from "./toolchain";
+import type { Untried } from "@starterkit/shared/aidlc/untried";
 
 /** `notRun`: a tool for it is not on this computer, so it is neither passed nor failed (`toolchain.ts`). */
 export interface CiCommand { command: string; exit: number; ms: number; tail: string; notRun?: true }

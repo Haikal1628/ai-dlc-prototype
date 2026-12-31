@@ -39,6 +39,7 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "reasonRequired": return t(b.act === "cancel" ? "block.reasonRequiredCancel" : b.act === "rollback" ? "block.reasonRequiredRollback" : "block.reasonRequired");
       case "baselineChanged": return t("block.baselineChanged", { version: b.version });
       case "commitChanged": return t("block.commitChanged", { sha: b.sha });
+      case "untriedUnread": return t("block.untriedUnread");
       case "notMember": return t("block.notMember");
       case "notLatestRelease": return t("block.notLatestRelease", { run: b.run });
       case "killSwitchOn": return t("block.killSwitchOn");

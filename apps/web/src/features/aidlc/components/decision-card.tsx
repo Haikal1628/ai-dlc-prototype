@@ -7,6 +7,7 @@ import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
+import type { Untried } from "@starterkit/shared/aidlc/untried";
 import type { G2Said } from "../g2-model";
 import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -34,6 +35,7 @@ const PlanFacts = dynamic(() => import("./g1-facts").then((m) => m.PlanFacts), {
 const TermLine = dynamic(() => import("./decision-term").then((m) => m.TermLine), { ssr: false, loading: () => <LazyShape h={20} /> });
 const DueLine = dynamic(() => import("./due-line").then((m) => m.DueLine), { ssr: false, loading: () => <LazyShape h={20} /> });
 const DecisionTip = dynamic(() => import("./decision-tip"), { ssr: false, loading: () => null });
+const UntriedNotice = dynamic(() => import("./untried-notice").then((m) => m.UntriedNotice), { ssr: false, loading: () => <LazyShape h={140} /> });
 const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
 
@@ -133,6 +135,8 @@ export type DecisionCardProps = {
   details?: ReactNode;
   /** G2: the run's own test server (kontrak-agent-0.79 section 5): its health address and whether it answered. */
   preview?: { url: string; healthy: boolean; account?: string };
+  /** G2: nobody has built or tried this app. Approve waits until the person ticks that they know it. */
+  untried?: { by: Untried; onTryAgain?: () => void };
   /** G2: what the run has cost (no cap, PRD 1.27). */
   cost?: { usd: number };
   /** G3: why the last release did not start (PRD 19.6), before everything else. */
@@ -178,7 +182,8 @@ export type DecisionCardProps = {
   /** Q22: G2's send-backs so far and the limit (the rework counter), said under "Send back". */
   /** Q21: the next decision waiting for the viewer (another run), for someone deciding one after another; none: no link. */
   next?: { href: string; title: string } | null;
-  onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
+  /** `untriedRead`: the tick that nobody has built or tried the app. */
+  onDecide: (d: { choice: string; reason: string; followed: boolean; untriedRead?: true }) => void;
 };
 
 
@@ -192,7 +197,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, due, request, summary, plan, product, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, hold, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
+  const { variant, role, due, request, summary, plan, product, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, hold, ready, release, happened, cause, pendingMerge = false, goesOn = false, recommendation = null, planCheck = null, impact = "notMerged", untried, bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, design, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -206,12 +211,13 @@ export function DecisionCard(p: DecisionCardProps) {
   const [shown, setShown] = useState(false);
   const markShown = useCallback(() => setShown(true), []);
   // Nobody approves what they could not see: Approve waits for the evidence, also when its part failed to load.
-  const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : product && !product.ready ? t("product.seeFirst") : null;
+  const [known, setKnown] = useState(false);
+  const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : product && !product.ready ? t("product.seeFirst") : untried && !known ? t("untried.tickFirst") : null;
   const busy = pending != null;
   const readOnly = readOnlyProp && GATES.includes(variant);
   // A parked run this viewer may not decide (liveOff: an Admin): who decides comes first, and no way is offered to pick.
   const stuck = variant === "parked" && !!blocked;
-  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended }); };
+  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended, ...(untried && known && choice === "approve" ? { untriedRead: true as const } : {}) }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
     .map(([c, l]) => design && c === "approve" ? [c, "choice.g1.approveDesign"] as const : product && c === "approve" ? [c, "choice.g1.approveProduct"] as const : (c === "resume" && (pendingMerge || goesOn) ? [c, pendingMerge ? "choice.parked.addToApp" : "choice.parked.goOn"] as const : [c, l] as const));
@@ -269,6 +275,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}
       {evidence && <ChunkBoundary><G2Facts preview={preview} whatToTry={whatToTry} change={change} checks={checks} passed={passed} said={said} details={details}
         notChecked={notChecked} notes={notes} cost={cost} onShown={markShown} /></ChunkBoundary>}
+
+      {untried && <ChunkBoundary><UntriedNotice untried={untried.by} onTryAgain={untried.onTryAgain} tick={readOnly || blocked ? undefined : { on: known, set: setKnown }} /></ChunkBoundary>}
 
       {variant === "g3" && hold}
       {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}

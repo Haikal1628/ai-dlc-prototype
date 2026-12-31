@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcTryAgainBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, decideReleaseAgain, releaseAgainProblem, releaseSeat, releaseStands, newerLive, resumesRelease, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, humanReview, newRun, pathChangeProblem, stopProblem, stopRun, reopenSeat, reopenProblem, reopenRun, decideReleaseAgain, checkAgain, checkAgainProblem, checkAgainSeat, releaseAgainProblem, releaseSeat, releaseStands, newerLive, resumesRelease, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { SecurityFixes } from "@starterkit/shared/aidlc/security-check";
 import { noDeadline } from "@starterkit/shared/aidlc/due";
@@ -380,11 +380,13 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   const stop = x.source !== "recorded" && stopProblem(run) === null && !("code" in viewerCode(team, me, "stop", run, now));
   // Opening a closed request again, by the rule the reopen route checks again: whoever could decide it before it was closed.
   const reopen = !archived && x.source !== "recorded" && reopenProblem(run) === null && !("code" in viewerCode(team, me, "parked", reopenSeat(run), now));
+  // An app nobody has tried, checked again: whoever gives the final approval, also once it was given.
+  const tryAgain = !archived && x.source !== "recorded" && checkAgainProblem(run) === null && !("code" in viewerCode(team, me, "g2", checkAgainSeat(run), now));
   const blocked = Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>;
   // PRD 11.1: QA's latest verdict, offered to check to the seat of the final approval while the run stands still (reviewRun checks again).
   const g2 = viewerCode(team, me, "g2", run, now);
   const review = verdict && x.source !== "recorded" && reviewOpen(run) && !("code" in g2) ? { ...verdict, mine: reviewedAs(run, me, verdict.verdictSeq) } : null;
-  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, stop, reopen, review };
+  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, stop, reopen, tryAgain, review };
 }
 /** QA's latest verdict on a run: its event's seq in the store (the one a review names) and whether it passed. */
 type Verdict = { verdictSeq: number; pass: boolean };
@@ -649,7 +651,7 @@ const ACT: Record<AidlcDecisionBody["gate"], Act> = { g1: "g1", g2: "g2", g3: "g
 /** The shared rule a decision runs, or null when the run's rules refuse it. */
 function apply(run: RunState, v: Viewer, b: AidlcDecisionBody, at: number, policy: Policy, design?: string): RunState | null {
   if (b.gate === "g1") return decideG1(run, v, b.choice, b.reason, at, b.version, design);
-  if (b.gate === "g2") return decideG2(run, v, b.choice, b.reason, at, policy, b.sha);
+  if (b.gate === "g2") return decideG2(run, v, b.choice, b.reason, at, policy, b.sha, b.untriedRead);
   if (b.gate === "g3") return decideG3(run, v, b.choice, b.reason, at, policy);
   if (b.gate === "rollback") return decideRollback(run, v, b.reason, at, policy);
   if (b.gate === "answer") return answerQuestion(run, v, b.answer, at);
@@ -686,7 +688,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const bound = b.gate === "g1" ? b.version : b.gate === "g2" ? b.sha : undefined;
     // G3 and a rollback name the version they act on in the decision row: the merged commit, the one on the test server.
     const acted = b.gate === "g3" || b.gate === "rollback" ? deploySha(rec.run) : null;
-    const problem = decisionProblem(v, rec.run, b.gate, choice, reason, bound);
+    const problem = decisionProblem(v, rec.run, b.gate, choice, reason, bound, POLICY, b.gate === "g2" && b.untriedRead);
     // PRD 0.78: no separation of duties, so a run's refusal is never self_approval (the approvals module keeps its own).
     if (problem) throw new ApiError("invalid_state", words(problem));
     if (b.gate === "g3" && b.choice === "release") {
@@ -872,6 +874,37 @@ export function releaseAgain(ctx: Ctx, id: string, b: AidlcReleaseAgainBody) {
     });
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.release_again", target: runTarget(locked), after: { role: v.role, boundTo: sha, reason: b.reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * Has the automatic checks run again on a version nobody had built or tried (`checkAgain`), once the tools are on this computer: whoever
+ * gives the final approval, before it or after. The project's lock first, as a send takes it: one in the app's code is open again then.
+ */
+export function tryAgain(ctx: Ctx, id: string, b: AidlcTryAgainBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const x = await projectRow(tx, ctx.space!.id, true);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("request");
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    const v = viewerFor(project, actor.user.id, "g2", checkAgainSeat(rec.run), now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const run = checkAgain(rec.run, v, b.reason, now);
+    if (!run) throw refuse("invalid_state", "refusal.tryAgainNotNow");
+    const out = recordWith(rec, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    await recordDecision(tx, {
+      spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: "g2", choice: "checkAgain", personId: actor.user.id,
+      role: v.role, boundTo: rec.run.reviewSha, reason: b.reason,
+    });
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.try_again", target: runTarget(locked), after: { role: v.role, boundTo: rec.run.reviewSha, reason: b.reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });

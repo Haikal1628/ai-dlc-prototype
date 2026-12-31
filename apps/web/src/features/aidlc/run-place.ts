@@ -15,7 +15,7 @@ import { AGENTS, assigned, designsFirst, type Actor, type Agent, type RunState, 
  */
 const ENTERS: readonly [RegExp, Stage][] = [
   [/^(Live|Roll back asked)$/, "live"], [/^G3 released$/, "releasing"], [/^Waiting for G3$/, "g3"], [/^Deploy readiness checked$/, "staging"],
-  [/^Merged$/, "merged"], [/^Verified PR/, "verified"], [/^CI green$/, "qa"], [/^((Fix|Code and self-tests) pushed|Synced with main)/, "ci"],
+  [/^Merged$/, "merged"], [/^Verified PR/, "verified"], [/^CI green(, app not tried)?$/, "qa"], [/^App tried$/, "merged"], [/^(App checked again$|(Fix|Code and self-tests) pushed|Synced with main)/, "ci"],
   [/^(Retry at high effort|The Software Engineer tries again|Rework \d|G1 approved|Replan ready|G2: rework requested \()/, "building"],
   [/^(Replan \d|Manual replan|Rerouted to|Moved to the full path|G1: changes requested|Triage: full)/, "planning"],
   [/^Triage: light/, "building"], [/^Waiting for G1$/, "g1"], [/^Request snapshot taken$/, "triage"], [/^Request sent$/, "intake"],
@@ -39,6 +39,8 @@ export function entered(r: RunState, end = r.log.length): { stage: Stage; i: num
       const to = before && resumedAt(before.stage, r.log.slice(0, i).findLast((e) => e.title === "Run parked")?.card?.what);
       return to && to !== before.stage ? { stage: to, i } : before;
     }
+    // Checked again without the tools: it stands where it stood when that was asked.
+    if (title === "App still not tried") return entered(r, r.log.slice(0, i).findLastIndex((e) => e.title === "App checked again"));
     if (title === "Blocking question for the Owner" && r.resume) return { stage: r.resume, i };
     const hit = ENTERS.find(([re]) => re.test(title));
     if (hit) return { stage: hit[1], i };

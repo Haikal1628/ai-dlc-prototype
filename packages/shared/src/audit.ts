@@ -98,6 +98,7 @@ export const ACTION_LABEL = {
   "aidlc.stop": "AI-DLC request stopped",
   "aidlc.reopen": "AI-DLC request reopened",
   "aidlc.release_again": "AI-DLC release asked again",
+  "aidlc.try_again": "AI-DLC app checked again",
   "aidlc.review": "AI-DLC request's QA result checked by a person",
   "aidlc.import": "AI-DLC recorded request imported",
   "aidlc.away_set": "AI-DLC member marked away",

@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcOwnPortsBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, DeployKeyBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcReviewBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcTryAgainBody, AidlcOwnPortsBody, AidlcStopBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, ImportAidlcRunBody, KillSwitchBody, LiveAppBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { FixFindingsBody, NewSecurityCheckBody, SecurityActivityListQuery, SecurityCheckAgainBody, SecurityCheckListQuery } from "@starterkit/shared/contracts/aidlc-security";
 import { csvResponse } from "../../kernel/csv-response";
@@ -25,7 +25,7 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, releaseAgain, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, decideRun, moveToFull, reviewRun, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, stopRequest, reopenRequest, releaseAgain, tryAgain, submitRun, updateProject } from "./service";
 import { checkActivity, checkAgain, checkPage, newCheck, removeCheck, securityCheck } from "./security-checks";
 import { fixFindings } from "./security-fix";
 import { productOf, productPicture, runProduct } from "./product";
@@ -277,6 +277,14 @@ export const aidlcController = () =>
       async (c) => {
         const b = await body(c, AidlcReleaseAgainBody);
         return releaseAgain(c.ctx, idParam(c.params.id, "run"), b);
+      },
+      { guard: { space: "aidlc.view" } },
+    )
+    .post(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/try-again",
+      async (c) => {
+        const b = await body(c, AidlcTryAgainBody);
+        return tryAgain(c.ctx, idParam(c.params.id, "run"), b);
       },
       { guard: { space: "aidlc.view" } },
     )

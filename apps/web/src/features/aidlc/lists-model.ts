@@ -9,7 +9,7 @@ export type DecisionKind = "g1" | "g2" | "g3" | "answer" | "parked";
 
 export const kindWords = (t: T, kind: DecisionKind | string): string => (["g1", "g2", "g3", "answer", "parked"].includes(kind) ? t(`home4.kind.${kind as DecisionKind}`) : kind);
 
-const CHOICES = ["g1.approve", "g1.change", "g1.reject", "g2.approve", "g2.rework", "g2.reject", "g3.release", "g3.hold", "g3.cancel", "g3.again", "rollback.rollback", "answer.answer", "parked.resume", "parked.replan", "parked.close", "parked.reopen"] as const;
+const CHOICES = ["g1.approve", "g1.change", "g1.reject", "g2.approve", "g2.rework", "g2.reject", "g2.checkAgain", "g3.release", "g3.hold", "g3.cancel", "g3.again", "rollback.rollback", "answer.answer", "parked.resume", "parked.replan", "parked.close", "parked.reopen"] as const;
 /** A stored choice in plain words (design, decision 0.31 note 2); anything else as stored. */
 export function choiceWords(t: T, kind: string, choice: string): string {
   const key = `${kind}.${choice}`;
@@ -20,7 +20,7 @@ export function choiceWords(t: T, kind: string, choice: string): string {
 export function aboutWords(t: T, kind: DecisionKind | string, run: RunState): string {
   switch (kind) {
     case "g1": return t("dec.about.g1");
-    case "g2": return t("dec.about.g2");
+    case "g2": return t(run.untried ? "dec.about.g2Untried" : "dec.about.g2");
     case "g3": return t("dec.about.g3");
     case "answer": return t("dec.about.answer", { text: run.question?.text ?? "" });
     // A stopped run says why in plain words and asks for the choice (mockup menu-lima).
@@ -62,6 +62,7 @@ export function stateWord(t: T, run: RunState): string {
   // A product's plan (PRD 19.2): the piece at work, then documents in the project, no change of the app.
   if (run.product && run.stage === "planning") return t(`stage.piece.${run.product.doing?.piece ?? "prd"}`);
   if (run.product && run.stage === "merged") return t("stage.mergedPlan");
+  if (run.untried && run.stage === "merged") return t("stage.mergedUntried");
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`home4.kind.${gate}`) : t(`stage.${run.stage}`);
 }

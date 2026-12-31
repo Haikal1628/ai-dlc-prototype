@@ -36,7 +36,7 @@ const FILL: Record<OfficeWho, string> = {
   owner: "fill-fg-3", approver: "fill-fg-3", planner: "fill-role-sa", architect: "fill-role-arch", designer: "fill-role-ux",
   builder: "fill-role-se", security: "fill-role-sec", qa: "fill-role-qa",
 };
-const LAMP: Record<OfficeScene["ci"], string> = { off: "fill-unknown-mark", run: "fill-progress-mark", pass: "fill-healthy-mark", fail: "fill-down-mark" };
+const LAMP: Record<OfficeScene["ci"], string> = { off: "fill-unknown-mark", run: "fill-progress-mark", pass: "fill-healthy-mark", fail: "fill-down-mark", untried: "fill-degraded-mark" };
 
 function spot(scene: OfficeScene, who: OfficeWho) {
   const w = scene.who[who];

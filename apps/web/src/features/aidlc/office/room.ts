@@ -277,7 +277,7 @@ export function buildRoom(kit: Kit): Room {
     lamp(x, 3.2, -3.4, 0xffd8a0, 2, 4);
   }
 
-  const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
+  const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a, untried: 0xf2e06a } as const;
   let ci: OfficeScene["ci"] = "off";
   /** What a desk's screens show now: its work (darker while it waits), a film, or the wallpaper. */
   const resting = new Set<Agent>(Object.keys(DESKS) as Agent[]);

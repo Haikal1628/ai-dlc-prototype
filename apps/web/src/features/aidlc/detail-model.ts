@@ -3,6 +3,7 @@ import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { workLog } from "@starterkit/shared/aidlc/human-review";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { ENDED_STAGES, steps, turnOf, type Actor, type Risk, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { checksResult, qaOnlyRead } from "./check-outcome";
 import { personName } from "./run-page";
 import { placeKnown, stood } from "./run-place";
 
@@ -24,8 +25,9 @@ export type Outcome =
   | { code: "cost"; usd: number; tone: Tone }
   | { code: "decision"; result: DecisionResult; tone: Tone }
   | { code: "files"; n: number; tone: Tone }
-  | { code: "checks"; passed: boolean; tone: Tone }
-  | { code: "verdict"; verdict: string; tone: Tone }
+  /** `untried`: nothing failed, but nobody built or tried the app. `onlyRead`: QA had nothing but its code. */
+  | { code: "checks"; passed: boolean; untried?: true; tone: Tone }
+  | { code: "verdict"; verdict: string; onlyRead?: true; tone: Tone }
   | { code: "added"; tone: Tone }
   | { code: "live" | "rolledBack"; tone: Tone };
 export type Who =
@@ -96,11 +98,6 @@ export function decisionOf(title: string): DecisionResult | null {
   if (/changes requested|rework requested/.test(title)) return "changes";
   return null;
 }
-/** The checks' last result, from the run's own log: its events may be only partly here. */
-export function checksResult(run: Pick<RunState, "log">): boolean | null {
-  const e = run.log.findLast((x) => x.title === "CI green" || x.title.startsWith("CI failed"));
-  return e ? e.title === "CI green" : null;
-}
 /** QA's last verdict, from the run's own log. */
 export const qaVerdict = (run: Pick<RunState, "log">): string | null =>
   run.log.reduce<string | null>((v, e) => /^QA verdict: (\w+)/.exec(e.title)?.[1] ?? v, null);
@@ -126,11 +123,12 @@ const DECISION_TONE: Record<DecisionResult, Tone> = { approved: "ok", changes: "
 function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: readonly RunEvent[]): Outcome | null {
   // The checks' and QA's results stand in the run itself, also when the events that say them are not here.
   if (key === "checks") {
-    const passed = checksResult(run);
-    return passed == null ? null : { code: "checks", passed, tone: passed ? "ok" : "bad" };
+    const result = checksResult(run);
+    return result === null ? null : result === "untried" ? { code: "checks", passed: false, untried: true, tone: "warn" } : { code: "checks", passed: result === "passed", tone: result === "passed" ? "ok" : "bad" };
   }
   if (key === "qa") {
     const verdict = qaVerdict(run);
+    if (verdict === "PASS" && qaOnlyRead(run.log)) return { code: "verdict", verdict, onlyRead: true, tone: "warn" };
     return verdict ? { code: "verdict", verdict, tone: verdict === "PASS" ? "ok" : verdict === "FAIL" ? "bad" : "warn" } : null;
   }
   if (evs.length === 0) return null;
@@ -260,7 +258,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
 
 /** The run is over: merged (a project without deploy, or a cancelled release), live, rolled back, rejected or stopped. */
 export const runEnded = (stage: RunState["stage"]) => ENDED_STAGES.includes(stage);
-export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" | "documents" };
+export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" | "untried" | "documents" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
  * the last event of its work (a later check of QA's result is not one). `spent` and `checks`: the run's own, whatever part of its events is here. `done`: null when a recorded
@@ -274,10 +272,10 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
   const sorted = workLog(log).sort((a, b) => a.seq - b.seq);
   const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, workLog(run.log).at(-1)?.at ?? 0) || now;
   let checks: ChecksKpi["code"] = "none";
-  const passed = checksResult(run);
+  const result = checksResult(run);
   // A product's plan has no code to check.
   if (run.product) checks = "documents";
-  else if (passed !== null) checks = passed ? "passed" : "failed";
+  else if (result !== null) checks = result;
   else if (run.log.some((e) => e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
   return {
     done: placeKnown(at, recorded) ? states.filter((s) => s === "done").length : null, total: states.filter((s) => s !== "skipped").length,

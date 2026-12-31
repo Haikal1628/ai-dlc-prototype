@@ -9,6 +9,7 @@ import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
 import { approvedScreens, PRODUCT_DOCS } from "./product-files";
 import { visibleText } from "./request-text";
+import { missingText } from "@starterkit/shared/aidlc/untried";
 import { CAUSE_LINE, WAY_LINE } from "./root-cause";
 import { EVIDENCE_SCREENS_FILE, SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
 import { oldTests, retiredLines } from "./retired";
@@ -664,7 +665,13 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (i.findings.length) parts.push(block("Findings to fix from the last round (QA or Security Engineer)", i.findings.map((f) => `- ${f}`).join("\n")));
   if (i.ci && (role === "qa" || !i.ci.pass)) {
-    parts.push(block(`Last CI round: ${i.ci.pass ? "green" : "red"}`, i.ci.commands.map((c) => `$ ${c.command} (exit ${c.exit})\n${c.tail}`).join("\n\n")));
+    if (role === "qa" && i.ci.untried) {
+      parts.push(block("Nobody has built or tried this app", [`Not on this computer: ${missingText(i.ci.untried)}. So no test of the app ran and there is no picture of it.`,
+        "Judge each criterion by reading the code and the tests, with proof \"code\". That the app did not run is known and is no finding, and no reason for",
+        "INCONCLUSIVE or BLOCKED: say PASS when the code does what the criterion asks, as far as reading can show. Look all the harder for what a build would",
+        "have found: names and imports that do not exist, wrong types, a package that is not declared or that you do not know. Under notChecked, name what only a run can show."].join("\n")));
+    }
+    parts.push(block(`Last CI round: ${i.ci.pass ? (i.ci.untried ? "nothing failed, but the app was not tried" : "green") : "red"}`, i.ci.commands.map((c) => `$ ${c.command} (${c.notRun ? "did not run" : `exit ${c.exit}`})\n${c.tail}`).join("\n\n")));
   }
   return parts.join("\n");
 }

@@ -136,15 +136,15 @@ function terminalOf(t: T, w: MonitorWork, live: boolean, typed: readonly LiveFil
   const commands = workCommands(w.log).slice(-6);
   if (commands.length) {
     return { ...base, id: "commands", rows: last(commands.flatMap((c): Row[] => [
-      { parts: [text("❯ ", "prompt"), text(c.command)], ...(c.exit == null ? {} : { end: text(result(t, c), c.exit === 0 ? "mute" : "fail") }) },
+      { parts: [text("❯ ", "prompt"), text(c.command)], ...(c.exit == null && !c.notRun ? {} : { end: text(result(t, c), c.exit ? "fail" : "mute") }) },
       ...c.lines.map((l) => { const tone = outputTone(l); return { parts: masked(t, l, tone === "plain" ? "mute" : tone) }; }),
     ])) };
   }
   if (tasks) return { ...base, id: "tasks", at: Math.max(0, tasks.current), rows: tasks.items.map((x, i) => ({ dot: x.done ? "pass" : i === tasks.current ? "busy" : "open", parts: [text(x.title, x.done ? "mute" : "ink")] })) };
   return { ...base, id: "none", rows: [plain(t("work.terminal.empty"))] };
 }
-const result = (t: T, c: { exit: number | undefined; ms: number | undefined }) =>
-  [...(c.exit == null ? [] : [t("work.exit", { code: c.exit })]), ...(c.ms == null ? [] : [`${formatNumber(c.ms)} ms`])].join(" · ");
+const result = (t: T, c: { exit: number | undefined; notRun?: true; ms: number | undefined }) =>
+  c.notRun ? t("work.ci.notRun") : [...(c.exit == null ? [] : [t("work.exit", { code: c.exit })]), ...(c.ms == null ? [] : [`${formatNumber(c.ms)} ms`])].join(" · ");
 
 /** The agent's documents, the one being written now with its words so far. */
 function docsOf(log: readonly RunEvent[], role: Role, typing: readonly LiveFile[]): (WorkDoc & { typed?: boolean })[] {
@@ -249,13 +249,13 @@ export function rackOf(t: T, log: readonly RunEvent[], ci: OfficeScene["ci"], ma
   // Cut off (the worker stopped, or a person paused the run): neither running nor judged.
   const cut = round.result === "running" && ci === "off";
   const rows: Row[] = round.checks.flatMap((c): Row[] => [
-    { dot: c.exit == null ? "busy" : c.exit === 0 ? "pass" : "fail", parts: [text(t(`work.ci.kind.${c.kind}`), "strong"), text(`  ${c.command}`, "mute")], end: text(result(t, c), c.exit ? "fail" : "mute") },
+    { dot: c.notRun ? "open" : c.exit == null ? "busy" : c.exit === 0 ? "pass" : "fail", parts: [text(t(`work.ci.kind.${c.kind}`), "strong"), text(`  ${c.command}`, "mute")], end: text(result(t, c), c.exit ? "fail" : "mute") },
     ...(c.exit ? c.lines.filter((l) => l.trim()).slice(-4).map((l): Row => ({ size: "small", parts: masked(t, l, outputTone(l) === "fail" ? "fail" : "mute") })) : []),
   ]);
   if (running) rows.push({ dot: "busy", parts: [text(t("office.ci.run"))] });
   else if (!rows.length) rows.push(plain(t(cut ? "office.ci.off" : "work.ci.noCommands")));
   return { look: "rack", id: `rack:${round.n}`, title: max != null && round.n <= max ? t("work.ci.round", { n: round.n, max }) : t("work.ci.roundN", { n: round.n }),
-    ...(cut ? {} : { side: t(`work.ci.result.${running ? "running" : round.result === "running" ? ci === "pass" ? "passed" : "failed" : round.result}`) }), rows, typing: running, live: running, at: "end" };
+    ...(cut ? {} : { side: t(`work.ci.result.${running ? "running" : round.result === "running" ? ci === "pass" ? "passed" : ci === "untried" ? "untried" : "failed" : round.result}`) }), rows, typing: running, live: running, at: "end" };
 }
 
 /** The work an agent does on another run than the one on screen (§12.12.7: it shows at work there, not at rest). */

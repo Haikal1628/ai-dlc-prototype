@@ -1,6 +1,7 @@
 import { maskText } from "../log-redact";
 import type { G2Checks } from "./recommend";
 import { VERDICTS, type Risk, type Verdict } from "./run";
+import { untriedOf, validUntried, type Untried } from "./untried";
 
 /**
  * The G2 facts of PRD §12.13 item 2 as the run log carries them, on the Orchestrator's "Verified PR" event: what the
@@ -9,7 +10,8 @@ import { VERDICTS, type Risk, type Verdict } from "./run";
  */
 export type EvidenceSecurity = "passed" | "notCalled" | "lowOnly";
 export interface Evidence {
-  ci: { green: boolean; round: number } | null;
+  /** `untried`: nothing failed, and nobody could build or try the app: never shown as passed. */
+  ci: { green: boolean; round: number; untried?: Untried } | null;
   qa: { verdict: Verdict; criteria: QaCriterion[] } | null;
   lockedUnchanged: boolean;
   configUnchanged: boolean;
@@ -37,9 +39,9 @@ export type Proof = (typeof PROOFS)[number];
 /** One acceptance criterion as the QA Engineer judged it: the goal, met or not, its evidence in words and what kind it is. */
 export interface QaCriterion { criterion: string; met: boolean; evidence: string; proof?: Proof }
 const kindOf = (c: Pick<QaCriterion, "proof">) => (c.proof ? { proof: c.proof } : {});
-/** QA's findings with a "picture" it never got taken for what it was: something read in the code. */
-export const proofGiven = (findings: readonly QaCriterion[], pictures: number): QaCriterion[] =>
-  findings.map((c) => (c.proof === "picture" && pictures === 0 ? { ...c, proof: "code" } : c));
+/** QA's findings with a "picture" it never got taken for what it was: something read in the code. So is all of it for an app nobody could try. */
+export const proofGiven = (findings: readonly QaCriterion[], pictures: number, untried = false): QaCriterion[] =>
+  findings.map((c) => (untried || (c.proof === "picture" && pictures === 0) ? { ...c, proof: "code" } : c));
 /** QA's goals as the log carries them (the Verified PR's evidence, and every "QA verdict" event): capped and redacted. */
 export function qaCriteriaOf(findings: readonly QaCriterion[]): QaCriterion[] {
   return findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence), ...kindOf(c) }));
@@ -53,7 +55,7 @@ export const notCheckedOf = (xs: readonly string[]): string[] => xs.slice(0, EVI
 export const whatToTryOf = (s: string): string | null => { const one = s.replace(/\s+/g, " ").trim(); return one ? cut(one) : null; };
 /** What the engine measured at verify (`EvidenceFacts` in apps/engine/src/evidence.ts), mapped to the logged shape. */
 export function evidenceOf(f: {
-  ci: { pass: boolean; round: number } | null;
+  ci: { pass: boolean; round: number; untried?: Untried } | null;
   qa: { verdict: Verdict; findings: readonly QaCriterion[] } | null;
   lockedUnchanged: boolean; configUnchanged: boolean; killSwitchActive: boolean;
   /** The Security Engineer's findings when it reviewed this run; null when it was not called. */
@@ -62,7 +64,7 @@ export function evidenceOf(f: {
   risk: Risk;
 }): Evidence {
   return {
-    ci: f.ci ? { green: f.ci.pass, round: f.ci.round } : null,
+    ci: f.ci ? { green: f.ci.pass, round: f.ci.round, ...(f.ci.untried ? { untried: untriedOf(f.ci.untried) } : {}) } : null,
     qa: f.qa ? { verdict: f.qa.verdict, criteria: qaCriteriaOf(f.qa.findings) } : null,
     lockedUnchanged: f.lockedUnchanged,
     configUnchanged: f.configUnchanged,
@@ -94,7 +96,7 @@ export function validEvidence(x: unknown): Evidence | null {
   const ci = e.ci as Record<string, unknown> | null;
   const qa = e.qa as Record<string, unknown> | null;
   const safety = e.safety as Record<string, unknown> | undefined;
-  const ok = (ci === null || (ci && bool(ci.green) && count(ci.round)))
+  const ok = (ci === null || (ci && bool(ci.green) && count(ci.round) && (ci.untried === undefined || validUntried(ci.untried) !== null)))
     && (qa === null || (qa && (VERDICTS as readonly unknown[]).includes(qa.verdict) && Array.isArray(qa.criteria) && qa.criteria.length <= EVIDENCE_CRITERIA_MAX
       && validCriteria(qa.criteria) !== null))
     && bool(e.lockedUnchanged) && bool(e.configUnchanged)
@@ -105,7 +107,7 @@ export function validEvidence(x: unknown): Evidence | null {
   if (!ok) return null;
   const q = qa as unknown as NonNullable<Evidence["qa"]> | null;
   return {
-    ci: ci ? { green: ci.green as boolean, round: ci.round as number } : null,
+    ci: ci ? { green: ci.green as boolean, round: ci.round as number, ...(ci.untried ? { untried: validUntried(ci.untried)! } : {}) } : null,
     qa: q ? { verdict: q.verdict, criteria: validCriteria(q.criteria)! } : null,
     lockedUnchanged: e.lockedUnchanged as boolean,
     configUnchanged: e.configUnchanged as boolean,
@@ -128,7 +130,8 @@ export function checkList(c: Partial<G2Checks>): [keyof G2Checks, boolean | null
 }
 export function g2Checks(e: Evidence): Partial<G2Checks> {
   return {
-    ...(e.ci ? { ci: e.ci.green } : {}),
+    // Checks that could not try the app did not run in full: counted neither as passed nor as failed.
+    ...(e.ci && !e.ci.untried ? { ci: e.ci.green } : {}),
     ...(e.qa ? { qaAllMet: e.qa.verdict === "PASS" && e.qa.criteria.every((c) => c.met) } : {}),
     safety: e.safety.killSwitchOff,
     lockedUnchanged: e.lockedUnchanged,

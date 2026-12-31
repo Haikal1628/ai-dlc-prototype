@@ -1,6 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Agent, ParkCause, RunState, Verdict } from "@starterkit/shared/aidlc/run";
 import { TOOK_OVER } from "@starterkit/shared/aidlc/desks";
+import { ciPassed } from "@starterkit/shared/aidlc/untried";
 import { liveStale } from "@starterkit/shared/aidlc/live-check";
 import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { T } from "./i18n";
@@ -78,7 +79,11 @@ export function storyOf(log: readonly RunEvent[], f: StoryFacts): Story {
     else if (t === "G2 approved") go("qa", "qa", e.seq);
     else if (/^Triage: light/.test(t)) beats.push({ kind: "assign", seq: e.seq, to: ["builder"] });
     else if (/^(Code and self-tests|Fix) pushed/.test(t)) { verdict = null; go("builder", "rack", e.seq); }
-    else if (t === "CI green" || /^CI failed/.test(t)) { beats.push({ kind: "checks", seq: e.seq }); go("builder", "builder", e.seq); }
+    else if (t === "App checked again") go(near() ?? "builder", "rack", e.seq);
+    // Still without its tools: nobody takes it up, so it goes back to where it was.
+    else if (t === "App still not tried") { beats.push({ kind: "checks", seq: e.seq }); go("builder", f.scene.stage === "done" || f.scene.stage === "merge" ? "archive" : "table", e.seq); }
+    else if (t === "App tried") go(near(), "archive", e.seq);
+    else if (ciPassed(t) || /^CI failed/.test(t)) { beats.push({ kind: "checks", seq: e.seq }); go("builder", "builder", e.seq); }
     else if (/^QA verdict: /.test(t)) verdict = t.slice("QA verdict: ".length) as Verdict;
     else if (/^Verified PR/.test(t)) go("qa", "table", e.seq);
     else if (/^G2: rework requested/.test(t)) { verdict = null; go("builder", "builder", e.seq); }

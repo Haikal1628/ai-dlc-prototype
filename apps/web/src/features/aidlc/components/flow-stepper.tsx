@@ -33,8 +33,8 @@ function outcomeText(t: T, o: Outcome): string {
     case "cost": return usdText(o.usd);
     case "decision": return t(`out.${o.result}`);
     case "files": return o.n === 1 ? t("out.file") : t("out.files", { n: o.n });
-    case "checks": return t(o.passed ? "out.passed" : "out.failed");
-    case "verdict": return (["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const).includes(o.verdict as "PASS") ? t(`out.verdict.${o.verdict as "PASS"}`) : o.verdict;
+    case "checks": return t(o.untried ? "out.untried" : o.passed ? "out.passed" : "out.failed");
+    case "verdict": return o.onlyRead ? t("out.verdict.onlyRead") : (["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const).includes(o.verdict as "PASS") ? t(`out.verdict.${o.verdict as "PASS"}`) : o.verdict;
     case "added": return t("out.added");
     case "live": case "rolledBack": return t(`out.${o.code}`);
   }

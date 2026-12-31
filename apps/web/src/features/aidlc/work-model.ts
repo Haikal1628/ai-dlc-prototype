@@ -1,4 +1,5 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
+import { qaOnlyRead, roundOutcome, type CheckOutcome } from "./check-outcome";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
@@ -53,11 +54,16 @@ export function workFiles(events: readonly RunEvent[], actor: Actor): WorkFile[]
   return [...files.values()];
 }
 
-export type WorkCommand = { seq: number; command: string; exit: number | undefined; ms: number | undefined; lines: string[]; at: number };
+/** A check the system could not run, because a tool for it is not on this computer: it has no exit code, and it is not at work. */
+export const didNotRun = (e: Pick<RunEvent, "title" | "exit">): boolean => e.exit === undefined && e.title.startsWith("Did not run ");
+export type CommandState = "running" | "ok" | "fail" | "notRun";
+export const commandState = (c: { exit: number | undefined; notRun?: true }): CommandState => c.notRun ? "notRun" : c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
+
+export type WorkCommand = { seq: number; command: string; exit: number | undefined; notRun?: true; ms: number | undefined; lines: string[]; at: number };
 /** What the system ran on the change (CI), in order, each with its exit code, time and the last 20 lines of output. */
 export function workCommands(events: readonly RunEvent[]): WorkCommand[] {
   return events.filter((e) => e.kind === "command" && e.command).map((e) => ({
-    seq: e.seq, command: e.command!, exit: e.exit, ms: e.ms, at: e.at,
+    seq: e.seq, command: e.command!, exit: e.exit, ...(didNotRun(e) ? { notRun: true as const } : {}), ms: e.ms, at: e.at,
     lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-20),
   }));
 }
@@ -118,11 +124,11 @@ export function checkKind(command: string): CheckKind {
   if (/\b(test|tests|vitest|jest)\b/.test(command)) return "test";
   return "other";
 }
-export type CiCheck = { seq: number; kind: CheckKind; command: string; exit: number | undefined; ms: number | undefined; lines: string[] };
-export type CiRound = { n: number; result: "passed" | "failed" | "running"; checks: CiCheck[]; ms: number };
+export type CiCheck = { seq: number; kind: CheckKind; command: string; exit: number | undefined; notRun?: true; ms: number | undefined; lines: string[] };
+export type CiRound = { n: number; result: CheckOutcome | "running"; checks: CiCheck[]; ms: number };
 /**
- * The CI full terminal (PRD 12.11): CI's commands grouped by round. A round ends at CI's result step ("CI green" or
- * "CI failed (n/max)"), or where the system stopped the run because a check could not run; commands after the last end are
+ * The CI full terminal (PRD 12.11): CI's commands grouped by round. A round ends at CI's result step ("CI green", with
+ * or without the app tried, or "CI failed (n/max)"), or where the system stopped the run because a check could not run; commands after the last end are
  * the round still running.
  */
 export function ciRounds(events: readonly RunEvent[]): CiRound[] {
@@ -136,17 +142,19 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
     if (e.title === EVENT_TITLES.stepFailed && open.length > 0) close("failed");
     if (e.actor !== "CI") continue;
     if (e.kind === "command" && e.command) {
-      open.push({ seq: e.seq, kind: checkKind(e.command), command: e.command, exit: e.exit, ms: e.ms,
+      open.push({ seq: e.seq, kind: checkKind(e.command), command: e.command, exit: e.exit, ...(didNotRun(e) ? { notRun: true as const } : {}), ms: e.ms,
         lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-40) });
-    } else if (e.kind === "step" && (e.title === "CI green" || e.title.startsWith("CI failed"))) {
-      close(e.title === "CI green" ? "passed" : "failed");
+    } else if (e.kind === "step") {
+      const result = roundOutcome(e.title);
+      if (result) close(result);
     }
   }
   if (open.length > 0) close("running");
   return rounds;
 }
 
-export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null; notChecked: string[] | null };
+/** `onlyRead`: nobody had built or tried the app, so QA judged its code and nothing else. */
+export type QaReview = { verdict: Verdict; onlyRead?: true; note: string; criteria: QaCriterion[] | null; notChecked: string[] | null };
 /**
  * See the work for the QA Engineer (PRD 12.11, QA Evaluator): the latest "QA verdict: X" with its note (the cost
  * sentence dropped), and its goals: on the verdict event itself for every verdict, or, in a log written before that,
@@ -162,5 +170,5 @@ export function qaReview(events: readonly RunEvent[]): QaReview | null {
   const proof = own ? { criteria: own } : events.slice(at).findLast((e) => e.evidence?.qa)?.evidence?.qa;
   const said = events[at]!.text.replace(/\s*Cost \$[\d.,]+\.\s*$/, "").trim();
   // The engine's own sentence restates the verdict's meaning, which the view already shows: only QA's words count.
-  return { verdict: v, note: isQaVerdictText(said) ? "" : said, criteria: proof ? proof.criteria : null, notChecked: events[at]!.notChecked ?? null };
+  return { verdict: v, ...(qaOnlyRead(events.slice(0, at + 1)) ? { onlyRead: true as const } : {}), note: isQaVerdictText(said) ? "" : said, criteria: proof ? proof.criteria : null, notChecked: events[at]!.notChecked ?? null };
 }

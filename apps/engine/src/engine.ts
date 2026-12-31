@@ -18,7 +18,7 @@ import {
   productionChecked, releaseBlocked, blockReason, blockText, releaseAgainProblem, releaseSeat, decideReleaseAgain, versionInMain, newerLive, resumesRelease, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, callFailed, planCheckDropped, type Meter, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   pieceAgent, productAsks, productDoing, productPiece, productReady,
-  planMisplaced, clashWarning, designsFirst, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, findsCause, rootCauseReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  planMisplaced, clashWarning, designsFirst, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, settleAgain, checkAgain, checkAgainProblem, checkAgainSeat, reviewReady, findsCause, rootCauseReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, DesignFile, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -575,7 +575,9 @@ export class Engine {
       const risky = changed.some((f) => touchesHighRisk(f, list)), fresh = Boolean(ci.security?.found.some(heavy)), fixes = Boolean(s.run.fixes);
       s.run = rosterUpdate(s.run, "Security", risky || fresh || fixes, done, fixes ? "securityFix" : fresh ? "newFinding" : "highRiskPath");
     }
-    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
+    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy, ci.untried);
+    // Checked again, and the tools are still missing: it waits for the final approval as before, its test server with it.
+    if (s.run.stage === "verified" && !s.run.applying) await this.startPreview(s);
   }
 
   /**
@@ -975,7 +977,7 @@ export class Engine {
         s.run = buildReady(noted, done, meter, changed.length ? changed : shortPlan(r.planSummary, r.baselineVersion)?.fields ?? [], out.effort);
       }
     } else {
-      const said = out as QaOut, qa: QaOut = { ...said, findings: proofGiven(said.findings, input.screens?.length ?? 0) };
+      const said = out as QaOut, qa: QaOut = { ...said, findings: proofGiven(said.findings, input.screens?.length ?? 0, !!s.lastCi?.untried) };
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       if (!s.findings.length && qa.verdict !== "PASS" && qa.note) s.findings = [qa.note];
@@ -988,7 +990,7 @@ export class Engine {
         // event log and its sha256 include them.
         const facts = await this.evidenceFacts(s, cfg);
         s.run = withEvidence(s.run, evidenceOf({
-          ci: facts.ci ? { pass: facts.ci.pass, round: s.run.totals.ci + 1 } : null,
+          ci: facts.ci ? { pass: facts.ci.pass, round: s.run.totals.ci + 1, ...(facts.ci.untried ? { untried: facts.ci.untried } : {}) } : null,
           qa: facts.qa, lockedUnchanged: facts.lockedUnchanged, configUnchanged: facts.projectConfigUnchanged, killSwitchActive: facts.killSwitchActive,
           security: facts.security ?? null, files: await this.numstat(this.wd(s.run.id), s.base), risk: s.run.triage?.risk ?? "Medium",
         }));
@@ -996,6 +998,10 @@ export class Engine {
         writeFileSync(this.file(s.run.id, ARTIFACTS.evidence), evidenceMarkdown(s.run, { ...facts, eventLog: s.exported }));
         // Re-checked after a sync: merged on the approval already given, or the final approval asked again (PRD section 7).
         s.run = mergeAfterSync(s.run, this.o.now());
+        if (s.run.again) {
+          const { sha } = s.run.again, moved = sha ? (await names(this.wd(s.run.id), "diff", "--name-only", "--no-renames", sha, base)).filter((f) => !isRunFile(f)) : ["?"];
+          s.run = settleAgain(s.run, this.o.now(), !moved.length);
+        }
         // Waiting at G2 (not merging after a sync): its own test server, for the requester to try (section 5).
         if (s.run.stage === "verified" && !s.run.applying) await this.startPreview(s);
       }
@@ -1817,12 +1823,12 @@ export class Engine {
     return w;
   }
   private async decide(id: number, d: "g1" | "g2" | "answer" | "parked" | "g3" | "rollback", v0: Viewer, choice: string, reason: string, version: string | undefined,
-    f: (r: RunState, v: Viewer) => RunState | null, message: string): Promise<State> {
+    f: (r: RunState, v: Viewer) => RunState | null, message: string, untriedRead = false): Promise<State> {
     const s = await this.state(id);
     const v = this.as(v0, d, s.run);
     await this.checkGit(s, d);
     const nr = f(s.run, v);
-    if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy) ?? "This decision is not possible on this run now.");
+    if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy, untriedRead) ?? "This decision is not possible on this run now.");
     s.run = nr;
     await this.save(s, `${message} by ${v.person}`);
     return s;
@@ -1847,8 +1853,8 @@ export class Engine {
     return s.run;
   }
   /** `sha`: the commit the person read (refused when the change moved on). A high-risk run merges after enough approvals. */
-  async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string): Promise<RunState> {
-    const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha), `G2 ${d}`);
+  async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string, untriedRead = false): Promise<RunState> {
+    const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha, untriedRead), `G2 ${d}`, untriedRead);
     // A merge is pushed where it happens (mergeRun), so a merge reached later, after a sync, is pushed too.
     if (s.run.applying) await this.applyEffect(s);
     return s.run;
@@ -1895,6 +1901,12 @@ export class Engine {
     const seat = releaseSeat(await this.peek(id)), no = blockReason(this.as(v, "g3", seat), seat, "g3");
     if (no) throw new Error(no);
     return (await this.decide(id, "g3", v, "again", reason, undefined, (r, w) => decideReleaseAgain(r, w, reason, this.o.now()), "release asked again")).run;
+  }
+  /** The checks once more on a version nobody had tried, also when it is in main already (`checkAgain`). */
+  async checkAgain(id: number, v: Viewer, reason: string): Promise<RunState> {
+    const now = await this.peek(id), seat = checkAgainSeat(now), no = checkAgainProblem(now) ?? blockReason(this.as(v, "g2", seat), seat, "g2");
+    if (no) throw new Error(no);
+    return (await this.decide(id, "g2", v, "again", reason, undefined, (r, w) => checkAgain(r, w, reason, this.o.now()), "app checked again")).run;
   }
   /** `note`: what the person adds to the option they picked; the log keeps the option, the agent gets both. */
   async answer(id: number, v: Viewer, answer: string, note = ""): Promise<RunState> {

@@ -249,8 +249,8 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
   const tries = by ? deskCountText(t, by) : count;
   const decide = onOpenDecision != null && DECIDING.includes(desk.state);
   const own = details[desk.as ?? desk.id];
-  const doing = own?.doing ?? (NOW.includes(desk.state) ? now : desk.sentBack?.by ? t("net.doing.passedBack", { who: name(desk.sentBack.by) })
-    : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.off ? "off" : (desk.state as "done")}`));
+  const doing = own?.doing ?? (NOW.includes(desk.state) ? now : desk.sentBack?.by ? t(desk.untried ? "net.doing.untriedBack" : "net.doing.passedBack", { who: name(desk.sentBack.by) })
+    : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : desk.untried ? t("net.doing.untried") : t(`net.doing.${desk.off ? "off" : (desk.state as "done")}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
   const rows: [string, string, string?][] = [

@@ -31,8 +31,11 @@ export interface OfficeScene {
   shelved: boolean;
   /** dim: no one gathered; lit: gathered at a run's start or end; turn: a person decides (yellow). */
   table: "dim" | "lit" | "turn";
-  /** The rack's lamp, as the network's gate: checks running, passed (also when a later check sent the work back), or the run sent back by them. */
-  ci: "off" | "run" | "pass" | "fail";
+  /**
+   * The rack's lamp, as the network's gate: checks running, passed (also when a later check sent the work back), the run sent back by them,
+   * or nothing failed and nobody could try the app.
+   */
+  ci: "off" | "run" | "pass" | "fail" | "untried";
   /**
    * The release lamp beside the wall dashboard (v2 mockup): green once the change is live, red when the release is taken back
    * (`back`) or the live app is not well (`down`), dark before the release, once a person turned the app off, and while nobody knows (`releaseNow`).
@@ -102,7 +105,7 @@ export function officeOf(steps: readonly Step[], network: Network, o: OfficeFact
   }
 
   const gate = desk("ci");
-  const ci: OfficeScene["ci"] = stage === "ci" && !held ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
+  const ci: OfficeScene["ci"] = stage === "ci" && !held ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? (gate.untried ? "untried" : "pass") : "off";
   return { held, stage, light, who, turn, asks, added: stage === "merge" && !!at && DEPLOYING.includes(at.key), chair, shelved, table: chair ? "turn" : gathered ? "lit" : "dim", ci, release: o.back ? "back" : stage === "done" ? "live" : "off" };
 }
 

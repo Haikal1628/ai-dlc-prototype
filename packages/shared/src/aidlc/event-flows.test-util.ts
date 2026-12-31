@@ -5,7 +5,7 @@ import {
   CONDITIONAL_AGENTS, designReady, stopRun, reopenRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, releaseBlocked, decideReleaseAgain, rollbackFailed, stagingChecked,
   rootCauseReady, QA_NO_ANSWER, LOOK_CHECK, LOOK_ROUNDS, planMisplaced, STRUCTURE_CHECK, clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
-  productAsks, productDoing, productPiece, productReady,
+  productAsks, productDoing, productPiece, productReady, checkAgain, settleAgain,
 } from "./run";
 import { PRODUCT_PIECES, type ProductProposal } from "./product";
 import { requestRecord } from "./store";
@@ -123,6 +123,14 @@ export function eventFlows(): RunState[] {
   // a decision whose git effect is refused: G1's lock and G2's merge
   w(effectRefused(decideG1(atG1(), ANA, "approve", "", T)!, "The Goal Baseline changed.", T, { baselineVersion: "9".repeat(64) }));
   w(effectRefused(decideG2(verified(), DIMAS, "approve", "ok", T)!, "The branch moved.", T));
+  // an app whose tools are not on this computer: approved all the same, checked again without them, then with them
+  const NONE = { kind: "flutter", missing: ["Flutter"] } as const, lacks = { ...NONE, missing: [...NONE.missing] };
+  const judged = (r: RunState, u?: typeof lacks) => withReviewSha(qaResult(ciResult(r, true, T, 500, open, u), "PASS", T, M, open), "c".repeat(40));
+  const unseen = w(judged(buildReady(building(), T, M), lacks)), known = w(decideG2(unseen, DIMAS, "approve", "", T, open, undefined, true));
+  const inMain = w(effectApplied(known, { kind: "merge", sha: "d".repeat(40) }, T, { deploy: true })), once = w(checkAgain(inMain, DIMAS, "Flutter is here now.", T));
+  w(ciResult(once, true, T, 500, open, lacks));
+  for (const same of [true, false]) w(settleAgain(judged(once), T, same));
+  w(mergeAfterSync(judged(syncedWithMain(decideG2(verified(), DIMAS, "approve", "", T)!, "f".repeat(40), [], T), lacks), T));
   // the eight agents (PRD 4.5): every conditional role on, a screen task and a high-risk diff, Security sending work back once
   let e = triaged(intakeDone(newRun({ id: 3, ...FULL, requester: "Rina", at: T, roles: CONDITIONAL_AGENTS }), T), T);
   e = w(reviewReady(planReady(rosterUpdate(requirementsReady(e, T, M), "Designer", true, T), T, M), T, M));

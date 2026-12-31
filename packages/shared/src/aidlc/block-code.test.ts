@@ -18,6 +18,7 @@ describe("block codes", () => {
     [{ code: "recorded" }, { code: "recorded" }],
     [blockCode(v("Dimas", "Approver"), g.atG1, "g1"), { code: "wrongRole", d: "g1", need: "Owner", have: "Approver" }],
     [decisionCode(v("Eko", "Approver"), g.verified, "g2", "reject", ""), { code: "reasonRequired" }],
+    [decisionCode(v("Eko", "Approver"), { ...g.verified, untried: { kind: "flutter", missing: ["Flutter"] } }, "g2", "approve", ""), { code: "untriedUnread" }],
     [decisionCode(v("Ana", "Owner"), { ...g.atG1, baselineVersion: "v2" }, "g1", "approve", "", "v1"), { code: "baselineChanged", version: "v2" }],
     [decisionCode(v("Eko", "Approver"), { ...g.verified, reviewSha: "abcdef1234567" }, "g2", "approve", "", "1111111"), { code: "commitChanged", sha: "abcdef1" }],
     [viewerCode(project, "Zed", "g1", g.atG1, T) as BlockCode, { code: "notMember" }],

@@ -3,7 +3,9 @@ import { checkList, g2Checks, type QaCriterion } from "@starterkit/shared/aidlc/
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { G2Checks } from "@starterkit/shared/aidlc/recommend";
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { changesOf, checksResult, qaVerdict, type Change } from "./detail-model";
+import { checksResult, qaOnlyRead, type CheckOutcome } from "./check-outcome";
+import { changesOf, qaVerdict, type Change } from "./detail-model";
+import { didNotRun } from "./work-model";
 
 /**
  * The run page's Files tab (PRD 0.95, Q18, mockup file-dan-bukti): the run's documents and proof in three groups, in
@@ -19,10 +21,11 @@ export interface Files {
     request: { text: string; requester: string };
     goal: Doc; spec: Doc; plan: Doc;
     tests: { files: string[]; mark: "locked" | null };
-    checks: { rounds: { command: string; exit: number; at: number }[]; mark: "passed" | "failed" | null };
+    /** `exit` null: it did not run, a tool for it is not on this computer. */
+    checks: { rounds: { command: string; exit: number | null; at: number }[]; mark: CheckOutcome | null };
     /** `added` and `removed`: null when nothing says how many lines. */
     changed: { changes: Change[]; mark: "lines" | null; added: number | null; removed: number | null };
-    review: { criteria: QaCriterion[]; mark: "passed" | "failed" | null };
+    review: { criteria: QaCriterion[]; mark: "passed" | "failed" | "onlyRead" | null };
     pack: { mark: "checks" | null; passed: number; of: number; checks: [keyof G2Checks, boolean | null][] };
   };
 }
@@ -41,13 +44,13 @@ export function filesOf(run: Pick<RunState, "text" | "requester" | "log">, event
   };
   const g1 = events.findLast((e) => e.title === EVENT_TITLES.g1Approved);
   const tests = [...new Set(events.filter((e) => e.actor === "Planner" && own(e) && e.doc === undefined && !e.file!.startsWith(".aidlc/")).map((e) => e.file!))];
-  const ci = events.filter((e) => e.actor === "CI" && e.command !== undefined && e.exit !== undefined).map((e) => ({ command: e.command!, exit: e.exit!, at: e.at }));
+  const ci = events.filter((e) => e.actor === "CI" && e.command !== undefined && (e.exit !== undefined || didNotRun(e))).map((e) => ({ command: e.command!, exit: e.exit ?? null, at: e.at }));
   const evidence = events.findLast((e) => e.evidence)?.evidence;
   const changes = changesOf(events);
   const qa = events.findLast((e) => e.actor === "QA" && e.title.startsWith("QA verdict"));
   const criteria = qa?.criteria ?? evidence?.qa?.criteria ?? [];
   const lines = (k: "added" | "removed") => (changes.length && changes.every((f) => f[k] !== null) ? changes.reduce((n, f) => n + f[k]!, 0) : null);
-  const passed = checksResult(run), verdict = qaVerdict(run), added = lines("added");
+  const verdict = qaVerdict(run), added = lines("added");
   // All five once there is evidence; one that did not run is null (Not run), never counted as passed.
   const list = evidence ? checkList(g2Checks(evidence)) : [];
   const checks = list.map(([, ok]) => ok);
@@ -62,9 +65,9 @@ export function filesOf(run: Pick<RunState, "text" | "requester" | "log">, event
       request: { text: run.text, requester: run.requester },
       goal: doc(DOCS.goal), spec: doc(DOCS.spec), plan: doc(DOCS.plan),
       tests: { files: tests, mark: tests.length && g1 ? "locked" : null },
-      checks: { rounds: ci, mark: passed === null ? null : passed ? "passed" : "failed" },
+      checks: { rounds: ci, mark: checksResult(run) },
       changed: { changes, mark: added === null ? null : "lines", added, removed: lines("removed") },
-      review: { criteria, mark: verdict === null ? null : verdict === "PASS" ? "passed" : "failed" },
+      review: { criteria, mark: verdict === null ? null : verdict !== "PASS" ? "failed" : qaOnlyRead(run.log) ? "onlyRead" : "passed" },
       pack: { mark: checks.length ? "checks" : null, passed: checks.filter((ok) => ok === true).length, of: checks.length, checks: list },
     },
   };

@@ -4,6 +4,7 @@ import path from "node:path";
 import { endedBy, guarded, LIMIT_MS, SLOW, type CiCommand } from "./ci";
 import { names } from "./git";
 import { projectEnv, sh, type Ran } from "./proc";
+import { missingText, untriedOf, type Untried } from "@starterkit/shared/aidlc/untried";
 
 /**
  * The checks of an app in Flutter or Kotlin (Haikal, 31 Dec 2026). Two rules hold everywhere here:
@@ -14,8 +15,6 @@ import { projectEnv, sh, type Ran } from "./proc";
  * sources show it (PRD 19.5).
  */
 export type AppKind = "flutter" | "kotlin";
-/** What could not be tried, and what is missing for it, in words for people. */
-export interface Untried { kind: AppKind; missing: string[] }
 /** Where the tools are looked for. `store`: packages of these apps, New Order's own folder; the person's own may hold passwords. `downloads`: they may fetch what is not there. */
 export interface Tools { env: Readonly<Record<string, string | undefined>>; store: string; downloads?: boolean }
 export function toolsHere(env: Tools["env"] = process.env): Tools {
@@ -71,16 +70,16 @@ function look(kind: AppKind, dir: string, files: readonly string[], own: readonl
   const exe = process.platform === "win32" ? "java.exe" : "java", home = t.env.JAVA_HOME;
   if (!(home && existsSync(path.join(home, "bin", exe))) && !which("java")) missing.push("Java 17");
   const sdk = [t.env.ANDROID_HOME, t.env.ANDROID_SDK_ROOT, t.env.LOCALAPPDATA && path.join(t.env.LOCALAPPDATA, "Android", "Sdk"), t.env.HOME && path.join(t.env.HOME, "Android", "Sdk")].find((d) => d && existsSync(path.join(d, "platforms")));
-  if (!sdk) missing.push("the Android SDK");
+  if (!sdk) missing.push("Android SDK");
   else {
     const there = list(path.join(sdk, "platforms")), asked = files.filter((f) => /\.gradle(?:\.kts)?$/.test(f)).flatMap((f) => [...text(path.join(dir, f)).matchAll(/\bcompileSdk(?:Version)?\s*(?:=|\()?\s*(\d+)/g)].map((m) => m[1]!));
-    for (const n of new Set(asked)) if (!there.some((p) => p === `android-${n}` || p.startsWith(`android-${n}.`))) missing.push(`the Android SDK Platform ${n}`);
+    for (const n of new Set(asked)) if (!there.some((p) => p === `android-${n}` || p.startsWith(`android-${n}.`))) missing.push(`Android SDK Platform ${n}`);
   }
   const store = path.join(t.store, "gradle");
   // The project's own wrapper fetches a Gradle of its own at its first start.
   if (own.some(wrapped)) {
     const zip = /distributionUrl=.*\/([\w.-]+)\.zip/.exec(text(path.join(dir, "gradle/wrapper/gradle-wrapper.properties")))?.[1];
-    if (!t.downloads && !(zip && existsSync(path.join(store, "wrapper", "dists", zip)))) missing.push(`the Gradle that the project's wrapper asks for${zip ? ` (${zip})` : ""}`);
+    if (!t.downloads && !(zip && existsSync(path.join(store, "wrapper", "dists", zip)))) missing.push(zip ?? "the project's own Gradle");
     for (const c of own.filter(wrapped)) programs[c[0]!] = path.join(dir, process.platform === "win32" ? "gradlew.bat" : "gradlew");
   }
   if (!own.length || own.some((c) => c[0] === "gradle")) need("gradle", "Gradle");
@@ -172,6 +171,12 @@ export function lockedProblem(kind: AppKind, file: string, source: string, r: Re
 const NO_PACKAGES: Readonly<Record<AppKind, RegExp>> = { flutter: /Try again without --offline/i, kotlin: /No cached (?:version|resource)\b.*\boffline mode/i };
 const NO_SDK = /SDK location not found|licen[cs]es? have not been accepted|Failed to find (?:target with hash string|Build Tools)|Failed to install the following Android SDK/i;
 
+/** Which packages it asks for, by name: one an agent made up is missing in the same words, and a person can see that from its name. */
+const packagesOf = (kind: AppKind, out: string): string[] => {
+  const named = [...out.matchAll(kind === "flutter" ? /could not find package ([\w.-]+) in cache|depends on (?!.*from (?:sdk|path|git))([\w.-]+) .*?doesn't exist/gi : /No cached (?:version|resource)(?: of| listing for)? ['"]?([\w.:/@+-]+)/gi)].map((m) => `package ${m[1] ?? m[2]}`);
+  return named.length ? [...new Set(named)] : ["package"];
+};
+
 interface AppChecks { commands: CiCommand[]; ms: number; pass: boolean; untried?: Untried }
 interface AppLook { tools: Tools; locked: readonly string[]; lockedPaths: readonly string[]; /** Files this request changed since its base, and the new ones among them. */ changed: readonly string[]; added: readonly string[]; limitMs?: number; signal?: AbortSignal }
 /** Runs the app's own checks in order and stops at the first that fails. */
@@ -180,9 +185,9 @@ export async function appChecks(dir: string, p: AppPlan, o: AppLook): Promise<Ap
   const commands: CiCommand[] = [], tool = p.kind === "flutter" ? "Flutter" : "Kotlin", limit = (o.limitMs ?? LIMIT_MS) * SLOW;
   const ms = () => commands.reduce((n, c) => n + c.ms, 0);
   const without = (missing: string[], from: number): AppChecks => {
-    const why = `${missing.join(", ")} ${missing.length > 1 ? "are" : "is"} not on this computer`;
-    for (const s of all.slice(from)) commands.push({ command: s.say, exit: 0, ms: 0, notRun: true, tail: `NOT RUN: ${why}. So nobody has seen whether this ${tool} app passes this check. Nothing was installed or downloaded.` });
-    return { commands, ms: ms(), pass: true, untried: { kind: p.kind, missing } };
+    const untried = untriedOf({ kind: p.kind, missing });
+    for (const s of all.slice(from)) commands.push({ command: s.say, exit: 0, ms: 0, notRun: true, tail: `NOT RUN. Not on this computer: ${missingText(untried)}. So nobody has seen whether this ${tool} app passes this check. Nothing was installed or downloaded.` });
+    return { commands, ms: ms(), pass: true, untried };
   };
   const found = look(p.kind, dir, files, p.own, o.tools);
   if (found.missing.length) return without(found.missing, 0);
@@ -202,7 +207,7 @@ export async function appChecks(dir: string, p: AppPlan, o: AppLook): Promise<Ap
       let r: Ran;
       try { r = await sh([found.programs[s.program]!, ...s.args], dir, limit, env, { group: true, signal: o.signal }); } catch { return without([s.program === "flutter" || s.program === "dart" ? "Flutter" : "Gradle"], n); }
       const results = p.kind === "flutter" ? (s.reads ? readFlutterTests(r.stdout ?? r.out) : null) : readGradleTests(written());
-      if (r.exit !== 0 && !r.stopped && !results?.of.size && (NO_PACKAGES[p.kind].test(r.out) || NO_SDK.test(r.out))) return without([NO_SDK.test(r.out) ? "a part of the Android SDK this app needs" : "a package this app uses, which was never downloaded here,"], n);
+      if (r.exit !== 0 && !r.stopped && !results?.of.size && (NO_PACKAGES[p.kind].test(r.out) || NO_SDK.test(r.out))) return without(NO_SDK.test(r.out) ? [/Android SDK Build[- ]Tools [\d.]+/i.exec(r.out)?.[0] ?? "Android SDK"] : packagesOf(p.kind, r.out), n);
       const last = p.kind === "kotlin" && p.own.length > 0 && n === all.length - 1;
       // With checks of its own a project says how its tests run: what this request adds has to be among them, older ones are only told.
       const strict = s.reads ? locked : last ? locked.filter((f) => o.added.includes(f)) : [], wrong = r.exit === 0 && results ? against(results, strict) : [];

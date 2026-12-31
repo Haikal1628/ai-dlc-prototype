@@ -20,6 +20,7 @@ import type { SecurityFixes } from "./security-check";
 import { STAGES, type Stage } from "./stages";
 import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
+import { CI_GREEN, CI_UNTRIED, missingText, untriedOf, UNTRIED_KIND, type Untried } from "./untried";
 import { mayWriteCode, noProjectFile, topFile } from "./writable";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
@@ -58,7 +59,7 @@ export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkR
  * approved commit), and restart the run branch from the latest main after a merge conflict (PRD 0.17 section 7: the
  * run's own files kept, the change built again). Until it is applied the run says so, and no other decision is taken.
  */
-export type Effect = { kind: "start" } | { kind: "rebase" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string } | DeployEffect;
+export type Effect = { kind: "start" } | { kind: "rebase" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string; /** Approved knowing that nobody has tried the app (`RunState.untried`). */ untried?: true } | DeployEffect;
 /**
  * The deploy steps the worker runs through the engine (kontrak G3 section 3). `staging`: `ready` false, the readiness
  * check comes first (`deployReadiness`); true, the test server starts and its health is checked (`stagingChecked`).
@@ -268,7 +269,14 @@ export interface RunState {
    * `sha` and the checks run again. `by`: who approved G2. `overlap`: the run's files that main changed meanwhile; none means
    * the approval stands once the checks pass again. Absent or null: no sync under way.
    */
-  synced?: { sha: string; by: string; overlap: string[] } | null;
+  synced?: { sha: string; by: string; overlap: string[]; untried?: true } | null;
+  /** Nobody has built or tried this version, and what was missing for it: from the last automatic checks. Absent: it was tried, or is no such app. */
+  untried?: Untried;
+  /**
+   * A person had the checks run again on a version nobody had tried (`checkAgain`): where the run stood, and what it goes back to when the
+   * tools are still missing. Gone once the version changes: then it is a round like any other.
+   */
+  again?: { stage: "verified" | "merged"; sha: string | null; verdict: Verdict | null };
   /**
    * The run's own test server while it waits at G2 (kontrak-agent-0.79 section 5, pesanan B4): where to open it and
    * whether it answered its health check. Null or absent: none (no `deploy.preview`, not at G2, or stopped).
@@ -512,6 +520,7 @@ export type BlockCode =
   | { code: "wrongRole"; d: Decision; need: Role; have: Role }
   | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" }
   | { code: "reasonRequired"; act?: "cancel" | "rollback" }
+  | { code: "untriedUnread" }
   | { code: "baselineChanged"; version: string }
   | { code: "commitChanged"; sha: string }
   | { code: "notMember" } | { code: "cannotRequest" }
@@ -523,7 +532,7 @@ export type BlockCode =
   // run's release or rollback is still changing production.
   | { code: "killSwitchOn" } | { code: "productionBusy"; run: number } | { code: "newerLive"; run: number };
 export const BLOCK_CODES = [
-  "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "reasonRequired",
+  "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "reasonRequired", "untriedUnread",
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
   "killSwitchOn", "productionBusy", "newerLive",
 ] as const satisfies readonly BlockCode["code"][];
@@ -546,6 +555,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "decidedG1": return "You approved the plan of this request, so its final approval must come from someone else (separation of duties).";
     case "directedCode": return "You directed the code on this request, so its final approval must come from someone else (separation of duties).";
     case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
+    case "untriedUnread": return "Nobody has built or tried this app. Confirm that you know this, then approve.";
     case "baselineChanged": return `The plan changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
@@ -602,20 +612,22 @@ export function separationCode(_v: Viewer, _r: RunState, _p: Policy = POLICY): B
   return null;
 }
 /** blockCode plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
-export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY): BlockCode | null {
+/** `untriedRead`: the person said they know that nobody has tried the app; an approval of such a version needs it. */
+export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY, untriedRead = false): BlockCode | null {
   const b = blockCode(v, r, d, p);
   if (b) return b;
   if (choice === "reject" && !why(reason)) return { code: "reasonRequired" };
   if ((choice === "cancel" || choice === "rollback") && !why(reason)) return { code: "reasonRequired", act: choice };
   if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return { code: "baselineChanged", version: r.baselineVersion };
   if (d === "g2" && version != null && r.reviewSha != null && version !== r.reviewSha) return { code: "commitChanged", sha: r.reviewSha.slice(0, 7) };
+  if (d === "g2" && choice === "approve" && r.untried && !untriedRead) return { code: "untriedUnread" };
   return null;
 }
 /** The English sentences of the three rules above (the API's error message, the engine, the simulation). */
 export const blockReason = (v: Viewer, r: RunState, d: Decision, p: Policy = POLICY): string | null => text(blockCode(v, r, d, p));
 export const separationProblem = (v: Viewer, r: RunState, p: Policy = POLICY): string | null => text(separationCode(v, r, p));
-export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY): string | null =>
-  text(decisionCode(v, r, d, choice, reason, version, p));
+export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY, untriedRead = false): string | null =>
+  text(decisionCode(v, r, d, choice, reason, version, p, untriedRead));
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
 /** The plan's short form read beside the bound plan (pesanan C1); null when there is none that passes its schema. */
@@ -788,10 +800,14 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 const HOLDS: readonly Stage[] = ["needsInput", "parked"];
 /** The re-check after a sync (CI, QA, the Verified PR): leaving it any other way (rework, replan, park, end) drops the sync. */
 const RECHECK: readonly Stage[] = ["ci", "qa", "verified"];
+/** Here the version is made anew: what was said of the one before no longer holds. */
+const REMADE: readonly Stage[] = ["planning", "building", "ci"];
 const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
   ...r, stage, at, log: [...r.log, ...priced(r, log)], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
   // A G2 approval stands only for code checked with the latest main and not changed since (PRD section 7).
   ...(r.synced && !RECHECK.includes(stage) ? { synced: null } : {}),
+  ...(r.again && !RECHECK.includes(stage) ? { again: undefined } : {}),
+  ...(r.untried && REMADE.includes(stage) ? { untried: undefined } : {}),
   ...(r.turn && stage !== r.stage && !HOLDS.includes(stage) && !HOLDS.includes(r.stage) ? { turn: null } : {}),
 });
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...priced(r, log)] });
@@ -1092,10 +1108,23 @@ export function buildReady<R extends RunState>(r: R, at: number, m: Meter, field
   return enter(r, "ci", at, ev("Builder", high ? (effort && effort !== "high" ? "Fix pushed" : "Fix pushed (effort high)") : effort && effort !== "medium" ? "Code and self-tests pushed" : "Code and self-tests pushed (effort medium)",
     `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m, ...(fields.length ? { fields: [...fields] } : {}) }));
 }
-/** CI finished. A failure retries until the CI limit, then parks; with no limits it always retries. */
-export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {
+const ciRounds = (r: RunState, p: Policy): string => `Failed CI rounds this run: ${p.noLimits ? r.ci : `${r.ci} of ${p.ci}`}.`;
+/**
+ * CI finished. A failure retries until the CI limit, then parks; with no limits it always retries. `untried`: nothing failed, but the
+ * app itself could not be built or tried here. Asked for by a person and still so, the run goes back to where it stood: QA read this
+ * very version before, and would only read it again.
+ */
+export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY, untried?: Untried): R {
   if (!only(r, "ci")) return r;
-  if (pass) return withTurn(enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${p.noLimits ? r.ci : `${r.ci} of ${p.ci}`}.`, at, { ms })), assigned(r, "Security") ? "Security" : null);
+  if (pass && untried) {
+    const u = untriedOf(untried), lacks = `Nobody has built or tried this ${UNTRIED_KIND[u.kind]} app. Not on this computer: ${missingText(u)}.`;
+    if (r.again) {
+      const { stage, verdict, sha } = r.again;
+      return enter({ ...r, untried: u, again: undefined, verdict, reviewSha: sha }, stage, at, ev("CI", "App still not tried", `${lacks} Nothing changed, and no AI worked on it.`, at, { ms }));
+    }
+    return withTurn(enter({ ...r, untried: u }, "qa", at, ev("CI", CI_UNTRIED, `What can run here passes. ${lacks} ${ciRounds(r, p)}`, at, { ms })), assigned(r, "Security") ? "Security" : null);
+  }
+  if (pass) return withTurn(enter(r, "qa", at, ev("CI", CI_GREEN, `Lint, build and tests pass. ${ciRounds(r, p)}`, at, { ms })), assigned(r, "Security") ? "Security" : null);
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${usedOf({ used: n, max: p.noLimits ? null : p.ci })})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (!p.noLimits && n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
@@ -1642,13 +1671,14 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
  * `sha`: the commit the person read; refused when the change moved on. One Approver's approval merges, whatever the risk
  * (owner's ruling, 2026-12-17: one person approves); one rejection ends the run.
  */
-export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY, sha?: string): R | null {
-  if (decisionProblem(v, r, "g2", d, reason, sha, p)) return null;
+export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY, sha?: string, untriedRead = false): R | null {
+  if (decisionProblem(v, r, "g2", d, reason, sha, p, untriedRead)) return null;
   const on = r.reviewSha ? { version: r.reviewSha } : {};
   if (d === "approve") {
     if (r.verdict !== "PASS" && !lookLeftOpen(r)) return null;
-    const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
-    return add({ ...r, applying: merge, ...(r.synced ? { synced: null } : {}) }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
+    const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person, ...(r.untried ? { untried: true } : {}) };
+    const knows = r.untried ? ` Approved knowing that nobody has built or tried the app. Not on this computer: ${missingText(r.untried)}.` : "";
+    return add({ ...r, applying: merge, ...(r.synced ? { synced: null } : {}), ...(r.again ? { again: undefined } : {}) }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read.${knows} The merge is applied next.${said(reason)}`, at), ...on });
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
@@ -1750,6 +1780,8 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
     return add(done, ev("Orchestrator", "Test server stopped", "The test server of this run is stopped.", at));
   }
   const merged = ev("Orchestrator", "Merged", `Merged into main as ${short(e.sha)}.`, at);
+  // What nobody has tried is never put anywhere.
+  if (r.untried) return enter(done, "merged", at, merged, ev("Orchestrator", "Not released", "Nobody has built or tried this app, so it is not released. The run ends at the merge.", at));
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
@@ -1799,7 +1831,7 @@ export function syncedWithMain<R extends RunState>(r: R, sha: string, overlap: r
   const a = r.applying;
   if (a?.kind !== "merge") return r;
   const both = overlap.length ? ` Main also changed ${overlap.join(", ")}, so the final approval is asked again once they pass.` : "";
-  return enter({ ...r, applying: null, verdict: null, reviewSha: null, synced: { sha, by: a.by, overlap: [...overlap] } }, "ci", at,
+  return enter({ ...r, applying: null, verdict: null, reviewSha: null, synced: { sha, by: a.by, overlap: [...overlap], ...(a.untried ? { untried: true } : {}) } }, "ci", at,
     ev("Orchestrator", "Synced with main", `This run's branch now holds main at ${short(sha)}: another change reached main after this one was checked. The automatic checks and QA run again on the combined code.${both}`, at, { version: sha }));
 }
 /**
@@ -1815,11 +1847,43 @@ export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
     return add(r, ev("Orchestrator", "Final approval asked again", `On the combined code QA found open points in ${ONLY_IN[finishOf(r.log.findLast((e) => e.criteria)?.criteria)]} only. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
   }
   if (r.verdict !== "PASS") return r;
+  // Approved as an app that was tried; on the combined code nobody could.
+  if (r.untried && !s.untried) {
+    return add(r, ev("Orchestrator", "Final approval asked again", `This time nobody could build or try the app. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
+  }
   if (s.overlap.length) {
     return add(r, ev("Orchestrator", "Final approval asked again", `QA passed again on the combined code, but main also changed ${s.overlap.join(", ")}. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
   }
-  return add({ ...r, applying: { kind: "merge", sha: r.reviewSha, by: s.by } },
+  return add({ ...r, applying: { kind: "merge", sha: r.reviewSha, by: s.by, ...(r.untried ? { untried: true } : {}) } },
     ev("Orchestrator", "Merging after the sync", `The automatic checks and QA passed again on the combined code, and main changed none of this run's files meanwhile: ${s.by}'s final approval stands. The merge is applied next.`, at, r.reviewSha ? { version: r.reviewSha } : {}));
+}
+
+/** Why the checks cannot run again on this version, or null: it waits for the final approval or is in main, and nobody has tried it. Who may ask: whoever gives the final approval. */
+export function checkAgainProblem(r: RunState): string | null {
+  if (r.applying) return APPLYING_PROBLEM;
+  if (!r.untried || (r.stage !== "verified" && r.stage !== "merged")) return "This request has no app that is still to be tried.";
+  return null;
+}
+/** The run whose "g2" seat may ask for it: the final approval's, also once it was given. */
+export const checkAgainSeat = (r: RunState): RunState => ({ ...r, stage: "verified", applying: null });
+/**
+ * A person has the checks run again on a version nobody had tried, once the tools are there. QA judges it anew when the app was tried;
+ * anything red goes back to the Software Engineer as in any round, also when the version is in main already: the request is then open
+ * again, and its repair needs a final approval of its own.
+ */
+export function checkAgain<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
+  if (checkAgainProblem(r) || blockReason(v, checkAgainSeat(r), "g2")) return null;
+  const again = { stage: r.stage as "verified" | "merged", sha: r.reviewSha, verdict: r.verdict };
+  return enter({ ...r, ci: 0, verdict: null, escalated: false, again }, "ci", at,
+    human(v, "App checked again", `The automatic checks run once more on the same version, to build and try the app.${said(reason)}`, at));
+}
+/** QA passed what was in main already: nothing is merged a second time. A version that changed meanwhile waits for its approval. */
+export function settleAgain<R extends RunState>(r: R, at: number, same: boolean): R {
+  if (!r.again || r.stage !== "verified") return r;
+  const { stage } = r.again, rest = { ...r, again: undefined };
+  if (stage !== "merged") return rest;
+  if (!same || r.verdict !== "PASS" || r.untried) return add(rest, ev("Orchestrator", "Final approval asked again", "After the version in main was tried, something is left to decide, so the final approval is asked again.", at));
+  return enter(rest, "merged", at, ev("Orchestrator", "App tried", "The version in main was built and tried, and QA passed it. Nothing had to change.", at));
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */

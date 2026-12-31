@@ -79,7 +79,7 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
           <span className="grid gap-2">
             {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
             <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{passed === checks.length ? t("ui.run.allPassed", { n: passed }) : t("ui.run.somePassed", { n: passed, total: checks.length })}</MetaItem>
-            <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
+            <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={checks.some((c) => c.ok === false)} />
             {/* Who said what, each with its own dot: no "·" chain (Q48). */}
             {said && said.length > 0 && (
               <span data-slot="g2-said" className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-fg-2">

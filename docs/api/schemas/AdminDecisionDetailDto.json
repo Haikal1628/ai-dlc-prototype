@@ -63,6 +63,7 @@
             "closed",
             "reopened",
             "releaseAsked",
+            "appChecked",
             "released",
             "held",
             "cancelled",
@@ -137,6 +138,29 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "untried": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "flutter",
+                            "kotlin"
+                          ]
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "missing"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

@@ -270,6 +270,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -344,6 +345,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -418,6 +420,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -492,6 +495,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -566,6 +570,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -640,6 +645,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -714,6 +720,7 @@
                         "decidedG1",
                         "directedCode",
                         "reasonRequired",
+                        "untriedUnread",
                         "baselineChanged",
                         "commitChanged",
                         "notMember",
@@ -792,6 +799,9 @@
         "reopen": {
           "type": "boolean"
         },
+        "tryAgain": {
+          "type": "boolean"
+        },
         "review": {
           "anyOf": [
             {
@@ -841,6 +851,7 @@
         "moveFull",
         "stop",
         "reopen",
+        "tryAgain",
         "review"
       ],
       "additionalProperties": false

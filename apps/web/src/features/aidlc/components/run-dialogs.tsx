@@ -4,8 +4,9 @@ import CheckQaDialog from "./check-qa-dialog";
 import MoveFullDialog from "./move-full-dialog";
 import ReopenDialog from "./reopen-dialog";
 import StopDialog from "./stop-dialog";
+import TryAgainDialog from "./try-again-dialog";
 
-export type RunDialog = "path" | "stop" | "reopen" | "review";
+export type RunDialog = "path" | "stop" | "reopen" | "tryAgain" | "review";
 type Review = Pick<ComponentProps<typeof CheckQaDialog>, "verdictSeq" | "pass" | "mine">;
 
 /**
@@ -17,5 +18,6 @@ export default function RunDialogs({ open, space, id, own, review, onClose }: { 
   if (open === "path") return <MoveFullDialog space={space} id={id} onClose={onClose} />;
   if (open === "stop") return <StopDialog space={space} id={id} own={own} onClose={onClose} />;
   if (open === "reopen") return <ReopenDialog space={space} id={id} onClose={onClose} />;
+  if (open === "tryAgain") return <TryAgainDialog space={space} id={id} onClose={onClose} />;
   return review ? <CheckQaDialog space={space} id={id} {...review} onClose={onClose} /> : null;
 }

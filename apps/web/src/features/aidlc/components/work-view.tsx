@@ -27,7 +27,7 @@ import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";
 import { useStick } from "../use-stick";
 import { WorkSplit } from "./work-split";
-import { patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
+import { commandState, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
 function sentence(t: T, role: string, s: WorkSummary | null): string {
@@ -295,15 +295,16 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
       ) : commands.length === 0 ? <p className="p-4 text-body-sm text-code-mute">{t("work.terminal.empty")}</p> : (
         <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
           {commands.map((c) => {
-            const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
+            const state = commandState(c);
             return (
               <div key={c.seq} data-slot="term-row" data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
-                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
+                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : state === "notRun" ? "text-code-mute" : "text-code-gold")} />
                 <p className="flex flex-wrap gap-x-3 text-code-ink">
                   <span><span aria-hidden="true" className="text-code-pink">{"❯ "}</span>{c.command}</span>
                   {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
                   {state === "ok" && <span className="sr-only">{t("work.exit", { code: 0 })}</span>}
-                  {c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}
+                  {state === "notRun" && <span className="text-code-gold">{t("work.ci.notRun")}</span>}
+                  {state !== "notRun" && c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}
                 </p>
                 {c.lines.map((l, i) => <p key={i} className={cn("whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}><Masked line={l} /></p>)}
               </div>

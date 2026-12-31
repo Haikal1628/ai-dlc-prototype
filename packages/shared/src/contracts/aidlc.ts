@@ -215,6 +215,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     stop: z.boolean(),
     /** The caller may open this closed request again now (`POST …/runs/{id}/reopen` checks again). */
     reopen: z.boolean(),
+    /** Nobody has built or tried this app, and the caller may have the checks run again now (`POST …/runs/{id}/try-again` checks again). */
+    tryAgain: z.boolean(),
     /**
      * PRD 11.1: QA's latest verdict the caller may check now (the seat of the final approval, the run standing still), with
      * its event's seq to send back and the caller's own latest check of it; null when they may not check one now.
@@ -359,7 +361,9 @@ const REASON = { message: "A reason is required to reject.", path: ["reason"] };
  */
 export const AidlcDecisionBody = z.discriminatedUnion("gate", [
   z.strictObject({ gate: z.literal("g1"), choice: z.enum(["approve", "change", "reject"]), reason, version: z.string().regex(/^[0-9a-f]{64}$/), design: z.uuid().optional() }).refine(needsReason, REASON),
-  z.strictObject({ gate: z.literal("g2"), choice: z.enum(["approve", "rework", "reject"]), reason, sha: z.string().regex(/^[0-9a-f]{7,64}$/) }).refine(needsReason, REASON),
+  z.strictObject({ gate: z.literal("g2"), choice: z.enum(["approve", "rework", "reject"]), reason, sha: z.string().regex(/^[0-9a-f]{7,64}$/),
+    /** The person knows that nobody has built or tried this app; approving such a request needs it (`run.untried`). */
+    untriedRead: z.literal(true).optional() }).refine(needsReason, REASON),
   z.strictObject({ gate: z.literal("answer"), answer: z.string().trim().min(1).max(2000) }),
   z.strictObject({ gate: z.literal("parked"), choice: z.enum(["resume", "replan", "close"]), reason }),
   // G3 (kontrak G3 section 2): the version on the test server, the one the run merged; cancelling needs a reason.
@@ -379,6 +383,9 @@ export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
 /** Open a closed request again (PRD 1.38): it is paused where it was closed; what happens next is a decision ("parked"). */
 export const AidlcReopenBody = z.strictObject({ reason });
 export type AidlcReopenBody = z.infer<typeof AidlcReopenBody>;
+/** The automatic checks once more on a version nobody had built or tried, now that the tools may be there. */
+export const AidlcTryAgainBody = z.strictObject({ reason });
+export type AidlcTryAgainBody = z.infer<typeof AidlcTryAgainBody>;
 /** Release the version in main again (PRD 19.6 R-3): the test server, then the release approval as always; no agent works. */
 export const AidlcReleaseAgainBody = z.strictObject({ reason });
 export type AidlcReleaseAgainBody = z.infer<typeof AidlcReleaseAgainBody>;

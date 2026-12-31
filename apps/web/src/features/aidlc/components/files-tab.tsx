@@ -53,9 +53,9 @@ function line(t: T, f: Files, key: FileKey, none: None, light: boolean): { sub: 
       return { sub: d.file, mark: d.version > 1 ? ["plain", t("files.version", { n: d.version })] : null };
     }
     case "tests": return { sub: !i.tests.files.length ? t(light ? "files.lightShort" : `files.none.${none}`) : t(i.tests.files.length === 1 ? "files.tests.countOne" : "files.tests.count", { n: i.tests.files.length }), mark: i.tests.mark ? ["plain", t("files.locked")] : null };
-    case "checks": return { sub: !i.checks.rounds.length ? t(`files.none.${none}`) : t(i.checks.rounds.length === 1 ? "files.checks.roundsOne" : "files.checks.rounds", { n: i.checks.rounds.length }), mark: i.checks.mark ? [i.checks.mark === "passed" ? "ok" : "bad", t(`files.${i.checks.mark}`)] : null };
+    case "checks": return { sub: !i.checks.rounds.length ? t(`files.none.${none}`) : t(i.checks.rounds.length === 1 ? "files.checks.roundsOne" : "files.checks.rounds", { n: i.checks.rounds.length }), mark: i.checks.mark === "untried" ? ["plain", t("files.untried")] : i.checks.mark ? [i.checks.mark === "passed" ? "ok" : "bad", t(`files.${i.checks.mark}`)] : null };
     case "changed": return { sub: !i.changed.changes.length ? t(`files.none.${none}`) : t(i.changed.changes.length === 1 ? "files.changed.countOne" : "files.changed.count", { n: i.changed.changes.length }), mark: i.changed.mark ? ["plain", `+${i.changed.added} −${i.changed.removed}`] : null };
-    case "review": return { sub: "qa-verdict.md", mark: i.review.mark ? [i.review.mark === "passed" ? "ok" : "bad", t(`files.${i.review.mark}`)] : null };
+    case "review": return { sub: "qa-verdict.md", mark: i.review.mark === "onlyRead" ? ["plain", t("out.verdict.onlyRead")] : i.review.mark ? [i.review.mark === "passed" ? "ok" : "bad", t(`files.${i.review.mark}`)] : null };
     case "pack": return { sub: !i.pack.of ? t(`files.none.${none}`) : t("files.pack.parts", { n: i.pack.of }), mark: i.pack.mark ? [i.pack.passed === i.pack.of ? "ok" : "bad", t("files.pack.passed", { n: i.pack.passed, of: i.pack.of })] : null };
   }
 }
@@ -168,7 +168,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
           <li key={n} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body-sm">
             <span className="text-fg">{t("files.checks.round", { n: n + 1 })}</span>
             <span className="font-mono text-fg-2">{r.command}</span>
-            <Mark tone={r.exit === 0 ? "ok" : "bad"}>{t(r.exit === 0 ? "files.passed" : "files.failed")}</Mark>
+            <Mark tone={r.exit === null ? "plain" : r.exit === 0 ? "ok" : "bad"}>{t(r.exit === null ? "files.notRun" : r.exit === 0 ? "files.passed" : "files.failed")}</Mark>
           </li>
         ))}</ol>,
     },
@@ -190,7 +190,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
       ),
     },
     review: {
-      meta: i.review.mark && t(i.review.mark === "passed" ? "files.review.passed" : "files.review.failed"),
+      meta: i.review.mark && t(`files.review.${i.review.mark}`),
       body: i.review.criteria.length === 0 ? empty("review", "files.notYet.review", i.review.mark ? "files.known.review" : undefined)
         : <ul className="m-0 grid list-none gap-2 p-0">{i.review.criteria.map((c, n) => (
           <li key={n} className="grid gap-0.5 border-t border-line pt-2 text-body-sm first:border-0 first:pt-0">

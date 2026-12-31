@@ -48,7 +48,7 @@ const ROLE_DOT: Record<OfficeWho, string> = {
 /** The folder's label: why the run is paused, the round it was sent back in, or what the QA Engineer found. */
 const TAG: Record<FolderTag["tone"], string> = { wait: "bg-degraded-mark", down: "bg-down-mark", ok: "bg-healthy-mark" };
 /** The checks' rack and the release lamp, when a line of theirs is shown. */
-const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark" };
+const CI: Record<OfficeScene["ci"], string> = { off: "bg-unknown-mark", run: "bg-progress-mark", pass: "bg-healthy-mark", fail: "bg-down-mark", untried: "bg-degraded-mark" };
 const LAMP: Record<OfficeScene["release"], string> = { off: "bg-unknown-mark", live: "bg-healthy-mark", back: "bg-down-mark", down: "bg-down-mark" };
 /** Every bar: 40 px high, the same corners, one flat surface. */
 const BAR = "flex h-10 items-center gap-1 rounded-lg bg-card p-1 shadow-overlay";

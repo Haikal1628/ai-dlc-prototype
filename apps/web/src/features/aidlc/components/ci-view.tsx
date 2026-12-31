@@ -8,16 +8,16 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { CommandsIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { outputTone } from "../code-tokens";
-import { ciRounds, type CiCheck } from "../work-model";
+import { ciRounds, commandState, type CiCheck } from "../work-model";
 import { Masked } from "./masked";
 
 const OUTPUT_TONE = { pass: "text-code-mint", fail: "text-code-red", plain: "text-code-mute" } as const;
-const DOT = { ok: "text-code-mint", fail: "text-code-red", running: "text-code-gold" } as const;
+const DOT = { ok: "text-code-mint", fail: "text-code-red", running: "text-code-gold", notRun: "text-code-mute" } as const;
 
 /** One check as a section: status dot, its name and command, the mark and duration, then its output, results coloured. */
 function Check({ c }: { c: CiCheck }) {
   const t = useT();
-  const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
+  const state = commandState(c);
   return (
     <section data-slot="ci-check" data-kind={c.kind} data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-2 pr-5 pl-10 last:border-b-0">
       <span aria-hidden="true" className={cn("absolute top-3.5 left-5 size-2 rounded-full bg-current", DOT[state])} />
@@ -26,7 +26,8 @@ function Check({ c }: { c: CiCheck }) {
         <span className="font-mono text-code-mute"><span aria-hidden="true" className="text-code-pink">{"❯ "}</span>{c.command}</span>
         {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
         {state === "ok" && <span className="text-code-mint"><span aria-hidden="true">✓</span><span className="sr-only">{t("work.exit", { code: 0 })}</span></span>}
-        {c.ms != null && <span className="ml-auto font-mono text-code-mute">{formatNumber(c.ms)} ms</span>}
+        {state === "notRun" && <span className="text-code-gold">{t("work.ci.notRun")}</span>}
+        {state !== "notRun" && c.ms != null && <span className="ml-auto font-mono text-code-mute">{formatNumber(c.ms)} ms</span>}
       </h4>
       {c.lines.map((l, i) => <p key={i} className={cn("font-mono whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}><Masked line={l} /></p>)}
     </section>

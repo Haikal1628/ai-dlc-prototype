@@ -1,5 +1,7 @@
 import { limits, steps, waitingOn, type Actor, type Agent, type Limit, type Policy, type RunState, type Step, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { toEvents, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { ciPassed } from "@starterkit/shared/aidlc/untried";
+import { checksResult } from "./check-outcome";
 import { runEnded } from "./detail-model";
 import type { T } from "./i18n";
 import { roleRail, type RailRole, type RailState } from "./role-rail";
@@ -35,6 +37,8 @@ export interface Desk {
   as?: Agent;
   /** A person a stopped run waits on before the work reached them: nothing was handed to them. */
   ahead?: true;
+  /** On the gate alone: nothing failed, but nobody could build or try the app. */
+  untried?: true;
   /** Not on the run because nobody turned this agent on, whatever the request needs. */
   off?: true;
 }
@@ -99,6 +103,8 @@ export interface NetworkOptions {
   ended?: boolean;
   /** The latest plan is a new one after the checks (`replanned`, from the log). */
   replanned?: boolean;
+  /** The last round of checks could not try the app (`checksResult`, from the log). */
+  untried?: boolean;
 }
 export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOptions = {}): Network {
   const byKey = new Map(steps.map((s) => [s.key, s]));
@@ -140,6 +146,7 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOpti
       if (by !== "ci") Object.assign(at("ci"), { state: "done", again: undefined, sentBack: { used: round.used, max: round.max, by } });
     }
   }
+  if (o.untried && at("ci").state === "done") at("ci").untried = true;
   const still = steps.some((s) => s.state === "stopped");
   return { columns, ...(back ? { back } : {}), ...(still || o.ended ? { still: true } : {}), ...(o.ended ? { ended: true } : {}), ...(o.replanned ? { replanned: true } : {}) };
 }
@@ -178,7 +185,7 @@ export function networkOfRun(run: RunState, o: { tasks?: { done: number; total: 
   // A decision being applied is taken, unless the run parked meanwhile. The Admin's seat is the final approval's desk.
   const waits = r.applying && r.stage !== "parked" ? null : waitingOn(r);
   return networkOf(steps(r), limits(r, o.policy), {
-    decides: waits === "Admin" ? "Approver" : waits, mine: o.mine, rail: roleRail(r, o.tasks ?? null), sentBackBy: sentBackBy(log), ran: ranBefore(log), ended: runEnded(r.stage), replanned: replanned(log),
+    decides: waits === "Admin" ? "Approver" : waits, mine: o.mine, rail: roleRail(r, o.tasks ?? null), sentBackBy: sentBackBy(log), ran: ranBefore(log), ended: runEnded(r.stage), replanned: replanned(log), untried: checksResult(r) === "untried",
   });
 }
 
@@ -193,7 +200,7 @@ export function sentBackBy(log: readonly RunEvent[]): Check | "person" | null {
     if (e.actor === "CI" && e.title.startsWith("CI failed")) return "ci";
     if (e.security) { if (e.security.returned) return "security"; continue; }
     if (e.actor === "QA" && e.title.startsWith("QA verdict")) return e.title === "QA verdict: FAIL" ? "qa" : null;
-    if (e.actor === "Planner" || (e.actor === "CI" && e.title === "CI green")) return null;
+    if (e.actor === "Planner" || (e.actor === "CI" && ciPassed(e.title))) return null;
   }
   return null;
 }
@@ -243,7 +250,7 @@ export function handedOn(e: Edge, log: readonly RunEvent[]): Handed | null {
   }
   if (e.from === "ci") {
     // Behind the latest green CI is an older round's handoff: it answers only for a line this round has not reached.
-    const green = e.state === "todo" ? 0 : last((x) => x.actor === "CI" && x.title === "CI green")?.seq ?? 0;
+    const green = e.state === "todo" ? 0 : last((x) => x.actor === "CI" && ciPassed(x.title))?.seq ?? 0;
     return files((h, x) => h.to === role(e.to) && x.seq > green);
   }
   if (e.from === "qa") return plain("evidence", last((x) => x.title === "Verified PR: waiting for G2"), "QA");
@@ -266,10 +273,11 @@ export function deskRole(t: T, d: Pick<Desk, "role">): string {
   return d.role === "CI" ? t("net.role.CI") : t.actor(d.role);
 }
 /** The desk's state in words; an old run's retired role at work is named, so the desk never claims its work. */
-export function deskStateText(t: T, d: Pick<Desk, "state" | "role" | "kind" | "mine" | "sentBack" | "again" | "as" | "off">): string {
+export function deskStateText(t: T, d: Pick<Desk, "state" | "role" | "kind" | "mine" | "sentBack" | "again" | "as" | "off" | "untried">): string {
   if (d.off) return t("net.state.off");
-  if (d.sentBack) return d.sentBack.by ? t("net.state.passedBack", { who: t.actor(ROLE_OF[d.sentBack.by] as Agent) }) : t("net.state.sentBack");
+  if (d.sentBack) return d.sentBack.by ? t(d.untried ? "net.state.untriedBack" : "net.state.passedBack", { who: t.actor(ROLE_OF[d.sentBack.by] as Agent) }) : t("net.state.sentBack");
   if (d.again) return t(d.kind === "person" ? "net.state.decidedBefore" : "net.state.ranBefore");
+  if (d.untried) return t("net.state.untried");
   const words = d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
   return d.as ? t("net.state.as", { who: t.actor(d.as), state: words }) : words;
 }

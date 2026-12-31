@@ -9,11 +9,11 @@ export const AUDIT_GATES = ["g1", "g2", "g3", "rollback", "answer", "parked", "k
 export type AuditGate = (typeof AUDIT_GATES)[number];
 
 /** What a decision did, in the table's words; each stored choice is one of them (`OUTCOME_OF`). */
-export const DECISION_OUTCOMES = ["approved", "sentBack", "rejected", "answered", "tryAgain", "newPlan", "closed", "reopened", "releaseAsked", "released", "held", "cancelled", "rolledBack", "stopped"] as const;
+export const DECISION_OUTCOMES = ["approved", "sentBack", "rejected", "answered", "tryAgain", "newPlan", "closed", "reopened", "releaseAsked", "appChecked", "released", "held", "cancelled", "rolledBack", "stopped"] as const;
 export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
 const OUTCOME_OF: Readonly<Record<string, DecisionOutcome>> = {
   approve: "approved", change: "sentBack", rework: "sentBack", reject: "rejected", answer: "answered",
-  resume: "tryAgain", replan: "newPlan", close: "closed", reopen: "reopened", again: "releaseAsked", release: "released", hold: "held", cancel: "cancelled",
+  resume: "tryAgain", replan: "newPlan", close: "closed", reopen: "reopened", again: "releaseAsked", checkAgain: "appChecked", release: "released", hold: "held", cancel: "cancelled",
   rollback: "rolledBack", kill: "stopped",
 };
 export const decisionOutcome = (choice: string): DecisionOutcome | null => OUTCOME_OF[choice] ?? null;

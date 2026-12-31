@@ -24,7 +24,7 @@ export function frontRows(t: T, d: AdminDecisionDetailDto): { key: string; label
   const none = t("admin.audit.panel.none");
   const ci = d.checks?.ci, qa = d.checks?.qa;
   return [
-    { key: "ci", label: t("admin.audit.panel.ci"), value: ci ? t(ci.green ? "admin.audit.panel.ciGreen" : "admin.audit.panel.ciRed", { n: formatNumber(ci.round) }) : none },
+    { key: "ci", label: t("admin.audit.panel.ci"), value: ci ? t(ci.untried ? "admin.audit.panel.ciUntried" : ci.green ? "admin.audit.panel.ciGreen" : "admin.audit.panel.ciRed", { n: formatNumber(ci.round) }) : none },
     { key: "qa", label: t("admin.audit.panel.qa"), value: qa ? t("admin.audit.panel.qaMet", { x: formatNumber(qa.met), y: formatNumber(qa.total) }) : none },
     // PRD 1.27: no cost limit any more, so the cost stands alone.
     { key: "cost", label: t("admin.audit.panel.cost"), value: d.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(d.costUsd) }) : usdText(d.costUsd) },

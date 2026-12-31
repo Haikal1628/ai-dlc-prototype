@@ -4,6 +4,7 @@ import { AGENTS, isAgentActor, runCostText, type RunState } from "@starterkit/sh
 import type { QaOut, SecurityFinding } from "./agents";
 import type { CiRun } from "./ci";
 import { visibleText } from "./request-text";
+import { missingText, UNTRIED_KIND } from "@starterkit/shared/aidlc/untried";
 
 /** What the Orchestrator measured for the evidence bundle; every value comes from git, CI or the run, none from an agent. */
 export interface EvidenceFacts {
@@ -82,8 +83,9 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     f.goalBaseline ?? `Light path: no Goal Baseline. Request: ${visibleText(r.title)}. ${visibleText(r.text)}`,
     "",
     "## 2. CI results",
+    ...(ci?.untried ? [`**NOT BUILT OR TRIED.** Nobody has built or run this ${UNTRIED_KIND[ci.untried.kind]} app. Not on this computer: ${missingText(ci.untried)}. Green below means only that what can run here passes.`, ""] : []),
     ci ? `${ci.pass ? "Green" : "Red"} on the last round. CI rounds failed this run: ${r.totals.ci}.` : "CI has not run.",
-    ...(ci ? ci.commands.map((c) => `- \`${c.command}\`: exit ${c.exit}, ${c.ms} ms${ci.pass && c.exit ? " (it could not run here, so nobody saw the page in a browser)" : ""}`) : []),
+    ...(ci ? ci.commands.map((c) => c.notRun ? `- \`${c.command}\`: did not run` : `- \`${c.command}\`: exit ${c.exit}, ${c.ms} ms${ci.pass && c.exit ? " (it could not run here, so nobody saw the page in a browser)" : ""}`) : []),
     "",
     "## 3. Acceptance tests",
     list(f.acceptanceTests, "none"),

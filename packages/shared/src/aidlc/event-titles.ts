@@ -36,6 +36,12 @@ export const EVENT_TITLES = {
   codePushedAt: "Code and self-tests pushed",
   fixPushedAt: "Fix pushed",
   ciGreen: "CI green",
+  ciUntried: "CI green, app not tried",
+  // an app whose tools are not on this computer, and a person who has it checked once they are
+  stillUntried: "App still not tried",
+  checkedAgain: "App checked again",
+  appTried: "App tried",
+  notReleased: "Not released",
   ciFailed: "CI failed ({n}/{max})",
   ciFailedN: "CI failed ({n})",
   retryHigh: "Retry at high effort",

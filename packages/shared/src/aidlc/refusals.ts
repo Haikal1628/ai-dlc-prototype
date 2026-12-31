@@ -80,6 +80,7 @@ export const REFUSALS = {
   "refusal.designChanged": "The design changed since you opened it. Reload the page, look at the new one, then decide.",
   "refusal.pathNotNow": "This request can't change its path now. Reload the page and try again.",
   "refusal.stopNotNow": "This request can't be stopped now. Reload it and try again.",
+  "refusal.tryAgainNotNow": "This app can't be checked again now: it was tried already, or the request is at work or waiting for the system. Reload the page.",
   "refusal.releaseNotNow": "This version can't be released from here now: it is live, or its release is still under way. Reload the page.",
   "refusal.releaseNoVersion": "This request brought no version that can go live, so there is nothing to release.",
   "refusal.releaseNewer": "Request #{n} brought a newer version to the app's code. Release that one: it holds this change too.",

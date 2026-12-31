@@ -196,7 +196,8 @@ export const AdminDecisionDetailDto = AdminDecisionDto.extend({
   boundTo: z.string().nullable(),
   /** The last checks logged before the decision: CI and the independent review's goals; null when none were. */
   checks: z.object({
-    ci: z.object({ green: z.boolean(), round: z.int() }).nullable(),
+    /** `untried`: nothing failed, but nobody could build or try the app. */
+    ci: z.object({ green: z.boolean(), round: z.int(), untried: z.object({ kind: z.enum(["flutter", "kotlin"]), missing: z.array(z.string()) }).optional() }).nullable(),
     qa: z.object({ met: z.int(), total: z.int() }).nullable(),
   }).nullable(),
   /** What the run had cost by then (no cap to set it against, PRD 1.27); a lower bound when a step's cost was lost. */

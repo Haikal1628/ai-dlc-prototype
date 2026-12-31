@@ -15,7 +15,7 @@ export interface G2Checks { ci: boolean; qaAllMet: boolean; safety: boolean; loc
 export type RecommendWhy =
   | "allChecks" | "replanFresh" | "replanCi" | "resumeRetry"
   | "planChecked"
-  | "checkFailed" | "checksMissing" | "noChange" | "highRisk" | "noReplanLeft" | "personCall";
+  | "checkFailed" | "checksMissing" | "notTried" | "noChange" | "highRisk" | "noReplanLeft" | "personCall";
 export type Recommendation = { choice: "approve" | "resume" | "replan" | "change"; because: RecommendWhy } | { choice: null; because: RecommendWhy };
 
 const RESUME: readonly string[] = ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"];
@@ -27,6 +27,8 @@ export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Part
   if (gate === "g1") { const c = planCheckFor(r); return c && { choice: c.recommend, because: "planChecked" }; }
   if (r.triage?.risk === "High") return { choice: null, because: "highRisk" };
   if (gate === "g2") {
+    // Nothing is known of an app nobody has tried: a person weighs that, never a suggestion.
+    if (r.untried) return { choice: null, because: "notTried" };
     const c = i.checks;
     if (!c || CHECK_KEYS.some((k) => typeof c[k] !== "boolean")) return { choice: null, because: "checksMissing" };
     if (r.verdict !== "PASS" || CHECK_KEYS.some((k) => !c[k])) return { choice: null, because: "checkFailed" };

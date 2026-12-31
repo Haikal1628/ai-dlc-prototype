@@ -171,6 +171,11 @@ function Parts() {
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
           checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
+        {/* An app whose tools are not on this computer: Approve waits for the tick. */}
+        <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: a list of today's jobs" change={{ text: "9 files changed." }} bound={sha} cost={{ usd: 1.4 }}
+          checks={checks.map((c, i) => (i === 0 ? { ...c, ok: null } : c))} said={["ciUntried", "qaOnlyRead", "securityNotCalled"]}
+          untried={{ by: { kind: "kotlin", missing: ["Gradle", "Android SDK Platform 37", "package com.squareup.retrofit2:retrofit:3.0.0"] }, onTryAgain: none }}
+          recommendation={{ choice: null, because: "notTried" }} onDecide={none} />
         <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." ways={["replan", "resume", "close"]}
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
         <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]}
@@ -200,6 +205,7 @@ function Parts() {
           <ActivityRow actor="Approver" person="Dimas Prakoso" title="G2 approved" text="Diff and evidence read." at={NOW - 25 * M} now={NOW} isNew />
           <ActivityRow actor="QA" title="QA verdict: PASS" text="Both criteria met." at={NOW - 40 * M} now={NOW} isNew />
           <ActivityRow actor="CI" title="CI green" text="" at={NOW - 50 * M} now={NOW} />
+          <ActivityRow actor="CI" title="CI green, app not tried" text="What can run here passes. Nobody has built or tried this Kotlin app. Not on this computer: Gradle." at={NOW - 55 * M} now={NOW} />
           <ActivityRow actor="CI" title="CI failed (1/2)" text="" at={NOW - 2 * H} now={NOW} originalOpen />
         </ul>
       </Section>
