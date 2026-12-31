@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { replaceFile } from "./proc";
 import type { RunState, Severity } from "@starterkit/shared/aidlc/run";
+import { mayWriteCode, type WriteRules } from "@starterkit/shared/aidlc/writable";
 import type { CheckPlace, FixFinding, SecurityFixes, UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import type { CiCommand } from "./ci";
 import { git, gitRun, names } from "./git";
@@ -24,6 +25,8 @@ export interface ChangeFound {
   /** A request that fixes a report's findings: the ones a scanner still sees, and the ones no scanner can tell, by their ids. */
   still: string[];
   untold: string[];
+  /** Those of both that only a person can close, by their ids. */
+  byHand?: string[];
 }
 export const SCAN_COMMAND = "security scan";
 const LIST_MAX = 30, SAYS_MAX = 300;
@@ -110,6 +113,11 @@ const shown = (x: Raw, blanked: boolean): NewFinding =>
   ({ level: x.level, kind: x.kind, says: cleanText((blanked || x.kind !== "code" ? x.message : x.rule).replace(/\s+/g, " "), SAYS_MAX), places: x.places.filter((p) => !p.commit).slice(0, 5), refs: x.refs.slice(0, 5), tool: x.tool });
 /** One line per finding, for the reviewers and the log. */
 export const findingLine = (f: NewFinding) => `${f.level}: ${f.says} (${[f.places.map(at).join(", "), f.refs.join(", "), f.tool].filter(Boolean).join("; ")})`;
+/** Whether all of a finding is in files the gate lets no agent change; places the report only counted may be anywhere. */
+export const onlyByHand = (f: Pick<FixFinding, "places" | "morePlaces">, may: WriteRules): boolean => {
+  const files = f.places.filter((p) => !p.commit);
+  return !f.morePlaces && files.length > 0 && files.every((p) => !mayWriteCode(p.file, may));
+};
 const WHY: Record<UncheckedPart["why"], string> = {
   notInstalled: "it is not installed on this computer", failed: "it failed", timeout: "it ran out of time", offline: "it could not be reached", language: "there are no rules for this language", noLockfile: "it does not say which versions are used",
   packageManager: "this check can't read it", unreadable: "it could not be read", tooMany: "there were too many", bundled: "other people's code, copied in", notChosen: "nobody asked for it", secretsOpen: "a secret could not be blanked", aiOff: "AI is switched off",
@@ -119,26 +127,30 @@ const notChecked = (u: readonly UncheckedPart[]) => [...new Set(u.map((x) => `NO
 export interface ScanOfChange { command: CiCommand; security: ChangeFound }
 /**
  * `judge`: the Security Engineer is on this project's runs, so what may be a false alarm is that agent's to weigh. A secret or a
- * library that was to be fixed and is still there is no matter of judgement: the work goes back at once.
+ * library that was to be fixed and is still there is no matter of judgement: the work goes back at once. One in a file no agent may
+ * change (`may`) goes back to nobody: it is said to be open, and a person's to do.
  */
-export async function scanChange(o: { repo: string; dir: string; base: string; head: string; use: ChangeScanners; fixes?: SecurityFixes; judge: boolean; signal?: AbortSignal }): Promise<ScanOfChange> {
+export async function scanChange(o: { repo: string; dir: string; base: string; head: string; use: ChangeScanners; fixes?: SecurityFixes; may: WriteRules; judge: boolean; signal?: AbortSignal }): Promise<ScanOfChange> {
   const t0 = performance.now();
   try {
     const x = await scan(o.repo, o.dir, o.use, { base: o.base, head: o.head, signal: o.signal, ...(o.fixes ? { fixes: o.fixes.findings } : {}) });
     const asked = (o.fixes?.findings ?? []).filter((f) => !f.gone), told = asked.map((f) => ({ f, is: stillThere(f, x.seen, x.ran) }));
     const still = told.filter((t) => t.is), untold = told.filter((t) => t.is === null), found = x.found.map((r) => shown(r, x.blanked)), bad = found.filter(heavy);
-    const back = still.filter((t) => t.f.kind !== "code" || !o.judge), fresh = o.fixes && !o.judge ? bad : [];
+    // Where the scanners see it now decides, not where the report did: a key that is also in ordinary code goes back.
+    const hand = told.filter((t) => { const now = x.seen.filter((r) => r.keys.some((k) => t.f.keys.includes(k))).flatMap((r) => r.places); return t.is !== false && onlyByHand(now.length ? { places: now, morePlaces: 0 } : t.f, o.may); });
+    const back = still.filter((t) => !hand.includes(t) && (t.f.kind !== "code" || !o.judge)), fresh = o.fixes && !o.judge ? bad : [];
     const line = (f: FixFinding) => `${f.id} ${f.title} (${at(f.places[0])})`;
     const said = [
       ...(asked.length ? [`Of the ${asked.length} findings to fix, ${told.filter((t) => t.is === false).length} ${told.filter((t) => t.is === false).length === 1 ? "is" : "are"} gone on a second scan.`] : []),
       found.length ? `The change brings in ${found.length} new: ${found.slice(0, LIST_MAX).map(findingLine).join("\n")}` : !x.looked ? (x.missed ? "No scanner could run." : "This change has nothing for the scanners to read.") : `The scanners${x.missed ? " that ran" : ""} see nothing new in this change.`,
       ...notChecked(x.unchecked),
-      ...untold.map((t) => `NOTE No scanner can tell whether ${line(t.f)} is fixed: read the code.`),
-      ...still.filter((t) => !back.includes(t)).map((t) => `NOTE A scanner still sees ${line(t.f)}: the Security Engineer decides.`),
+      ...untold.filter((t) => !hand.includes(t)).map((t) => `NOTE No scanner can tell whether ${line(t.f)} is fixed: read the code.`),
+      ...still.filter((t) => !back.includes(t) && !hand.includes(t)).map((t) => `NOTE A scanner still sees ${line(t.f)}: the Security Engineer decides.`),
       ...x.leaked.slice(0, 5).map((r) => `NOTE A secret this request wrote in ${r.places[0]!.file} and took out again stays in its history: its owner has to replace it.`),
+      ...hand.map((t) => `NOTE Still open, not fixed by this change: ${line(t.f)}. No agent may change that file. A person has to ${t.f.kind === "secret" ? "take it out of git and replace the keys in it" : "see to it"}.`),
       ...back.map((t) => `PROBLEM Still there: ${line(t.f)}. ${t.f.fix}`.trim()), ...fresh.map((f) => `PROBLEM New: ${findingLine(f)}`),
     ];
-    return { command: { command: SCAN_COMMAND, exit: back.length || fresh.length ? 1 : 0, ms: Math.max(1, Math.round(performance.now() - t0)), tail: said.join("\n") }, security: { found, still: still.map((t) => t.f.id), untold: untold.map((t) => t.f.id) } };
+    return { command: { command: SCAN_COMMAND, exit: back.length || fresh.length ? 1 : 0, ms: Math.max(1, Math.round(performance.now() - t0)), tail: said.join("\n") }, security: { found, still: still.map((t) => t.f.id), untold: untold.map((t) => t.f.id), byHand: hand.map((t) => t.f.id) } };
   } catch (e) {
     if (o.signal?.aborted) throw e;
     // A scan that breaks says nothing about the change, and is said to be no clean one.
@@ -169,6 +181,7 @@ const placesOf = (f: FixFinding) => `${f.places.slice(0, 5).map(at).join(", ")}$
 export function fixesText(r: Pick<RunState, "fixes">, seen?: ChangeFound): string[] {
   return (r.fixes?.findings ?? []).filter((f) => !f.gone).map((f) => [
     `- ${f.id} (${f.level}, ${f.kind}) ${f.title}`, `  Where: ${placesOf(f)}${f.refs.length ? `. Known as ${f.refs.join(", ")}` : ""}`, ...(f.effect ? [`  What somebody could do: ${f.effect}`] : []), ...(f.fix ? [`  Advice: ${f.fix}`] : []),
+    ...(f.byHand ? ["  A person's to do: no agent may change that file. It stays open whatever this change does."] : []),
     ...(f.needs === "rotateSecret" ? ["  Taking it out of the code does not make it safe again: its owner has to replace it. Say so where people read it."] : f.needs === "majorUpgrade" ? ["  The fixed version is a new major version: read what changed in it."] : []),
     ...(seen ? [`  Second scan: ${seen.still.includes(f.id) ? "a scanner still sees it" : seen.untold.includes(f.id) ? "no scanner can tell" : "gone"}`] : []),
   ].join("\n"));

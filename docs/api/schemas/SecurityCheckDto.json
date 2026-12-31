@@ -756,6 +756,13 @@
               "pattern": "^F-\\d{1,4}$"
             }
           },
+          "byHand": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^F-\\d{1,4}$"
+            }
+          },
           "done": {
             "type": "boolean"
           },
@@ -769,6 +776,7 @@
           "projectId",
           "number",
           "findings",
+          "byHand",
           "done",
           "closed"
         ],

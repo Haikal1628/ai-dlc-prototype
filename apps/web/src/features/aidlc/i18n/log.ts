@@ -127,6 +127,8 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   findingsUntold: { id: "Pemindai tidak bisa memastikan untuk: {goals}." },
   findingsRead: { id: "AI membaca kodenya dulu." },
   findingsStill: { id: "Semua temuannya masih ada." },
+  findingsByHand: { id: "Yang tersisa ada di file yang tidak boleh diubah AI, jadi perlu dikerjakan orang: {goals}." },
+  findingsByHandHow: { id: "Keluarkan file berisi kunci dari git lalu ganti kuncinya, atau ubah sendiri file-nya. Setelah itu tutup request ini." },
   findingsAllGone: { id: "Semua temuan yang jadi alasan request ini sudah tidak ada di kode, jadi tidak ada lagi yang perlu diperbaiki." },
   evidence: { en: "The evidence is attached.", id: "Buktinya terlampir." },
   whoDecides: { id: "Pembuat request, Product Owner, atau Admin yang memutuskan." },

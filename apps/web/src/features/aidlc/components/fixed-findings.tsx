@@ -21,6 +21,7 @@ export default function FixedFindings({ fixes }: { fixes: SecurityFixes }) {
             <span className="grid min-w-0 gap-0.5">
               <span className={f.gone ? "text-fg-3" : "text-fg"}><span className="sr-only">{t(`work.sec.level.${f.level}`)}: </span>{f.title}{f.gone && `, ${t("fixed.gone")}`}</span>
               {f.places[0] && <span className="font-mono wrap-anywhere text-fg-3">{f.places[0].file}{f.places[0].line ? `:${f.places[0].line}` : ""}</span>}
+              {f.byHand && !f.gone && <span className="flex items-start gap-1.5 text-degraded-ink"><Icon icon={WarningIcon} size={16} className="mt-0.5 shrink-0" />{t("checks.need.byHand")}</span>}
               {f.needs && !f.gone && <span className="flex items-start gap-1.5 text-degraded-ink"><Icon icon={WarningIcon} size={16} className="mt-0.5 shrink-0" />{t(`checks.need.${f.needs}`)}</span>}
             </span>
           </li>

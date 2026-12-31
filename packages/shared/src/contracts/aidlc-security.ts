@@ -76,8 +76,8 @@ export type SecurityCheckListQuery = z.infer<typeof SecurityCheckListQuery>;
 
 /** Why "Fix selected" is off for the caller, in the order the server checks it. */
 export const FIX_BLOCKS = ["notDone", "noFindings", "archived", "requestNotAllowed", "createNotAllowed", "noMain"] as const;
-/** A request made from this report, newest first. `done`: its change is in the app; `closed`: it ended without. */
-const SentFix = z.object({ runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), number: z.int(), findings: z.array(findingId), done: z.boolean(), closed: z.boolean() });
+/** A request made from this report, newest first. `done`: its change is in the app; `closed`: it ended without. `byHand`: those of its findings only a person can close, still open whatever became of the request. */
+const SentFix = z.object({ runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), number: z.int(), findings: z.array(findingId), byHand: z.array(findingId), done: z.boolean(), closed: z.boolean() });
 export const SecurityCheckDto = SecurityCheckRowDto.extend({
   steps: z.array(z.object({ step: z.enum(CHECK_STEPS), state: z.enum(STEP_STATES) })).length(CHECK_STEPS.length),
   report: SecurityReportDto.nullable(),

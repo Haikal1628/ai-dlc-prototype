@@ -24,9 +24,9 @@ import type { AgentInput, Agents, BuilderOut, DesignFile, PlannerOut, QaOut, Sec
 import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { ciPlan, isBunTest, provenBy, runChecks, TEST_FILE } from "./ci";
+import { ciPlan, provenBy, runChecks, TEST_FILE } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
-import { heavy, lookAgain, scanChange, type ChangeScanners } from "./security-change";
+import { heavy, lookAgain, onlyByHand, scanChange, type ChangeScanners } from "./security-change";
 import { answersOn, type PortsFolder } from "./ports";
 import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, proofGiven, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
@@ -448,6 +448,7 @@ export class Engine {
         await this.lookAtFixes(s, r.fixes, this.o.scanners);
         if (this.stopped) return { run: r, more: true };
       }
+      if (s.run.fixes) await this.handOver(s, s.run.fixes);
       s.run = intakeDone(s.run, this.o.now());
     }
     else if (r.stage === "triage") s.run = triaged(r, now);
@@ -536,7 +537,7 @@ export class Engine {
       // the Software Engineer. Both in one round, so one try can repair what both found.
       const sha = await withLocks(wd, s.base, base, [...tidied?.files.keys() ?? []]);
       const stopped = (await this.openPages(s, ci, sha, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, sha));
-      if (!stopped && ci.pass && this.o.scanners && !this.stopped) await this.scanned(s, ci, base, sha, this.o.scanners, cfg.ci.some(isBunTest));
+      if (!stopped && ci.pass && this.o.scanners && !this.stopped) await this.scanned(s, ci, base, sha, this.o.scanners, read);
       return { ci, stopped };
     });
     // What the checks left in the folder is no part of the change: it passed no gate.
@@ -652,17 +653,16 @@ export class Engine {
   }
 
   /** The scanners on this change (`security-change.ts`), as a line of the round. For a request that fixes findings, its own tests on the code before it too. `sha`: `head` with what the checks add to it (`withLocks`), which is what gets merged. */
-  private async scanned(s: State, ci: CiRun, head: string, sha: string, use: ChangeScanners, bun: boolean): Promise<void> {
+  private async scanned(s: State, ci: CiRun, head: string, sha: string, use: ChangeScanners, cfg: ProjectConfig): Promise<void> {
     const wd = this.wd(s.run.id), fixes = s.run.fixes;
     const cut = (e: unknown) => { if (!this.stopped) throw e; return null; };
-    const x = await scanChange({ repo: this.o.dir, dir: this.scanDir(s.run.id), base: s.base, head: sha, use, judge: Boolean(s.run.roles?.includes("Security")), signal: this.o.signal, ...(fixes ? { fixes } : {}) }).catch(cut);
+    const x = await scanChange({ repo: this.o.dir, dir: this.scanDir(s.run.id), base: s.base, head: sha, use, may: cfg, judge: Boolean(s.run.roles?.includes("Security")), signal: this.o.signal, ...(fixes ? { fixes } : {}) }).catch(cut);
     if (!x) return;
-    const tests = fixes && bun ? (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).filter((f) => TEST_FILE.test(f) && !isRunFile(f)) : [];
+    const hand = x.security.byHand;
+    if (fixes && hand) s.run = { ...s.run, fixes: { ...fixes, findings: fixes.findings.map(({ byHand: _was, ...f }) => (hand.includes(f.id) ? { ...f, byHand: true as const } : f)) } };
+    const tests = fixes ? (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).filter((f) => TEST_FILE.test(f) && !isRunFile(f)) : [];
     if (tests.length) {
-      const failed = await provenBy(wd, s.base, head, tests, this.o.signal);
-      // It put the folder back to `head`: the lock files and tidied code of these checks belong to the change (`afterChecks` keeps them).
-      const added = await names(wd, "diff", "--name-only", "--no-renames", head, sha);
-      if (added.length) await git(wd, "checkout", "-q", sha, "--", ...added.map((f) => `:(literal)${f}`));
+      const failed = await provenBy(wd, s.base, head, tests, { ci: cfg.ci, own: !!this.o.worktrees, signal: this.o.signal });
       x.command.tail += failed?.length ? `\nTests of this change that fail on the code before it and pass now: ${failed.slice(0, 20).join("; ")}.`
         : failed ? "\nNOTE Every test this change adds or changes also passes on the code before it, so none of them proves that a finding is fixed." : "\nNOTE The tests of this change could not be run on the code before it, so whether they prove a fix is for you to read.";
     } else if (fixes) x.command.tail += "\nNOTE This change adds no test that shows a finding is fixed.";
@@ -689,6 +689,18 @@ export class Engine {
       x && !x.gone.length && !x.untold.length ? "Every finding is still there." : "",
     ].filter(Boolean).join(" "));
     if (x && s.run.fixes!.findings.every((f) => f.gone)) s.run = systemStop(s.run, "stepFailed", "Every finding this request was made for is already gone from the code, so there is nothing left to fix. Close the request.", this.o.now());
+  }
+
+  /**
+   * Findings in files the gate lets no agent change are a person's to close (K-5): marked so everywhere the request is read. When
+   * nothing else is left no agent is started for it, also not when somebody sets the request going again.
+   */
+  private async handOver(s: State, fixes: NonNullable<RunState["fixes"]>): Promise<void> {
+    const cfg = await readProject(this.wd(s.run.id));
+    const findings = fixes.findings.map((f) => (!f.gone && onlyByHand(f, cfg) ? { ...f, byHand: true as const } : f)), open = findings.filter((f) => !f.gone);
+    if (!findings.some((f) => f.byHand)) return;
+    s.run = { ...s.run, fixes: { ...fixes, findings } };
+    if (open.every((f) => f.byHand)) s.run = systemStop(s.run, "stepFailed", `What is left to fix is in files no agent may change, so a person has to do it: ${open.slice(0, 20).map((f) => `${f.id} ${f.title} (${f.places[0]!.file})`).join("; ")}. Take a file with keys out of git and replace its keys, or change the file yourself. Then close this request.`, this.o.now());
   }
 
   /** One agent's call, by its role. */

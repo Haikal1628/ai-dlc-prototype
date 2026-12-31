@@ -1,7 +1,7 @@
 // The scanners on one request's change, and a request that fixes a report's findings (PRD 19.9, K-5 to K-7), with scanners of
 // the test's own: they read the files they are given, and no program or network is used.
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
 import type { FixFinding, SecurityFixes } from "@starterkit/shared/aidlc/security-check";
@@ -11,7 +11,7 @@ import { git, head } from "../src/git";
 import { taskPrompt } from "../src/prompts";
 import { findingLine, lookAgain, scanChange, type ChangeScanners } from "../src/security-change";
 import { scanLibraries } from "../src/security-libraries";
-import { scanCode, type Scanners } from "../src/security-scan";
+import { scanCode, scanSecrets, type Scanners } from "../src/security-scan";
 import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
@@ -53,13 +53,14 @@ const put = async (dir: string, files: Record<string, string>, message = "change
   await git(dir, "add", "-A"); await git(dir, ...ME, "commit", "-qm", message);
   return head(dir);
 };
-const scan = (dir: string, base: string, at: string, use: ChangeScanners, more: { fixes?: SecurityFixes; judge?: boolean } = {}) => scanChange({ repo: dir, dir: `${dir}-scan`, base, head: at, use, judge: true, ...more });
+const scan = (dir: string, base: string, at: string, use: ChangeScanners, more: { fixes?: SecurityFixes; judge?: boolean } = {}) => scanChange({ repo: dir, dir: `${dir}-scan`, base, head: at, use, judge: true, may: MAY, ...more });
+const MAY = { builderPaths: ["src/"], lockedPaths: ["acceptance/"] };
 const lock = (v: string) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/left-pad": { version: v, resolved: "https://registry.npmjs.org/left-pad/-/x.tgz" } } });
 /** A finding as a report has it, with the keys the scanners give it there. */
 async function reported(dir: string, at: string, use: ChangeScanners, file: string, more: Partial<FixFinding> = {}): Promise<FixFinding> {
   const copy = `${dir}-keys`;
   await git(dir, "worktree", "add", "-q", "--detach", copy, at);
-  const raw = [...(await scanCode(use.scanners, copy, [file])).raw, ...(await scanLibraries(copy, [file], use.osv)).raw].find((x) => x.places[0]!.file === file)!;
+  const raw = [...(await scanCode(use.scanners, copy, [file])).raw, ...(await scanLibraries(copy, [file], use.osv)).raw, ...(await scanSecrets(use.scanners, { git: null, code: copy, files: [file], log: "" })).raw].find((x) => x.places[0]!.file === file)!;
   await git(dir, "worktree", "remove", "--force", copy);
   return { id: "F-1", keys: raw.keys, level: "High", kind: raw.kind, title: "Text from a visitor runs as code", effect: "They run anything.", fix: "Parse it instead.", places: raw.places, morePlaces: 0, tool: raw.tool, refs: raw.refs, library: raw.library, needs: null, ...more };
 }
@@ -129,6 +130,32 @@ describe("findings that were to be fixed (K-5 and K-6)", () => {
   });
 });
 
+describe("findings in a file no agent may change (K-5)", () => {
+  const code = `export const key = "${KEY}";\n`;
+  test("a key file, a locked test and .aidlc hold nothing up and are named as open; the same key in ordinary code still does", async () => {
+    const dir = await freshProject("scan-hand"), use = scanners();
+    for (const d of ["acceptance", ".aidlc"]) mkdirSync(path.join(dir, d), { recursive: true });
+    const base = await put(dir, { ".env": `KEY=${KEY}\n`, "acceptance/a.test.ts": code, ".aidlc/notes.md": `${KEY}\n`, "src/key.ts": code }), other = await put(dir, { "README.md": "# More\n" });
+    const of = (file: string, id: string) => reported(dir, base, use, file, { id }), only = (l: FixFinding[]) => ({ fixes: { check: "c", commit: base, findings: l }, judge: false });
+    const env = await of(".env", "F-1"), locked = await of("acceptance/a.test.ts", "F-2"), notes = await of(".aidlc/notes.md", "F-3"), plain = await of("src/key.ts", "F-4");
+    const x = await scan(dir, base, other, use, only([env, locked, notes]));
+    expect([x.command.exit, x.security.byHand]).toEqual([0, ["F-1", "F-2", "F-3"]]);
+    expect(x.command.tail).toContain("Of the 3 findings to fix, 0 are gone");
+    expect(x.command.tail).toContain("NOTE Still open, not fixed by this change: F-1");
+    expect(x.command.tail).toContain("A person has to take it out of git and replace the keys in it");
+    const y = await scan(dir, base, other, use, only([env, plain]));
+    expect([y.command.exit, y.security.byHand]).toEqual([1, ["F-1"]]);
+    expect(y.command.tail).toContain("PROBLEM Still there: F-4");
+    expect(y.command.tail).not.toContain("PROBLEM Still there: F-1");
+    // Both places in one finding: the one in ordinary code is the agent's.
+    const both = { ...env, keys: [...env.keys, ...plain.keys], places: [...env.places, ...plain.places] };
+    expect((await scan(dir, base, other, use, only([both]))).command.exit).toBe(1);
+    // Taken out by a person since: gone, and nobody's to do any more.
+    rmSync(path.join(dir, ".env"));
+    expect((await scan(dir, base, await put(dir, {}), use, only([env]))).security).toMatchObject({ still: [], byHand: [] });
+  });
+});
+
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const agentsSeen = async (e: Engine, id: number) => (await e.since(id, {})).events.filter((x) => x.title === "Step started").map((x) => x.text.split(",")[0]);
@@ -137,6 +164,29 @@ function engineOf(dir: string, script: StubScript, use: ChangeScanners, spy: (ro
   const stub = stubAgents(script);
   return new Engine({ dir, home: `${dir}-home`, now: () => (clock += 1000), roles: ["Security"], scanners: use, ...(highRiskPaths ? { highRiskPaths } : {}), agents: { ...stub, builder: (i) => { spy("Builder", i); return stub.builder(i); }, security: (i) => { spy("Security", i); return stub.security!(i); }, qa: (i) => { spy("QA", i); return stub.qa(i); } } });
 }
+
+describe("engine: a request with findings only a person can close (K-5)", () => {
+  test("nothing else left: a person hears what to do and no agent is paid, also when it is set going again", async () => {
+    const dir = await freshProject("engine-hand"), use = scanners(), base = await put(dir, { ".env": `KEY=${KEY}\n` });
+    const fixes: SecurityFixes = { check: "c", commit: base, findings: [await reported(dir, base, use, ".env")] };
+    const e = engineOf(dir, {}, use), id = (await e.submit(RINA, LIGHT.title, LIGHT.text, { fixes })).id, r = await e.advance(id);
+    expect([r.stage, r.parkCause, r.fixes!.findings[0]!.byHand, r.fixes!.findings[0]!.gone]).toEqual(["parked", "stepFailed", true, undefined]);
+    expect(r.log.at(-1)!.text + JSON.stringify(r.log)).toContain("Take a file with keys out of git and replace its keys");
+    await e.decideParked(id, { person: "Ana", role: "Admin" }, "resume", "Try again.");
+    expect((await e.advance(id)).stage).toBe("parked");
+    expect(await agentsSeen(e, id)).toEqual([]);
+  });
+  test("beside one an agent can fix: that one is fixed, the other stays open for whoever decides, in one round", async () => {
+    const dir = await freshProject("engine-hand-mixed"), use = scanners(), base = await put(dir, { ".env": `KEY=${KEY}\n`, "src/a.ts": "export const run = (x: string) => eval(x);\n" });
+    const fixes: SecurityFixes = { check: "c", commit: base, findings: [await reported(dir, base, use, ".env"), await reported(dir, base, use, "src/a.ts", { id: "F-2" })] }, got: Record<string, AgentInput> = {};
+    const e = engineOf(dir, { builds: [{ "src/a.ts": "export const run = (x: string) => JSON.parse(x);\n" }] }, use, (role, i) => { got[role] = i; });
+    const id = (await e.submit(RINA, LIGHT.title, LIGHT.text, { fixes })).id, r = await e.advance(id);
+    expect([r.stage, r.ci, r.reworks]).toEqual(["verified", 0, 0]);
+    expect(r.fixes!.findings.map((f) => [f.id, f.byHand])).toEqual([["F-1", true], ["F-2", undefined]]);
+    for (const role of ["Builder", "Security", "QA"] as const) expect(taskPrompt(role === "Builder" ? "builder" : role === "QA" ? "qa" : "security", got[role]!, MAY)).toContain("never call it fixed");
+    expect(taskPrompt("qa", got.QA!, MAY)).toContain("A person's to do: no agent may change that file");
+  });
+});
 
 describe("engine: the scanners after green CI", () => {
   test("a new Medium or higher calls the Security Engineer with what they saw, on a path nobody calls sensitive; the work goes back and comes in clean", async () => {

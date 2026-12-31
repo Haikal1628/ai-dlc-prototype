@@ -149,7 +149,7 @@ export async function securityCheck(ctx: Ctx, id: string): Promise<SecurityCheck
       steps: CHECK_STEPS.map((step) => ({ step, state: steps[step] ?? ("waiting" as const) })), report: k.report as SecurityCheckDto["report"],
       fixes: sent.map(({ fix, run }) => {
         const s = (run.record as { run: RunState }).run, done = Boolean(mergeOf(s));
-        return { runId: run.id, spaceId: run.spaceId, projectId: run.projectId, number: run.number, findings: fix.findings, done, closed: !done && isEnded(s) };
+        return { runId: run.id, spaceId: run.spaceId, projectId: run.projectId, number: run.number, findings: fix.findings, byHand: (s.fixes?.findings ?? []).filter((f) => f.byHand && !f.gone).map((f) => f.id), done, closed: !done && isEnded(s) };
       }),
       can: { ...(await fixState(tx, ctx, k, k.spaceId ?? sent[0]?.fix.spaceId ?? null)), again: !going && (await mayStart(tx, ctx, who, k)), remove: await mayRemove(tx, ctx.user, k) },
       cost: { usd: k.costUsd, lowerBound: k.costLowerBound },

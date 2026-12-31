@@ -129,6 +129,8 @@ export const EVENT_TEXTS = {
   findingsUntold: "No scanner can tell for: {goals}.",
   findingsRead: "The agents read the code first.",
   findingsStill: "Every finding is still there.",
+  findingsByHand: "What is left to fix is in files no agent may change, so a person has to do it: {goals}.",
+  findingsByHandHow: "Take a file with keys out of git and replace its keys, or change the file yourself. Then close this request.",
   findingsAllGone: "Every finding this request was made for is already gone from the code, so there is nothing left to fix.",
   evidence: "Evidence bundle attached.",
   whoDecidesOld: "An Approver who did not request this run decides.",

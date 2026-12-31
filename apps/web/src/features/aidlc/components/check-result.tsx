@@ -85,7 +85,7 @@ const at = (p: Place) => `${p.file}${p.line ? `:${p.line}` : ""}`;
 function Finding({ f, fix, free, on, set }: { f: SecurityFindingDto; fix?: Fix; free: boolean; on: boolean; set: (on: boolean) => void }) {
   const t = useT();
   const [more, setMore] = useState(false);
-  const p = f.places[0], others = f.places.length - 1 + f.morePlaces, lib = f.library;
+  const p = f.places[0], others = f.places.length - 1 + f.morePlaces, lib = f.library, hand = fix?.byHand.includes(f.id);
   return (
     <li data-slot="check-finding" className="grid grid-cols-[1rem_6rem_minmax(0,1fr)] items-start gap-4 px-5 py-4">
       <span className="-mt-1">{free && <Checkbox checked={on} onToggle={() => set(!on)} label={t("checks.pick", { title: f.title })} />}</span>
@@ -97,10 +97,11 @@ function Finding({ f, fix, free, on, set }: { f: SecurityFindingDto; fix?: Fix; 
         {f.needs && <p className="m-0 flex items-start gap-1.5 text-body-sm text-degraded-ink"><Icon icon={WarningIcon} size={16} className="mt-0.5 shrink-0" />{t(`checks.need.${f.needs}`)}</p>}
         {fix && (
           <p className="m-0 text-body-sm">
-            <Link href={withFrom(`/aidlc/requests/${encodeURIComponent(fix.runId)}`, "security")} className={LINK}>{t("checks.f.sentTo", { n: fix.number })}</Link>
-            <span className="text-fg-3">, {t(`checks.f.sent.${fix.done ? "done" : fix.closed ? "closed" : "going"}`)}</span>
+            <Link href={withFrom(`/aidlc/requests/${encodeURIComponent(fix.runId)}`, "security")} className={LINK}>{t(hand ? "checks.f.sentHand" : "checks.f.sentTo", { n: fix.number })}</Link>
+            <span className="text-fg-3">, {t(hand ? "checks.f.sent.byHand" : `checks.f.sent.${fix.done ? "done" : fix.closed ? "closed" : "going"}`)}</span>
           </p>
         )}
+        {hand && <p className="m-0 flex items-start gap-1.5 text-body-sm text-degraded-ink"><Icon icon={WarningIcon} size={16} className="mt-0.5 shrink-0" />{t("checks.need.byHand")}</p>}
         <button type="button" aria-expanded={more} onClick={() => setMore(!more)}
           className="mt-0.5 inline-flex w-fit cursor-pointer items-center gap-1 rounded-xs text-body-sm font-medium text-primary outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
           {t(more ? "checks.f.close" : "checks.f.details")}<Icon icon={ChevronDownIcon} size={14} className={cn("transition-transform duration-(--dur-fast)", more && "rotate-180")} />

@@ -23,14 +23,20 @@ const ticks = (s: string) => [...s.matchAll(/role="checkbox" aria-checked="(\w+)
 
 describe("a check's report (K-4)", () => {
   it("Medium and up are ticked, Low is not, and one already sent says where instead of a tick", () => {
-    const fixes = [{ runId: "r1", spaceId: "s", projectId: "p", number: 14, findings: ["F-1"], done: false, closed: false }];
+    const fixes = [{ runId: "r1", spaceId: "s", projectId: "p", number: 14, findings: ["F-1"], byHand: [] as string[], done: false, closed: false }];
     const s = html(h(CheckResult, { check: check({ fixes }), report: report([f("F-1", "Critical"), f("F-2", "Medium"), f("F-3", "Low")]) }));
     expect(ticks(s)).toEqual(["true", "false"]);
     expect(s).toMatch(/href="\/aidlc\/requests\/r1[^"]*"/);
   });
   it("a request that ended without the fix frees its findings again", () => {
-    const fixes = [{ runId: "r1", spaceId: "s", projectId: "p", number: 14, findings: ["F-1"], done: false, closed: true }];
+    const fixes = [{ runId: "r1", spaceId: "s", projectId: "p", number: 14, findings: ["F-1"], byHand: [] as string[], done: false, closed: true }];
     expect(ticks(html(h(CheckResult, { check: check({ fixes }), report: report([f("F-1", "Critical")]) })))).toHaveLength(1);
+  });
+  it("one only a person can close stays open on the report, also when its request is in the app", () => {
+    const fixes = [{ runId: "r1", spaceId: "s", projectId: "p", number: 14, findings: ["F-1", "F-2"], byHand: ["F-1"], done: true, closed: false }];
+    const s = html(h(CheckResult, { check: check({ fixes }), report: report([f("F-1", "Critical"), f("F-2", "High")]) }));
+    expect([s.match(/still open/g)?.length, s.match(/already in the app/g)?.length, s.match(/Fixed in request/g)?.length]).toEqual([1, 1, 1]);
+    expect(s).toContain("take it out of git and replace the keys");
   });
   it("nothing found is never called safe, and what was not looked at is said first", () => {
     const { en, id } = both(h(CheckResult, { check: check(), report: report([], { unchecked: [{ step: "code", why: "notInstalled", what: "Semgrep", files: null }] }) }));
@@ -48,6 +54,10 @@ describe("a request made from a report (K-4, K-6)", () => {
     expect(s).toContain("no longer in the code");
     expect(s.match(/data-slot="icon"|<svg/g)).toHaveLength(1);
     expect(s).toContain('href="/aidlc/security/c1"');
+  });
+  it("one in a file no agent may change is said to be open and a person's to do, never fixed", () => {
+    const s = html(h(FixedFindings, { fixes: { check: "c1", commit: "a", findings: [{ ...f("F-1", "High"), byHand: true }, f("F-2", "High")] } as SecurityFixes }));
+    expect(s.match(/AI does not change this file/g)).toHaveLength(1);
   });
 });
 

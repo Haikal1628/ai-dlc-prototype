@@ -132,8 +132,11 @@ export interface SecurityReport {
   scans: CheckScan[];
 }
 
-/** A finding a request was made for ("Fix selected"), as the report had it. `gone`: the code went on since, and a scanner no longer sees it. */
-export type FixFinding = Pick<CheckFinding, "id" | "keys" | "level" | "kind" | "title" | "effect" | "fix" | "places" | "morePlaces" | "tool" | "refs" | "library" | "needs"> & { gone?: true };
+/**
+ * A finding a request was made for ("Fix selected"), as the report had it. `gone`: the code went on since, and a scanner no longer sees it.
+ * `byHand`: every place of it is in a file no agent may change (one that holds keys, a locked test, `.aidlc/`), so it stays open until a person sees to it.
+ */
+export type FixFinding = Pick<CheckFinding, "id" | "keys" | "level" | "kind" | "title" | "effect" | "fix" | "places" | "morePlaces" | "tool" | "refs" | "library" | "needs"> & { gone?: true; byHand?: true };
 /** What a request made from a report carries (K-4 to K-6). `commit`: what the report read. `looked`: compared with the code as the request found it. */
 export interface SecurityFixes { check: string; commit: string; findings: FixFinding[]; looked?: true }
 

@@ -277,6 +277,11 @@ async function thereAt(dir: string, base: string, cmd: Added): Promise<string[] 
 }
 /** What a test says that looks at what a build makes. */
 const BUILT = /["'`/](?:dist|build|out|output|public|\.next|\.output|\.svelte-kit)(?:["'`/])/;
+/** The tests that failed at an old version, in the folder `at`; without its build, only the ones that have nothing to do with it. */
+function redThere(out: string, how: "ok" | "unbuilt", at: string): string[] {
+  const about = (name: string) => { try { return BUILT.test(readFileSync(path.join(at, name.slice(0, name.indexOf(": "))), "utf8")); } catch { return true; } };
+  return [...failuresOf(out) ?? []].flatMap(([name, said]) => (how === "unbuilt" && (name.endsWith(NO_LOAD) || about(name) || /cannot find|no such file|ENOENT|not found/i.test(said)) ? [] : [name]));
+}
 /**
  * Which tests of `cmd` already failed at `base`, the version before the change: nobody ran them until now (PRD 19.1 Q-4), so they
  * are no fault of this request. Everything the checks do before them is done there first; when that fails, nothing is excused, but for
@@ -290,8 +295,8 @@ export async function failedBefore(dir: string, base: string, cmd: Added, o: AtB
   return (await atBase(dir, base, o, async (at, run, prep) => {
     const how = await ahead(run, prep, scriptsOf(at), o);
     if (how === "no") return null;
-    const r = await run(there, cmd.env), about = (name: string) => { try { return BUILT.test(readFileSync(path.join(at, cmd.at ?? "", name.slice(0, name.indexOf(": "))), "utf8")); } catch { return true; } };
-    return r.stopped ? null : [...failuresOf(r.out) ?? []].flatMap(([name, said]) => (how === "unbuilt" && (name.endsWith(NO_LOAD) || about(name) || /cannot find|no such file|ENOENT|not found/i.test(said)) ? [] : [name]));
+    const r = await run(there, cmd.env);
+    return r.stopped ? null : redThere(r.out, how, path.join(at, cmd.at ?? ""));
   })) ?? [];
 }
 /** The same for vitest and jest, whose output names what failed on lines of its own. */
@@ -378,20 +383,30 @@ export async function brokenBefore(dir: string, base: string, what: "install" | 
 }
 const RUNS_TESTS = /\b(?:tests?|vitest|jest|mocha|ava|tap|playwright|cypress)\b/i;
 /**
- * The change's own tests on the code before it (PRD 19.9, K-5): which of them fail there, so passing now proves something. Null:
- * they could not be run that way (a test that needs a file only the change has).
+ * The change's own tests on the code before it (PRD 19.9, K-5): which of them fail there, so passing now proves something. That
+ * version stands in a folder of its own with its own packages and build, and the tests run as the project runs them, so nothing of
+ * the change is there but the tests. Null: that says nothing, as for a test of another tool or one that does not even load there.
  */
-export async function provenBy(dir: string, base: string, head: string, tests: readonly string[], signal?: AbortSignal): Promise<string[] | null> {
-  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
-  try {
-    await git(dir, "read-tree", "-u", "--reset", base);
-    await git(dir, "checkout", "-q", head, "--", ...tests);
-    const r = await sh([process.execPath, "test", ...tests.map((f) => `./${f}`)], dir, LIMIT_MS, projectEnv(home), { group: true, signal });
-    return r.stopped ? null : r.exit === 0 ? [] : failedTests(r.out);
-  } finally {
-    await git(dir, "reset", "-q", "--hard", head);
-    try { rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the system's own temp folder */ }
-  }
+export async function provenBy(dir: string, base: string, head: string, tests: readonly string[], o: AtBase): Promise<string[] | null> {
+  const bun = testsWithBun(o.ci, scriptsOf(dir)), its = tests.filter((f) => isBuns(readFileSync(path.join(dir, f), "utf8"), bun));
+  if (!its.length) return null;
+  const ways = await byName(dir, base, o.ci, its);
+  return atBase(dir, base, o, async (at, run, prep) => {
+    const how = await ahead(run, prep, scriptsOf(at), o);
+    if (how === "no") return null;
+    await git(at, "checkout", "-q", head, "--", ...its.map((f) => `:(literal)${f}`));
+    const out: string[] = [];
+    let unknown = false;
+    for (const w of ways) {
+      const r = await run(w.command, w.env);
+      if (r.stopped) return null;
+      if (r.exit === 0) continue;
+      const failed = [...redThere(r.out, how, path.join(at, w.at ?? ""))].filter((name) => !name.endsWith(NO_LOAD));
+      if (!failed.length) unknown = true;
+      out.push(...failed.map((name) => (w.at ? `${w.at}/${name}` : name)));
+    }
+    return out.length || !unknown ? out : null;
+  });
 }
 /** What the engine had to do to end a command, for the Software Engineer who can repair the test and for QA. */
 const endedBy = (r: Ran, limitMs: number): string[] =>
