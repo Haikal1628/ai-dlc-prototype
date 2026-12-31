@@ -98,12 +98,12 @@ export function ProjectCode({ space, project, githubPush }: { space: string; pro
   return (
     <Panel size="roomy" title={t("projectManage.code")} description={t(sentTo ? "projectManage.codeSent" : "projectManage.codeLocal")}>
       {sentTo ? (
-        <div className="grid gap-2">
+        <div data-help="code-goes" className="grid gap-2">
           <p className="m-0 font-mono text-body-sm wrap-anywhere text-fg">{sentTo}</p>
           {project.setup.source === "github" && !githubPush && <p className="m-0 text-body-sm text-fg-2">{t("projectManage.pushOff")}</p>}
         </div>
       ) : (
-        <form noValidate onSubmit={(e) => void connect(e)} className="grid gap-4">
+        <form noValidate data-help="code-goes" onSubmit={(e) => void connect(e)} className="grid gap-4">
           <Field id={`${id}-repo`} label={t("projectManage.repo")} required error={error} note={t("projectManage.repoNote", { owner: SIGN_IN_OWNER })}>
             <Input ref={input} id={`${id}-repo`} value={location} maxLength={500} autoComplete="off" spellCheck={false} placeholder={`https://github.com/${SIGN_IN_OWNER}/my-app`} className="font-mono"
               onChange={(e) => { setLocation(e.target.value); setError(null); }} />

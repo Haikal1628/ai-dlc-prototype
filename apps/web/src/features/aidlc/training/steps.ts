@@ -1,6 +1,6 @@
 import type { Example } from "./example";
 import type { Training } from "./list";
-import { checkPath, projectPath, runPath, type Mark, type TrainingServer } from "./server";
+import { checkPath, projectPath, runPath, type Mark, TRAINEE_NAME, type TrainingServer } from "./server";
 
 /**
  * What each step of a training points at and how it knows it is done. `press` and `fill`: only that control can be used;
@@ -11,6 +11,10 @@ export interface Step {
   kind: "press" | "fill" | "read" | "wait";
   /** The control or the part of the page it is about; null while it isn't there yet. */
   at(): HTMLElement | null;
+  /** What takes the keyboard, when that is not the control the ring is round. */
+  keys?(): HTMLElement | null;
+  /** The control lies over the page (an open list): what the ring shows of the page behind it can't be pressed. */
+  over?(): boolean;
   /** The step is over by itself; a `read` and a `fill` step is over when the person says so. */
   done?(c: { path: string; server: TrainingServer }): boolean;
   /** What "Fill in the example" writes, and how long it has to be. */
@@ -29,8 +33,27 @@ const menu = (href: string) => () => one(`nav a[href="${href}"]`);
 const approve = () => one('[data-help="decide-approve"]');
 /** The card of who works now and what is being typed. */
 const working = () => one('[data-slot="now-card"]')?.parentElement?.parentElement ?? null;
+/** The way to a tab of the project, and whether it is the open one. */
+const tab = (t: string) => () => one(`main a[href="${tabPath(t)}"]`);
+const onTab = (t: string) => !!one(`main a[href="${tabPath(t)}"][aria-current="page"]`);
+const tabPath = (t: string) => `${projectPath}?tab=${t}`;
+const card = (el: HTMLElement | null) => el?.closest<HTMLElement>("section") ?? el;
+/** The member who was added: the only row that isn't the person's own. */
+const suggested = () => one('[data-slot="parts-suggestion"]');
+const added = () => [...document.querySelectorAll<HTMLElement>("main table tbody tr")].find((r) => r.querySelector("button") && !r.textContent?.includes(TRAINEE_NAME)) ?? null;
+const person = () => inDialog("#aidlc-add-person");
+/** The open list of people, once their names are in. */
+const names = () => inDialog('[role="listbox"]:not([hidden]) [role="option"]')?.closest<HTMLElement>("ul") ?? null;
+const memberRole = () => inDialog('input[value="aidlc_member"]') as HTMLInputElement | null;
 const HOME = "/aidlc", PLANS = "/aidlc/plans", CHECKS = "/aidlc/security", PROJECTS = "/aidlc/projects";
 const MIN = 20;
+
+/** Three trainings begin the same way: the project is opened from the menu, then one of its tabs. */
+const toTab = (t: string): readonly Step[] => [
+  { kind: "press", at: menu(PROJECTS), done: (c) => c.path === PROJECTS, from: { mark: "start", path: HOME } },
+  { kind: "press", at: () => one(`main table a[href="${projectPath}"]`), done: (c) => c.path === projectPath, from: { mark: "start", path: PROJECTS } },
+  { kind: "press", at: tab(t), done: () => onTab(t), from: { mark: "start", path: projectPath } },
+];
 
 export const STEPS: Record<Training, readonly Step[]> = {
   request: [
@@ -61,6 +84,47 @@ export const STEPS: Record<Training, readonly Step[]> = {
     { kind: "press", at: () => one("[data-suggested] button"), done: () => !!inDialog("textarea"), from: { mark: "approved", path: projectPath } },
     { kind: "press", at: submit, done: () => !!one('[data-slot="request-who"]') },
     { kind: "press", at: submit, done: (c) => c.path === runPath(2) },
+  ],
+  members: [
+    ...toTab("members"),
+    { kind: "press", at: () => one('[data-help="add-member"]'), done: () => !!person(), from: { mark: "start", path: tabPath("members") } },
+    // The list of names opens under the field; the keyboard stays in the field, as anywhere.
+    { kind: "press", at: () => names() ?? person()?.parentElement ?? null, keys: person, over: () => !!names(), done: () => !!person()?.parentElement?.querySelector("button") },
+    { kind: "press", at: () => memberRole()?.closest("label") ?? null, keys: memberRole, done: () => !!memberRole()?.checked },
+    { kind: "press", at: submit, done: () => !one(DIALOG) && !!added() },
+    { kind: "read", at: added, from: { mark: "joined", path: tabPath("members") } },
+    { kind: "press", at: () => added()?.querySelector<HTMLElement>('[data-slot="action-menu-trigger"]') ?? null, done: () => !!one('[role="menuitem"]'), from: { mark: "joined", path: tabPath("members") } },
+    { kind: "press", at: () => one('[role="menuitem"]'), done: () => !!inDialog('[aria-describedby="aidlc-perm-canApproveOwn"]') },
+    { kind: "press", at: () => inDialog('[aria-describedby="aidlc-perm-canApproveOwn"]'), done: () => !!inDialog('[aria-describedby="aidlc-perm-canApproveOwn"][aria-checked="false"]') },
+    { kind: "press", at: submit, done: () => !one(DIALOG) },
+    { kind: "read", at: () => one('[data-help="mark-away"]'), from: { mark: "joined", path: tabPath("members") } },
+  ],
+  parts: [
+    ...toTab("parts"),
+    { kind: "fill", at: () => box(one("main form textarea")), fill: { text: (x) => x.about, min: MIN }, from: { mark: "start", path: tabPath("parts") } },
+    { kind: "press", at: () => one('main form button[type="submit"]'), done: () => !!one('main form button[aria-busy="true"]') || !!suggested() },
+    { kind: "wait", at: () => card(one("main form")), done: () => !!suggested() },
+    { kind: "read", at: suggested },
+    { kind: "read", at: () => one('[data-help="parts-again"]') },
+    { kind: "press", at: () => one('[data-help="parts-agree"]'), done: () => onTab("members") },
+    { kind: "press", at: tab("parts"), done: () => !!one('[data-slot="part-card"]'), from: { mark: "split", path: tabPath("members") } },
+    { kind: "read", at: () => one('[data-slot="part-card"]'), from: { mark: "split", path: tabPath("parts") } },
+    { kind: "press", at: () => one('[data-slot="add-part"]'), done: () => !!inDialog("input") },
+    { kind: "fill", at: () => inDialog("input"), fill: { text: (x) => x.newPart, min: 3 } },
+    { kind: "press", at: submit, done: () => !!inDialog('[role="status"]') },
+    { kind: "read", at: () => inDialog('[role="status"]') },
+    { kind: "press", at: submit, done: () => !one(DIALOG) },
+    { kind: "read", at: () => one('[data-slot="part-card"]')?.closest("section")?.querySelector("ol") ?? null, from: { mark: "split", path: tabPath("parts") } },
+  ],
+  settings: [
+    ...toTab("settings"),
+    { kind: "read", at: () => card(one('[data-help="code-goes"]')), from: { mark: "start", path: tabPath("settings") } },
+    { kind: "read", at: () => one("#deploy-keys li") && one("#deploy-keys") },
+    { kind: "fill", at: () => one("#aidlc-settings-sla"), fill: { text: () => "8", min: 1 }, from: { mark: "start", path: tabPath("settings") } },
+    { kind: "read", at: () => card(one("#aidlc-settings-maxFiles")) },
+    { kind: "press", at: () => one('main [data-sticky-actions] button[type="submit"]'), done: (c) => c.server.saved() },
+    { kind: "press", at: () => one('[data-agent="Security"] [role="switch"]'), done: () => !!one('[data-agent="Security"] [role="switch"][aria-checked="true"]'), from: { mark: "start", path: tabPath("settings") } },
+    { kind: "read", at: () => one("main [data-more-actions]"), from: { mark: "start", path: tabPath("settings") } },
   ],
   security: [
     { kind: "press", at: menu(CHECKS), done: (c) => c.path === CHECKS, from: { mark: "start", path: HOME } },

@@ -10,6 +10,8 @@ export interface Example {
   request: string; title: string; plan: { build: string; criteria: string[]; notIncluded: string[]; fields: string[] }; tryIt: string;
   typed: Record<string, string[]>;
   idea: string; planTitle: string; product: ProductProposal;
+  /** People with an account who are not in the project yet, what the shop's app is for, and the parts it falls into. */
+  others: { name: string; username: string }[]; about: string; parts: { name: string; sentence: string; folder: string }[]; newPart: string;
   findings: { title: string; effect: string; fix: string }[]; aside: { title: string; reason: string }; says: string; fixTitle: string; fixText: string;
 }
 
@@ -43,6 +45,14 @@ export const EXAMPLES: Record<Lang, Example> = {
       ],
       questions: [], references: [], look: LOOK, pictures: [],
     },
+    others: [{ name: "Bagas Contoh", username: "bagas" }, { name: "Rani Contoh", username: "rani" }, { name: "Sinta Contoh", username: "sinta" }],
+    about: "Aplikasi untuk toko kue. Pembeli melihat daftar kue dan memesan. Pemilik toko mengurus pesanan yang masuk dan melihat laporan penjualan.",
+    parts: [
+      { name: "Daftar kue", sentence: "Foto, nama, dan harga kue yang dilihat pembeli.", folder: "src/katalog/" },
+      { name: "Pemesanan", sentence: "Pembeli memilih kue dan mengirim pesanan.", folder: "src/pesan/" },
+      { name: "Laporan", sentence: "Pemilik toko melihat penjualan per hari dan per bulan.", folder: "src/laporan/" },
+    ],
+    newPart: "Promo: potongan harga dan kode voucher",
     findings: [
       { title: "Kata pencarian dari pengunjung masuk langsung ke perintah database", effect: "Orang luar bisa membaca atau menghapus isi database lewat kotak pencarian.", fix: "Kirim kata pencariannya sebagai nilai terpisah, bukan disambung ke perintahnya." },
       { title: "Sandi akun email tertulis di dalam kode", effect: "Siapa pun yang bisa membuka kodenya bisa mengirim email atas nama toko.", fix: "Pindahkan sandinya ke setelan server, lalu baca dari sana." },
@@ -79,6 +89,14 @@ export const EXAMPLES: Record<Lang, Example> = {
       ],
       questions: [], references: [], look: LOOK, pictures: [],
     },
+    others: [{ name: "Bagas Example", username: "bagas" }, { name: "Rani Example", username: "rani" }, { name: "Sinta Example", username: "sinta" }],
+    about: "An app for a cake shop. Customers see the list of cakes and place orders. The owner handles the orders that come in and reads the sales report.",
+    parts: [
+      { name: "Cake list", sentence: "The pictures, names and prices customers see.", folder: "src/catalog/" },
+      { name: "Orders", sentence: "Customers choose a cake and send an order.", folder: "src/orders/" },
+      { name: "Reports", sentence: "The owner sees the sales per day and per month.", folder: "src/reports/" },
+    ],
+    newPart: "Offers: discounts and voucher codes",
     findings: [
       { title: "A visitor's search words go straight into a database command", effect: "Outsiders can read or delete the database through the search box.", fix: "Send the search words as a separate value instead of joining them to the command." },
       { title: "The email account's password is written in the code", effect: "Anyone who can open the code can send email in the shop's name.", fix: "Move the password to the server's settings and read it from there." },

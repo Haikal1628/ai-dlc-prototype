@@ -2,7 +2,7 @@
  * The guided trainings Help offers (PRD, Help "Training"): which there are and how far a person is in each. No words and no
  * screens here, so Help carries only this; the training itself loads on its own page (/aidlc/training/<kind>).
  */
-export const TRAININGS = ["request", "project", "security"] as const;
+export const TRAININGS = ["request", "project", "members", "parts", "settings", "security"] as const;
 export type Training = (typeof TRAININGS)[number];
 export const isTraining = (v: string): v is Training => (TRAININGS as readonly string[]).includes(v);
 

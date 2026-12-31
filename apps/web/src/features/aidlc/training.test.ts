@@ -1,9 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import type { z } from "zod";
-import { AidlcActivityDto, AidlcEventDto, AidlcHomeDto, AidlcNewProjectDto, AidlcProductDto, AidlcProjectDto, AidlcRequestPage, AidlcRunDetailDto, AidlcRunProductDto, AidlcWorkerDto } from "@starterkit/shared/contracts/aidlc";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { AidlcActivityDto, AidlcAwayDto, AidlcEventDto, AidlcHomeDto, AidlcMemberPermissionsDto, AidlcNewProjectDto, AidlcPartsDto, AidlcProductDto, AidlcProjectDto, AidlcRequestPage, AidlcRunDetailDto, AidlcRunProductDto, AidlcWorkerDto, DeployKeysDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
 import { SecurityActivityDto, SecurityCheckDto } from "@starterkit/shared/contracts/aidlc-security";
+import { SpaceCandidateDto, SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
+import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { dropDraftsOf } from "./new-request-draft";
 import { helpParts } from "./help-v2";
 import { getT, messagesOf } from "./i18n";
@@ -11,7 +13,7 @@ import { technical } from "./i18n/technical.test-util";
 import { EXAMPLES } from "./training/example";
 import { readProgress, type Training, TRAININGS, writeProgress } from "./training/list";
 import { recorded } from "./training/recorded";
-import { checkPath, projectPath, runPath, trainingServer, TRAINEE } from "./training/server";
+import { checkPath, projectPath, runPath, SUGGEST_MS, trainingServer, TRAINEE } from "./training/server";
 import { resumeAt, STEPS } from "./training/steps";
 import { TOUR_WORDS, TRAINING_WORDS } from "./training/words";
 
@@ -19,6 +21,7 @@ import { TOUR_WORDS, TRAINING_WORDS } from "./training/words";
 const LANGS = ["en", "id"] as const;
 const BANNED = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!|—|–/i;
 const flat = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(flat) : []);
+const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), total: z.int(), page: z.int(), pageSize: z.int() });
 const src = (f: string) => readFileSync(path.join(import.meta.dirname, f), "utf8");
 
 /** A server whose time this test moves. */
@@ -102,6 +105,46 @@ describe("the example's server answers in the shapes of the contracts", () => {
       const made = post(`/api/aidlc/security-checks/${id}/fix`, { findings: ["F-1", "F-2"] }) as unknown as { runId: string };
       expect(`/aidlc/requests/${made.runId}`).toBe(runPath(1));
       expect(get(AidlcRunDetailDto, run(1)).title).toBe(EXAMPLES[l].fixTitle);
+    });
+    it(`adding a member (${l})`, () => {
+      const { get, s } = served("members", l), at = "/api/spaces/x", who = EXAMPLES[l].others[1]!;
+      expect(get(pageOf(SpaceMemberDto), `${at}/members?q=`).items).toHaveLength(1);
+      const people = get(pageOf(SpaceCandidateDto), `${at}/candidates?pageSize=100`).items;
+      expect(people.map((p) => p.member)).toEqual([true, false, false, false]);
+      expect(get(pageOf(SpaceCandidateDto), `${at}/candidates?q=${who.username.toUpperCase()}`).items.map((p) => p.name)).toEqual([who.name]);
+      const id = people.find((p) => p.name === who.name)!.userId;
+      s.answer(`${at}/members/${id}`, { method: "PUT", body: JSON.stringify({ roles: ["aidlc_member"] }) });
+      expect(get(pageOf(SpaceMemberDto), `${at}/members`).items[1]).toMatchObject({ userId: id, name: who.name, roles: ["aidlc_member"] });
+      AidlcMemberPermissionsDto.parse(s.answer(`${at}/aidlc/member-permissions/${id}`, { method: "PATCH", body: JSON.stringify({ canApproveOwn: false }) }));
+      expect(get(pageOf(AidlcMemberPermissionsDto), `${at}/aidlc/member-permissions?pageSize=100`).items).toEqual([{ userId: id, name: who.name, canRequest: true, canApproveOwn: false }]);
+      get(pageOf(AidlcAwayDto), `${at}/aidlc/away?page=1`);
+      get(AidlcHomeDto, "/api/aidlc/home");
+      s.answer(`${at}/members/${id}`, { method: "DELETE" });
+      expect(get(pageOf(SpaceMemberDto), `${at}/members`).items).toHaveLength(1);
+    });
+    it(`the app's parts (${l})`, async () => {
+      const { get, s } = served("parts", l), at = "/api/spaces/x/aidlc/parts", x = EXAMPLES[l];
+      expect(get(AidlcPartsDto, at).parts).toEqual([]);
+      vi.useFakeTimers();
+      const asked = s.answer(`${at}/suggest`, { method: "POST", body: JSON.stringify({ description: x.about, again: false }) }) as Promise<unknown>;
+      vi.advanceTimersByTime(SUGGEST_MS);
+      vi.useRealTimers();
+      const { parts } = SuggestPartsDto.parse(await asked);
+      s.answer(at, { method: "PUT", body: JSON.stringify(SavePartsBody.parse({ parts })) });
+      expect(get(AidlcPartsDto, at).parts.map((p) => p.name)).toEqual(x.parts.map((p) => p.name));
+      const { part } = PlacePartDto.parse(s.answer(`${at}/place`, { method: "POST", body: JSON.stringify({ sentence: x.newPart }) }));
+      expect(x.newPart.startsWith(`${part.name}:`)).toBe(true);
+      s.answer(at, { method: "PUT", body: JSON.stringify(SavePartsBody.parse({ parts: [...parts, part] })) });
+      expect(get(AidlcPartsDto, at).parts).toHaveLength(x.parts.length + 1);
+    });
+    it(`the project's settings (${l})`, () => {
+      const { get, s } = served("settings", l), at = "/api/spaces/x/aidlc/project", patch = (body: unknown) => AidlcProjectDto.parse(s.answer(at, { method: "PATCH", body: JSON.stringify(body) }));
+      expect(get(AidlcProjectDto, at).slaHours).toBe(DEFAULT_SLA_HOURS);
+      expect(get(DeployKeysDto, `${at}/deploy-keys`).mayEdit).toBe(false);
+      expect(patch({ agentRoles: ["Security"] }).agentRoles).toEqual(["Security"]);
+      expect(s.saved()).toBe(false);
+      expect(patch({ slaHours: 8 })).toMatchObject({ slaHours: 8, agentRoles: ["Security"] });
+      expect(s.saved()).toBe(true);
     });
   }
   it("the person's own words and the times it really went at, in every answer", () => {

@@ -1,6 +1,7 @@
 "use client";
 import { MotionLayer } from "@starterkit/ui/motion";
 import type { KitWords } from "@starterkit/ui/lib/kit-words";
+import { AIDLC_ROLE_PERMS } from "@starterkit/shared/aidlc/space-roles";
 import type { UserDto } from "@starterkit/shared/contracts/users";
 // Internal Next API (also in components/route-skeleton.tsx): recheck on every Next upgrade.
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -23,7 +24,7 @@ import { AidlcSideExtra, AidlcSideTop } from "../side-bar";
 import { AidlcRole, DecisionBadge, ProjectsBadge, RequestsBadge } from "../top-bar";
 import { EXAMPLES } from "./example";
 import type { Training } from "./list";
-import { type Recorded, TRAINEE, trainingServer } from "./server";
+import { type Recorded, TRAINEE, TRAINEE_NAME, trainingServer } from "./server";
 import { Tour } from "./tour";
 
 // Each screen loads when the training comes to it.
@@ -51,7 +52,7 @@ const NAV_BADGES = { "/aidlc/decisions": <DecisionBadge />, "/aidlc/requests": <
 function screenOf(path: string): ReactNode {
   const [, area, id] = /^\/aidlc(?:\/(\w+)(?:\/([\w-]+))?)?$/.exec(path) ?? [];
   if (area === "requests" && id) return <AidlcRunScreen key={id} id={id} />;
-  if (area === "projects") return id ? <AidlcProjectScreen key={id} id={id} can={["aidlc.view", "aidlc.manage"]} roles={["aidlc_owner"]} /> : <AidlcProjectsScreen />;
+  if (area === "projects") return id ? <AidlcProjectScreen key={id} id={id} can={AIDLC_ROLE_PERMS.aidlc_owner} roles={["aidlc_owner"]} /> : <AidlcProjectsScreen />;
   if (area === "plans") return <AidlcPlansScreen />;
   if (area === "security") return id ? <AidlcCheckScreen key={id} id={id} /> : <AidlcChecksScreen />;
   return path === START ? <AidlcHomeScreen /> : null;
@@ -91,7 +92,7 @@ export default function TrainingApp({ kind, lang, messages, nav, kit, search, pr
   };
   const you = EXAMPLES[lang].you;
   const user = useMemo<UserDto>(() => ({
-    id: TRAINEE, name: you, username: "training", email: "training@example.invalid", avatarUrl: null, isActive: true, isLdap: false, twoFactorEnabled: false, mustChangePassword: false, roles: [], connected: [], lastLoginAt: null, createdAt: new Date(0).toISOString(),
+    id: TRAINEE, name: you, username: TRAINEE_NAME, email: "training@example.invalid", avatarUrl: null, isActive: true, isLdap: false, twoFactorEnabled: false, mustChangePassword: false, roles: [], connected: [], lastLoginAt: null, createdAt: new Date(0).toISOString(),
   } as unknown as UserDto), [you]);
   if (!on) return null;
   return (

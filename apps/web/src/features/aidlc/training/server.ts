@@ -1,4 +1,5 @@
 import type { Stage } from "@starterkit/shared/aidlc/run";
+import { AIDLC_ROLE_NAMES, type AidlcSpaceRole } from "@starterkit/shared/aidlc/space-roles";
 import type { CheckActivity, CheckFinding, CheckStep } from "@starterkit/shared/aidlc/security-check";
 import { CHECK_STEPS, FINDING_KINDS } from "@starterkit/shared/aidlc/security-check";
 import type { Lang } from "../i18n/core";
@@ -21,6 +22,14 @@ export const checkPath = `/aidlc/security/${CHECK}`;
 export const projectPath = `/aidlc/projects/${PROJECT}`;
 /** How long the security check seems to take. */
 const CHECK_MS = 9000;
+/** How long the AI seems to look for the app's parts. */
+export const SUGGEST_MS = 2200;
+/** The trainings about the project itself: its people, its parts and its settings. */
+const ABOUT: readonly Training[] = ["members", "parts", "settings"];
+/** The username of the person in training, as the tables show it. */
+export const TRAINEE_NAME = "training";
+interface Mate { userId: string; name: string; username: string; role: AidlcSpaceRole; canRequest: boolean; canApproveOwn: boolean }
+interface PartRow { id: string; name: string; sentence: string; paths: string[] }
 /** One state of a request. `ms`: how long until the next one; null: a person decides, or it is the last. */
 export interface Frame { stage: Stage; applying: boolean; ms: number | null; status: string; run: Shown; listed: Record<string, unknown>; events: { seq: number; at: number; event: Record<string, unknown> }[] }
 /** What the answers read of a request's state; the screens read the rest of it as they do a real one. */
@@ -34,7 +43,7 @@ const page = <T>(items: T[], size = 15) => ({ items: items.slice(0, size), total
 
 interface Item { id: number; plan: boolean; frames: Frame[]; at: number; /** When each frame so far began. */ began: number[]; words: (s: string) => string; /** The request of the plan it was sent as. */ of?: string }
 /** Where a training can go on from: everything before it is as if done. */
-export type Mark = "start" | "sent" | "planned" | "building" | "built" | "approved" | "checking" | "checked";
+export type Mark = "start" | "sent" | "planned" | "building" | "built" | "approved" | "checking" | "checked" | "joined" | "split";
 /** The stage a request stands at when a training goes on from there; sent: its first. */
 const STAND: Partial<Record<Mark, Stage>> = { planned: "g1", building: "building", built: "verified", approved: "merged" };
 export interface TrainingServer {
@@ -44,12 +53,32 @@ export interface TrainingServer {
   /** The newest request's stage; null while none was sent. */
   stage(): Stage | null;
   checked(): boolean;
+  /** The project's rules were saved. */
+  saved(): boolean;
   jump(mark: Mark): void;
 }
 
 export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock: () => number = Date.now): TrainingServer {
   const x = EXAMPLES[lang];
   let made = kind !== "project", name = x.shop, items: Item[] = [], checkAt: number | null = null, fixes: { runId: string; number: number; findings: string[] }[] = [];
+
+  // ---- the project's people, parts and settings
+  const others = x.others.map((o, n): Mate => ({ ...o, userId: uuid(301 + n), role: "aidlc_member", canRequest: true, canApproveOwn: true }));
+  const parted = x.parts.map((p, n): PartRow => ({ id: `part-${n + 1}`, name: p.name, sentence: p.sentence, paths: [p.folder] }));
+  const alone = (): Mate[] => [{ userId: TRAINEE, name: x.you, username: TRAINEE_NAME, role: "aidlc_owner", canRequest: true, canApproveOwn: true }];
+  const rulesAt = () => ({ slaHours: kind === "settings" ? 24 : 8, agentRoles: [] as string[], figma: "off", highRiskPaths: null as unknown, lightMaxFiles: null as unknown, lightMaxLines: null as unknown });
+  let team = alone(), parts: PartRow[] = [], rules = rulesAt(), saved = false;
+  const found = (q: URLSearchParams, p: { name: string; username: string }) => `${p.name} ${p.username}`.toLowerCase().includes((q.get("q") ?? "").trim().toLowerCase());
+  const mate = (path: string) => { const id = path.split("/").at(-1); return team.find((m) => m.userId === id); };
+  const permsOf = (m: Mate) => ({ userId: m.userId, name: m.name, canRequest: m.canRequest, canApproveOwn: m.canApproveOwn });
+  const members = (q: URLSearchParams) => page(team.filter((m) => found(q, m)).map((m) => ({ userId: m.userId, name: m.name, username: m.username, roles: [m.role], roleNames: [AIDLC_ROLE_NAMES[m.role]], active: true, lastSignInAt: null })), 100);
+  const candidates = (q: URLSearchParams) => page([...alone(), ...others].filter((m) => found(q, m)).map((m) => ({ userId: m.userId, name: m.name, username: m.username, active: true, member: team.some((k) => k.userId === m.userId) })), 100);
+  const partsNow = () => ({ parts: parts.map((p) => ({ ...p, runsThisWeek: 0, usual: [] })), sharedPaths: [], suggestsLeft: 5, write: { state: parts.length ? "written" : "idle", error: null, reason: null, at: null, commit: null } });
+  /** What a person wrote before the colon is the new part's name. */
+  const place = (sentence: string) => {
+    const name = sentence.split(":")[0]!.trim().slice(0, 60);
+    return { part: { id: `part-${parts.length + 1}`, name, sentence, paths: [`src/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "new"}/`] }, takenFrom: null };
+  };
 
   const frame = (i: Item) => i.frames[i.at]!, since = (i: Item) => i.began[i.at]!;
   const on = (i: Item) => { if (i.at < i.frames.length - 1) { i.at++; i.began.push(clock()); } };
@@ -70,7 +99,7 @@ export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock:
   const going = (i: Item) => !waits(i) && !merged(i);
   const homeProject = () => ({
     id: PROJECT, spaceId: SPACE, name, roles: ["Owner"], canRequest: true, decidesOwn: true, running: items.filter(going).length, waiting: items.filter(waits).length, killed: false, setup: "ready", live: true, kill: null,
-    idle: !items.some(going), archived: false, lastFinished: null, members: { names: [x.you], total: 1 }, notLive: null, hourly: Array.from({ length: 24 }, () => ({ merged: 0, running: 0, paused: 0, rejected: 0, queued: 0 })), lastActivityAt: null, parts: [],
+    idle: !items.some(going), archived: false, lastFinished: null, members: { names: team.map((m) => m.name), total: team.length }, notLive: null, hourly: Array.from({ length: 24 }, () => ({ merged: 0, running: 0, paused: 0, rejected: 0, queued: 0 })), lastActivityAt: null, parts: [],
   });
   const home = () => ({
     canCreateProject: kind === "project", projectsRoot: null, githubPush: false, orgKill: { on: false, at: null, byName: null, reason: null, canChange: false }, needsAction: { items: [], total: 0, typicalWaitMs: null },
@@ -79,9 +108,9 @@ export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock:
     projects: made ? [homeProject()] : [],
   });
   const project = () => ({
-    id: PROJECT, name, repoPath: name.toLowerCase().replace(/\s+/g, "-"), slaHours: 8, live: true, killed: null, notLive: null, settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null },
-    defaults: { policyVersion: "1", highRiskPaths: [], lightMaxFiles: 3, lightMaxLines: 80 }, agentRoles: [], orgAgentsOff: [], setup: { state: "ready", error: null, reason: null, source: null, sentTo: null },
-    figma: { choice: "off", url: null, version: null, screens: 0, last: null, beforePlan: false }, archived: false, liveApp: null, createdAt: iso(clock()),
+    id: PROJECT, name, repoPath: name.toLowerCase().replace(/\s+/g, "-"), slaHours: rules.slaHours, live: true, killed: null, notLive: null, settings: { highRiskPaths: rules.highRiskPaths, lightMaxFiles: rules.lightMaxFiles, lightMaxLines: rules.lightMaxLines },
+    defaults: { policyVersion: "1", highRiskPaths: [], lightMaxFiles: 3, lightMaxLines: 80 }, agentRoles: rules.agentRoles, orgAgentsOff: [], setup: { state: "ready", error: null, reason: null, source: null, sentTo: null },
+    figma: { choice: rules.figma, url: null, version: null, screens: 0, last: null, beforePlan: false }, archived: false, liveApp: null, createdAt: iso(clock()),
   });
   const planRun = () => items.find((i) => i.plan);
   const product = () => {
@@ -155,7 +184,26 @@ export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock:
     fixes = [{ runId: uuid(200 + i.id), number: i.id, findings: ids }];
     return i;
   }
-  function post(path: string, b: Record<string, unknown>): unknown {
+  function post(path: string, b: Record<string, unknown>, method: string): unknown {
+    if (/\/members\/[^/]+$/.test(path)) {
+      const id = path.split("/").at(-1), was = mate(path);
+      if (method === "DELETE") team = team.filter((m) => m !== was);
+      else {
+        const role = (b.roles as string[]).includes("aidlc_owner") ? "aidlc_owner" : "aidlc_member", who = others.find((o) => o.userId === id);
+        if (was) team = team.map((m) => (m === was ? { ...m, role } : m));
+        else if (who) team = [...team, { ...who, role }];
+      }
+      return {};
+    }
+    if (path.includes("/member-permissions/")) {
+      const was = mate(path)!;
+      team = team.map((m) => (m === was ? { ...m, ...b } : m));
+      return permsOf(mate(path)!);
+    }
+    if (path.endsWith("/parts/suggest")) return new Promise((done) => setTimeout(() => done({ parts: parted, suggestsLeft: 5 }), SUGGEST_MS));
+    if (path.endsWith("/parts/place")) return place(String(b.sentence));
+    if (path.endsWith("/aidlc/parts")) { parts = (b.parts as (Omit<PartRow, "id"> & { id?: string })[]).map((p, n) => ({ ...p, id: p.id ?? `part-${n + 1}` })); return partsNow(); }
+    if (path.endsWith("/aidlc/project")) { rules = { ...rules, ...b }; if (!("agentRoles" in b) && !("figma" in b)) saved = true; return project(); }
     if (path === "/api/aidlc/projects") {
       name = String(b.name); made = true;
       const p = send(rec.plan!, x.planTitle, String(b.idea));
@@ -184,7 +232,11 @@ export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock:
     if (path.startsWith("/api/aidlc/runs/") || path.startsWith("/api/aidlc/projects/")) return { spaceId: SPACE };
     if (path.endsWith("/aidlc/project")) return project();
     if (path.endsWith("/aidlc/product")) return product();
-    if (path.endsWith("/members")) return page([{ id: TRAINEE, userId: TRAINEE, name: x.you, roles: ["aidlc_owner"], avatarUrl: null, isActive: true }], 100);
+    if (path.endsWith("/members")) return members(q);
+    if (path.endsWith("/candidates")) return candidates(q);
+    if (path.endsWith("/member-permissions")) return page(team.filter((m) => m.role === "aidlc_member" && found(q, m)).map(permsOf), 100);
+    if (path.endsWith("/aidlc/parts")) return partsNow();
+    if (path.endsWith("/deploy-keys")) return { settings: "ok", keys: [{ name: "MAIL_PASSWORD", needed: true, from: null, at: null, byName: null }], waiting: [], mayEdit: false };
     const i = itemOf(path);
     if (i) {
       if (path.endsWith("/activity")) return activity(i, q);
@@ -200,15 +252,22 @@ export function trainingServer(kind: Training, lang: Lang, rec: Recorded, clock:
     answer(path, init) {
       step();
       const u = new URL(path, "http://training.invalid");
-      return (init.method ?? "GET").toUpperCase() === "GET" ? read(u.pathname, u.searchParams) : post(u.pathname, init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {});
+      const method = (init.method ?? "GET").toUpperCase();
+      return method === "GET" ? read(u.pathname, u.searchParams) : post(u.pathname, init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}, method);
     },
     now() { step(); return JSON.stringify([made, checked(), ...items.map((i) => i.at)]); },
     stage() { step(); const i = items.at(-1); return i ? frame(i).stage : null; },
     checked,
+    saved: () => saved,
     jump(mark) {
       const now = clock();
-      made = kind !== "project"; name = x.shop; items = []; fixes = []; checkAt = null;
+      made = kind !== "project"; name = x.shop; items = []; fixes = []; checkAt = null; team = alone(); parts = []; rules = rulesAt(); saved = false;
       if (mark === "start") return;
+      if (ABOUT.includes(kind)) {
+        if (mark === "joined") team = [...team, others[0]!];
+        if (mark === "split") parts = parted;
+        return;
+      }
       if (kind === "security") {
         checkAt = mark === "checking" ? now : now - CHECK_MS;
         if (mark === "sent") fix(findings.slice(0, 2).map((f) => f.id));

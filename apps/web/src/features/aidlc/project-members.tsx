@@ -128,7 +128,7 @@ export function ProjectMembers({ space, name, can, myRoles }: {
           {({ summary }) => (
             <Panel flush size="roomy" title={t("members.title")} count={panelCount(q.total, q.totalCapped)} legend={legend} legendAt="foot"
               toolbar={<Toolbar end={<>
-                {manage && <Button variant="create" onClick={() => open({ kind: "add" })}><Icon icon={AddIcon} />{t("members.add")}</Button>}
+                {manage && <Button variant="create" data-help="add-member" onClick={() => open({ kind: "add" })}><Icon icon={AddIcon} />{t("members.add")}</Button>}
                 <SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} />
               </>}>{null}</Toolbar>}>
               {summary}
@@ -184,7 +184,7 @@ function AwayPanel({ periods, me, query, page, setPage, space, onMark }: {
   };
   return (
     <Panel size="roomy" title={t("away.title")} description={t("away.description")}
-      toolbar={<Toolbar end={<Button variant="secondary" onClick={onMark}>{t("away.mark")}</Button>}>{null}</Toolbar>}>
+      toolbar={<Toolbar end={<Button variant="secondary" data-help="mark-away" onClick={onMark}>{t("away.mark")}</Button>}>{null}</Toolbar>}>
       {query.error && !query.data ? (
         <ErrorState {...listError(t, query.error, t("away.failed"), () => void query.refetch())} />
       ) : !query.data ? (

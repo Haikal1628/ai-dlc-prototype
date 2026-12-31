@@ -298,7 +298,7 @@ function Split({ space, name, left, onAgreed }: { space: string; name: string; l
             {stepOf(2)}
             <h3 className="text-title-2 text-fg">{suggestion.length === 1 ? t("parts.suggestionOne") : t("parts.suggestion", { n: suggestion.length })}</h3>
             <p className="text-body-sm text-fg-2">{t("parts.suggestionText")}</p>
-            <ol className="grid gap-2">
+            <ol data-slot="parts-suggestion" className="grid gap-2">
               {suggestion.map((p, i) => (
                 <li key={p.id} className="flex items-start gap-3 rounded-lg border border-line bg-card p-3">
                   <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-tray text-caption text-fg">{i + 1}</span>
@@ -310,8 +310,8 @@ function Split({ space, name, left, onAgreed }: { space: string; name: string; l
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-caption text-fg-3">{t("parts.changeLater")}</span>
               <span className="flex gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => { setNotQuite(true); setError(null); }}>{t("parts.notQuite")}</Button>
-                <Button pending={busy} onClick={() => void agree()}>{t("parts.looksRight")}</Button>
+                <Button variant="outline" data-help="parts-again" disabled={busy} onClick={() => { setNotQuite(true); setError(null); }}>{t("parts.notQuite")}</Button>
+                <Button data-help="parts-agree" pending={busy} onClick={() => void agree()}>{t("parts.looksRight")}</Button>
               </span>
             </div>
           </div>

@@ -24,6 +24,9 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), texta
 type Field = HTMLInputElement | HTMLTextAreaElement;
 const fieldIn = (el: HTMLElement | null) => (el?.matches("input, textarea") ? el : el?.querySelector("input, textarea")) as Field | null;
 
+/** What takes the keyboard in a step: its control, unless the step names another. */
+const keysOf = (s: Step) => s.keys?.() ?? (s.kind === "press" ? s.at() : s.kind === "fill" ? fieldIn(s.at()) : null);
+
 /** Writes into a field as a person does, so the screen's own handlers see it. */
 function put(el: Field, text: string): void {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -75,7 +78,7 @@ export function Tour({ kind, viewer, server, path, go, leave }: {
         if (is !== was.current) { was.current = is; void qc.invalidateQueries(); }
       }
       if (s.done?.({ path: at.current, server })) return show(i + 1);
-      const el = s.at(), field = fieldIn(el), use = s.kind === "press" ? el : s.kind === "fill" ? field : null;
+      const el = s.at(), field = fieldIn(el), use = keysOf(s);
       if (el && el !== seen) {
         seen = el;
         const r = el.getBoundingClientRect();
@@ -105,8 +108,14 @@ export function Tour({ kind, viewer, server, path, go, leave }: {
   // Keys: only the step's control and the note take any; the page's shortcuts are off meanwhile.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = s && (s.kind === "press" ? s.at() : s.kind === "fill" ? fieldIn(s.at()) : null), el = e.target as HTMLElement;
+      const target = s && keysOf(s), el = e.target as HTMLElement;
       const mine = !!root.current?.contains(el), used = !!target?.contains(el);
+      // A menu, a choice and a search list open and choose by these keys themselves.
+      if (used && s?.kind === "press" && ["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) {
+        // In a field Enter would also send the form, which has its own step.
+        if (e.key === "Enter" && el instanceof HTMLInputElement) e.preventDefault();
+        return;
+      }
       e.stopPropagation();
       if (e.key === "Tab") {
         e.preventDefault();
@@ -178,7 +187,7 @@ export function Tour({ kind, viewer, server, path, go, leave }: {
       </section>
     </div>, document.body);
 
-  const [title, text] = w.steps[i]!, dark = "fixed bg-black/55", open = s.kind === "press" || s.kind === "fill";
+  const [title, text] = w.steps[i]!, dark = "fixed bg-black/55", open = (s.kind === "press" || s.kind === "fill") && !s.over?.();
   const b = box && { l: box.left - PAD, t: box.top - PAD, r: box.right + PAD, b: box.bottom + PAD };
   return createPortal(
     <div ref={root} aria-live="polite" className="pointer-events-auto relative z-200">

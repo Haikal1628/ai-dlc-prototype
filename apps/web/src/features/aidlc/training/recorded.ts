@@ -80,6 +80,8 @@ export function recorded(kind: Training, lang: Lang): Recorded {
   const x = EXAMPLES[lang], first = x.product.requests[0]!;
   if (kind === "request") return { plan: null, change: { title: x.title, text: x.request, frames: change(lang) } };
   if (kind === "project") return { plan: { title: x.planTitle, text: x.idea, frames: plan(lang) }, change: { title: first.title, text: first.text, frames: only(2, first.title, first.text) } };
+  // The trainings about the project itself send no request.
+  if (kind !== "security") return { plan: null, change: { title: x.title, text: x.request, frames: [] } };
   const text = x.fixText + x.findings.slice(0, 2).map((f, n) => `\n- F-${n + 1}: ${f.title}`).join("");
   return { plan: null, change: { title: x.fixTitle, text, frames: only(1, x.fixTitle, text) } };
 }
