@@ -8,6 +8,7 @@ import { IGNORE_FILES, writeTree } from "./security-copy";
 import { isRunFile } from "./project";
 import { compareVersions, isLibraryFile, scanLibraries, type Osv } from "./security-libraries";
 import { cleanText } from "./security-review";
+import type { Zap } from "./security-live";
 import { scanCode, scanSecrets, type Raw, type Scanners, type SecretsOut } from "./security-scan";
 
 /**
@@ -15,7 +16,7 @@ import { scanCode, scanSecrets, type Raw, type Scanners, type SecretsOut } from 
  * Only what this change brought in counts: the same scanners read the same files as they were before it, and what they saw
  * there already is nobody's fault here. They read copies of the files; the working folder is not touched.
  */
-export interface ChangeScanners { scanners: Scanners; osv: Osv }
+export interface ChangeScanners { scanners: Scanners; osv: Osv; /** Looks at the running app too (`security-live.ts`); none: that is left out. */ zap?: Zap }
 /** One weakness the change brought in, as the reviewers and the log get it: never a line of the code. */
 export interface NewFinding { level: Severity; kind: Raw["kind"]; says: string; places: CheckPlace[]; refs: string[]; tool: string }
 export interface ChangeFound {

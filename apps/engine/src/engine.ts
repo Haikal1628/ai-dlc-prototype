@@ -22,6 +22,7 @@ import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserChec
 import { ciPlan, failedBefore, isBunTest, provenBy, runCi, TEST_FILE } from "./ci";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import { heavy, lookAgain, scanChange, type ChangeScanners } from "./security-change";
+import { scanLive, type Zap } from "./security-live";
 import type { PortsFolder } from "./ports";
 import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, proofGiven, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
@@ -507,7 +508,10 @@ export class Engine {
       // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
       // the Software Engineer. Both in one round, so one try can repair what both found.
       const stopped = (await this.openPages(s, ci, base, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, base));
-      if (!stopped && ci.pass && this.o.scanners && !this.stopped) await this.scanned(s, ci, base, this.o.scanners, cfg.ci.some(isBunTest));
+      if (!stopped && ci.pass && this.o.scanners && !this.stopped) {
+        await this.scanned(s, ci, base, this.o.scanners, cfg.ci.some(isBunTest));
+        if (ci.pass && this.o.scanners.zap && !this.stopped) await this.scannedLive(s, ci, base, this.o.scanners.zap, await this.touchesRisk(s, cfg));
+      }
       return { ci, stopped };
     });
     // What the checks left in the folder is no part of the change: it passed no gate.
@@ -525,10 +529,8 @@ export class Engine {
     if (stopped) { s.run = systemStop(s.run, "stepFailed", stopped, done); return; }
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
-      const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
-      const changed = (await names(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).filter((f) => !isRunFile(f));
       // So do a new weakness the scanners see, and a request that fixes a security report's findings (PRD 19.9, K-5 and K-7).
-      const risky = changed.some((f) => touchesHighRisk(f, list)), fresh = Boolean(ci.security?.found.some(heavy)), fixes = Boolean(s.run.fixes);
+      const risky = await this.touchesRisk(s, cfg), fresh = Boolean(ci.security?.found.some(heavy)), fixes = Boolean(s.run.fixes);
       s.run = rosterUpdate(s.run, "Security", risky || fresh || fixes, done, fixes ? "securityFix" : fresh ? "newFinding" : "highRiskPath");
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
@@ -636,6 +638,28 @@ export class Engine {
     ci.commands.push(x.command);
     ci.ms += x.command.ms;
     ci.security = x.security;
+    if (x.command.exit !== 0) ci.pass = false;
+  }
+  /** Whether the change touches a path that counts as high risk (PRD §4.5.1). */
+  private async touchesRisk(s: State, cfg: ProjectConfig): Promise<boolean> {
+    const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
+    return (await names(this.wd(s.run.id), "diff", "--name-only", `${s.base}..HEAD`)).some((f) => !isRunFile(f) && touchesHighRisk(f, list));
+  }
+  /**
+   * The running app of this request from outside (`security-live.ts`, K-8), as another line of the round, where the project has a
+   * server of its own. Attacks are tried only where it matters: a request that fixes a report's findings, a high-risk path, or a
+   * new weakness the other scanners see.
+   */
+  private async scannedLive(s: State, ci: CiRun, sha: string, zap: Zap, risky: boolean): Promise<void> {
+    const settings = await serverSettings(this.o.dir, s.base, sha), fixes = Boolean(s.run.fixes);
+    if (!settings) return;
+    const pages = (await planScreens(this.wd(s.run.id), runDir(s.run.id), true)).screens.flatMap((x) => (x.page && !x.page.startsWith("#") ? [x.page] : []));
+    const x = await scanLive({ repo: this.o.dir, home: this.deployHome, id: s.run.id, pollMs: this.o.deployPollMs, signal: this.o.signal, zap, sha, settings, base: s.base, pages,
+      attack: fixes || risky || Boolean(ci.security?.found.some(heavy)), back: fixes && !s.run.roles?.includes("Security"), dir: `${this.scanDir(s.run.id)}-live`, keep: path.join(this.o.home, "scan") }).catch((e: unknown) => { if (!this.stopped) throw e; return null; });
+    if (!x) return;
+    ci.commands.push(x.command);
+    ci.ms += x.command.ms;
+    ci.security = { ...(ci.security ?? x.security), found: [...(ci.security?.found ?? []), ...x.security.found] };
     if (x.command.exit !== 0) ci.pass = false;
   }
   private scanDir(id: number) { return path.join(this.o.home, "scan", `run-${id}`); }

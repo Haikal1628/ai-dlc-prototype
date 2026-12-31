@@ -19,6 +19,7 @@ import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/clau
 import type { ChangeScanners } from "@starterkit/engine/src/security-change";
 import { checkRepository } from "@starterkit/engine/src/security-check";
 import { osvDev } from "@starterkit/engine/src/security-libraries";
+import { realZap } from "@starterkit/engine/src/security-live";
 import { realScanners } from "@starterkit/engine/src/security-scan";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
@@ -110,7 +111,7 @@ const FIGMA_TOOLS: FigmaTools = {
 };
 
 /** The scanners on this computer, for a whole repository and for one request's change. */
-const SCANNERS: ChangeScanners = { scanners: realScanners, osv: osvDev };
+const SCANNERS: ChangeScanners = { scanners: realScanners, osv: osvDev, zap: realZap };
 /** What a security check asks of the engine: the scanners on this computer, and the Security Engineer when it may be called. */
 const SECURITY_TOOLS: SecurityTools = { check: ({ agent, ...j }) => checkRepository({ ...j, ...SCANNERS, runner: agent ? claudeCli : null }) };
 

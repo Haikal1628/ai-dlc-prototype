@@ -36,21 +36,23 @@ const PAGE = "/";
 const failed = (why: string, ms: number, pass = false): BrowserRun =>
   ({ command: { command: `${BROWSER_COMMAND} (the app on its own server)`, exit: pass ? 0 : 1, ms, tail: why }, pass, shots: [] });
 
+/** Starts one version of a run's app, lets `work` use it, and stops it. `left` hears of a server that would not stop. */
+export async function onServer<T>(o: Pick<ServerPages, "repo" | "home" | "id" | "pollMs" | "signal">, sha: string, how: Settings, work: (app: Served) => Promise<T>, left: (said: string) => void): Promise<T> {
+  // One that an earlier try left (a crash) stops first: a run has one server at a time.
+  if (!(await stopRunPreview(o.repo, o.home, o.id))) throw new Error(`an earlier server of this run (process ${readPreviewSlot(o.home, o.id)?.pid}) did not stop`);
+  const start = () => serveRun({ repo: o.repo, home: o.home, id: o.id, sha, ...how.preview, timeoutSec: how.healthTimeoutSec, pollMs: o.pollMs, signal: o.signal });
+  try {
+    let app = await start();
+    if (app.taken) app = await start();
+    return await work(app);
+  } finally {
+    if (!(await stopRunPreview(o.repo, o.home, o.id))) left(`NOTE The app's server did not stop after the check (process ${readPreviewSlot(o.home, o.id)?.pid}).`);
+  }
+}
+
 export async function openOnServer(o: ServerPages): Promise<ServerRun> {
   const t0 = performance.now(), took = () => Math.max(1, Math.round(performance.now() - t0));
-  /** Starts one version, lets `work` use it, and stops it. */
-  const on = async <T>(sha: string, how: Settings, work: (app: Served) => Promise<T>): Promise<T> => {
-    // One that an earlier try left (a crash) stops first: a run has one server at a time.
-    if (!(await stopRunPreview(o.repo, o.home, o.id))) throw new Error(`an earlier server of this run (process ${readPreviewSlot(o.home, o.id)?.pid}) did not stop`);
-    const start = () => serveRun({ repo: o.repo, home: o.home, id: o.id, sha, ...how.preview, timeoutSec: how.healthTimeoutSec, pollMs: o.pollMs, signal: o.signal });
-    try {
-      let app = await start();
-      if (app.taken) app = await start();
-      return await work(app);
-    } finally {
-      if (!(await stopRunPreview(o.repo, o.home, o.id))) left = `NOTE The app's server did not stop after the check (process ${readPreviewSlot(o.home, o.id)?.pid}).`;
-    }
-  };
+  const on = <T>(sha: string, how: Settings, work: (app: Served) => Promise<T>) => onServer(o, sha, how, work, (said) => { left = said; });
   /** The version before the change on its own server, as it says itself or else as the change does; null when it does not start. */
   const earlier = async <T>(work: (app: Served) => Promise<T>): Promise<T | null> => {
     if (!o.before) return null;

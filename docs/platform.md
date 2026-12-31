@@ -115,6 +115,8 @@ docker compose -f docker-compose.dev.yml down                     # -v also drop
 
 The image also holds Semgrep and Gitleaks, which the AI-DLC security check runs (PRD 19.9). After their version changes
 (`scripts/semgrep.txt`, the Gitleaks tag), and once for an image made before 31 December 2026, run `up -d --build`.
+OWASP ZAP, which looks at a request's running app (PRD 19.9, K-8), is not in it: there each request says that this was not
+checked. Outside Docker it is found in `~/.local/zap` or its usual folder, and needs Java 17 or newer.
 
 A changed `bun.lock` is installed on `docker compose -f docker-compose.dev.yml restart app`. Stop a local
 `bun run dev` first: both use port 3000. After a Next upgrade, restart the dev runtime before using the updated
