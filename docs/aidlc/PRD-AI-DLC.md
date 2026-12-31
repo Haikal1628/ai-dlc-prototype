@@ -2546,8 +2546,8 @@ sesi design mengikuti mockup `tiga-menu.html`. Bentuk data laporannya diusulkan 
 bukan terminal doang", "nanti ada opsi untuk perbaikan dibagian security nya lalu bisa merge, untuk request lainnya seperti project existing bisa merge
 juga. jadi bisa dilihat code sebelum diubah dan setelah diubahnya"). Diputuskan sesi design selama Alvien istirahat, menunggu dilihat olehnya:**
 
-- **Daftar dan mulai.** Menu Keamanan berisi daftar pengecekan. "Cek keamanan" membuka satu kotak: project, alamat GitHub, atau folder di satu isian, lalu
-  tiga centang (celah di kode, rahasia yang bocor, library yang berisiko), semuanya sudah tercentang, masing-masing dengan satu baris contoh yang dicari.
+- **Daftar dan mulai.** Menu Keamanan berisi daftar pengecekan. "Cek keamanan" membuka satu kotak dengan satu isian: project, alamat GitHub,
+  atau folder. Tidak ada pilihan jenis: setiap pengecekan memindai semuanya, dari CVE sampai XSS (Alvien, 31 Des 2026).
 - **Selama berjalan.** Halaman pengecekan memakai pola halaman request: empat angka, "Sedang dikerjakan", dan Alur (Stepper, Jaring, 3D). Berkas yang
   ditandai pemindai atau dibuka Security Engineer tampil sebagai kode, baris yang ditandai diberi tanda dan nama pemindainya, dan garis pindai bergerak
   selama masih dibaca. Terminalnya tetap ada di sampingnya. Potongan kodenya datang dari salinan yang rahasianya sudah ditutup; berkas yang tidak boleh
