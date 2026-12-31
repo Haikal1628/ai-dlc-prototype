@@ -13,8 +13,8 @@ const ACTIONS = ["fill", "choose", "click", "press"] as const;
 
 /** A page of the project: `#...` on the first page, or a file such as `shop/index.html`, with a `#...` or `?...` of its own. */
 const PAGE = /^(?:[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*(?:\/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_. -]*)*\.html?(?:\?[^#\s]*)?)?(?:#\S*)?$/iu;
-/** An address of an app with a server of its own, after its first "/": `jobs/12`, `admin?tab=open`. */
-const ROUTE = /^[\p{L}\p{N}._~%-]+(?:\/[\p{L}\p{N}._~%-]+)*\/?(?:\?[^#\s]*)?(?:#\S*)?$/iu;
+/** An address of an app with a server of its own, after its first "/": `jobs/12`, `admin?tab=open`, or `?q=x` on the first page. */
+const ROUTE = /^(?:[\p{L}\p{N}._~%-]+(?:\/[\p{L}\p{N}._~%-]+)*\/?)?(?:\?[^#\s]*)?(?:#\S*)?$/iu;
 const line = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x).replace(/\s+/g, " ").trim() : "");
 
 /** One step, or what is wrong with it. */

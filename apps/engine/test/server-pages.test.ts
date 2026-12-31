@@ -85,8 +85,9 @@ describe("which settings start the app", () => {
     expect(await serverSettings(none.dir, "refs/heads/main", "refs/heads/main")).toBeNull();
   });
   test("a plan may name an address only where a server answers it", () => {
-    const text = JSON.stringify({ screens: [{ name: "Masuk", page: "/login?next=1", steps: [], see: [] }, { name: "Luar", page: "../x", steps: [], see: [] }] });
-    expect(screensOf(text, true).screens.map((s) => s.page)).toEqual(["login?next=1"]);
+    const text = JSON.stringify({ screens: [{ name: "Masuk", page: "/login?next=1", steps: [], see: [] }, { name: "Luar", page: "../x", steps: [], see: [] }, { name: "Cari", page: "/?q=Supra", steps: [], see: [] }] });
+    // The first page with a question of its own too.
+    expect(screensOf(text, true).screens.map((s) => s.page)).toEqual(["login?next=1", "?q=Supra"]);
     expect(screensOf(text).screens).toEqual([]);
   });
 });
