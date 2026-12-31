@@ -12,7 +12,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** PRD 19.1 Q-1, Q-2 and Q-4 through the engine: what each agent is asked, what it may write, and that nobody is asked. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers, 120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };

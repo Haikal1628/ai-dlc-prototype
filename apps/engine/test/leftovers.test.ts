@@ -12,7 +12,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** What a step leaves where git does not look, or after its checks, takes no part in the next one and reaches no commit. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };

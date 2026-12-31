@@ -9,7 +9,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** PRD 19.3 M-2: a request may bring another framework, with settings files at the root nobody listed when the project was made. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 

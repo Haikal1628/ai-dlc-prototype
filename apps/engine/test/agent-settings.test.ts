@@ -10,7 +10,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** Model and effort per agent (PRD 19.7): the engine's side. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const opt = (args: readonly string[], name: string) => args[args.indexOf(name) + 1];

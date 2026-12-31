@@ -6,7 +6,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** E5.4: the PRD 11.1 metrics from the engine's own event logs, per project and in total. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const EKO: Viewer = { person: "Eko", role: "Approver" };

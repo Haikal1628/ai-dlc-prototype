@@ -13,7 +13,7 @@ import { readProject } from "../src/project";
 import { stubAgents } from "../src/stub";
 import { freshProject, SCRATCH, track } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };

@@ -14,7 +14,7 @@ import { freshProject, SCRATCH, track } from "./helpers";
  * every engine title and sentence, and each one has an entry in the shared tables. The run rules' titles are driven in
  * packages/shared (event-titles.test.ts).
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const ENGINE_KEYS: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff"];

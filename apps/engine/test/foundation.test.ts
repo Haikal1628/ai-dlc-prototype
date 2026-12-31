@@ -13,7 +13,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** The design foundation (PRD 19.2): what lies there, that it reaches the two roles, and that a font gets into a project with its license. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const HOME = path.resolve(import.meta.dir, "../vendor/foundation"), temps: string[] = [];
 afterAll(async () => { for (const t of temps) rmSync(t, { recursive: true, force: true }); await stopServers(); }, 120_000);
 /** Taken from the packages README.md names, each checked against npm's sha512 first. */

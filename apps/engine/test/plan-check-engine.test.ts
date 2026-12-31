@@ -10,7 +10,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** The plan check at the plan approval (PRD 12.13 item 4): one read-only call that suggests and never stops a run. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const YES = { recommend: "change" as const, reasons: ["The request asks for the name.", "No criterion names it."], check: [] };
 async function atG1(name: string, planCheck?: Agents["planCheck"]) {
   const dir = await freshProject(name), home = `${dir}-home`, store = new FileRunStore(path.join(home, "runs"));

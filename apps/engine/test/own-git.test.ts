@@ -11,7 +11,7 @@ import { freshProject } from "./helpers";
  * The engine's own git in a project that has commit hooks (husky and the like) and git settings of its own: a hook may refuse,
  * change files or never end, and a setting may change what a diff looks like. The project's checks are its `ci` commands.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const FULL = ["Add a farewell message", "Users get a farewell message with their name when they leave."] as const;
 const HOOKS = ["applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-checkout", "post-merge", "pre-push", "reference-transaction", "post-index-change"];

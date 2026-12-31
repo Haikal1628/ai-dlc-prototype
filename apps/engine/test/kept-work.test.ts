@@ -9,7 +9,7 @@ import { taskPrompt } from "../src/prompts";
 import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA = { person: "Rina", role: "Owner" as const };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 

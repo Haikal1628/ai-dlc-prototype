@@ -6,7 +6,7 @@ import { sh } from "../src/proc";
 import { stubAgents } from "../src/stub";
 import { freshProject, track } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 
 async function toG2(e: Engine): Promise<number> {

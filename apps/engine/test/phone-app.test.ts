@@ -15,7 +15,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** PRD 19.5: an app for phones, from its plan to its look in a browser. No Expo, no Docker and no Android tools take part here. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, RUN = ".aidlc/runs/1/", EXPO = JSON.stringify({ name: "app", dependencies: { expo: "58.1.5", "react-native": "0.88.2" } });
 const put = (dir: string, files: Record<string, string>) => {

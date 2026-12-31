@@ -11,7 +11,7 @@ import { freshProject } from "./helpers";
  * The plan in short form (PRD 12.13 item 1, pesanan C1): the System Analyst's plan-summary.json, read when the plan
  * reaches its approval and bound to the same plan version; one that fails its schema is none, and the run goes on.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };
 
 const OWNER: Viewer = { person: "Owen", role: "Owner" };

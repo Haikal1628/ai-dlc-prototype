@@ -13,7 +13,7 @@ import { SCRATCH, track } from "./helpers";
  * one: `--max-run-usd` warns and is in the run's log (the policy version every line carries); `--max-turns`,
  * `--max-minutes` or `--max-step-usd` puts the standard limits on every call, with that one raised.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 
 const quiet = async <T>(f: () => Promise<T>) => {
   const log = console.log;

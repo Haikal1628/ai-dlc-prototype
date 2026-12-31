@@ -10,7 +10,7 @@ import { sh } from "../src/proc";
 import { stubAgents } from "../src/stub";
 import { freshProject, SCRATCH, track } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };

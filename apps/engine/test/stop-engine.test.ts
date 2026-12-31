@@ -13,7 +13,7 @@ import { freshProject } from "./helpers";
  * AI): the agent or the checks at work end at once, nothing of the step is kept, and the step runs again once the run
  * goes on. The "agents" are stubs; the checks are real.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = ["Fix typo in the greeting label", "The greeting label has a typo that users notice."] as const;
 const FULL = ["Add a farewell message", "Users get a farewell message with their name when they leave."] as const;

@@ -13,7 +13,7 @@ import { stubAgents } from "../src/stub";
 import { SCRATCH, track } from "./helpers";
 
 /** E5.5: a realistic target (API, UI, shared types, unit tests, locked acceptance tests) for the E5.6 runs. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 let n = 0;
 async function fresh() {

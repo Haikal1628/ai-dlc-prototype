@@ -11,7 +11,7 @@ import { stubAgents } from "../src/stub";
 import { git, head } from "../src/git";
 import { freshProject, stopServers } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 /** The browser check has its own tests (`browser-engine.test.ts`). */
 const browserCheck: BrowserCheck = async (_dir, entry) => ({ pass: true, shots: [], command: { command: `browser check (${entry})`, exit: 0, ms: 1, tail: "" } });

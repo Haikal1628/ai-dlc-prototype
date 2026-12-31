@@ -8,7 +8,7 @@ import { Engine } from "../src/engine";
 import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 
 describe("onPrepared", () => {

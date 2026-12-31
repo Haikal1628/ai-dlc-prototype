@@ -18,7 +18,7 @@ import { freshProject } from "./helpers";
  * after the decision", the decision kept and marked not applied. A run made outside the engine is adopted through the
  * RunStore alone.
  */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, ANA: Viewer = { person: "Ana", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };

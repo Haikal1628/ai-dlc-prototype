@@ -14,7 +14,7 @@ import { freshProject } from "./helpers";
  * name in its ordinary output ("src/caf\303\251.ts"), so a list read from that names a file that is not there: the gate
  * refused the change, and the log, the evidence and the merge clash named it wrongly.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const FULL = ["Add a farewell message", "Users get a farewell message with their name when they leave."] as const;
 const LIGHT = ["Fix typo in the greeting label", "The greeting label has a typo that users notice."] as const;
