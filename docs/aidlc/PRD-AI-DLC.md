@@ -2270,7 +2270,7 @@ Website, aturan bersama, dan API diuji lagi sesudah digabung dengan PRD 1.47; me
 ## 19. Pesanan untuk mesin agent (Haikal, 30 Desember 2026)
 
 Alvien, 30 Des 2026: "yang agent masukin ke prd aja supaya dikerjakan sama haikal". **Status (1.48):** 19.1 dan 19.2
-sudah dibangun dan diuji dengan agent tiruan, belum dengan Claude sungguhan (laporannya di bagian 18.10). Butir 19.3 sampai 19.9 **belum dibangun**. **Pembagian (1.53; Alvien, 30 Des 2026: "untuk agentnya lu suruh sesi code yang ngerjain"):** mesin untuk 19.8 dan 19.9 dikerjakan sesi code; butir lain tetap di Haikal. Urutan yang disarankan: 19.3 dan 19.6 lebih dulu, lalu 19.7, 19.9, 19.8, 19.4, dan 19.5.
+sudah dibangun dan diuji dengan agent tiruan, belum dengan Claude sungguhan (laporannya di bagian 18.10). **Status (1.54):** 19.9 sudah dibangun di mesin dan web, kecuali K-8 (menguji aplikasi yang menyala); mesin 19.8 sudah dibangun (D-1 sampai D-5), layarnya di web belum. Keduanya diuji dengan agent tiruan, belum dengan Claude sungguhan. **Butir 19.3 sampai 19.7 belum dibangun dan menunggu Haikal.** **Pembagian (1.53; Alvien, 30 Des 2026: "untuk agentnya lu suruh sesi code yang ngerjain"):** mesin untuk 19.8 dan 19.9 dikerjakan sesi code; butir lain tetap di Haikal. Urutan yang disarankan untuk sisanya: 19.3 dan 19.6 lebih dulu, lalu 19.7, 19.4, dan 19.5.
 Aturan main tetap [`pesanan-haikal.md`](pesanan-haikal.md) bagian 0: kontrak bersama diusulkan dulu, field baru opsional, judul kejadian
 lama tidak diganti, dan tes memakai agent tiruan.
 
