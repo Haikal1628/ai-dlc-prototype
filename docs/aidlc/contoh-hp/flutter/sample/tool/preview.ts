@@ -6,7 +6,9 @@ const flutter = process.platform === "win32" ? ["cmd", "/c", "flutter"] : ["flut
 const build = ["build", "web", "--release", "--no-web-resources-cdn"];
 // Only the server of one request has this name: a browser and the person who gives the final approval need something to see.
 if (process.env.AIDLC_RUN_ID) build.push("--dart-define=EXAMPLE_DATA=true");
-for (const step of [["pub", "get"], build]) {
+// There the packages are on the computer already, and nothing is downloaded unless whoever looks after it allows that.
+const offline = process.env.AIDLC_RUN_ID && process.env.AIDLC_APP_DOWNLOADS !== "1" ? ["--offline"] : [];
+for (const step of [["pub", "get", ...offline], [...build, "--no-pub"]]) {
   const done = Bun.spawnSync([...flutter, ...step], { stdout: "inherit", stderr: "inherit", env: { ...process.env, CI: "true" } });
   if (!done.success) process.exit(1);
 }

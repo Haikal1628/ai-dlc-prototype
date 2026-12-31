@@ -130,7 +130,7 @@ describe("the preview of an app in Flutter", () => {
       expect([home.status, home.text.includes("/phone-frame"), (await app.get("/jobs/5")).text === home.text]).toEqual([200, true, true]);
       expect([(await app.get("/main.dart.js")).status, (await app.get("/assets/none.json")).status, (await app.get("/phone-frame")).text.includes('width="390" height="844"')]).toEqual([200, 404, true]);
     } finally { await app.stop(); }
-    expect(tools.calls().map((c) => c.args)).toEqual([["pub", "get"], ["build", "web", "--release", "--no-web-resources-cdn", "--dart-define=EXAMPLE_DATA=true"]]);
+    expect(tools.calls().map((c) => c.args)).toEqual([["pub", "get", "--offline"], ["build", "web", "--release", "--no-web-resources-cdn", "--dart-define=EXAMPLE_DATA=true", "--no-pub"]]);
   });
 });
 

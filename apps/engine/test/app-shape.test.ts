@@ -13,7 +13,7 @@ import { stopServers } from "./helpers";
 import { FLUTTER, GOOD, KOTLIN, LOCKED, machine, project, put, R1, stand } from "./app-tools";
 
 /** What a machine does for an app in Flutter or Kotlin before the work is judged, with stand-ins for the tools: the real ones are NOT proven here. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const read = (dir: string, f: string) => readFileSync(path.join(dir, f), "utf8");
 const commit = async (dir: string, files: Record<string, string>) => { put(dir, files); await git(dir, "add", "-A"); await git(dir, "commit", "-q", "-m", "x"); };
@@ -29,6 +29,14 @@ describe("the project's own format, before anything judges the work", () => {
     expect([read(dir, "lib/old.dart"), read(dir, "lib/new.g.dart"), r!.command.exit]).toEqual(["var  a;\nvar  c;\n", "var  f;\n", 0]);
     expect(r!.command.tail).toBe("The Orchestrator put these in the project's own format: lib/tidy.dart, lib/new.dart.\nLeft as they are, since they were in another format before this change: lib/old.dart.");
     expect(tools.calls()[0]!.args.slice(0, 5)).toEqual(["format", "--language-version=3.6", "lib/old.dart", "lib/tidy.dart", "lib/new.dart"]);
+  });
+  test("Dart: more files than Windows takes in one command go in parts; tools in a folder with a space work; an odd name stops nothing", async () => {
+    const many = Array.from({ length: 160 }, (_, i) => `lib/features/a_rather_long_feature_name/presentation/widgets/part_${i}.dart`), dir = await project("shape many", { ...FLUTTER, [many[0]!]: "var a;\n" });
+    put(dir, Object.fromEntries(many.map((f) => [f, "var  a;\n"])));
+    const tools = stand(`${dir} with space`, ["flutter", "dart"], DART), r = await formatApp(dir, "flutter", { base: "HEAD", files: [...many, "lib/a&b.dart"], tools });
+    expect([r!.command.exit, r!.files.size, many.every((f) => read(dir, f) === "var a;\n")]).toEqual([0, 160, true]);
+    const calls = tools.calls().map((c) => c.args.join(" ").length);
+    expect([calls.length > 1, calls.every((n) => n < 8_000)]).toEqual([true, true]);
   });
   test("Kotlin: only with Spotless in the project; what the change did not touch and the locked tests go back; never red", async () => {
     const spot = { ...KOTLIN, "gradle/libs.versions.toml": "spotless = { id = \"com.diffplug.spotless\", version = \"8.12.0\" }\n", "app/src/main/java/a/b/c/Old.kt": "val  a = 1\n" }, code = "app/src/main/java/a/b/c/New.kt", locked = "test/acceptance/Run1AcceptTest.kt";

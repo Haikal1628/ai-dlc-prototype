@@ -6,9 +6,9 @@ import { LIMIT_MS, SLOW } from "./ci";
 import { apply, undo } from "./gate";
 import { git, gitRun, head, names } from "./git";
 import { phoneKind } from "./phone-app";
-import { sh, type Ran } from "./proc";
+import type { Ran } from "./proc";
 import type { Tidied } from "./tidy";
-import { appEnv, hasFrame, isAppTest, lacksPackages, look, packagesOf, quiet, wrapped, type AppKind, type Tools } from "./toolchain";
+import { appEnv, gradleOf, hasFrame, isAppTest, lackedBy, lacksPackages, look, quiet, runTool, UNSAFE, wrapped, type AppKind, type Tools } from "./toolchain";
 
 /**
  * What a machine does for an app in Flutter or Kotlin, so that no agent is judged for it: the folders `flutter create` makes, and the
@@ -20,16 +20,21 @@ const lf = (s: string) => s.replace(/\r\n/g, "\n");
 const textOf = (f: string): string | null => { try { return readFileSync(f, "utf8"); } catch { return null; } };
 const lastLines = (r: Ran) => r.out.trim().split(/\r?\n/).filter((l) => l.trim()).slice(-6).join("\n");
 
-/** Runs one tool in a home folder of its own; null when it could not even start. `more`: what it needs in a folder beside the project. */
-async function start(dir: string, kind: AppKind, command: (tmp: string) => string[], own: readonly string[][], t: Tools, signal?: AbortSignal, after?: (tmp: string, r: Ran) => void): Promise<{ missing: string[] } | { ran: Ran } | null> {
+/** Runs one tool in a home folder of its own, for each of its commands; null when it could not even start. What it needs lies in a folder beside the project. */
+async function start(dir: string, kind: AppKind, commands: (tmp: string) => string[][], own: readonly string[][], t: Tools, signal?: AbortSignal, after?: (tmp: string, r: Ran) => void): Promise<{ missing: string[] } | { ran: Ran } | null> {
   const found = look(kind, dir, await names(dir, "ls-files"), own, t);
   if (found.missing.length) return { missing: found.missing };
   const tmp = mkdtempSync(path.join(tmpdir(), "aidlc-app-")), home = path.join(tmp, "home");
   try {
     mkdirSync(home);
     mkdirSync(t.store, { recursive: true });
-    const { program, args } = quiet(kind, command(tmp), t);
-    const ran = await sh([found.programs[program]!, ...args], dir, LIMIT_MS * SLOW, appEnv(home, found), { group: true, signal });
+    let ran: Ran | null = null;
+    for (const c of commands(tmp)) {
+      const { program, args } = quiet(kind, c, t), r = await runTool(found.programs[program]!, args, dir, LIMIT_MS * SLOW, appEnv(home, found), signal);
+      ran = ran ? { ...r, exit: ran.exit || r.exit, ms: ran.ms + r.ms, out: `${ran.out}\n${r.out}` } : r;
+      if (r.stopped) break;
+    }
+    if (!ran) return null;
     after?.(tmp, ran);
     return { ran };
   } catch { return null; } finally { rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); }
@@ -56,13 +61,17 @@ export async function formatApp(dir: string, kind: AppKind, o: { base: string | 
   const before = new Map<string, string>();
   if (kind === "flutter" && o.base) for (const f of files) { const r = await gitRun(["show", `${o.base}:${f}`], dir); if (r.exit === 0) before.set(f, r.stdout ?? r.out); }
   const other = new Set<string>(), say = kind === "flutter" ? "dart format" : "gradle spotlessApply";
-  const command = (tmp: string): string[] => {
-    if (kind === "kotlin") return [own.find(wrapped)?.[0] ?? "gradle", "spotlessApply"];
+  const gradle = own.find(wrapped)?.[0] ?? gradleOf(tracked);
+  const commands = (tmp: string): string[][] => {
+    if (kind === "kotlin") return [[gradle, "spotlessApply"]];
     if (existsSync(path.join(dir, "analysis_options.yaml"))) cpSync(path.join(dir, "analysis_options.yaml"), path.join(tmp, "analysis_options.yaml"));
     for (const [f, text] of before) { mkdirSync(path.dirname(path.join(tmp, "before", f)), { recursive: true }); writeFileSync(path.join(tmp, "before", f), text); }
-    return ["dart", "format", ...dartVersion(dir), ...files, ...(before.size ? [path.join(tmp, "before")] : [])];
+    // Windows takes about 8,000 characters in one command.
+    const parts: string[][] = [[]];
+    for (const f of [...files.filter((x) => !UNSAFE.test(x)), ...(before.size ? [path.join(tmp, "before")] : [])]) { if (parts.at(-1)!.length && [...parts.at(-1)!, f].join(" ").length > 6_000) parts.push([]); parts.at(-1)!.push(f); }
+    return parts.map((x) => ["dart", "format", ...dartVersion(dir), ...x]);
   };
-  const r = await start(dir, kind, command, kind === "kotlin" ? own.filter(wrapped) : [], o.tools, o.signal, (tmp) => { for (const [f, text] of before) if (lf(textOf(path.join(tmp, "before", f)) ?? text) !== lf(text)) other.add(f); });
+  const r = await start(dir, kind, commands, kind === "kotlin" && gradle !== "gradle" ? [[gradle]] : [], o.tools, o.signal, (tmp) => { for (const [f, text] of before) if (lf(textOf(path.join(tmp, "before", f)) ?? text) !== lf(text)) other.add(f); });
   const done = new Map<string, string>();
   for (const f of files) {
     const now = textOf(path.join(dir, f));
@@ -70,7 +79,7 @@ export async function formatApp(dir: string, kind: AppKind, o: { base: string | 
   }
   // Spotless goes over the whole project: what this change did not touch, and the locked tests, go back.
   for (const f of await dirty()) if (!was.has(f)) { const text = had.get(f); if (typeof text === "string") writeFileSync(path.join(dir, f), text); else if (!had.has(f)) await git(dir, "checkout", "--", `:(literal)${f}`); }
-  if (!r || "missing" in r || r.ran.stopped === "asked" || lacksPackages(kind, r.ran.out)) return done.size ? { files: done, command: { command: say, exit: 0, ms: 1, tail: "" } } : null;
+  if (!r || "missing" in r || r.ran.stopped === "asked" || lacksPackages(kind, r.ran.out, o.tools.downloads)) return done.size ? { files: done, command: { command: say, exit: 0, ms: 1, tail: "" } } : null;
   const names20 = (l: string[]) => `${l.slice(0, 20).join(", ")}${l.length > 20 ? ` and ${l.length - 20} more` : ""}`;
   const tail = [
     ...(done.size ? [`The Orchestrator put these in the project's own format: ${names20([...done.keys()])}.`] : []),
@@ -123,10 +132,10 @@ export async function flutterFrame(dir: string, o: { runId: number; tests: reado
   const tests = o.tests.filter((f) => isAppTest("flutter", f));
   if (has("pubspec.yaml") ? (await phoneKind(dir, "HEAD")) !== "flutter" && !tests.length : !tests.length || packages(dir) || has("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")) return null;
   const at = await head(dir), name = appName(dir, tests, o.folder);
-  const r = await start(dir, "flutter", () => ["flutter", "create", "--no-pub", "--offline", "--empty", "--platforms=android,web", "--org", ORG, "--project-name", name, "."], [], o.tools, o.signal);
+  const r = await start(dir, "flutter", () => [["flutter", "create", "--no-pub", "--offline", "--empty", "--platforms=android,web", "--org", ORG, "--project-name", name, "."]], [], o.tools, o.signal);
   if (r && "missing" in r) return r;
   // A package of Flutter's own that was never fetched is something missing here, no failure of the request.
-  if (r && r.ran.exit !== 0 && !r.ran.stopped && lacksPackages("flutter", r.ran.out)) { await undo(dir, at); return { missing: packagesOf("flutter", r.ran.out) }; }
+  if (r && r.ran.exit !== 0 && !r.ran.stopped && lacksPackages("flutter", r.ran.out)) { await undo(dir, at); return { missing: lackedBy("flutter", r.ran.out) }; }
   if (!r || r.ran.exit !== 0 || !existsSync(path.join(dir, "android"))) { await undo(dir, at); return { failed: r ? lastLines(r.ran) || "it made no android folder" : "it could not be started" }; }
   // Settings of one person's editor, where the project's own .gitignore does not leave them out.
   const fresh = await names(dir, "ls-files", "--others", "--exclude-standard");

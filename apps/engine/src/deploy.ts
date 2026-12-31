@@ -405,7 +405,7 @@ export async function serveRun(o: {
   let began: { pid: number; at: number } | null = null;
   const out = await launch({ cwd: dir, command: o.command, url, target: "staging", step: "staging", timeoutSec: o.timeoutSec,
     // An app in Flutter takes its packages from New Order's own folder, where its checks found them.
-    extraEnv: { AIDLC_RUN_ID: String(o.id), ...(existsSync(path.join(dir, "pubspec.yaml")) ? { PUB_CACHE: path.join(toolsHere().store, "pub"), FLUTTER_SUPPRESS_ANALYTICS: "true" } : {}), ...o.env }, secrets: [], checkFree: true, logFile: `${dir}.log`, homeDir: path.join(previewDir(o.home), "home"),
+    extraEnv: { AIDLC_RUN_ID: String(o.id), ...(existsSync(path.join(dir, "pubspec.yaml")) ? { PUB_CACHE: path.join(toolsHere().store, "pub"), FLUTTER_SUPPRESS_ANALYTICS: "true", ...(toolsHere().downloads ? { AIDLC_APP_DOWNLOADS: "1" } : {}) } : {}), ...o.env }, secrets: [], checkFree: true, logFile: `${dir}.log`, homeDir: path.join(previewDir(o.home), "home"),
     pollMs: o.pollMs, signal: o.signal, onStart: (pid, startedAt) => { began = { pid, at: startedAt }; writePreviewSlot(o.home, o.id, { ...slot, pid, startedAt }); } });
   // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
   const running = out.pid != null, healthy = running && !out.failed && out.health.ok;

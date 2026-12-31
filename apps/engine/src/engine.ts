@@ -538,18 +538,20 @@ export class Engine {
         last.tail = `${last.tail}\n${ci.broken} It did so before on this same version, so it is the change that has to answer for it: ${ci.broken.startsWith("Building ") ? "look for a build that waits or watches" : "look at the packages it adds, for one that is not there or asks for a sign-in"}.`;
         delete ci.broken;
       }
-      const broken = ci.broken;
+      let broken = ci.broken;
       if (last && ci.pass && ci.unseen?.length) last.tail = `${last.tail}\nNOTE The project's own check decides which tests run, and its output does not name these of this change: ${ci.unseen.slice(0, 20).join(", ")}. A test nobody saw run proves nothing.`;
       if (last && ci.pass && setup.length) last.tail = `${last.tail}\nNOTE This change also changes how the tests are run: ${setup.slice(0, 20).join(", ")}. Check that this skips or replaces nothing the locked acceptance tests look at.`;
       delete ci.unseen;
       delete ci.broken;
       if (app && ci.pass && !broken && !this.stopped) {
-        const its = await appChecks(wd, app, { tools: this.o.tools, locked: acceptance, lockedPaths: read.lockedPaths, signal: this.o.signal,
+        const its = await appChecks(wd, app, { base: s.base, own: !!this.o.worktrees, tools: this.o.tools, locked: acceptance, lockedPaths: read.lockedPaths, signal: this.o.signal,
           changed: await names(wd, "diff", "--name-only", "--no-renames", `${s.base}..HEAD`), added });
         ci.commands.push(...its.commands);
         ci.ms += its.ms;
         ci.pass = its.pass;
         if (its.untried) ci.untried = its.untried;
+        if (its.broken && stoppedAgain(its.broken, s.run.log)) ci.commands.at(-1)!.tail += `\n${its.broken} It did so before on this same version, so it is the change that has to answer for it: look for a test or a build that waits.`;
+        else broken = its.broken;
       }
       // In the same round as what the tests found, so one try can repair both.
       const code = [await structureCheck(wd, { ...looked, approved: s.lockedAt || s.base, runDir: runDir(s.run.id), ...(tidied ? { tidied: tidied.files } : {}) }), ...formats, await phoneCheck(wd, s.base, "HEAD")].filter((c) => !!c);

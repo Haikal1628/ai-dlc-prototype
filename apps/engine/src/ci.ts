@@ -234,14 +234,14 @@ export function failuresOf(out: string): Map<string, string> | null {
 export const failedTests = (out: string): string[] | null => { const f = failuresOf(out); return f && [...f.keys()]; };
 /** How long one command may take; installing packages and building get this many times as long (PRD 19.3 M-4). */
 export const LIMIT_MS = 120_000, SLOW = 5;
-interface AtBase { ci: readonly string[][]; /** The folder is the run's own, not a person's. */ own: boolean; signal?: AbortSignal; limitMs?: number; /** This round went on without the packages, whose install was broken before too. */ uninstalled?: boolean }
+export interface AtBase { ci: readonly string[][]; /** The folder is the run's own, not a person's. */ own: boolean; signal?: AbortSignal; limitMs?: number; /** This round went on without the packages, whose install was broken before too. */ uninstalled?: boolean }
 type Run = (c: readonly string[], env?: Readonly<Record<string, string>>) => Promise<Ran>;
 /**
  * The version before the change in a folder of its own, with its packages, for what is said to have been broken before: nothing the
  * change installed or built may be there, or its own fault would show up in the old version too. Null when that version cannot be
  * put up here, so nothing is known about it and nothing is excused.
  */
-async function atBase<T>(dir: string, base: string, o: AtBase, look: (at: string, run: Run, prep: Prep) => Promise<T | null>, bare = false): Promise<T | null> {
+export async function atBase<T>(dir: string, base: string, o: AtBase, look: (at: string, run: Run, prep: Prep) => Promise<T | null>, bare = false): Promise<T | null> {
   // A person's working copy may hold what the tests need and git does not (`.env`): without it the old version would fail on that alone.
   if (!o.own && (await ignoredIn(dir)).some((f) => !isPackages(f))) return null;
   const tmp = mkdtempSync(path.join(tmpdir(), "aidlc-base-")), at = path.join(tmp, "v"), env = projectEnv(path.join(tmp, "home"));

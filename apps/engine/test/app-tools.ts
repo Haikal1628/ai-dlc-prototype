@@ -9,7 +9,7 @@ export const put = (dir: string, files: Record<string, string>) => {
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); }
 };
 /** What a stand-in answers to one of its words, such as `test`: what it prints, how it ends, and what it writes in the project. */
-export type Says = Record<string, { out?: string; exit?: number; files?: Record<string, string>; /** It is a formatter: two spaces become one in what it is given. */ spaces?: boolean }>;
+export type Says = Record<string, { out?: string; exit?: number; files?: Record<string, string>; /** It is a formatter: two spaces become one in what it is given. */ spaces?: boolean; /** It never ends. */ waits?: boolean; /** What it says instead where this file is. */ only?: [string, string]; /** The files it writes there. */ onlyFiles?: [string, Record<string, string>] }>;
 export const SCRIPT = `const { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } = require("node:fs"), path = require("node:path");
 export const args = process.argv.slice(2), says = JSON.parse(readFileSync(path.join(__dirname, "says.json"), "utf8")), env = process.env;
 appendFileSync(path.join(__dirname, "calls.txt"), JSON.stringify({ args, home: env.USERPROFILE, gradle: env.GRADLE_USER_HOME, pub: env.PUB_CACHE, sdk: env.ANDROID_HOME, secret: env.MY_TOKEN }) + "\\n");
@@ -17,9 +17,12 @@ export const a = says[args.find((x) => says[x])] ?? {};
 const layout = (f) => (statSync(f).isDirectory() ? readdirSync(f).forEach((x) => layout(path.join(f, x))) : f.endsWith(".dart") && writeFileSync(f, readFileSync(f, "utf8").replace(/  +/g, " ")));
 if (a.spaces) args.slice(1).filter((x) => !x.startsWith("--")).forEach(layout);
 // What is there already "flutter create" leaves alone.
-for (const [f, text] of Object.entries(a.files ?? {})) if (!args.includes("create") || !existsSync(f)) { mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); writeFileSync(f, text); }
-console.log(a.out ?? "fine");
+for (const [f, text] of Object.entries({ ...a.files, ...(a.onlyFiles && existsSync(a.onlyFiles[0]) ? a.onlyFiles[1] : {}) })) if (!args.includes("create") || !existsSync(f)) { mkdirSync(path.dirname(path.resolve(f)), { recursive: true }); writeFileSync(f, text); }
+if (a.waits) setInterval(() => {}, 1000);
+else {
+console.log(a.only && existsSync(a.only[0]) ? a.only[1] : a.out ?? "fine");
 process.exit(a.exit ?? 0);
+}
 `;
 /** A folder with stand-ins, a made-up Android SDK and Java, and nothing else of this computer. */
 export function stand(dir: string, programs: string[], says: Says = {}, platforms = ["android-37.0"]): Tools & { calls: () => { args: string[]; home: string; gradle?: string; pub?: string; sdk?: string; secret?: string }[] } {

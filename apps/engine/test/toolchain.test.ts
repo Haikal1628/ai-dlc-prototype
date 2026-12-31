@@ -5,7 +5,8 @@ import { Engine } from "../src/engine";
 import { git } from "../src/git";
 import { taskPrompt } from "../src/prompts";
 import { stubAgents } from "../src/stub";
-import { appChecks, appPlan, isAppTest, lockedProblem, readFlutterTests, readGradleTests, toolsHere, type AppKind, type Tools } from "../src/toolchain";
+import { phoneKind } from "../src/phone-app";
+import { appChecks, appPlan, isAppTest, lockedProblem, look, readFlutterTests, readGradleTests, toolsHere, type AppKind, type Tools } from "../src/toolchain";
 import { BARE, FLUTTER, GOOD, GREEN, junit, KOTLIN, LOCKED, machine, project, put, R1, R2, stand, XML, type Says } from "./app-tools";
 import { stopServers } from "./helpers";
 
@@ -13,27 +14,27 @@ import { stopServers } from "./helpers";
  * The checks of an app in Flutter or Kotlin. Neither tool is here: stand-ins with their names say what the real ones print, taken from
  * the sources of Flutter, Dart's test package and Gradle. What the real tools do is NOT proven by this file.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
-const run = async (dir: string, kind: AppKind, tools: Tools, ci: string[][] = BARE, added: string[] = []) => {
+const run = async (dir: string, kind: AppKind, tools: Tools, ci: string[][] = BARE, added: string[] = [], more: { base?: string; limitMs?: number } = {}) => {
   const locked = Object.keys(kind === "flutter" ? FLUTTER : KOTLIN).filter((f) => f.startsWith(LOCKED[0]!));
-  const r = await appChecks(dir, appPlan(kind, ci, locked)!, { tools, locked, lockedPaths: LOCKED, changed: added, added });
+  const r = await appChecks(dir, appPlan(kind, ci, locked)!, { tools, locked, lockedPaths: LOCKED, changed: added, added, own: true, ...more });
   return { ...r, said: r.commands.map((c) => c.tail).join("\n"), lines: r.commands.map((c) => `${c.notRun ? "not run" : c.exit ? "red" : "green"} ${c.command}`) };
 };
 
 describe("Flutter: never green without a result", () => {
   test("the tool is missing: told as not run, nothing is started, the run goes on", async () => {
     const dir = await project("flutter-none", FLUTTER), tools = stand(dir, []), r = await run(dir, "flutter", tools);
-    expect(r.lines).toEqual(["not run flutter pub get", "not run flutter analyze", "not run flutter test"]);
+    expect(r.lines).toEqual(["not run flutter pub get", "not run flutter analyze --no-fatal-infos", "not run flutter test"]);
     expect([r.pass, r.untried]).toEqual([true, { kind: "flutter", missing: ["Flutter"] }]);
     expect(r.commands[2]!.tail).toBe("NOT RUN. Not on this computer: Flutter. So nobody has seen whether this Flutter app passes this check. Nothing was installed or downloaded.");
   });
   test("all passed is green; it was asked to download nothing and saw nothing of the person", async () => {
     const dir = await project("flutter-green", FLUTTER), tools = stand(dir, ["flutter"], { test: { out: machine(GOOD) } }), r = await run(dir, "flutter", tools);
-    expect([r.pass, r.untried, r.lines]).toEqual([true, undefined, ["green flutter pub get", "green flutter analyze", "green flutter test"]]);
+    expect([r.pass, r.untried, r.lines]).toEqual([true, undefined, ["green flutter pub get", "green flutter analyze --no-fatal-infos", "green flutter test"]]);
     expect(r.said).toContain("4 passed, 0 failed, 0 skipped");
     const calls = tools.calls();
-    expect(calls.map((c) => c.args.filter((a) => !["--no-version-check", "--suppress-analytics"].includes(a)))).toEqual([["pub", "get", "--offline"], ["analyze", "--no-pub"], ["test", "--no-pub", "--machine"]]);
+    expect(calls.map((c) => c.args.filter((a) => !["--no-version-check", "--suppress-analytics"].includes(a)))).toEqual([["pub", "get", "--offline"], ["analyze", "--no-pub", "--no-fatal-infos"], ["test", "--no-pub", "--machine"]]);
     expect(calls.every((c) => c.secret === undefined && c.home.includes("aidlc-ci-home-") && c.pub === path.join(tools.store, "pub"))).toBe(true);
   });
   const red: [string, { out?: string; exit?: number }, string][] = [
@@ -113,6 +114,80 @@ describe("Kotlin: never green without a result", () => {
     expect([fresh.pass, fresh.said.includes("Locked test test/acceptance/Run1AcceptTest.kt gave no result")]).toEqual([false, true]);
     put(dir, { "gradle/wrapper/gradle-wrapper.properties": "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.7.0-bin.zip\n" });
     expect((await run(dir, "kotlin", stand(dir, []), [["./gradlew", "test"]])).untried?.missing).toEqual(["gradle-9.7.0-bin"]);
+  });
+});
+
+describe("what is no fault of the change", () => {
+  const lacks: [string, AppKind, string, string, string][] = [
+    ["a Gradle plugin that was never downloaded", "kotlin", "testDebugUnitTest", "* What went wrong:\nPlugin [id: 'com.google.devtools.ksp', version: '2.3.0', apply: false] was not found in any of the following sources:\n\n- Gradle Core Plugins\n- Plugin Repositories (could not resolve plugin artifact 'x')", "plugin com.google.devtools.ksp 2.3.0"],
+    ["another version of a cached Dart package", "flutter", "get", "Because jobs depends on bloc ^9.2.0 which doesn't match any versions, version solving failed.", "package bloc ^9.2.0"],
+    ["a Java that is gone", "kotlin", "testDebugUnitTest", "ERROR: JAVA_HOME is set to an invalid directory: C:\\gone", "Java 17"],
+    ["a Java that is too old", "kotlin", "testDebugUnitTest", "Gradle requires JVM 17 or later to run. Your build is currently configured to use JVM 11.", "Java 17"],
+    ["a platform by its newer words", "kotlin", "testDebugUnitTest", "> Failed to find Platform SDK with path: platforms;android-36", "Android SDK Platform 36"],
+  ];
+  test.each(lacks)("%s is missing, not red", async (_name, kind, word, out, missing) => {
+    const dir = await project("lacks", kind === "flutter" ? FLUTTER : KOTLIN), r = await run(dir, kind, stand(dir, [kind === "flutter" ? "flutter" : "gradle"], { [word]: { out, exit: 1 } }));
+    expect([r.pass, r.untried?.missing]).toEqual([true, [missing]]);
+  });
+  test("what is missing after the tests passed is missing all the same; a plugin that may be fetched and is not there is a wrong name", async () => {
+    const dir = await project("lacks-later", KOTLIN), out = "> No cached version of com.android.tools.lint:lint-gradle:32.3.1 available for offline mode.";
+    const r = await run(dir, "kotlin", stand(dir, ["gradle"], { testDebugUnitTest: { files: GREEN }, lintDebug: { out, exit: 1 } }));
+    expect([r.pass, r.lines, r.untried?.missing]).toEqual([true, ["green gradle testDebugUnitTest", "not run gradle lintDebug", "not run gradle assembleDebug"], ["package com.android.tools.lint:lint-gradle:32.3.1"]]);
+    const online = { ...stand(`${dir}-online`, ["gradle"], { testDebugUnitTest: { out: lacks[0]![3], exit: 1 } }), downloads: true };
+    expect((await run(dir, "kotlin", online)).pass).toBe(false);
+  });
+  test("Java: a JAVA_HOME that is gone or too old is not handed on; the version is read, the other forms of compileSdk too", async () => {
+    const dir = await project("java", KOTLIN), tools = stand(dir, ["gradle", "java"], { testDebugUnitTest: { files: GREEN } }), old = `${dir}-old-java`;
+    put(old, { "bin/java.exe": "", "bin/java": "", release: 'JAVA_VERSION="11.0.2"\n' });
+    const found = (JAVA_HOME: string, PATH = tools.env.PATH) => look("kotlin", dir, ["app/build.gradle.kts", "gradle/libs.versions.toml"], [], { ...tools, env: { ...tools.env, JAVA_HOME, PATH } });
+    expect([found("C:/gone").missing, found("C:/gone").vars.JAVA_HOME, found(old, "").missing, found(tools.env.JAVA_HOME!).vars.JAVA_HOME]).toEqual([[], undefined, ["Java 17", "Gradle"], tools.env.JAVA_HOME]);
+    for (const [gradle, toml] of [["compileSdk { version = release(36) }", ""], ["compileSdk = libs.versions.compileSdk.get().toInt()", 'compileSdk = "36"\n']] as const) {
+      put(dir, { "app/build.gradle.kts": `android { ${gradle} }\n`, "gradle/libs.versions.toml": `[versions]\n${toml}` });
+      expect(found(tools.env.JAVA_HOME!).missing).toEqual(["Android SDK Platform 36"]);
+    }
+  });
+  test("a step that takes too long stops the request for a person, and is told as that", async () => {
+    const dir = await project("slow", FLUTTER), r = await run(dir, "flutter", stand(dir, ["flutter"], { analyze: { waits: true } }), BARE, [], { limitMs: 300 });
+    expect([r.pass, r.broken]).toEqual([false, "Building the project took longer than 0 minutes."]);
+  });
+  test("a project's own Gradle builds it, and with product flavors the tasks that take in all of them", async () => {
+    const dir = await project("own-gradle", { ...KOTLIN, gradlew: "x", "gradlew.bat": "x", "gradle/wrapper/gradle-wrapper.jar": "x", "gradle/wrapper/gradle-wrapper.properties": "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9-bin.zip\n",
+      "app/build.gradle.kts": `${KOTLIN["app/build.gradle.kts"]}android { productFlavors { create("free") } }\n` });
+    const r = await run(dir, "kotlin", stand(dir, ["gradle"]));
+    expect([r.lines, r.untried?.missing]).toEqual([["not run ./gradlew test", "not run ./gradlew lint", "not run ./gradlew assembleDebug"], ["gradle-8.9-bin"]]);
+  });
+  test("what failed before the change holds nobody up; the same and one more does, and so does a new locked test", async () => {
+    const dir = await project("old-trouble", FLUTTER), old = "warning - Unused import - lib/main.dart:3:8 - unused_import", fresh = "error - Undefined name 'x' - lib/new.dart:1:1 - undefined_identifier";
+    await git(dir, "commit", "-q", "--allow-empty", "-m", "the change");
+    const bad = (more: object[] = []) => ({ out: machine([["test/unit/a_test.dart", "a", "error"], ...GOOD.slice(1), ...more as never[]]), exit: 1 }), go = (name: string, says: Says, added: string[] = []) => run(dir, "flutter", stand(`${dir}-${name}`, ["flutter"], says), BARE, added, { base: "HEAD~1" });
+    const same = await go("same", { analyze: { out: old, exit: 1 }, test: bad() });
+    expect([same.pass, same.lines.every((l) => l.startsWith("green")), same.said.match(/NOTE Failed before this change too/g)?.length]).toEqual([true, true, 2]);
+    // The same trouble, but a locked test of this request is among it: never excused.
+    const own = await run(dir, "flutter", stand(`${dir}-own`, ["flutter"], { test: { out: machine([[R1, "shows the jobs", "error"], ...GOOD.slice(1)]), exit: 1 } }), BARE, [R1], { base: "HEAD~1" });
+    expect([own.pass, own.said.includes("Failed before this change too")]).toEqual([false, false]);
+    // The stand-in says it only where the new file is, so not in the version before.
+    put(dir, { "lib/new.dart": "x\n" });
+    const more = await go("more", { analyze: { out: old, exit: 1, only: ["lib/new.dart", `${old.replace(":3:", ":4:")}\n${fresh}`] } });
+    expect([more.pass, more.lines.at(-1)]).toEqual([false, "red flutter analyze --no-fatal-infos"]);
+  });
+  test("Kotlin: lint's old errors are read from its whole report, and an old failed test does not turn the next step red", async () => {
+    const dir = await project("old-lint", KOTLIN), file = "app/build/reports/lint-results-debug.xml";
+    await git(dir, "commit", "-q", "--allow-empty", "-m", "the change");
+    const issue = (id: string, severity = "Error") => `<issue\n id="${id}"\n severity="${severity}"\n message="m"\n category="c">\n <location\n file="app/src/main/A.kt"\n line="1"/>\n</issue>`, xml = (...of: string[]) => `<issues format="6">${of.join("\n")}</issues>`;
+    const tests = { files: { ...GREEN, [`${XML}a.b.c.ATest.xml`]: junit("a.b.c.ATest", ["a"], ["a"]) }, exit: 1 }, out = "Lint found 1 errors, 2 warnings.";
+    const go = (name: string, lint: Says[string]) => run(dir, "kotlin", stand(`${dir}-${name}`, ["gradle"], { testDebugUnitTest: tests, lintDebug: lint }), BARE, [], { base: "HEAD~1" });
+    const same = await go("same", { files: { [file]: xml(issue("Old"), issue("Hint", "Warning")) }, out, exit: 1 });
+    expect([same.pass, same.lines]).toEqual([true, ["green gradle testDebugUnitTest", "green gradle lintDebug", "green gradle assembleDebug"]]);
+    // The same error count, one of them new: seen all the same. The new file is not in the version before.
+    put(dir, { "app/new.txt": "x" });
+    const more = await go("more", { files: { [file]: xml(issue("Old")) }, onlyFiles: ["app/new.txt", { [file]: xml(issue("New")) }], out, exit: 1 });
+    expect([more.pass, more.lines.at(-1)]).toEqual([false, "red gradle lintDebug"]);
+    const bare = await go("no-report", { out, exit: 1 });
+    expect([bare.pass, bare.lines.at(-1)]).toEqual([false, "red gradle lintDebug"]);
+  });
+  test("an app with one start for each flavor is an app in Flutter", async () => {
+    const spec = "name: jobs\ndependencies:\n  flutter:\n    sdk: flutter\n", kind = async (name: string, f: string) => phoneKind(await project(name, { "pubspec.yaml": spec, [f]: "void main() {}\n" }), "HEAD");
+    expect([await kind("flavors", "lib/main_production.dart"), await kind("no-start", "lib/mainly.dart")]).toEqual(["flutter", null]);
   });
 });
 

@@ -17,17 +17,17 @@ const WEBSITE = ["next", "nuxt", "astro", "vite", "gatsby", "@angular/core", "@r
 const OTHER_NATIVE = ["react-native", "expo", "@capacitor/core", "@capacitor/android", "cordova", "cordova-android", "@nativescript/core"];
 /**
  * What kind of app for phones the project is at this version, or null: Flutter by a pubspec.yaml that asks for its SDK, with an app to
- * start; Expo by its packages; Kotlin by a Gradle build of an Android app, with Kotlin code. The project's own folder decides, and only
- * when that has none do its other ones; beside a website it is none. Flutter and Expo both keep a Gradle build, so Kotlin comes last.
+ * start (`lib/main.dart`, or one for each flavor); Expo by its packages; Kotlin by a Gradle build of an Android app, with Kotlin
+ * code. The project's own folder decides, and only when that has none do its other ones; beside a website it is none. Flutter and Expo both keep a Gradle build, so Kotlin comes last.
  */
 export async function phoneKind(repo: string, rev: string): Promise<PhoneKind | null> {
-  const files = (await names(repo, "ls-tree", "-r", "--name-only", rev).catch(() => [])).filter((f) => !f.includes("node_modules/")), has = new Set(files);
+  const files = (await names(repo, "ls-tree", "-r", "--name-only", rev).catch(() => [])).filter((f) => !f.includes("node_modules/"));
   const near = (name: RegExp) => files.filter((f) => name.test(path.posix.basename(f)) && f.split("/").length <= 4).slice(0, 40);
   const text = async (f: string): Promise<string> => { const r = await gitRun(["show", `${rev}:${f}`], repo); return r.exit === 0 ? (r.stdout ?? r.out).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n") : ""; };
   const wants = async (f: string): Promise<Record<string, unknown>> => {
     try { return (JSON.parse(await text(f)) as { dependencies?: Record<string, unknown> }).dependencies ?? {}; } catch { return {}; }
   };
-  const flutter = async (f: string) => has.has(f.replace(/pubspec\.yaml$/, "lib/main.dart")) && /^dependencies:[^\S\n]*(?:#.*)?\n(?:(?:[ \t#].*)?\n)*?[ \t]+flutter:[^\S\n]*(?:#.*)?\n[ \t]+sdk:[ \t]*["']?flutter\b/m.test(`${await text(f)}\n`);
+  const flutter = async (f: string) => files.some((x) => x.startsWith(f.slice(0, -"pubspec.yaml".length)) && /^lib\/main(?:_\w+)?\.dart$/.test(x.slice(f.length - "pubspec.yaml".length))) && /^dependencies:[^\S\n]*(?:#.*)?\n(?:(?:[ \t#].*)?\n)*?[ \t]+flutter:[^\S\n]*(?:#.*)?\n[ \t]+sdk:[ \t]*["']?flutter\b/m.test(`${await text(f)}\n`);
   const expo = (p: Record<string, unknown>) => !!p.expo && !!p["react-native"], site = (p: Record<string, unknown>) => !expo(p) && WEBSITE.some((w) => p[w]);
   const specs = near(/^pubspec\.yaml$/), lists = near(/^package\.json$/);
   if (specs.includes("pubspec.yaml") && await flutter("pubspec.yaml")) return "flutter";
