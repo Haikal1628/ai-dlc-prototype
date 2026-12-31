@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
-import { BUILD_NAMES, isBuildWith, type BuildWith } from "@starterkit/shared/aidlc/build-with";
+import { and, asc, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { BUILD_NAMES, isBuildWith, kindWanted, type BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
 import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcTryAgainBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
@@ -97,7 +97,7 @@ export async function projectDto(tx: InTx, x: Project, me?: string): Promise<Aid
     archived: await isSpaceArchived(tx, x.spaceId),
     portClash: clashShown(x),
     liveApp: await liveAppOf(tx, x),
-    buildWith: (await notBuiltYet(tx, x)) ? { chosen: await chosenBuild(tx, x) } : null,
+    buildWith: (await notBuiltYet(tx, x)) ? { chosen: (await chosenBuild(tx, x))?.kind ?? null } : null,
     ...(me ? { releasable: await releasableOf(tx, x, me) } : {}),
     createdAt: iso(x.createdAt),
   };
@@ -590,18 +590,22 @@ export async function notBuiltYet(tx: InTx, x: Project): Promise<boolean> {
   // An ended request may have been added to the app first; only its log says so.
   return !built && !(await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, x.id), isNull(r.product), inArray(r.stage, ENDED)))).some((e) => mergeOf((e.record as { run: RunState }).run));
 }
-/** What a new app is built with, as its product plan or else its newest request that was not closed says; null: nobody chose yet. `but`: a request left out. */
-async function chosenBuild(tx: InTx, x: Project, but?: string): Promise<BuildWith | null> {
-  const said = sql<string | null>`${r.record}->'run'->>'buildWith'`;
-  const [one] = await tx.select({ kind: said }).from(r).where(and(eq(r.projectId, x.id), isNotNull(said), notInArray(r.stage, ["rejected", "killed"]), but ? ne(r.id, but) : undefined))
-    .orderBy(desc(isNotNull(r.product)), desc(r.number)).limit(1);
-  return isBuildWith(one?.kind) ? one.kind : null;
+/**
+ * What a new app is built with; null: nobody chose yet. A product plan still at work says it first, then the newest request that was not
+ * closed, then the plan that was approved: what a person changed after that plan holds. `but`: a request left out, and the approved plan
+ * with it, so that choice can still be changed while nothing is built.
+ */
+async function chosenBuild(tx: InTx, x: Project, but?: string): Promise<{ kind: BuildWith; number: number } | null> {
+  const said = sql<string | null>`${r.record}->'run'->>'buildWith'`, agreed = and(isNotNull(r.product), inArray(r.stage, [...BUILT]))!;
+  const [one] = await tx.select({ kind: said, number: r.number }).from(r).where(and(eq(r.projectId, x.id), isNotNull(said), notInArray(r.stage, ["rejected", "killed"]), but ? and(ne(r.id, but), not(agreed)) : undefined))
+    .orderBy(asc(sql`(${agreed})`), desc(isNotNull(r.product)), desc(r.number)).limit(1);
+  return isBuildWith(one?.kind) ? { kind: one.kind, number: one.number } : null;
 }
-/** One answer for a new app: refused when the other requests say another kind than this one is about to. Under the project row's lock, as a send. */
-async function sameBuild(tx: InTx, x: Project, own: string, kind: BuildWith | undefined, words: "refusal.buildWithOther" | "refusal.buildWithAnswer" | "refusal.buildWithReopen"): Promise<void> {
+/** One answer for a new app: refused when another open request says another kind than this one is about to. Under the project row's lock, as a send. */
+async function sameBuild(tx: InTx, x: Project, own: string, kind: BuildWith | undefined, words: "refusal.buildWithOpen" | "refusal.buildWithAnswer" | "refusal.buildWithReopen"): Promise<void> {
   if (!kind || !(await notBuiltYet(tx, x))) return;
   const other = await chosenBuild(tx, x, own);
-  if (other && other !== kind) throw refuse("invalid_state", words, { kind: BUILD_NAMES[other] });
+  if (other && other.kind !== kind) throw refuse("invalid_state", words, { kind: BUILD_NAMES[other.kind], n: String(other.number) });
 }
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
@@ -648,7 +652,8 @@ export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRu
   const fresh = await notBuiltYet(tx, x), designFirst = figma && fresh;
   // One answer for the whole app (Haikal, 31 Dec 2026): what was chosen before goes along, and another choice beside it is refused.
   if (b.buildWith && !fresh) throw refuse("invalid_state", "refusal.buildWithBuilt");
-  const before = fresh ? await chosenBuild(tx, x) : null, buildWith = before ?? b.buildWith;
+  // Nobody chose in the form, but the words of the request may: kept, so what comes after this plan is not asked again.
+  const before = fresh ? (await chosenBuild(tx, x))?.kind : null, buildWith = before ?? b.buildWith ?? (fresh ? kindWanted(`${b.title}\n${b.text}`) : null);
   if (b.buildWith && buildWith !== b.buildWith) throw refuse("invalid_state", "refusal.buildWithOther", { kind: BUILD_NAMES[buildWith!] });
   const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}), ...(fixes ? { fixes } : {}), ...(buildWith ? { buildWith } : {}) });
   // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
@@ -741,7 +746,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (plan && b.gate === "g1" && b.design !== design!.id) throw refuse("invalid_state", "refusal.designChanged");
     const run = apply(rec.run, v, b, now, ruled, design?.version ?? undefined);
     if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
-    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, b.gate === "answer" ? "refusal.buildWithAnswer" : "refusal.buildWithOther");
+    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, b.gate === "answer" ? "refusal.buildWithAnswer" : "refusal.buildWithOpen");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     // What is put back is to run, also when a person had turned the live app off before (`switchLive`). A release says so once
@@ -782,7 +787,7 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
     const run = upgradeToFull(rec.run, v, b.reason, now);
     if (!run) throw refuse("invalid_state", "refusal.pathNotNow");
-    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, "refusal.buildWithOther");
+    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, "refusal.buildWithOpen");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });

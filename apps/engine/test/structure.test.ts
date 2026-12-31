@@ -74,6 +74,7 @@ describe("the person chooses what an app is built with", () => {
     expect(readFileSync(rules, "utf8")).toContain("## Kind: kotlin");
     const question = { text: "With what?", options: ["React Native", "Flutter"], answer: "Jangan Flutter" } as unknown as RunState["question"];
     expect(await ask(dir, run({ question }))).toContain("The answer to that question settled nothing. Ask it once more");
+    expect(await ask(dir, run({ text: "Make it with Flutter.", buildOpen: true }))).toContain("A person took back what this was to be built with");
     // The request's own words choose too, and the locked test has the name of that kind from the first plan on.
     const words = run({ text: "Make it with Flutter." });
     expect(await ask(dir, words)).toContain("It is built with Flutter");
@@ -114,6 +115,24 @@ describe("the person chooses what an app is built with", () => {
     await engine.decideG1(id, RINA, "change", "Ganti ke Kotlin.", g1.baselineVersion!);
     const next = await engine.advance(id);
     expect([next.stage, next.buildWith, kinds]).toEqual(["g1", "kotlin", [[undefined, undefined], ["flutter", "flutter"], ["kotlin", "kotlin"]]]);
+  });
+  test("a website nobody chose is no choice of a person: a plain note for an app for phones is asked about, and an approval settles it", async () => {
+    const dir = await empty("choice-default"), stub = stubAgents(), seen: unknown[] = [];
+    await git(dir, "commit", "-q", "-am", "empty");
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: { ...stub, planner: async (i: AgentInput) => {
+      seen.push([i.run.buildWith, (await placeStructure("planner", i, LOCKED))!.includes("ask one blocking question about it")]);
+      removeStructure("planner", i);
+      const out = await stub.planner(i);
+      put(i.dir, { [`${i.runDir}structure.md`]: "Standard: web\n", [`${i.runDir}tasks.md`]: read(i.dir, `${i.runDir}tasks.md`).replaceAll("src/farewell", "src/lib/farewell") });
+      return out;
+    } } });
+    const { id } = await engine.submit(RINA, "Belanja harian", "Aplikasi untuk mencatat belanja harian keluarga.");
+    const g1 = await engine.advance(id);
+    expect([g1.stage, g1.buildWith, g1.buildDefault]).toEqual(["g1", undefined, "web"]);
+    await engine.decideG1(id, RINA, "change", "Saya maunya aplikasi HP yang bisa diinstall, bukan website", g1.baselineVersion!);
+    const again = await engine.advance(id);
+    expect(seen).toEqual([[undefined, true], [undefined, true]]);
+    expect((await engine.decideG1(id, RINA, "approve", "", again.baselineVersion!)).buildWith).toBe("web");
   });
   test("an app that wrote its layout down keeps it", async () => {
     const dir = await empty("keeps");

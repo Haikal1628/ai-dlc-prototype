@@ -78,7 +78,7 @@ it("an answer chooses the kind only when no other request chose another; its own
   await asked(first.id);
   const no = await answer(first.id, "Flutter");
   expect(no.status).toBe(409);
-  expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithAnswer", values: { kind: "Kotlin" } });
+  expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithAnswer", values: { kind: "Kotlin", n: "2" } });
   expect((await recordOf(first.id)).run).toMatchObject({ stage: "needsInput" });
   await db.update(aidlcRuns).set({ stage: "rejected" }).where(eq(aidlcRuns.id, second.id));
   expect((await answer(first.id, "Flutter")).status).toBe(200);
@@ -96,7 +96,7 @@ it("a closed request is not opened again beside another kind; beside its own kin
   const reopen = () => call("POST", `${f.base}/runs/${one.id}/reopen`, { token: f.token.owen, body: { reason: "" } });
   const no = await reopen();
   expect(no.status).toBe(409);
-  expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithReopen", values: { kind: "Kotlin" } });
+  expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithReopen", values: { kind: "Kotlin", n: "2" } });
   const rec = await recordOf(two.id);
   await db.update(aidlcRuns).set({ record: { ...rec, run: { ...rec.run, buildWith: "flutter" } } }).where(eq(aidlcRuns.id, two.id));
   expect((await reopen()).status).toBe(200);
@@ -111,13 +111,45 @@ it("words with any other decision that choose another kind are refused beside a 
   expect([stage, (await recordOf(small.id)).run.stage]).toEqual(["g1", "building"]);
   const change = (reason: string) => call("POST", `${f.base}/runs/${second.id}/decisions`, { token: f.token.owen, body: { gate: "g1", choice: "change", reason, version } });
   const full = (reason: string) => call("POST", `${f.base}/runs/${small.id}/path`, { token: f.token.owen, body: { to: "full", reason } });
-  for (const no of [await change("Ganti ke Kotlin."), await full("Ganti ke Kotlin.")]) {
+  for (const [n, no] of [["3", await change("Ganti ke Kotlin.")], ["2", await full("Ganti ke Kotlin.")]] as const) {
     expect(no.status).toBe(409);
-    expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithOther", values: { kind: "Flutter" } });
+    expect((await json(no)).error.reason).toEqual({ key: "refusal.buildWithOpen", values: { kind: "Flutter", n } });
   }
   expect([(await recordOf(second.id)).run.stage, await kindOf(second.id)]).toEqual(["g1", "flutter"]);
   // Nothing else stands with a kind of its own: the words decide.
   await db.update(aidlcRuns).set({ stage: "rejected" }).where(inArray(aidlcRuns.id, [first.id, small.id]));
   expect((await change("Ganti ke Kotlin.")).status).toBe(200);
   expect(await kindOf(second.id)).toBe("kotlin");
+});
+
+it("the words of the first request choose when the form was left open, for the plan and for every request after it", async () => {
+  const idea = await json(await send({ title: "Kasir", text: "Aplikasi kasir untuk warung, pakai Flutter.", product: "idea" }));
+  expect([await kindOf(idea.id), await chosen()]).toEqual(["flutter", { chosen: "flutter" }]);
+  expect(await kindOf((await json(await send())).id)).toBe("flutter");
+});
+
+it("an approved plan's choice can still be changed while nothing is built, and holds for the requests after that", async () => {
+  const plan = await json(await send({ buildWith: "flutter" })), first = await json(await send());
+  await db.update(aidlcRuns).set({ product: "idea", stage: "merged" }).where(eq(aidlcRuns.id, plan.id));
+  await moved(first.id, (r, at) => withBaseline(planReady(r, at, { cost: 0, ms: 0 }), "a".repeat(64)));
+  const { baselineVersion: version } = (await recordOf(first.id)).run;
+  const change = await call("POST", `${f.base}/runs/${first.id}/decisions`, { token: f.token.owen, body: { gate: "g1", choice: "change", reason: "Ganti Flutter ke Kotlin", version } });
+  expect([change.status, await kindOf(first.id), await chosen()]).toEqual([200, "kotlin", { chosen: "kotlin" }]);
+  expect(await kindOf((await json(await send())).id)).toBe("kotlin");
+});
+
+it.each(["close the other", "ask for the same"])("a website nobody chose becomes the choice with the plan's approval, and not beside another request that chose: %s", async (way) => {
+  const site = await json(await send()), app = await json(await send({ buildWith: "flutter" }));
+  await moved(site.id, (r, at) => ({ ...withBaseline(planReady(r, at, { cost: 0, ms: 0 }), "a".repeat(64)), buildDefault: "web" as const }));
+  const { baselineVersion: version } = (await recordOf(site.id)).run;
+  const approve = () => call("POST", `${f.base}/runs/${site.id}/decisions`, { token: f.token.owen, body: { gate: "g1", choice: "approve", version } });
+  const no = await approve();
+  expect([no.status, (await json(no)).error.reason]).toEqual([409, { key: "refusal.buildWithOpen", values: { kind: "Flutter", n: "2" } }]);
+  // The way the refusal names: asking for the same kind here goes through.
+  if (way === "ask for the same") {
+    expect((await call("POST", `${f.base}/runs/${site.id}/decisions`, { token: f.token.owen, body: { gate: "g1", choice: "change", reason: "pakai Flutter", version } })).status).toBe(200);
+    return expect(await kindOf(site.id)).toBe("flutter");
+  }
+  await db.update(aidlcRuns).set({ stage: "rejected" }).where(eq(aidlcRuns.id, app.id));
+  expect([(await approve()).status, await kindOf(site.id), await chosen()]).toEqual([200, "web", { chosen: "web" }]);
 });

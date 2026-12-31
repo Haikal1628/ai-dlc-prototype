@@ -20,7 +20,7 @@ import type { SecurityFixes } from "./security-check";
 import { STAGES, type Stage } from "./stages";
 import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
-import { kindAfter, kindAnswered, type BuildWith } from "./build-with";
+import { chosenKind, kindAfter, kindAnswered, type BuildWith } from "./build-with";
 import { CI_GREEN, CI_UNTRIED, missingText, untriedOf, UNTRIED_KIND, type Untried } from "./untried";
 import { mayWriteCode, noProjectFile, topFile } from "./writable";
 export { STAGES, type Stage };
@@ -227,6 +227,10 @@ export interface RunState {
   agentSettings?: AgentSettings;
   /** What a new app is built with: chosen with the request, or answered to the System Analyst's question. Absent: nobody chose. */
   buildWith?: BuildWith;
+  /** A person took that back without naming another: the request's own words no longer choose, and they are asked. */
+  buildOpen?: true;
+  /** What the plan on the table takes because nobody chose; the choice once a person approves that plan. */
+  buildDefault?: BuildWith;
   policyVersion: string;
   /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
   baselineVersion: string | null;
@@ -1606,7 +1610,10 @@ export const withNote = <R extends RunState>(r: R, n: DecisionNote): R =>
 const noted = <R extends RunState>(r: R, gate: DecisionNote["gate"], v: Viewer, reason: string, at: number): R =>
   reason.trim().length > LOG_REASON_MAX ? withNote(r, { gate, person: v.person, at, text: reason }) : r;
 /** What a new app is built with follows what a person writes with a decision that has its plan written again. */
-const rechosen = <R extends RunState>(r: R, reason: string): R => { const k = kindAfter(r.buildWith, reason); return k && k !== r.buildWith ? { ...r, buildWith: k } : r; };
+const rechosen = <R extends RunState>(r: R, reason: string): R => {
+  const k = kindAfter(chosenKind(r) ?? undefined, reason);
+  return k === null ? { ...r, buildWith: undefined, buildOpen: true } : k && k !== r.buildWith ? { ...r, buildWith: k } : r;
+};
 const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
 /**
  * The decisions people made on this run that direct the agent of `kind`, oldest first, each with its title and the reason
@@ -1668,7 +1675,7 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
-    return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline${design ? ` and design v${design}` : ""} agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
+    return withTurn(enter({ ...noted(r, "g1", v, reason, at), ...(r.buildDefault && !r.buildWith ? { buildWith: r.buildDefault } : {}), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline${design ? ` and design v${design}` : ""} agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
       firstOn(r, designsFirst(r) && r.designRound ? ["TestAutomation"] : ["Designer", "TestAutomation"]));
   }
   if (d === "change") return enter(noted(rechosen(r, reason), "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline${designsFirst(r) ? ", then the UI/UX Designer the design" : ""}; G1 is asked again.${said(reason)}`, at), ...at1 });
@@ -1915,7 +1922,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   if (DEPLOY_STOPS.includes(r.parkCause)) return deployParked(r, v, d, reason, at);
   // Nothing failed on a request a person stopped, so nothing is reset: it goes on as if it had not been stopped.
   if (r.parkCause === "stopped" && d === "resume") {
-    return enter({ ...noted(r, "parked", v, reason, at), parkCause: null, from: null }, r.from!, at, human(v, "Run resumed", `The run goes on where it stopped.${said(reason)}`, at));
+    return enter({ ...noted(r.from === "planning" && !r.replanning ? rechosen(r, reason) : r, "parked", v, reason, at), parkCause: null, from: null }, r.from!, at, human(v, "Run resumed", `The run goes on where it stopped.${said(reason)}`, at));
   }
   if (d !== "close" && r.from && DEPLOY_STAGES.includes(r.from)) {
     if (d === "replan") return null;

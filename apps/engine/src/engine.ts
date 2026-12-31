@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { dockerState, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind, toolsLine, type DockerState } from "./phone-app";
+import { chosenKind } from "@starterkit/shared/aidlc/build-with";
 import { asPlanned, choiceProblem, kindOf, plannedKind, recordStructure, RUN_STRUCTURE, structureCheck, structureMeets, structureProblem } from "./structure";
 import { putTidied, tidyChange, type Tidied } from "./tidy";
 import { STRUCTURE_FILE } from "@starterkit/shared/aidlc/structure";
@@ -945,9 +946,10 @@ export class Engine {
     }
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
-    // What the plan that passed builds with is the choice from here on, for the next requests of this new app too.
+    // What the plan that passed builds with is the choice from here on, for the next requests of this new app too. A website that nobody
+    // chose is one only once a person approves the plan: until then a note that asks for an app for phones is asked about, not refused.
     const plans = g.ok && actor === "Planner" && !r.replanning ? await plannedKind(wd, input.runDir, cfg.lockedPaths) : undefined;
-    if (plans) r = { ...r, buildWith: plans };
+    if (plans || r.buildDefault) r = plans && chosenKind(r) ? { ...r, buildWith: plans, buildDefault: undefined } : { ...r, buildDefault: plans };
     if (g.ok && actor === "Planner" && !r.replanning) await this.phoneApp(s);
     if (!g.ok && g.kept) this.keep(r.id, actor, base, g.kept);
     // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.

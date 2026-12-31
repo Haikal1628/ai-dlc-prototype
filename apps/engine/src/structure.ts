@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
 import { brokenImports, heldByImports, readImportRules } from "@starterkit/shared/aidlc/import-rules";
-import { asksKind, BUILD_NAMES, kindWanted, type BuildWith } from "@starterkit/shared/aidlc/build-with";
+import { asksKind, BUILD_NAMES, chosenKind, type BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK, type RunState } from "@starterkit/shared/aidlc/run";
 import { CODE_FILE, judged, misplaced, NAMINGS, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
 import type { PhoneKind } from "@starterkit/shared/aidlc/structure";
@@ -29,13 +29,11 @@ const textOf = (f: string): string | null => { try { return readFileSync(f, "utf
 /** The `docs/structure.md` a plan's structure.md stands for: a standard by its name, else the layout it holds. Null: neither. */
 const becomes = (text: string): string | null => { const kind = standardAsked(text); return kind ? standardFor(kind, standard()) : readStructure(text) ? text : null; };
 
-/** What a new app is built with: what was chosen (`buildWith` holds that, also after a later decision), else what the request itself asks for. */
-const choiceOf = (r: RunState): BuildWith | null => r.buildWith ?? kindWanted(`${r.title}\n${r.text}`);
 const isNew = async (dir: string, locked: readonly string[]): Promise<boolean> => !existsSync(path.join(dir, STRUCTURE_FILE)) && !(await names(dir, "ls-files")).some((f) => judged(f, locked));
 /** What kind of app for phones the project is, or this request makes it: by its code, its plan, or what people decided. */
 export async function kindOf(dir: string, run: RunState, runDir: string, locked: readonly string[]): Promise<PhoneKind | null> {
   const known = plansPhoneKind(textOf(path.join(dir, runDir, RUN_STRUCTURE))) || await phoneKind(dir, "HEAD");
-  const chosen = known ? null : choiceOf(run);
+  const chosen = known ? null : chosenKind(run);
   return known || (chosen && chosen !== "web" && await isNew(dir, locked) ? chosen : null);
 }
 /** What the plan written now builds with, when it is one a person chooses; undefined for any other plan, and in a project that has code. */
@@ -50,7 +48,7 @@ export async function plannedKind(dir: string, runDir: string, locked: readonly 
 export async function choiceProblem(dir: string, run: RunState, runDir: string, locked: readonly string[]): Promise<string | null> {
   const own = textOf(path.join(dir, runDir, RUN_STRUCTURE));
   if (own === null || !(await isNew(dir, locked))) return null;
-  const standard = standardAsked(own), kind = plansPhoneKind(own), chosen = choiceOf(run);
+  const standard = standardAsked(own), kind = plansPhoneKind(own), chosen = chosenKind(run);
   if (chosen) return (standard ? standard === chosen : chosen === "web" ? !kind : kind === chosen) ? null : `The plan builds this in another way than was chosen for it, which is ${BUILD_NAMES[chosen]}.`;
   return kind ? `The plan makes this an app in ${BUILD_NAMES[kind]}, but nobody chose that: whoever sent the request is asked first.` : null;
 }
@@ -66,7 +64,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
   if (!existsSync(i.dir) || i.run.product || (role === "architect" && findsCause(i.run))) return null;
   const has = existsSync(path.join(i.dir, STRUCTURE_FILE)), own = `${i.runDir}${RUN_STRUCTURE}`, rules = `${i.runDir}${STRUCTURE_RULES}`;
   const place = () => { mkdirSync(path.join(i.dir, i.runDir), { recursive: true }); writeFileSync(path.join(i.dir, rules), decided ? standardFor(decided, standard()) : role === "builder" ? standard() : standardInShort(standard())); };
-  const chosen = choiceOf(i.run), decided = chosen && await isNew(i.dir, locked) ? chosen : null;
+  const chosen = chosenKind(i.run), decided = chosen && await isNew(i.dir, locked) ? chosen : null;
   const code = async () => (await names(i.dir, "ls-files")).some((f) => judged(f, locked));
   if (role === "planner") {
     const list = "In tasks.md name the full path of every new file, each in a folder that structure names. A plan that puts one elsewhere is sent back to you. Name what is there already and can be used, before you plan something new.";
@@ -76,6 +74,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
     if (!(await code())) {
       place();
       if (decided) return [`This project has no code yet. It is built with ${BUILD_NAMES[decided]}: people decided that, so do not ask about it or offer another. Where something older on this request says otherwise, this holds.`,
+        `Only when the newest note of a person clearly asks for another one than ${BUILD_NAMES[decided]}, write no plan yet: ask one blocking question which it is to be, with the options "React Native", "Flutter", "Kotlin (Android only)" and "A website".`,
         `Read ${rules}: where everything of such a project lies. Write ${own} with one line, "Standard: ${decided}"; the Orchestrator puts that text in the project as ${STRUCTURE_FILE} once the plan is approved, so it is no task.`,
         ...(decided === "web" ? [] : phonePlan(decided, `${i.runDir}${DEPLOY_GUIDE}`)),
         `Say in "defaults", in plain words, what the project is built with. ${list}`].join("\n");
@@ -84,7 +83,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
         "When it is an app for phones, what to build it with is for the person who sent the request to choose, never for you: before you write a plan, ask one blocking question about it and nothing else.",
         '  Its options: "React Native", "Flutter", "Kotlin (Android only)" and, when a website can do all the request needs, "A website people can put on the home screen of their phone". Ask in the language of the request, but keep those three names. Leave "changesScope" false, suggest React Native and say why in one plain sentence.',
         "  A plan for a phone goes back to you as long as nobody chose. What the app is about chooses nothing: an app about Kotlin may be made with anything.",
-        ...(i.run.question?.answer && asksKind(i.run.question) ? ["  The answer to that question settled nothing. Ask it once more, without what the answer refuses."] : []),
+        ...(i.run.buildOpen ? ["  A person took back what this was to be built with. Read their note: when it asks for an app for phones, ask that question now."] : i.run.question?.answer && asksKind(i.run.question) ? ["  The answer to that question settled nothing. Ask it once more, without what the answer refuses."] : []),
         '  The website is "web", with a web app manifest.',
         "When no kind fits it, write a layout of your own there instead, in the form of that file: a table whose first column holds the folders, then the names, the longest file, one place for colours, and reuse. Add the line \"Kind: mobile\" (React Native), \"Kind: flutter\" or \"Kind: kotlin\" when it is an app for phones only.",
         `The Orchestrator puts it in the project as ${STRUCTURE_FILE} once the plan is approved, so it is no task. Say in "defaults", in plain words, what the project is built with. ${list}`].join("\n");
