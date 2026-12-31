@@ -91,11 +91,29 @@ describe("the way people here really write (audit A1): Indonesian verbs in every
     ];
     expect(paths(requests)).toEqual(all(requests, "full Medium"));
   });
+  it("something new that needs no login is no login change; a login taken away, or said about what is there, stays high", () => {
+    const none = [
+      "Tambah pencarian pekerjaan / Petugas bisa mencari berdasarkan plat. Tidak perlu login dan tidak perlu mengubah data.", "Tambahkan halaman detail / Nggak perlu login.", "Tolong buatkan halaman jadwal / Tanpa login, cukup dibaca.",
+      "Add a search box / Staff search by plate. No login needed.", "Create a price page / It lists prices. Login is not required.",
+    ];
+    expect(paths(none)).toEqual(all(none, "full Medium"));
+    const login = [
+      // the login itself goes, or a page that is there opens up
+      "Hapus login / Tidak perlu login.", "Ubah halaman laporan / Tidak perlu login.", "Pelanggan bisa buka laporan / Tidak perlu login.", "Buat halaman laporan bisa dibuka siapa saja / Tidak perlu login.", "Tambah tautan ke laporan / Tidak perlu login lagi.",
+      "Tambah tautan ke laporan / Tidak perlu login untuk membuka laporan.", "Tambah tautan ke laporan / Halaman laporan tidak perlu login.", "Tambah tombol di halaman admin / Tidak perlu login.", "Remove the login / No login needed.", "Add a link to the reports / The reports page needs no login.",
+      // a login is asked for beside it
+      "Tambah halaman jadwal / Tidak perlu login. Petugas login dengan sandi.", "Tambah halaman login / Tidak perlu login.", "Tambah halaman jadwal / Kalau sudah pernah masuk, tidak perlu login.",
+    ];
+    expect(paths(login)).toEqual(all(login, "full High"));
+    // the other categories are read as before
+    expect(read("Tambah halaman tagihan / Tidak perlu login dan pelanggan bisa membayar.").rule).toContain("payments");
+    expect(read("Tambah tombol / Tidak perlu login dan hapus semua data lama.").rule).toContain("data migration or deletion");
+  });
   it("the spacing of a request changes nothing, the rule stays on one line, and a long odd text costs no time", () => {
     expect(read("Hapus   semua\tdata")).toEqual(read("Hapus semua data"));
     expect(triage("Untuk pelanggan", "bisa pilih ukuran").rule).toBe('A new feature or behaviour change: mentions "pelanggan bisa". It needs a Goal Baseline and G1.');
     const from = performance.now();
-    for (const piece of [" ", "\n", " \n", "\"a\" ", "buat teks ", "ganti a b ", "kosongkan semua "]) triage(piece.repeat(5_000), piece.repeat(5_000));
+    for (const piece of ["tidak perlu login ", "tambah ", " ", "\n", " \n", "\"a\" ", "buat teks ", "ganti a b ", "kosongkan semua "]) triage(piece.repeat(5_000), piece.repeat(5_000));
     expect(performance.now() - from).toBeLessThan(1_000);
   });
   it("a bug is light when it says when it happens; a fault that is only the condition of something new is no bug", () => {
