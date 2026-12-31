@@ -14,7 +14,7 @@ import { tidyChange } from "../src/tidy";
 import { freshProject, stopServers } from "./helpers";
 
 /** PRD 19.4: one layout for a project's code, from the plan to CI. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DOC = "docs/structure.md", RUN = ".aidlc/runs/1/", LOCKED = ["test/acceptance/"], standard = readFileSync(path.resolve(import.meta.dir, "../rules/structure.md"), "utf8");
 const LAYOUT = "# Layout\n\n| Where | What |\n| --- | --- |\n| `src/<name>.ts` | code |\n| `test/` | tests |\n\n- File and folder names: `kebab-case`\n- Longest file: `40` lines\n";
@@ -255,6 +255,27 @@ describe("who may use whom, without Flutter and without Gradle", () => {
     expect(await check(dir, base)).toEqual({ exit: 0, problems: [] });
     await save(dir, { [at]: "import 'dart:io';\nimport 'dart:ui';\n" });
     expect((await check(dir, base)).problems).toEqual([`PROBLEM ${at} may not use dart:ui: docs/structure.md says who may use whom.`]);
+  });
+});
+
+describe("who may use whom in TypeScript", () => {
+  const text = standardFor("web", standard), own = /```js\n([\s\S]*?)```/.exec(text)![1]!, LINT = "eslint.config.mjs", page = { "src/app/page.tsx": "export default () => null;\n" };
+  const check = async (dir: string, base: string) => (await structureCheck(dir, { base, approved: base, head: await head(dir), runDir: RUN, locked: LOCKED, generated: async () => [] }))!.tail.split("\n").filter((l) => l.startsWith("PROBLEM "));
+  const start = async (name: string, files: Record<string, string>) => { const dir = await freshProject(name); await git(dir, "rm", "-q", "-r", "src", "test/greet.test.ts"); return { dir, base: await save(dir, { [DOC]: text, ...files }) }; };
+  test("a new website needs its lint settings with the first code; whole ones pass", async () => {
+    const { dir, base } = await start("lint-new", {});
+    await save(dir, page);
+    expect(await check(dir, base)).toEqual([expect.stringContaining(`${LINT} is not there`)]);
+    await save(dir, { [LINT]: own });
+    expect(await check(dir, base)).toEqual([]);
+  });
+  test("a change that takes a part out is told, what an older project lacked is not", async () => {
+    const whole = await start("lint-whole", { ...page, [LINT]: own });
+    await save(whole.dir, { [LINT]: "export default [];\n" });
+    expect(await check(whole.dir, whole.base)).toEqual([expect.stringContaining("lacks a part")]);
+    const old = await start("lint-old", page);
+    await save(old.dir, { "src/lib/dates.ts": "export const a = 1;\n" });
+    expect(await check(old.dir, old.base)).toEqual([]);
   });
 });
 

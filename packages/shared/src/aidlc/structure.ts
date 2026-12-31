@@ -127,9 +127,34 @@ export function misplaced(files: readonly string[], s: Structure, free: readonly
 
 /** The standard without its code samples, for whoever only has to choose a kind: the project gets the whole text of the one that is approved. */
 export const standardInShort = (rules: string): string => rules.replace(/\r\n/g, "\n").replace(/\n*^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/\n{3,}/g, "\n\n");
+/** Dart that a tool wrote (`job.g.dart`, the texts of `flutter gen-l10n`): nobody splits it. */
+const MADE_DART = /\.(?:g|freezed|gr|config|mocks)\.dart$|(?:^|\/)l10n\/(?:\w+\/)*app_localizations\w*\.dart$/;
 /** Whether a file is longer than the structure allows; a test may be as long as it needs, and a page of plain HTML cannot be split. */
 export const tooLong = (file: string, lines: number, s: Structure, free: readonly string[] = []): boolean =>
-  s.longest !== null && lines > s.longest && judged(file, free) && !TEST.test(file) && !/\.(?:sql|html?)$/i.test(file);
+  s.longest !== null && lines > s.longest && judged(file, free) && !TEST.test(file) && !MADE_DART.test(file) && !/\.(?:sql|html?)$/i.test(file);
+
+/** The lint settings that hold who may use whom in TypeScript, where a structure file asks for them. */
+export const LINT_FILE = "eslint.config.mjs";
+/** Its words in order, without comments: how a formatter breaks lines or sets quotes says nothing. */
+const wordsOf = (code: string): string[] => code.replace(/^\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)/gm, "").match(/\w+/g) ?? [];
+/**
+ * What is wrong with a project's lint settings against the ones its structure holds word for word: not there, a part taken out, or a rule
+ * turned off. Null when they are whole, whatever the project added, or when the structure asks for none.
+ */
+export function lintProblem(structure: string, lint: string | null): string | null {
+  const asked = /`eslint\.config\.mjs` is this file[\s\S]*?\n```js\n([\s\S]*?)\n```/.exec(structure.replace(/\r\n/g, "\n"))?.[1];
+  if (asked === undefined) return null;
+  if (lint === null) return `${LINT_FILE} is not there, so nothing holds who may use whom. Write it as ${STRUCTURE_FILE} has it.`;
+  const has = wordsOf(lint.replace(/\r\n/g, "\n"));
+  let at = 0;
+  for (const w of wordsOf(asked)) {
+    const next = has.indexOf(w, at);
+    if (next < 0) return `${LINT_FILE} lacks a part of what ${STRUCTURE_FILE} has for it, from "${w}" on. A project may add to it, never take out.`;
+    at = next + 1;
+  }
+  const off = /["'](?:[\w-]+\/)?(no-restricted-\w+)["']\s*:\s*(?:\[\s*)?(?:["'](?:off|warn)["']|[01]\b)/.exec(lint)?.[1];
+  return off ? `${LINT_FILE} turns ${off} off. That rule holds who may use whom.` : null;
+}
 
 /** "Standard: web" as the System Analyst writes it for a new project; null when the file is a layout of its own. */
 export function standardAsked(text: string): StructureKind | null {

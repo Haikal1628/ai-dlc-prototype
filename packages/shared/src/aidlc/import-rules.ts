@@ -79,7 +79,7 @@ function fits(entry: string, dart: boolean, feature: string | null): RegExp {
 }
 
 /** A name written out in full, without an import. The first ones are packages and nothing else; the others may be a value (`org.name`), so a class has to follow. */
-const FULL = /(?<![\w.])(?:(?:androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]+|(?:com|dev|io|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)/g;
+const FULL = /(?<![\w.])(?:(?:androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]+|(?:com|dev|io|java|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)/g;
 
 /** Whether the table speaks of a file: the app's own code, not its tests. With `rules` those of Dart hold Dart alone: the Kotlin beside it is what Flutter lays down for Android. */
 export const heldByImports = (file: string, rules?: ImportRules): boolean => (!rules || file.endsWith(".dart") === rules.rows.some((r) => r.from.some((f) => f.startsWith("lib/")))) && isCode(file);
@@ -92,7 +92,7 @@ export function brokenImports(file: string, text: string, rules: ImportRules, da
   if (!heldByImports(file, rules)) return [];
   const dart = file.endsWith(".dart"), { code: raw, strings } = plain(text, dart), out = new Set<string>();
   if (dart && dartPackage === null) return [`${file}: pubspec.yaml has no name, so nobody can tell which files it imports.`];
-  // A name may be broken over lines, and in Kotlin stand in backticks.
+  // A name may be broken over lines, and in Kotlin stand in backticks. An import has a dot in it: `for (import in list)` is none.
   const code = dart ? raw : raw.replace(/`/g, "").replace(/\s*\.\s*/g, ".");
   const folders = dart ? [] : /(?:^|\/)src\/\w+\/(?:java|kotlin)\/(.*)$/.exec(file)![1]!.split("/").slice(0, -1);
   const app = folders.slice(0, rules.depth).join("."), said = dart ? "" : /(?:^|[\n;])\s*package\s+([\w.]+)/.exec(code)?.[1] ?? "";
@@ -126,9 +126,9 @@ export function brokenImports(file: string, text: string, rules: ImportRules, da
   } else {
     const body = code.replace(/(?:^|(?<=[\n;]))\s*package\s+[\w.]+/, " ");
     const full = app ? body.matchAll(new RegExp(`(?<![\\w.])${literal(app)}\\.[\\w.]+`, "g")) : [];
-    const names = [...body.matchAll(/(?<![\w.])import\s+(?:static\s+)?([\w.]+)/g)].map((m) => m[1]!).concat([...body.matchAll(FULL), ...full].map((m) => m[0])).map((n) => n.replace(/\.+$/, ""));
+    const names = [...body.matchAll(/(?<![\w.])import\s+(?:static\s+)?(\w+\.[\w.]*)/g)].map((m) => m[1]!).concat([...body.matchAll(FULL), ...full].map((m) => m[0])).map((n) => n.replace(/\.+$/, ""));
     for (const n of new Set(names)) { const o = app ? own(n) : null; if (o === null ? !library(n) : !hold(uses, o)) refuse(n); }
   }
-  if (!/(?:^|\/)theme\//.test(file) && (dart ? /\bColors\.|\bColor\s*\(|\bColor\.from|\bfontSize\s*:/ : /\bColor\(\s*0x|\d\.sp\b/).test(code)) out.add(`${file} has a colour or a text size of its own. Those lie in the theme.`);
+  if (!/(?:^|\/)theme\//.test(file) && (dart ? /\bColors\.|\bColor\s*\(|\bColor\.from|\bfontSize\s*:/ : /\bColor\(\s*(?:red\b|\d)|\bColor\.(?:Black|DarkGray|Gray|LightGray|White|Red|Green|Blue|Yellow|Cyan|Magenta|hsl|hsv)\b|\d\.(?:sp|em)\b/).test(code)) out.add(`${file} has a colour or a text size of its own. Those lie in the theme.`);
   return [...out];
 }

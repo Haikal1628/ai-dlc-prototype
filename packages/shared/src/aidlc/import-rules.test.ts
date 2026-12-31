@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { brokenImports, heldByImports, readImportRules } from "./import-rules";
-import { misplaced, readStructure, unreadPlaces } from "./structure";
+import { misplaced, readStructure, standardFor, unreadPlaces } from "./structure";
 
-/** Two whole sample apps and files that break one rule each, as text in one file: `=== good <path>`, then the file. */
-const app = (name: string) => {
+const STANDARD = readFileSync(new URL("../../../../apps/engine/rules/structure.md", import.meta.url), "utf8");
+/** Two whole sample apps, held by the engine's standard as it is now, and files that break one rule each, as text in one file: `=== good <path>`, then the file. */
+const app = (name: "flutter" | "kotlin") => {
   const parts = readFileSync(new URL(`./fixtures/${name}-app.txt`, import.meta.url), "utf8").replace(/\r\n/g, "\n").split(/^=== /m).slice(1)
     .map((p) => { const [, tag, file, text] = /^(\w+) (\S+)\n([\s\S]*)$/.exec(p)!; return { tag: tag!, file: file!, text: text! }; });
-  const of = (tag: string) => parts.filter((p) => p.tag === tag), structure = of("structure")[0]!.text;
+  const of = (tag: string) => parts.filter((p) => p.tag === tag), structure = standardFor(name, STANDARD);
   return { structure, rules: readImportRules(structure)!, good: of("good"), bad: of("bad") };
 };
 const flutter = app("flutter"), kotlin = app("kotlin"), JOBS = "job_board";
@@ -90,6 +91,29 @@ describe("ways around it, and what only looks like one", () => {
   it("Kotlin: a package that is not the folder, and a package the table does not know", () => {
     expect(brokenImports("app/src/main/java/com/acme/jobs/feature/notes/domain/X.kt", "package com.acme.jobs.ui\n", kotlin.rules, null)).toEqual([expect.stringContaining('its package is "com.acme.jobs.ui"')]);
     expect(kt("", "helpers")).toEqual([expect.stringContaining("has no row for it")]);
+  });
+  it("Kotlin: BuildConfig where the parts are put together, R where data reads a raw file, a ViewModel in a folder of its own", () => {
+    const at = (where: string, file: string, name: string) => uses(brokenImports(`app/src/main/java/com/acme/jobs/${where}/${file}.kt`, `package com.acme.jobs.${where.replace(/\//g, ".")}\nimport ${name}\n`, kotlin.rules, null));
+    const repository = "com.acme.jobs.feature.notes.domain.repository.NoteRepository";
+    expect([at("di", "NetworkModule", "com.acme.jobs.BuildConfig"), at("core/network", "Api", "com.acme.jobs.BuildConfig"), at("feature/notes/data", "Raw", "com.acme.jobs.R"), at("feature/notes/presentation/list", "ListViewModel", repository)]).toEqual([[], [], [], []]);
+    expect([at("feature/notes/domain", "X", "com.acme.jobs.R"), at("feature/notes/presentation/list", "ListScreen", repository)]).toEqual([["com.acme.jobs.R"], [repository]]);
+  });
+  it("Kotlin: no storage and no network past the repository, by whatever package", () => {
+    const ways = ["java.net.URL", "java.io.File", "java.nio.file.Files", "android.content.SharedPreferences", "androidx.datastore.core.DataStore", "io.ktor.client.HttpClient", "com.google.firebase.firestore.FirebaseFirestore"], all = ways.map((w) => `import ${w}`).join("\n");
+    for (const at of ["feature/notes/domain", "feature/notes/presentation"]) expect(kt(all, at)).toEqual(ways);
+    expect(kt(all, "feature/notes/data")).toEqual([]);
+    expect(kt("import java.io.IOException\nimport java.time.LocalDate\nfun f(l: List<Int>) { for (import in l) println(import) }")).toEqual([]);
+    expect(kt('val a = java.io.File("x")')).toEqual(["java.io.File"]);
+  });
+  it("Flutter: the same for a cubit, a page and a widget", () => {
+    const ways = ["dio/dio.dart", "flutter_secure_storage/flutter_secure_storage.dart", "hive_flutter/hive_flutter.dart", "cloud_firestore/cloud_firestore.dart", "web/web.dart"].map((p) => `package:${p}`), all = ways.map((w) => `import '${w}';`).join("\n");
+    for (const at of ["cubit/a_cubit", "pages/a_page", "widgets/a"]) expect(dart(all, `lib/features/jobs/presentation/${at}.dart`)).toEqual(ways);
+    expect(dart("import 'package:flutter_secure_storage/flutter_secure_storage.dart';", "lib/features/jobs/data/repositories/a.dart")).toEqual([]);
+    expect(dart("import 'dart:async';\nimport 'package:bloc/bloc.dart';\nimport 'package:equatable/equatable.dart';", "lib/features/jobs/presentation/cubit/a_cubit.dart")).toEqual([]);
+  });
+  it("Kotlin: a colour by its name, by its parts and a size in em are looks of their own", () => {
+    for (const own of ["Color.Red", "Color(red = 1f, green = 0f, blue = 0f)", "Color(0xFF00FF00)", "2.em", "14.sp"]) expect(kt(`val a = ${own}`, "feature/notes/presentation")).toEqual(["has a colour or a text size of its own. Those lie in the theme."]);
+    expect(kt("val a = Color.Transparent\nval b = 8.dp", "feature/notes/presentation")).toEqual([]);
   });
   it("tests, scripts of Gradle and other languages are not held", () => {
     expect(["app/src/test/java/a/B.kt", "app/src/testDebug/java/a/B.kt", "app/src/androidTest/kotlin/a/B.kt", "app/build.gradle.kts", "test/a_test.dart", "lib/a.ts", "tool/preview.ts"].map((f) => heldByImports(f))).toEqual(Array(7).fill(false));

@@ -64,11 +64,16 @@ const zones = [
   }),
 ];
 
+// Packages that reach a database: one the project adds joins this list.
+const database = { regex: "^(bun|bun:sqlite|pg|postgres|mysql2|better-sqlite3|mongodb|mongoose|drizzle-orm|@prisma/client|@libsql/client|@neondatabase/serverless)(/|$)", message: "Only src/db/ and queries.ts of a feature use the database." };
+const screen = { regex: "^(react|react-dom|next)(/|$)", message: "Decisions know no screen." };
+
 const config = [
   ...next,
   ...typescript,
   { rules: { "import/no-restricted-paths": ["error", { zones }] } },
-  { files: ["src/features/*/{rules,schema,types}.ts"], rules: { "no-restricted-imports": ["error", { patterns: ["react", "react-dom", "next", "next/*"] }] } },
+  { files: ["src/**"], ignores: ["src/db/**", "src/features/*/queries.ts"], rules: { "no-restricted-imports": ["error", { patterns: [database] }] } },
+  { files: ["src/features/*/{rules,schema,types}.ts"], rules: { "no-restricted-imports": ["error", { patterns: [database, screen] }] } },
 ];
 export default config;
 ```
@@ -261,13 +266,13 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 | --- | --- | --- |
 | every file | `package:collection/`, `package:equatable/`, `package:intl/`, `package:meta/`, `dart:async`, `dart:collection`, `dart:convert`, `dart:core`, `dart:math`, `dart:typed_data` | `package:flutter/material.dart`, `package:flutter/cupertino.dart` |
 | `lib/features/<name>/domain/` | `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:`, `dart:` |
-| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/` |
-| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:dio/` |
+| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/`, `package:bloc/`, `package:bloc_concurrency/`, `package:rxdart/` | `package:`, `dart:` |
+| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar` |
+| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
 | `lib/l10n/` | `lib/l10n/` | |
 | `lib/app/`, `lib/main.dart` | `lib/app/`, `lib/core/`, `lib/features/`, `lib/l10n/` | |
 
@@ -276,8 +281,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 - A use case is written when there is a decision to make. A cubit that only reads a list asks the repository; no class that only passes a call on.
 - State is a `Cubit` of `flutter_bloc`, with one `sealed` state class: loading, failed, loaded. A page is one `switch` over it, so none can be
   forgotten. `BlocProvider` in `router.dart` makes the cubit and closes it; after an `await` a cubit asks `isClosed` before it emits.
-- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people. Only the API client uses `http`; only `data/` uses the phone's
-  store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
+- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people: a call and a read or write of the store stand inside the
+  `try`, and what no `on` names is caught too, or the page loads for ever. Only the API client uses `http`; only `data/` uses the phone's store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
   `sqflite`, which has no web version: the preview then gets another implementation of the repository, chosen in `main.dart`.
 - Material comes from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and the parts of the two do not fit together.
 - A widget reads colours and type from `Theme.of(context)` and distances from `AppSpacing`, never a value of its own. Pictures and fonts are files
@@ -292,7 +297,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
   `prefer_single_quotes`. `.gitignore` names `.dart_tool/`, `.flutter-plugins-dependencies`, `.idea/`, `*.iml`, `/build/`, `/coverage/`, `*.jks`,
   `*.keystore` and `/android/key.properties`.
 - The commands are `dart format .`, `flutter analyze`, `flutter test`, `flutter build apk` and `flutter build web --no-web-resources-cdn`. Addresses and
-  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`. What is given that way can be read by anyone who
+  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`; the API client adds the `/` at the end
+  of the address when it is missing, or `resolve` drops its last part. What is given that way can be read by anyone who
   has the app: never a secret.
 - The preview is the web version, started by `tool/preview.ts`, and it comes with the first screen. The browser that checks it has no internet and sees only
   a canvas, so three things have to be there: `--no-web-resources-cdn` puts the renderer (CanvasKit) and the font Roboto into the build;
@@ -439,26 +445,28 @@ Android apps have: `data`, `domain` and `presentation`. Settings of the tools li
 - File and folder names: `Kotlin`
 - A file is named after the class or the screen in it (`NotesScreen.kt`), a package is one word in lower-case letters (`joblistings`).
   Only the folders a feature needs: one without an API has no `remote/`.
+- The package of the code, and with it `namespace`, has three parts (`com.acme.jobs`). A name with more, such as `id.co.acme.jobs`, is only the
+  `applicationId`: that is the one the phone and the store know.
 
 Who may use whom goes one way: screen, ViewModel, use case, repository, database or API. This table says it exactly, and
 `ArchitectureTest.kt` reads it and refuses the rest, whether a name is imported or written out in full.
 
 | File in | May import | Never imports |
 | --- | --- | --- |
-| every file | `kotlin`, `kotlinx.coroutines`, `java`, `javax.inject` | |
+| every file | `kotlin`, `kotlinx.coroutines`, `java.io.IOException`, `java.math`, `java.text`, `java.time`, `java.util`, `javax.inject` | |
 | `feature.<name>.domain` | `feature.<name>.domain`, `core.domain` | `*` |
-| `feature.<name>.data` | `feature.<name>.data`, `feature.<name>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
-| `feature.<name>.presentation.<other>ViewModel` | `feature.<name>.presentation`, `feature.<name>.domain`, `core.domain` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `feature.<name>.presentation` | `feature.<name>.presentation`, `feature.<name>.domain.model`, `core.domain.model`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `feature.<name>.data` | `feature.<name>.data`, `feature.<name>.domain`, `core`, `R` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `feature.<name>.presentation.<other>ViewModel`, `feature.<name>.presentation.<other>.<other>ViewModel` | `feature.<name>.presentation`, `feature.<name>.domain`, `core.domain` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `feature.<name>.presentation` | `feature.<name>.presentation`, `feature.<name>.domain.model`, `core.domain.model`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
 | `core.domain` | `core.domain` | `*` |
-| `core.data` | `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `core.data` | `core`, `R` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
 | `core.database` | `core.database` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `retrofit2`, `okhttp3` |
-| `core.network` | `core.network` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `androidx.room`, `androidx.sqlite`, `android.database` |
-| `ui` | `ui`, `R` | `androidx.lifecycle`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `navigation` | `navigation`, `feature.<other>.presentation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `di` | `di`, `feature.<other>.data`, `feature.<other>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
-| `MainActivity` | `navigation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `<other>Application` | `R` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `core.network` | `core.network`, `BuildConfig` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `androidx.room`, `androidx.sqlite`, `android.database` |
+| `ui` | `ui`, `R` | `androidx.lifecycle`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `navigation` | `navigation`, `feature.<other>.presentation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `di` | `di`, `feature.<other>.data`, `feature.<other>.domain`, `core`, `BuildConfig` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `MainActivity` | `navigation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `<other>Application` | `R`, `BuildConfig` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `retrofit2`, `okhttp3`, `io.ktor` |
 
 A name stands for itself and all below it; this app's own packages are written without `com.example.app` in front. `<name>` is the feature the
 file itself lies in, `<other>` any one name. The first row that fits the file's package and name holds, together with `every file`. A package of
@@ -469,6 +477,12 @@ this app that the row does not list is refused; a library only when the last col
   calls the repository interface itself.
 - A ViewModel has one `uiState: StateFlow` and functions the screen calls. `NotesScreen` takes it with `hiltViewModel()` and reads it with
   `collectAsStateWithLifecycle()`; `NotesContent` beside it takes only the state and functions, so a test and a preview can show it.
+- What fails in `data/`, a call or a save, comes back as a result the ViewModel puts in the state, and the screen says it: nothing thrown there
+  may close the app. What a person typed is cleared once it is saved, never before.
+- A screen without a lazy list scrolls (`verticalScroll`), so nothing is out of reach on a small phone or with large type. A control says what it
+  acts on ("Delete Milk", not "Delete"), and the title of a screen or a part is a heading (`semantics { heading() }`).
+- The address of the API is a `buildConfigField` in `app/build.gradle.kts`, read as `BuildConfig.API_URL` in `di/` or `core/network/`. Whoever has the
+  app can read it: never a secret, there or in the code.
 - Hilt puts the parts together: `@Inject constructor` on a class, `@Binds` from an interface to its `Impl`, `@Provides` for Room and Retrofit.
 - `@Database` has `exportSchema = false`. A table changes with a higher `version` and a migration, never with `fallbackToDestructiveMigration`. A text on a screen is in `strings.xml`.
 - `ArchitectureTest.kt` is this file, word for word but for its first line, and reads the table from `docs/structure.md`; a project may add to
@@ -495,9 +509,17 @@ class ArchitectureTest {
 
     private val notCode = Regex(""""{3}[\s\S]*?"{3}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|/\*[\s\S]*?\*/|//[^\n]*""")
     private val packageLine = Regex("""^\s*package\s+([\w.]+).*""", RegexOption.MULTILINE)
-    private val importLine = Regex("""^\s*import\s+(?:static\s+)?([\w.]+)""", RegexOption.MULTILINE)
-    private val fullName = Regex("""(?<![\w.])(?:${Regex.escape(app)}|android|androidx|com|dagger|kotlinx|okhttp3|org|retrofit2)\.[\w.]+""")
-    private val ownLook = Regex("""\bColor\(\s*0x|\d\.sp\b""")
+    private val importLine = Regex("""(?:^|;)\s*import\s+(?:static\s+)?(\w+\.[\w.]*\w)""", RegexOption.MULTILINE)
+
+    // A value may be called org or com (`org.name`), so behind those a class has to follow.
+    private val fullName = Regex(
+        """(?<![\w.])(?:(?:${Regex.escape(app)}|androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]*\w|""" +
+            """(?:com|dev|io|java|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)""",
+    )
+    private val ownLook = Regex(
+        """\bColor\(\s*(?:red\b|\d)|\d\.(?:sp|em)\b|""" +
+            """\bColor\.(?:Black|DarkGray|Gray|LightGray|White|Red|Green|Blue|Yellow|Cyan|Magenta|hsl|hsv)\b""",
+    )
 
     /** Whether a name is one of these or lies below it: `<name>` is the file's own feature, `<other>` any one name, `*` everything. */
     private fun List<String>.hold(name: String, feature: String = "[a-z0-9]+") = any {
@@ -551,12 +573,16 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "API_URL", "\"https://api.example.com/\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
 
     // The locked tests lie at the root of the project and run with the app's own unit tests.
@@ -606,7 +632,7 @@ tasks.withType<Test>().configureEach {
 - Every test runs on the computer, without a phone. A test of a screen uses `createComposeRule()` of `androidx.compose.ui.test.junit4.v2`, and
   `onRoot().captureRoboImage("build/outputs/roborazzi/notes-light.png")` leaves a picture in `app/build/outputs/roborazzi/`: one in light and one
   in dark for each screen, for whoever looks at the app. A locked test starts the whole app with `createAndroidComposeRule<MainActivity>()`.
-- These versions are chosen to work together: Gradle 9.7.0, Java 17, compileSdk 37, targetSdk 36, minSdk 26. Plugins: com.android.application 9.3.1
+- These versions are chosen to work together: Gradle 9.7.0, Java 17, compileSdk 37, targetSdk 36, minSdk 26. Plugins: com.android.application 9.3.3
   (it brings Kotlin: no `org.jetbrains.kotlin.android`), org.jetbrains.kotlin.plugin.compose and org.jetbrains.kotlin.plugin.serialization 2.4.21,
   com.google.devtools.ksp 2.3.16, com.google.dagger.hilt.android 2.61, io.github.takahirom.roborazzi 1.85.0, com.diffplug.spotless 8.12.0 with
   ktlint 1.8.0. Packages: androidx.compose:compose-bom 2026.09.00 (it gives material3, ui, ui-tooling, ui-tooling-preview, ui-test-junit4 and

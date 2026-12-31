@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { misplaced, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_KINDS, tooLong, unreadPlaces } from "./structure";
+import { lintProblem, misplaced, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_KINDS, tooLong, unreadPlaces } from "./structure";
 
 const RULES = readFileSync(new URL("../../../../apps/engine/rules/structure.md", import.meta.url), "utf8");
 const of = (kind: (typeof STRUCTURE_KINDS)[number]) => readStructure(standardFor(kind, RULES))!;
@@ -91,8 +91,33 @@ describe("a project's own structure file", () => {
     expect(["lib/job_test.dart", "integration_test/app.dart", "app/src/test/kotlin/JobTest.kt", "app/src/testDebug/kotlin/JobTest.kt", "app/src/androidTest/kotlin/JobTest.kt"].map(long)).toEqual([false, false, false, false, false]);
     expect(["lib/job.dart", "lib/latest.dart", "app/src/main/kotlin/Job.kt", "app/testUtils/job.ts"].map(long)).toEqual([true, true, true, true]);
   });
+  it("Dart a tool wrote may be as long as that tool makes it", () => {
+    const long = (f: string) => tooLong(f, 900, of("flutter"));
+    expect(["lib/features/jobs/data/models/job_model.g.dart", "lib/features/jobs/data/models/job_model.freezed.dart", "lib/l10n/app_localizations.dart", "lib/l10n/app_localizations_id.dart", "lib/features/jobs/data/models/job_model.dart", "lib/core/utils/big.dart"].map(long)).toEqual([false, false, false, false, true, true]);
+  });
   it("the longest file counts for code, not for tests or SQL", () => {
     const s = of("web");
     expect([tooLong("src/lib/a.ts", 401, s), tooLong("src/lib/a.ts", 400, s), tooLong("test/unit/a.test.ts", 900, s), tooLong("src/db/a.sql", 900, s), tooLong("src/styles/globals.css", 2424, s), tooLong("src/index.html", 900, of("page"))]).toEqual([true, false, false, false, true, false]);
+  });
+});
+
+describe("the lint settings that hold who may use whom in TypeScript", () => {
+  const asked = (kind: "web" | "mobile") => /```js\n([\s\S]*?)```/.exec(standardFor(kind, RULES))![1]!;
+  it("whole, in another format, and with something added they are fine; Flutter, Kotlin and a layout of its own ask for none", () => {
+    for (const kind of ["web", "mobile"] as const) {
+      const text = standardFor(kind, RULES), own = asked(kind);
+      for (const lint of [own, own.replace(/\n/g, "\r\n"), own.replace(/"/g, "'").replace(/, /g, ",\n    "), own.replace(/^\/\/.*$/gm, ""), own.replace("export default config;", 'config.push({ rules: { "no-console": "off" } });\nexport default config;')]) expect(lintProblem(text, lint)).toBeNull();
+    }
+    expect([standardFor("flutter", RULES), standardFor("kotlin", RULES), "| `src/` | code |"].map((t) => lintProblem(t, null))).toEqual([null, null, null]);
+  });
+  it("not there, a zone taken out or made a comment, and a rule turned off are told", () => {
+    for (const kind of ["web", "mobile"] as const) {
+      const text = standardFor(kind, RULES), own = asked(kind), zone = /^.*"A feature never uses .*$/m.exec(own)![0];
+      expect(lintProblem(text, null)).toContain("is not there");
+      expect(lintProblem(text, "export default [];")).toContain("lacks a part");
+      expect(lintProblem(text, own.replace(zone, ""))).toContain("lacks a part");
+      expect(lintProblem(text, own.replace(zone, `// ${zone}`))).toContain("lacks a part");
+      expect(lintProblem(text, own.replace("export default config;", 'config.push({ rules: { "import/no-restricted-paths": "off" } });\nexport default config;'))).toBe("eslint.config.mjs turns no-restricted-paths off. That rule holds who may use whom.");
+    }
   });
 });
