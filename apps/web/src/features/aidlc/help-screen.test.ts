@@ -11,7 +11,7 @@ describe("/aidlc/help in the shared layout (U5)", () => {
   it("the page head has its line; the card is roomy and 24 px under it", () => {
     const out = html(h(AidlcHelpScreen));
     expect(out).toMatch(/^<div class="grid gap-6"/);
-    expect(out).toContain("Questions about each page, the steps every request goes through, and the words we use.");
+    expect(out).toContain("Step-by-step guides, answers to common questions, and what our words mean.");
     expect(out).toContain('data-card="roomy"');
   });
 });

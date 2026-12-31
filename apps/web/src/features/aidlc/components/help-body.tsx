@@ -1,23 +1,25 @@
 "use client";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ChevronDownIcon, CloseIcon, SearchIcon, ShowIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, ChevronDownIcon, CloseIcon, SearchIcon, ShowIcon } from "@starterkit/ui/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@starterkit/ui/ui/tabs";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HELP_PANEL_ID } from "@/lib/shared/help-event";
-import { helpPage, helpQuestions, helpSearch, helpSteps, helpWords, securitySteps, type HelpPage, type HelpQuestion, type HelpRole, type ShowMeStep } from "../help-v2";
+import { helpGuides, helpPage, helpQuestions, helpSearch, helpWordGroups, type HelpGuide, type HelpPage, type HelpPart, type HelpQuestion, type HelpRole, type HelpStepRow, type HelpWord, type ShowMeStep } from "../help-v2";
 import { useT } from "../i18n/lang";
 
 /** A Show me anchor that is on the page now (a control the page renders with `data-help`). */
 const present = (anchor: string) => typeof document !== "undefined" && !!document.querySelector(`[data-help="${anchor}"]`);
 
 /**
- * Help v2's body (PRD 12 "Help v2", mockup help-v2.html): one search over questions, steps and words; three tabs,
- * Questions first ("On this page" for the open page, then "Often asked"); How it works with the viewer's steps in bold, then the security check's (first on its own page);
- * Words with the plain word first. The panel and the /aidlc/help page both render it. `onShowMe` runs Show me; without
- * it (the page) no Show me is offered, since the controls are on another page.
+ * Help v2's body (PRD 12 "Help v2", mockup help-v2.html): one search over questions, guides and words; three tabs,
+ * Questions first ("On this page" for the open page, then "Often asked"); Guides, each a thing to do that opens in place to
+ * its steps, the open page's first and open; Words by what they are about, the plain word first. The panel and the
+ * /aidlc/help page both render it. `onShowMe` runs Show me; without it (the page) no Show me is offered, since the
+ * controls are on another page.
  */
 export function HelpBody({ page, role, onShowMe, searchRef, className }: {
   page: HelpPage | null; role: HelpRole; onShowMe?: (steps: ShowMeStep[]) => void; searchRef?: RefObject<HTMLInputElement | null>; className?: string;
@@ -27,18 +29,16 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
   const [tab, setTab] = useState("questions");
   const qs = helpQuestions(t, page);
   const [openKey, setOpenKey] = useState<string | null>(qs.page[0]?.key ?? null);
+  const guides = helpGuides(t, role, page);
+  const [openGuide, setOpenGuide] = useState<string | null>(guides.page?.key ?? guides.groups[0]?.guides[0]?.key ?? null);
   const found = q.trim() ? helpSearch(t, page, role, q) : null;
   const showable = (x: HelpQuestion) => (onShowMe ? x.showMe.filter((s) => present(s.anchor)) : []);
   const ask = (x: HelpQuestion, boxed: boolean) => (
     <QuestionRow key={x.key} q={x} boxed={boxed} open={openKey === x.key} onToggle={() => setOpenKey(openKey === x.key ? null : x.key)}
       showMe={showable(x)} onShowMe={onShowMe} />
   );
-  const request = <Group label={t("h2.group.request")}><p className="mb-1 text-body-sm text-fg-2">{t("h2.stepsLead")}</p><Steps steps={helpSteps(t, role)} /></Group>;
-  const security = (
-    <Group label={t("h2.group.security")}>
-      <Steps steps={securitySteps(t)} />
-      <p className="mt-1 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-2">{t("hstep.security.secretNote")}</p>
-    </Group>
+  const guide = (g: HelpGuide, boxed: boolean) => (
+    <GuideRow key={g.key} guide={g} boxed={boxed} open={openGuide === g.key} onToggle={() => setOpenGuide(openGuide === g.key ? null : g.key)} />
   );
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
@@ -50,10 +50,9 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
       </label>
       {found ? (
         <div data-slot="help-found" className="scroll-quiet mt-4 grid min-h-0 flex-1 content-start gap-5 overflow-y-auto">
-          {found.questions.length + found.steps.length + found.security.length + found.words.length === 0 && <p className="text-body-sm text-fg-2" role="status">{t("h2.noMatch", { q: q.trim() })}</p>}
-          {found.questions.length > 0 && <Group label={t("h2.found.questions")}>{found.questions.map((x) => ask(x, false))}</Group>}
-          {found.steps.length > 0 && <Group label={t("h2.found.steps")}><Steps steps={found.steps} /></Group>}
-          {found.security.length > 0 && <Group label={t("h2.group.security")}><Steps steps={found.security} /></Group>}
+          {found.questions.length + found.guides.length + found.words.length === 0 && <p className="text-body-sm text-fg-2" role="status">{t("h2.noMatch", { q: q.trim() })}</p>}
+          {found.questions.length > 0 && <Group label={t("h2.found.questions")}><div className="grid">{found.questions.map((x) => ask(x, false))}</div></Group>}
+          {found.guides.length > 0 && <Group label={t("h2.found.steps")}><div className="grid">{found.guides.map((g) => guide(g, false))}</div></Group>}
           {found.words.length > 0 && <Group label={t("h2.found.words")}><Words words={found.words} /></Group>}
         </div>
       ) : (
@@ -67,16 +66,18 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
             {page && qs.page.length > 0 && <Group label={t("h2.onPage", { page: t(`h2.page.${page}`) })}><div className="grid gap-2">{qs.page.map((x) => ask(x, true))}</div></Group>}
             <Group label={t("h2.often")}><div className="grid">{qs.often.map((x) => ask(x, false))}</div></Group>
           </TabsContent>
-          <TabsContent value="steps" className="scroll-quiet grid min-h-0 content-start gap-6 overflow-y-auto">
-            {page === "security" ? <>{security}{request}</> : <>{request}{security}</>}
+          <TabsContent value="steps" className="scroll-quiet grid min-h-0 content-start gap-5 overflow-y-auto">
+            <p className="m-0 text-body-sm text-fg-2">{t("h2.guidesLead")}</p>
+            {page && guides.page && <Group label={t("h2.onPage", { page: t(`h2.page.${page}`) })}>{guide(guides.page, true)}</Group>}
+            {guides.groups.map((g) => <Group key={g.key} label={g.label}><div className="grid">{g.guides.map((x) => guide(x, false))}</div></Group>)}
           </TabsContent>
-          <TabsContent value="words" className="scroll-quiet min-h-0 overflow-y-auto">
-            <Words words={helpWords(t)} />
+          <TabsContent value="words" className="scroll-quiet grid min-h-0 content-start gap-5 overflow-y-auto">
+            {helpWordGroups(t).map((g) => <Group key={g.key} label={g.label}><Words words={g.words} /></Group>)}
           </TabsContent>
         </Tabs>
       )}
       <p className="mt-3 flex justify-between gap-4 border-t border-line pt-3 text-caption text-fg-3">
-        <span>{tab === "steps" && !found ? t("h2.yourSteps") : t("h2.pressKey")}</span>
+        <span>{t("h2.pressKey")}</span>
         <span>{t("h2.stuck")}</span>
       </p>
     </div>
@@ -87,44 +88,68 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   return <section className="grid gap-2"><h3 className="m-0 text-caption font-normal text-fg-3">{label}</h3>{children}</section>;
 }
 
-/** A question that opens in place to its answer; `boxed` (On this page) sits on a tray card, Often asked on lines. */
-function QuestionRow({ q, boxed, open, onToggle, showMe, onShowMe }: {
-  q: HelpQuestion; boxed: boolean; open: boolean; onToggle: () => void; showMe: ShowMeStep[]; onShowMe?: (steps: ShowMeStep[]) => void;
-}) {
-  const t = useT();
+/** A line that opens in place: a question to its answer, a guide to its steps. `boxed` (On this page) sits on a tray card, the others on lines. */
+function Row({ title, boxed, open, onToggle, children }: { title: string; boxed: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   const id = useId();
   return (
     <div className={cn(boxed ? "rounded-lg bg-tray px-4 py-3" : "border-b border-line last:border-b-0")}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}
-        className={cn("flex w-full items-center gap-2 rounded-xs text-left text-body text-fg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", boxed ? "font-semibold" : "py-3")}>
-        <span className="min-w-0 flex-1">{q.question}</span>
+        className={cn("flex w-full items-center gap-2 rounded-xs text-left text-body text-fg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", boxed || open ? "font-semibold" : "", !boxed && "py-3")}>
+        <span className="min-w-0 flex-1">{title}</span>
         <Icon icon={ChevronDownIcon} className={cn("size-4 shrink-0 text-fg-3 transition-transform duration-(--dur-fast)", !open && "-rotate-90")} />
       </button>
-      <div id={id} hidden={!open} className={cn(!boxed && "pb-3")}>
-        <p className="mt-1.5 text-body-sm text-fg-2">{q.answer}</p>
-        {showMe.length > 0 && onShowMe && (
-          <button type="button" onClick={() => onShowMe(showMe)}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-xs text-body-sm font-semibold text-fg underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-            <Icon icon={ShowIcon} className="size-4" />{t("h2.showMe")}
-          </button>
-        )}
-      </div>
+      <div id={id} hidden={!open} className={cn(!boxed && "pb-4")}>{children}</div>
     </div>
   );
 }
+const ACTION = "inline-flex items-center gap-1.5 rounded-xs text-body-sm font-semibold text-fg underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary";
 
-/** Steps on a line; the viewer's own steps have a filled number and bold "who" (dot plus text, no badge). */
-function Steps({ steps }: { steps: readonly { key: string; name: string; text: string; who: string | null; mine: boolean }[] }) {
+/** A text with the names of buttons, menus and tabs in bold, so a reader knows what to look for on the page. */
+function Parts({ parts }: { parts: readonly HelpPart[] }) {
+  return parts.map((x, i) => (x.label ? <b key={i} className="font-semibold text-fg">{x.text}</b> : x.text));
+}
+
+function QuestionRow({ q, boxed, open, onToggle, showMe, onShowMe }: {
+  q: HelpQuestion; boxed: boolean; open: boolean; onToggle: () => void; showMe: ShowMeStep[]; onShowMe?: (steps: ShowMeStep[]) => void;
+}) {
+  const t = useT();
+  return (
+    <Row title={q.question} boxed={boxed} open={open} onToggle={onToggle}>
+      <p className="mt-1.5 text-body-sm text-fg-2"><Parts parts={q.parts} /></p>
+      {showMe.length > 0 && onShowMe && (
+        <button type="button" onClick={() => onShowMe(showMe)} className={cn(ACTION, "mt-2.5")}><Icon icon={ShowIcon} className="size-4" />{t("h2.showMe")}</button>
+      )}
+    </Row>
+  );
+}
+
+/** A guide: who it is for, its steps, what is good to know, and the page it starts on. */
+function GuideRow({ guide: g, boxed, open, onToggle }: { guide: HelpGuide; boxed: boolean; open: boolean; onToggle: () => void }) {
+  const t = useT(), here = usePathname();
+  return (
+    <Row title={g.name} boxed={boxed} open={open} onToggle={onToggle}>
+      <div className="mt-1 grid gap-3">
+        {g.lead && <p className="m-0 text-body-sm text-fg-2">{g.lead}</p>}
+        <Steps steps={g.steps} boxed={boxed} />
+        {g.note && <p className={cn("m-0 rounded-md px-3.5 py-2.5 text-body-sm text-fg-2", boxed ? "bg-card" : "bg-tray")}>{g.note}</p>}
+        {g.link && g.link.href !== here && <Link href={g.link.href} className={cn(ACTION, "justify-self-start")}>{t("h2.openPage", { page: g.link.page })}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}
+      </div>
+    </Row>
+  );
+}
+
+/** Steps on a line; the viewer's own have a filled number and, where the step names who, it in bold (dot plus text, no badge). */
+function Steps({ steps, boxed }: { steps: readonly HelpStepRow[]; boxed: boolean }) {
   return (
     <ol className="relative m-0 grid list-none gap-1 p-0">
       <span aria-hidden="true" className="absolute top-4 bottom-4 left-3.5 w-0.5 rounded-full bg-line" />
       {steps.map((s) => (
         <li key={s.key} className="relative flex gap-3.5 py-1.5">
-          <span aria-hidden="true" className={cn("z-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border-3 border-card text-caption font-semibold tabular",
-            s.mine ? "bg-action text-action-fg" : "bg-tray text-fg-2")}>{steps.indexOf(s) + 1}</span>
+          <span aria-hidden="true" className={cn("z-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border-3 text-caption font-semibold tabular",
+            boxed ? "border-tray" : "border-card", s.mine ? "bg-action text-action-fg" : boxed ? "bg-card text-fg-2" : "bg-tray text-fg-2")}>{steps.indexOf(s) + 1}</span>
           <div className="min-w-0">
             <p className="m-0 text-body font-semibold text-fg">{s.name}</p>
-            <p className="m-0 text-body-sm text-fg-2">{s.text}</p>
+            <p className="m-0 text-body-sm text-fg-2">{s.parts ? <Parts parts={s.parts} /> : s.text}</p>
             {s.who && <p className={cn("m-0 mt-0.5 flex items-center gap-1.5 text-caption", s.mine ? "font-semibold text-fg" : "text-fg-3")}>
               <span aria-hidden="true" className={cn("size-1.5 rounded-full", s.mine ? "bg-fg" : "bg-fg-3")} />{s.who}
             </p>}
@@ -135,12 +160,12 @@ function Steps({ steps }: { steps: readonly { key: string; name: string; text: s
   );
 }
 
-function Words({ words }: { words: ReturnType<typeof helpWords> }) {
+function Words({ words }: { words: readonly HelpWord[] }) {
   return (
     <dl className="m-0 grid">
       {words.map((w) => (
         <div key={w.key} className="border-b border-line py-3 last:border-b-0">
-          <dt className="text-body font-semibold text-fg">{w.word}<span className="ml-2 font-mono text-caption font-normal text-fg-3">{w.tech}</span></dt>
+          <dt className="text-body font-semibold text-fg">{w.word}{w.tech && <span className="ml-2 font-mono text-caption font-normal text-fg-3">{w.tech}</span>}</dt>
           <dd className="m-0 mt-0.5 text-body-sm text-fg-2">{w.meaning}</dd>
         </div>
       ))}
