@@ -283,6 +283,7 @@ flowchart LR
 - **Rubrik (keputusan 17, dua lapis):**
   - **Lapis 1, saat triage (dari isi request, deterministik):**
     - **High-risk, jalur penuh:** login dan sesi, izin dan peran, pembayaran, data pribadi (termasuk NIK), migrasi atau penghapusan data, keamanan dan enkripsi, secret, konfigurasi CI atau deploy, penambahan dependency.
+      Kalimat tersendiri seperti "Tidak perlu login." tidak dihitung sebagai perubahan login bila judul request menambah sesuatu dan admin tidak disebut (31 Des 2026). "Hapus login", "tidak perlu login lagi", dan membuka halaman yang sudah ada tetap High risk.
     - **Jalur penuh:** fitur baru, perubahan perilaku bisnis, atau request yang tidak jelas (ragu berarti jalur penuh).
     - **Jalur ringan:** hanya teks, label, warna, ikon, nilai konfigurasi, atau perbaikan bug kecil dengan langkah reproduksi jelas, tanpa kategori high-risk.
   - **Lapis 2, setelah Builder (dari diff, deterministik, oleh Orchestrator atau gate):** run jalur ringan yang diff-nya menyentuh path high-risk (daftar per project; bawaan: auth, pembayaran, migrasi, `.github/`, manifest dan lockfile dependency) atau melebihi batas ukuran jalur ringan dihentikan dan dipindah ke jalur penuh (Planner lalu G1), dengan event alasannya. Batas ukuran: maksimal 3 file dan 100 baris berubah, lockfile dan berkas hasil generate tidak dihitung, dan perubahan di atas 400 baris tidak pernah jalur ringan (Alvien, 19 Des 2026: "cukup saran aja", dari laporan riset `D:/Magang/ai-dlc/reports/Angka operasional PoC agent AI.md`); dikalibrasi lagi dengan data pilot.
