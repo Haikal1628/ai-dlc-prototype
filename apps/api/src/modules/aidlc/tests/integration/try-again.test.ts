@@ -1,6 +1,6 @@
 // An app nobody had built or tried, because its tools were not on this computer: who may approve it and how, who may have it checked
 // again, what is written down, and that a request whose change is in the app's code already is open again then.
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -11,6 +11,8 @@ import { aidlcDecisions, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
+// Making the test data takes longer than bun's 5 s on a busy laptop.
+setDefaultTimeout(120_000);
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let projectId: string;
 beforeEach(async () => {

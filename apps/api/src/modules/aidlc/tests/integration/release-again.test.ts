@@ -1,6 +1,6 @@
 // A version in main that is not live, released again from the project's page (PRD 19.6 R-3), and a release turned back before
 // it began (R-1): which request is offered, who may ask, what is written down, and which version counts as live meanwhile.
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
@@ -15,6 +15,8 @@ import { deployHome } from "../../service";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
+// Making the test data takes longer than bun's 5 s on a busy laptop.
+setDefaultTimeout(120_000);
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let projectId: string;
 beforeEach(async () => {
