@@ -144,6 +144,15 @@ Yang ditambahkan ke versi itu, tanpa field baru:
 - Layar yang mengalihkan ke halaman lain tidak dianggap sebagai gambar layar itu, juga bila halaman lain itu bukan halaman masuk.
 - Aplikasi HP difoto pada ukuran HP saja.
 
+## 19.9
+
+Tambahan sesudah versi Alvien (1.54) digabung. Hanya `byHand` di daftar request perbaikan (`SentFix`) yang selalu dikirim; sisanya opsional:
+
+- `byHand` pada temuan yang dikirim ke request perbaikan: berkasnya tidak boleh diubah agent, jadi orang yang mengerjakannya. Halaman request dan
+  laporan menulisnya sebagai masih terbuka. Dua kalimat baru di `event-texts.ts`: `findingsByHand` dan `findingsByHandHow`.
+- `checkOpen` pada detail request: apakah orang ini boleh membuka laporannya. Tanpa diisi dianggap boleh, seperti sebelumnya.
+- Alasan menunggu baru untuk pengecekan: `archived`, project-nya diarsipkan. Pengecekan itu bisa dihapus.
+
 ## Yang perlu dari sisi web
 
 1. Baris tes yang dipensiunkan di kartu G1, alasan rilis tertahan di kartu G3, tombol rilis ulang, dan tawaran port sudah dibuat sederhana oleh
