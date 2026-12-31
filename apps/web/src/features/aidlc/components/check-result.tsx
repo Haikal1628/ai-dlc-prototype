@@ -54,7 +54,7 @@ export function CheckResult({ check: c, report: r }: { check: SecurityCheckDto; 
         {free.length > 0 && (
           <div className="sticky bottom-0 z-10 flex items-center justify-between gap-4 rounded-b-lg border-t border-line bg-card px-5 py-3">
             <p className="m-0 text-body-sm text-fg-2">{said}</p>
-            <BlockedButton caption={false} onClick={() => setAsk(true)}
+            <BlockedButton caption={false} data-help="check-fix" onClick={() => setAsk(true)}
               reason={block ?? (!chosen.length ? t("checks.pick.need") : chosen.length > CHECK_MAX.selected ? t("checks.pick.max", { n: CHECK_MAX.selected }) : null)}>{t("checks.fixSelected")}</BlockedButton>
           </div>
         )}

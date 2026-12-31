@@ -37,7 +37,7 @@ function NowPanel({ c, log, onSee }: { c: SecurityCheckDto; log: CheckLogRead; o
   if (!k) return null;
   return (
     <Panel title={t("checks.now")} size="roomy" actions={<Button variant="secondary" size="sm" onClick={onSee}>{t("checks.seeWork")}</Button>}>
-      <div className="grid gap-4">
+      <div data-slot="check-now" className="grid gap-4">
         <div className="flex items-center gap-3"><CheckFace step={k} live />
           <div className="grid gap-0.5"><p aria-live="polite" className="m-0 text-body font-medium text-fg">{t(`checks.doing.${k}`)}</p>{ms !== null && <p className="m-0 text-body-sm text-fg-3 tabular">{t("checks.now.for", { time: timeOf(t, ms) })}</p>}</div></div>
         <div className="grid h-64 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] divide-x divide-code-sep overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
