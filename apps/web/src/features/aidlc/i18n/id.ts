@@ -1400,6 +1400,7 @@ export const id: Record<keyof typeof en, string> = {
   "title.photosPlaced": "Foto dimasukkan ke project",
   "title.edited": "Mengubah {file}",
   "title.ran": "Menjalankan {command}",
+  "title.didNotRun": "Tidak menjalankan {command}",
   "title.queued": "Masuk antrean",
   "title.rosterSet": "Agent untuk request ini",
   "title.rosterChanged": "Agent untuk request ini berubah",

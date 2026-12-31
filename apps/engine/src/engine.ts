@@ -25,6 +25,7 @@ import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciPlan, provenBy, runChecks, TEST_FILE } from "./ci";
+import { appChecks, appPlan, isAppTest, toolsHere, withoutApp, type Tools } from "./toolchain";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import { heavy, lookAgain, onlyByHand, scanChange, type ChangeScanners } from "./security-change";
 import { answersOn, type PortsFolder } from "./ports";
@@ -120,6 +121,8 @@ export interface EngineOptions {
   browserCheck?: BrowserCheck;
   /** Whether Docker is there, for a request that makes an app for phones (PRD 19.5 A-4). */
   docker?: () => Promise<DockerState>;
+  /** Where Flutter, Gradle and the Android SDK are looked for; this computer's own by default. */
+  tools?: Tools;
   /**
    * Where the project's deploy state lives (its servers' PIDs and checkouts, `secrets.json`): one folder per project, kept
    * after a run ends, since a release outlives its run. `home` by default; the API worker passes a project folder.
@@ -218,7 +221,7 @@ export class Engine {
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, docker: () => dockerState(), secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000,
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, docker: () => dockerState(), tools: toolsHere(), secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000,
       ports: { dir: path.join(o.deployHome ?? o.home, "ports"), project: path.basename(o.deployHome ?? o.home) }, ...o };
     this.deployHome = o.deployHome ?? o.home;
     mkdirSync(o.home, { recursive: true });
@@ -504,7 +507,9 @@ export class Engine {
 
   private async ci(s: State) {
     const base = await head(this.wd(s.run.id)), read = await readProject(this.wd(s.run.id));
-    const wd = this.wd(s.run.id), plan = ciPlan(read.ci, await this.acceptance(wd, read), await names(wd, "ls-files"), scriptsOf(wd)), prep = prepOf(wd, read.ci), cfg = { ...read, ci: plan.commands };
+    const wd = this.wd(s.run.id), acceptance = await this.acceptance(wd, read), plan = ciPlan(read.ci, acceptance, await names(wd, "ls-files"), scriptsOf(wd));
+    // An app in Flutter or Kotlin has tools of its own: what they run is taken out here and follows after the other checks.
+    const added = await names(wd, "diff", "--name-only", "--no-renames", "--diff-filter=A", `${s.base}..HEAD`), app = appPlan(await phoneKind(wd, base), read.ci, acceptance, added), rest = app?.rest ?? read.ci, prep = prepOf(wd, rest), cfg = { ...read, ci: app ? withoutApp(plan.commands, app) : plan.commands };
     // What a check of its own ran is only seen in its output: the tests of this change it does not name are told to QA.
     const mine = plan.unsure ? (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).filter((f) => TEST_FILE.test(f) && !isRunFile(f)) : [];
     // What the change looks like as code (PRD 19.4 S-4): tidied once the packages are in, so everything after sees it as it will stand.
@@ -512,8 +517,8 @@ export class Engine {
     let tidied: Tidied | null | undefined;
     const ready = async () => { if (tidied === undefined) tidied = await tidyChange(wd, { ...looked, signal: this.o.signal }); };
     const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
-      const ci = await runChecks(wd, cfg, prep, { base: s.base, head: base, signal: this.o.signal, watch: mine, locked: await this.acceptance(wd, read), own: !!this.o.worktrees,
-        ci: read.ci, extra: plan.extra, ...(plan.unrun ? { unrun: plan.unrun } : {}), ready, stopped: (why) => stoppedBefore(why, s.run.log) }), setup = ci.setup ?? [];
+      const ci = await runChecks(wd, cfg, prep, { base: s.base, head: base, signal: this.o.signal, watch: mine, locked: acceptance, own: !!this.o.worktrees,
+        ci: rest, extra: plan.extra, ...(plan.unrun ? { unrun: plan.unrun } : {}), ready, stopped: (why) => stoppedBefore(why, s.run.log) }), setup = ci.setup ?? [];
       delete ci.setup;
       delete ci.rewrote;
       const last = ci.commands.at(-1);
@@ -526,6 +531,14 @@ export class Engine {
       if (last && ci.pass && setup.length) last.tail = `${last.tail}\nNOTE This change also changes how the tests are run: ${setup.slice(0, 20).join(", ")}. Check that this skips or replaces nothing the locked acceptance tests look at.`;
       delete ci.unseen;
       delete ci.broken;
+      if (app && ci.pass && !broken && !this.stopped) {
+        const its = await appChecks(wd, app, { tools: this.o.tools, locked: acceptance, lockedPaths: read.lockedPaths, signal: this.o.signal,
+          changed: await names(wd, "diff", "--name-only", "--no-renames", `${s.base}..HEAD`), added });
+        ci.commands.push(...its.commands);
+        ci.ms += its.ms;
+        ci.pass = its.pass;
+        if (its.untried) ci.untried = its.untried;
+      }
       // In the same round as what the tests found, so one try can repair both.
       const code = [await structureCheck(wd, { ...looked, approved: s.lockedAt || s.base, runDir: runDir(s.run.id), ...(tidied ? { tidied: tidied.files } : {}) }), tidied?.command, await phoneCheck(wd, s.base, "HEAD")].filter((c) => !!c);
       ci.commands.unshift(...code);
@@ -549,7 +562,7 @@ export class Engine {
     const last = ci.commands.at(-1);
     if (!ci.pass && s.leftOut?.length && last) last.tail = `${last.tail}\nThe project's .gitignore leaves these files out, so they are not part of the change and were not there: ${s.leftOut.slice(0, 20).join(", ")}.`.trim();
     this.sync(s);
-    for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
+    for (const c of ci.commands) this.push(s, "CI", "command", `${c.notRun ? "Did not run" : "Ran"} ${c.command}`, c.tail.slice(-2000), { command: c.command, ...(c.notRun ? {} : { exit: c.exit }), ms: c.ms });
     // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
     const done = this.o.now();
     s.lastCi = ci;
@@ -665,7 +678,8 @@ export class Engine {
       const failed = await provenBy(wd, s.base, head, tests, { ci: cfg.ci, own: !!this.o.worktrees, signal: this.o.signal });
       x.command.tail += failed?.length ? `\nTests of this change that fail on the code before it and pass now: ${failed.slice(0, 20).join("; ")}.`
         : failed ? "\nNOTE Every test this change adds or changes also passes on the code before it, so none of them proves that a finding is fixed." : "\nNOTE The tests of this change could not be run on the code before it, so whether they prove a fix is for you to read.";
-    } else if (fixes) x.command.tail += "\nNOTE This change adds no test that shows a finding is fixed.";
+    } else if (fixes && (await names(wd, "diff", "--name-only", "--diff-filter=AM", `${s.base}..HEAD`)).some((f) => isAppTest("flutter", f) || isAppTest("kotlin", f))) x.command.tail += "\nNOTE The tests of this change could not be run on the code before it, so whether they prove a fix is for you to read.";
+    else if (fixes) x.command.tail += "\nNOTE This change adds no test that shows a finding is fixed.";
     ci.commands.push(x.command);
     ci.ms += x.command.ms;
     ci.security = x.security;

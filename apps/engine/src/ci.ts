@@ -10,10 +10,12 @@ import { testNames } from "./retired";
 import { underAny as under } from "@starterkit/shared/aidlc/writable";
 import type { ProjectConfig } from "./project";
 import type { ChangeFound } from "./security-change";
+import type { Untried } from "./toolchain";
 
-export interface CiCommand { command: string; exit: number; ms: number; tail: string }
+/** `notRun`: a tool for it is not on this computer, so it is neither passed nor failed (`toolchain.ts`). */
+export interface CiCommand { command: string; exit: number; ms: number; tail: string; notRun?: true }
 /** `failed`: the tests that failed in the last command, by file and name, when it is a `bun test` that says so. `unseen`: of the files asked about, those no output names. `rewrote`: files that decide what the tests prove and that a command changed; they were put back after it. `said`: all that a command said that failed. `broken`: the packages or the build did not come to an end for a reason that says nothing about the change. `security`: what the scanners see in the change, when they ran. */
-export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[]; rewrote?: string[]; said?: string; /** All that the last command said, whatever came of it. */ out?: string; broken?: string; security?: ChangeFound }
+export interface CiRun { pass: boolean; ms: number; commands: CiCommand[]; failed?: string[]; unseen?: string[]; rewrote?: string[]; said?: string; /** All that the last command said, whatever came of it. */ out?: string; broken?: string; security?: ChangeFound; /** An app in Flutter or Kotlin that was not built or tried, for a tool that is not here. */ untried?: Untried }
 
 /** A test file as `bun test` finds one. A browser's own end-to-end tests and files kept for a test to read are none for it. */
 export const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
@@ -231,7 +233,7 @@ export function failuresOf(out: string): Map<string, string> | null {
 }
 export const failedTests = (out: string): string[] | null => { const f = failuresOf(out); return f && [...f.keys()]; };
 /** How long one command may take; installing packages and building get this many times as long (PRD 19.3 M-4). */
-const LIMIT_MS = 120_000, SLOW = 5;
+export const LIMIT_MS = 120_000, SLOW = 5;
 interface AtBase { ci: readonly string[][]; /** The folder is the run's own, not a person's. */ own: boolean; signal?: AbortSignal; limitMs?: number; /** This round went on without the packages, whose install was broken before too. */ uninstalled?: boolean }
 type Run = (c: readonly string[], env?: Readonly<Record<string, string>>) => Promise<Ran>;
 /**
@@ -409,7 +411,7 @@ export async function provenBy(dir: string, base: string, head: string, tests: r
   });
 }
 /** What the engine had to do to end a command, for the Software Engineer who can repair the test and for QA. */
-const endedBy = (r: Ran, limitMs: number): string[] =>
+export const endedBy = (r: Ran, limitMs: number): string[] =>
   r.stopped === "time" ? [`It was still running after ${Math.round(limitMs / 1000)} seconds, so the engine stopped it.`]
   : r.left ? [`It ended but left a program running, which the engine ${r.left === "stopped" ? "stopped" : "could not stop"}. A test has to stop what it starts.`] : [];
 
@@ -423,7 +425,7 @@ const testsIn = (text: string | null, only = false): string | null => {
 };
 interface Guard { /** Puts back what changed since, and names it. */ putBack: () => string[]; /** A locked test that only another tool than `bun test` runs. */ foreign: boolean }
 /** The files that decide what the tests prove, as they are on disk: the locked tests, and at the root what says how tests run. */
-async function guarded(dir: string, lockedPaths: readonly string[], bun: boolean): Promise<Guard> {
+export async function guarded(dir: string, lockedPaths: readonly string[], bun: boolean): Promise<Guard> {
   const locked = lockedPaths.length ? await names(dir, "ls-files", "--", ...lockedPaths) : [];
   const read = (f: string) => { try { return readFileSync(path.join(dir, f)); } catch { return null; } };
   const setup = () => readdirSync(dir).filter((f) => TEST_SETUP.test(f));

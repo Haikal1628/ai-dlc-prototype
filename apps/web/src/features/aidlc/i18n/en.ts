@@ -538,6 +538,7 @@ export const en = {
   "title.photosPlaced": "Photos put in the project",
   "title.edited": "Edited {file}",
   "title.ran": "Ran {command}",
+  "title.didNotRun": "Did not run {command}",
   "title.queued": "Queued",
   "title.rosterSet": "Agents for this request",
   "title.rosterChanged": "Agents for this request changed",

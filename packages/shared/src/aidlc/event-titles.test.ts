@@ -8,7 +8,7 @@ import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
  * titles are driven in apps/engine (event-titles-engine.test.ts). Then every entry must have been written by one of them.
  */
 /** Written outside the run rules: by the engine (driven in apps/engine) and by the demo seed (checked in apps/api). */
-const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "photosPlaced", "testsRetired", "structureRecorded", "phoneApp", "appFilesAside", "appFilesBack", "appFilesStay", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed", "pushOff", "pushAsked", "pushHeld", "tookSource", "tasksUpdated", "findingsAgain"]; // pushOff, tookSource: the worker's send to and take from the source (source-push.ts)
+const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "photosPlaced", "testsRetired", "structureRecorded", "phoneApp", "appFilesAside", "appFilesBack", "appFilesStay", "edited", "ran", "didNotRun", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed", "pushOff", "pushAsked", "pushHeld", "tookSource", "tasksUpdated", "findingsAgain"]; // pushOff, tookSource: the worker's send to and take from the source (source-push.ts)
 
 describe("event titles", () => {
   const titles = [...new Set(eventFlows().flatMap((r) => r.log.map((e) => e.title)))].sort();
@@ -24,6 +24,7 @@ describe("event titles", () => {
     expect(parseTitle("Triage: light path, risk Medium")).toEqual({ key: "triage", params: { path: "light", risk: "Medium" } });
     expect(parseTitle("The question escalated")).toEqual({ key: "escalated", params: { gate: "The question" } });
     expect(parseTitle("Ran bun test")).toEqual({ key: "ran", params: { command: "bun test" } });
+    expect(parseTitle("Did not run flutter test")).toEqual({ key: "didNotRun", params: { command: "flutter test" } });
   });
   it("matches whole titles only, a parameter only its own kind of value", () => {
     for (const t of ["CI green.", "Merged into main", "QA verdict: MAYBE", "CI failed (one/2)", "Triage: medium path, risk Medium", "G3 escalated", " Merged"]) {

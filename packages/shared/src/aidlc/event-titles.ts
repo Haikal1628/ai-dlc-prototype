@@ -160,6 +160,7 @@ export const EVENT_TITLES = {
   photosPlaced: "Photos put in the project",
   edited: "Edited {file}",
   ran: "Ran {command}",
+  didNotRun: "Did not run {command}",
   queued: "Queued",
   handoff: "Work handed over",
   autoTestsLocked: "Automated tests locked",
