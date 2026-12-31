@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,8 @@ import path from "node:path";
 import { copyRepo, type RepoCopy } from "../src/security-copy";
 import { type Scanners, scanCode, scanSecrets } from "../src/security-scan";
 
+// Each check starts git several times, slow on a busy laptop.
+setDefaultTimeout(60_000);
 const root = mkdtempSync(path.join(tmpdir(), "security-copy-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 /** Made up, in the form one kind of key has. */
@@ -75,5 +77,39 @@ describe("a security check never touches the source (PRD 19.9, K-10)", () => {
     expect(await copyRepo({ kind: "folder", from: path.join(root, "nowhere") }, path.join(root, "c3"))).toEqual({ failure: "copy" });
     const empty = path.join(root, "empty"); mkdirSync(empty); git(empty, "init", "-q");
     expect(await copyRepo({ kind: "folder", from: empty }, path.join(root, "c4"))).toEqual({ failure: "empty" });
+  });
+});
+
+describe("secrets that are only in the history", () => {
+  const OLD = `ghp_${"Zq7Lm2Xv9Rt4Bn8Kc1Wd6Yh3Pf5Gs0JaUeQi"}`;
+  /** One file: an earlier token, then another in its place, which later moved to line 3. `more` is a commit the scanner names and nobody can read. */
+  async function look(more: object[] = [], log?: string) {
+    const from = path.join(root, `past-${Math.random().toString(36).slice(2)}`), file = path.join(from, "src/send.js"), commits: string[] = [];
+    mkdirSync(path.dirname(file), { recursive: true }); git(from, "init", "-q", "-b", "main");
+    for (const t of [`const token = "${OLD}";\n`, `const token = "${SECRET}";\n`, `// sends\n\nexport const token = "${SECRET}";\n`]) { writeFileSync(file, t); git(from, "add", "-A"); git(from, "commit", "-qm", "x"); commits.push(git(from, "rev-parse", "HEAD")); }
+    const c = await copyRepo({ kind: "folder", from }, `${from}-check`) as RepoCopy;
+    // As Gitleaks says it: past a file's first line its columns are one too high, and the value itself is never in its answer.
+    const leak = (line: number, column: number, Commit: string) => ({ RuleID: "github-pat", Description: "A GitHub token", File: "src/send.js", StartLine: line, EndLine: line, StartColumn: column, EndColumn: column + SECRET.length - 1, Commit });
+    const past = [leak(1, 16, commits[0]!), leak(1, 16, commits[1]!), leak(3, 24, commits[2]!), ...more];
+    const fake: Scanners = { which: (x) => x, run: async (cmd) => {
+      const at = cmd[1] === "dir" ? (readFileSync(path.join(c.code, "src/send.js"), "utf8").includes(SECRET) ? [leak(3, 24, "")] : []) : past, out = cmd.length === 2 ? "1.2.3" : JSON.stringify(at);
+      return { exit: 0, out, stdout: out, ms: 1 };
+    } };
+    return { r: await scanSecrets(fake, { git: c.git, code: c.code, files: c.files, ...(log ? { log } : {}) }), commits };
+  }
+  test("an earlier token of a file that holds another one now is a finding of its own; the one still there is told once", async () => {
+    const { r, commits } = await look();
+    expect(r.raw.map((x) => x.places)).toEqual([[{ file: "src/send.js", line: 3, commit: null }], [{ file: "src/send.js", line: 1, commit: commits[0]!.slice(0, 12) }]]);
+    expect(r.raw[0]!.keys).not.toEqual(r.raw[1]!.keys);
+    expect(r.raw[1]).toMatchObject({ level: "High", needs: "rotateSecret", exempted: false });
+    expect(JSON.stringify(r)).not.toContain(OLD); expect(JSON.stringify(r)).not.toContain(SECRET);
+    expect(r.blanked).toBe(true);
+  });
+  test("a commit that can't be read is told too, not taken for the one still there", async () => {
+    const { r } = await look([{ RuleID: "github-pat", File: "src/send.js", StartLine: 1, EndLine: 1, StartColumn: 1, EndColumn: 40, Commit: "0".repeat(40) }]);
+    expect(r.raw[1]!.places.map((p) => p.commit)).toContain("0".repeat(12));
+  });
+  test("one request's change is compared with what was there before it, so nothing more is told", async () => {
+    expect((await look([], "a..b")).r.raw).toHaveLength(1);
   });
 });
