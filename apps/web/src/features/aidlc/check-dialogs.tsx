@@ -70,9 +70,12 @@ export function CheckStartDialog({ projects = [], initial = null, from, onClose 
             <fieldset className="m-0 grid gap-2.5 border-0 p-0">
               <legend className="mb-2.5 p-0 text-label text-fg">{t("checks.new.kinds")}</legend>
               {FINDING_KINDS.map((k) => (
-                <span key={k} className="flex items-center gap-2 text-body-sm text-fg">
-                  <Checkbox checked={kinds.includes(k)} onToggle={() => { if (!busy) toggle(k); }} label={t(`checks.kind.${k}`)} />
-                  <span aria-hidden="true" className="cursor-pointer" onClick={() => { if (!busy) toggle(k); }}>{t(`checks.kind.${k}`)}</span>
+                <span key={k} className="flex items-start gap-2 text-body-sm text-fg">
+                  <Checkbox checked={kinds.includes(k)} onToggle={() => { if (!busy) toggle(k); }} label={`${t(`checks.kind.${k}`)}: ${t(`checks.kindHint.${k}`)}`} />
+                  <span aria-hidden="true" className="grid cursor-pointer gap-0.5 pt-1" onClick={() => { if (!busy) toggle(k); }}>
+                    {t(`checks.kind.${k}`)}
+                    <span className="text-caption text-fg-3">{t(`checks.kindHint.${k}`)}</span>
+                  </span>
                 </span>
               ))}
               {!kinds.length && <p role="alert" className="m-0 text-body-sm text-down-ink">{t("checks.new.needKind")}</p>}
