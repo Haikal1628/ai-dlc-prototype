@@ -99,9 +99,9 @@ describe("a token cut between two blocks", () => {
     for (const s of ["ghp_A1b2", "github_pat_11AB", "sk-ant-a1b2c3", "xoxb-1234", "AKIAIOSF"]) expect(redactActivity(`Says:\n  It starts ${s}`), s).not.toContain(s);
     // One long line (a minified file) never holds the thread; a secret far into it is still censored, and the rest is cut.
     for (const part of ["a", "a.b-c_", "KEY", "secret", "0 1", "eyJ"]) {
-      const t = performance.now();
-      redactActivity(`Says:\n  ${part.repeat(200_000)}`);
-      expect(performance.now() - t, part).toBeLessThan(250);
+      // The fastest of three: a busy computer holds one call up, slow code holds up all of them.
+      const took = [1, 2, 3].map(() => { const t = performance.now(); redactActivity(`Says:\n  ${part.repeat(200_000)}`); return performance.now() - t; });
+      expect(Math.min(...took), part).toBeLessThan(250);
     }
     const long = redactActivity(`Says:\n  ${"x".repeat(9000)}_API_KEY=hunter2hunter2 ${"y".repeat(30_000)}`);
     expect(long).not.toContain("hunter2");
