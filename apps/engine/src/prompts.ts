@@ -466,6 +466,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       ? block("Your last change was refused, and its files are back in place", `${no}\nThe files you may write are in the working copy as you left them. Read them and change only what the reason asks; do not write them again from the start.`)
       : block("Your last change was refused and undone", `${no}\n${SIZE_REFUSAL.test(was ?? "") ? "Write it again." : "Avoid the same reason this time."}`));
   }
+  if (role === "builder" && i.noFrame) parts.push(block("Flutter is not on this computer", "So `android/`, `web/` and `.metadata`, which `flutter create` makes, are not there yet. Do not write them yourself: the Orchestrator makes them once Flutter is here, and would then find yours in their place. Write everything else, `pubspec.yaml`, `analysis_options.yaml` and `.gitignore` included."));
   const attached = ATTACHMENT_ROLES.includes(role) ? attachmentsBlock(i) : null;
   if (attached) parts.push(attached);
   const photos = photosBlock(role, i);

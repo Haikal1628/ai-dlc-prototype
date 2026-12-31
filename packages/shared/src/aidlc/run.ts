@@ -1780,8 +1780,8 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
     return add(done, ev("Orchestrator", "Test server stopped", "The test server of this run is stopped.", at));
   }
   const merged = ev("Orchestrator", "Merged", `Merged into main as ${short(e.sha)}.`, at);
-  // What nobody has tried is never put anywhere.
-  if (r.untried) return enter(done, "merged", at, merged, ev("Orchestrator", "Not released", "Nobody has built or tried this app, so it is not released. The run ends at the merge.", at));
+  // What nobody has tried is never put anywhere. Its version is kept, so that it can be released once it was tried.
+  if (r.untried) return enter(done, "merged", at, { ...merged, ...(o.deploy === true && e.sha ? { version: e.sha } : {}) }, ev("Orchestrator", "Not released", "Nobody has built or tried this app, so it is not released. The run ends at the merge.", at));
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
@@ -2065,18 +2065,19 @@ export const releaseStands = (r: RunState): boolean => r.stage !== "rolledBack" 
  */
 export function releaseAgainProblem(r: RunState): string | null {
   if (!deploySha(r)) return "This request's change was not set up to go live, so there is nothing to release.";
+  if (r.untried) return "Nobody has built or tried this app, so it can't be released.";
   if (!AGAIN_FROM.includes(r.stage)) return "This request's release is not over, so it can't be started again.";
   return r.applying ? APPLYING_PROBLEM : null;
 }
 const AGAIN_FROM: readonly Stage[] = ["merged", "rolledBack", "rejected", "killed"];
 /**
  * The one run of a project whose version may be released again: the one merged last, since main then holds every earlier
- * change too. Null when no version ever reached main with a way to go live.
+ * change too. An app nobody has tried counts only once it was. Null when no version ever reached main with a way to go live.
  */
 export function versionInMain<T extends { run: RunState }>(runs: readonly T[]): T | null {
   return runs.reduce<T | null>((best, x) => (mergedAt(x.run) > (best ? mergedAt(best.run) : -1) ? x : best), null);
 }
-const mergedAt = (r: RunState): number => (deploySha(r) ? r.log.findLast((e) => e.title === "Merged")!.at : -1);
+const mergedAt = (r: RunState): number => (deploySha(r) && !r.untried ? r.log.findLast((e) => e.title === "Merged")!.at : -1);
 /**
  * The run that was merged after this one and is live or being released, or null. Then this one stays out of production: main's
  * order is the order of the versions, and the newer one would be gone from production with nobody told.

@@ -415,7 +415,7 @@ async function liveRelease(tx: InTx, projectId: string): Promise<number | null> 
 /** The project's run merged last with a version that can go live (`versionInMain`, read from the events): the only one ever released again. */
 async function lastVersion(tx: InTx, projectId: string): Promise<Run | null> {
   const [x] = await tx.select({ run: r }).from(ev).innerJoin(r, eq(r.id, ev.runId))
-    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), eq(sql`${ev.event}->>'title'`, EVENT_TITLES.merged), isNotNull(sql`${ev.event}->>'version'`)))
+    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), eq(sql`${ev.event}->>'title'`, EVENT_TITLES.merged), isNotNull(sql`${ev.event}->>'version'`), isNull(sql`${r.record}->'run'->'untried'`)))
     .orderBy(desc(ev.at), desc(r.number)).limit(1);
   return x?.run ?? null;
 }
@@ -861,6 +861,7 @@ export function releaseAgain(ctx: Ctx, id: string, b: AidlcReleaseAgainBody) {
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const sha = deploySha(rec.run);
     if (!sha) throw refuse("invalid_state", "refusal.releaseNoVersion");
+    if (rec.run.untried) throw refuse("invalid_state", "refusal.releaseUntried");
     const run = decideReleaseAgain(rec.run, v, b.reason, now);
     if (!run) throw refuse("invalid_state", "refusal.releaseNotNow");
     const last = await lastVersion(tx, x.id);

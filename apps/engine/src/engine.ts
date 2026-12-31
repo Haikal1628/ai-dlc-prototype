@@ -24,7 +24,8 @@ import type { AgentInput, Agents, BuilderOut, DesignFile, PlannerOut, QaOut, Sec
 import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { ciPlan, provenBy, runChecks, TEST_FILE } from "./ci";
+import { type CiCommand, ciPlan, provenBy, runChecks, TEST_FILE } from "./ci";
+import { changedCode, flutterFrame, formatApp, untouchedFrame } from "./app-shape";
 import { appChecks, appPlan, isAppTest, toolsHere, withoutApp, type Tools } from "./toolchain";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import { heavy, lookAgain, onlyByHand, scanChange, type ChangeScanners } from "./security-change";
@@ -515,7 +516,17 @@ export class Engine {
     // What the change looks like as code (PRD 19.4 S-4): tidied once the packages are in, so everything after sees it as it will stand.
     const generated = async (files: string[]) => (await this.generated(wd, s.base, files)).files, looked = { base: s.base, head: base, locked: read.lockedPaths, generated };
     let tidied: Tidied | null | undefined;
-    const ready = async () => { if (tidied === undefined) tidied = await tidyChange(wd, { ...looked, signal: this.o.signal }); };
+    const formats: CiCommand[] = [];
+    const ready = async () => {
+      if (tidied !== undefined) return;
+      tidied = await tidyChange(wd, { ...looked, signal: this.o.signal });
+      if (tidied) formats.push(tidied.command);
+      if (!app || this.stopped) return;
+      const shaped = await formatApp(wd, app.kind, { base: s.base, files: await changedCode(wd, s.base, base, read.lockedPaths, generated), own: app.own, tools: this.o.tools, signal: this.o.signal });
+      if (!shaped) return;
+      formats.push(shaped.command);
+      tidied = { ...shaped, files: new Map([...tidied?.files ?? [], ...shaped.files]) };
+    };
     const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
       const ci = await runChecks(wd, cfg, prep, { base: s.base, head: base, signal: this.o.signal, watch: mine, locked: acceptance, own: !!this.o.worktrees,
         ci: rest, extra: plan.extra, ...(plan.unrun ? { unrun: plan.unrun } : {}), ready, stopped: (why) => stoppedBefore(why, s.run.log) }), setup = ci.setup ?? [];
@@ -540,7 +551,7 @@ export class Engine {
         if (its.untried) ci.untried = its.untried;
       }
       // In the same round as what the tests found, so one try can repair both.
-      const code = [await structureCheck(wd, { ...looked, approved: s.lockedAt || s.base, runDir: runDir(s.run.id), ...(tidied ? { tidied: tidied.files } : {}) }), tidied?.command, await phoneCheck(wd, s.base, "HEAD")].filter((c) => !!c);
+      const code = [await structureCheck(wd, { ...looked, approved: s.lockedAt || s.base, runDir: runDir(s.run.id), ...(tidied ? { tidied: tidied.files } : {}) }), ...formats, await phoneCheck(wd, s.base, "HEAD")].filter((c) => !!c);
       ci.commands.unshift(...code);
       ci.ms += code.reduce((n, c) => n + c.ms, 0);
       ci.pass &&= code.every((c) => c.exit === 0);
@@ -815,6 +826,8 @@ export class Engine {
     const cfg = await readProject(this.wd(r.id));
     const actor: Agent = turnOf(r) ?? "Builder";
     const cause = findsCause(r), role: GateRole = actor === "Planner" && r.replanning ? "replanner" : cause ? "causeFinder" : GATE_ROLE[actor];
+    const frame = actor === "Builder" ? await this.flutterFrame(s, cfg) : null;
+    if (frame && "failed" in frame) { this.sync(s); s.run = systemStop(r, "stepFailed", `Flutter could not make the folders of the app: ${frame.failed}`, this.o.now()); return; }
     const base = await head(this.wd(s.run.id));
     const attempt = (s.attempts[actor] ?? 0) + 1;
     s.attempts[actor] = attempt;
@@ -826,6 +839,7 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, tries: attempt - (s.lost?.[actor] ?? 0), findings: s.findings, ci: s.lastCi, ports: this.o.ports, signal: this.o.signal };
+    if (frame) input.noFrame = true;
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
@@ -842,8 +856,10 @@ export class Engine {
     // The two reviewers read the change itself, not a guess of which files moved: the diff since the run's base, the project's
     // settings with it (deploy commands run on this computer), the run's own documents not.
     if (actor === "Security" || actor === "QA" || cause) {
-      const d = (await git(this.wd(s.run.id), attrsAt(s.base), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs")).out;
-      input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
+      // What `flutter create` made and nobody changed would push the app's own code out of what fits here.
+      const made = await untouchedFrame(this.wd(s.run.id), s.base);
+      const d = (await git(this.wd(s.run.id), attrsAt(s.base), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs", ...made.map((f) => `:(exclude,literal)${f}`))).out;
+      input.diff = `${made.length ? `[left out: ${made.length} files that flutter create made and nobody changed]\n` : ""}${d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d}`;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
     // would be bound to the new plan's version (review C1), and its screens would hold the Software Engineer to words the new
@@ -897,6 +913,8 @@ export class Engine {
       return;
     }
     await holdIgnored(wd, cfg.lockedPaths);
+    // Locked tests in Dart are put in Dart's own format before a person approves them: after that nobody may change them.
+    if (actor === "Planner" && cfg.lockedPaths.length) await formatApp(wd, "flutter", { base: null, tools: this.o.tools, signal: this.o.signal, files: await names(wd, "ls-files", "--others", "--exclude-standard", "--", ...cfg.lockedPaths) });
     const unseen = await dropIgnored(wd, had, began, !!this.o.worktrees);
     if (actor === "Builder") s.leftOut = unseen;
     placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
@@ -1122,6 +1140,23 @@ export class Engine {
     if (!recordStructure(wd, runDir(s.run.id))) return;
     await apply(wd, `Run ${s.run.id}: code structure of the approved plan`);
     this.push(s, "Orchestrator", "step", "Code structure recorded", `docs/structure.md says where the code of this project lies, as ${by} approved with the plan.`);
+  }
+
+  /**
+   * The folders of an app in Flutter, before the Software Engineer starts (`flutterFrame`). Returns why there are none: Flutter is not
+   * here, which is told once and stops nothing, or it failed, which no agent can repair.
+   */
+  private async flutterFrame(s: State, cfg: ProjectConfig): Promise<{ missing: string[] } | { failed: string } | null> {
+    const wd = this.wd(s.run.id), added = await names(wd, "diff", "--name-only", "--no-renames", "--diff-filter=A", `${s.base}..HEAD`), locked = await this.acceptance(wd, cfg);
+    const made = await flutterFrame(wd, { runId: s.run.id, tests: locked.filter((f) => added.includes(f)), folder: path.basename(this.o.dir), tools: this.o.tools, signal: this.o.signal });
+    if (!made || "failed" in made) return made;
+    const told = "files" in made ? `Flutter made the folders of the app: ${made.files} files. Its id is ${made.id}; whoever puts it in a store picks another one first.`
+      : s.attempts.Builder ? null : "Flutter is not on this computer, so the app's folders for Android and the browser could not be made. Until they are there, nobody can build it. They are made with the next step of work on the app once Flutter is here.";
+    this.sync(s);
+    if (told) this.push(s, "Orchestrator", "step", "App for phones", told);
+    if (!("files" in made)) return made;
+    s.head = await head(wd);
+    return null;
   }
 
   /** What this computer can do with an app for phones, with each new plan and before a person reads it (PRD 19.5 A-4). */

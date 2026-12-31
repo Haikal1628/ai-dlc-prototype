@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { Disclosure, Progress } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { CheckIcon, ExternalLinkIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { CheckIcon, ExternalLinkIcon, InfoIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import type { G2Said } from "../g2-model";
 import { useT } from "../i18n/lang";
 import { usdText as usd } from "../run-page";
@@ -77,8 +77,8 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
       {checks && checks.length > 0 && (
         <Row label={t("g2.checks")}>
           <span className="grid gap-2">
-            {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
-            <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{passed === checks.length ? t("ui.run.allPassed", { n: passed }) : t("ui.run.somePassed", { n: passed, total: checks.length })}</MetaItem>
+            {/* Less text (PRD 0.57): an icon (a check only when all passed) and "12/12" beside the bar; the sentence for screen readers. */}
+            <MetaItem icon={passed === checks.length ? CheckIcon : checks.some((c) => c.ok === false) ? WarningIcon : InfoIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{passed === checks.length ? t("ui.run.allPassed", { n: passed }) : t("ui.run.somePassed", { n: passed, total: checks.length })}</MetaItem>
             <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={checks.some((c) => c.ok === false)} />
             {/* Who said what, each with its own dot: no "·" chain (Q48). */}
             {said && said.length > 0 && (

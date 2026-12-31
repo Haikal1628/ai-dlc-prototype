@@ -1248,6 +1248,7 @@ export const id: Record<keyof typeof en, string> = {
   "refusal.stopNotNow": "Request ini tidak bisa dihentikan sekarang. Muat ulang halaman, lalu coba lagi.",
   "refusal.tryAgainNotNow": "Aplikasi ini belum bisa dicek lagi sekarang: sudah pernah dicoba, atau request-nya sedang dikerjakan atau menunggu sistem. Muat ulang halaman.",
   "refusal.releaseNotNow": "Versi ini tidak bisa dirilis dari sini sekarang: sudah live, atau rilisnya masih berjalan. Muat ulang halaman.",
+  "refusal.releaseUntried": "Belum ada yang membuat atau mencoba aplikasi ini, jadi belum bisa dirilis. Minta periksa ulang dulu di halaman request-nya.",
   "refusal.releaseNoVersion": "Request ini tidak membawa versi yang bisa live, jadi tidak ada yang dirilis.",
   "refusal.releaseNewer": "Request #{n} membawa versi yang lebih baru ke kode aplikasi. Rilis yang itu: perubahan ini sudah termasuk.",
   "refusal.reopenNotNow": "Request ini tidak bisa dibuka lagi sekarang. Muat ulang halaman, lalu coba lagi.",

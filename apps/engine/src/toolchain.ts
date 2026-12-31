@@ -22,6 +22,8 @@ export function toolsHere(env: Tools["env"] = process.env): Tools {
   return { env, store: env.AIDLC_APP_TOOLS || path.join(home, "app-tools"), ...(env.AIDLC_APP_DOWNLOADS === "1" ? { downloads: true } : {}) };
 }
 
+/** The folders Flutter makes for each kind of device; an app with none of them cannot be built. */
+export const hasFrame = (files: readonly string[]): boolean => files.some((f) => /^(?:android|ios|web|windows|macos|linux)\//.test(f));
 /** A test file by its kind. Those that need a phone or an emulator are none here. */
 export const isAppTest = (kind: AppKind, f: string): boolean => (kind === "flutter" ? f.endsWith("_test.dart") && !/(?:^|\/)integration_test\//.test(f) : /(?:Test|Tests|Spec)\.(?:kt|java)$/.test(f) && !/(?:^|\/)src\/androidTest\w*\//.test(f));
 /** Files that decide how these tests run. */
@@ -30,7 +32,7 @@ const SETUP: Readonly<Record<AppKind, RegExp>> = {
   kotlin: /(?:^|\/)(?:[\w.-]+\.gradle(?:\.kts)?|gradle\.properties|libs\.versions\.toml|robolectric\.properties)$/,
 };
 const PROGRAMS: Readonly<Record<AppKind, readonly string[]>> = { flutter: ["flutter", "dart"], kotlin: ["gradle", "./gradlew", "gradlew", "gradlew.bat", ".\\gradlew.bat"] };
-const wrapped = (c: readonly string[]) => /gradlew/.test(c[0]!);
+export const wrapped = (c: readonly string[]) => /gradlew/.test(c[0]!);
 const PLACEHOLDER = "git diff --check";
 
 /** The part of a project's checks its app's own tools run. `rest`: what stays with the other checks, never empty. */
@@ -56,15 +58,16 @@ export const withoutApp = (commands: readonly string[][], p: AppPlan): string[][
 
 const text = (f: string): string => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
 const list = (d: string): string[] => { try { return readdirSync(d); } catch { return []; } };
-interface Found { missing: string[]; programs: Record<string, string>; vars: Record<string, string> }
+export interface Found { missing: string[]; programs: Record<string, string>; vars: Record<string, string> }
 /** What of the tools is on this computer. It is only looked for: nothing is started. */
-function look(kind: AppKind, dir: string, files: readonly string[], own: readonly string[][], t: Tools): Found {
+export function look(kind: AppKind, dir: string, files: readonly string[], own: readonly string[][], t: Tools): Found {
   const PATH = t.env.PATH ?? t.env.Path ?? "", which = (name: string) => Bun.which(name, { PATH }), missing: string[] = [], programs: Record<string, string> = {};
   const need = (name: string, as: string) => { const at = which(name); if (at) programs[name] = at; else missing.push(as); };
   if (kind === "flutter") {
     need("flutter", "Flutter");
-    const dart = which("dart") ?? (programs.flutter && which("flutter"));
-    if (own.some((c) => c[0] === "dart") && dart) programs.dart = which("dart") ?? path.join(path.dirname(programs.flutter!), process.platform === "win32" ? "dart.bat" : "dart");
+    // The one that came with this Flutter, before any other.
+    const beside = programs.flutter && path.join(path.dirname(programs.flutter), process.platform === "win32" ? "dart.bat" : "dart"), dart = beside && existsSync(beside) ? beside : which("dart") ?? beside;
+    if (dart) programs.dart = dart;
     return { missing, programs, vars: { PUB_CACHE: path.join(t.store, "pub"), FLUTTER_SUPPRESS_ANALYTICS: "true", CI: "true" } };
   }
   const exe = process.platform === "win32" ? "java.exe" : "java", home = t.env.JAVA_HOME;
@@ -86,10 +89,13 @@ function look(kind: AppKind, dir: string, files: readonly string[], own: readonl
   return { missing, programs, vars: { GRADLE_USER_HOME: store, ...(home ? { JAVA_HOME: home } : {}), ...(sdk ? { ANDROID_HOME: sdk } : {}) } };
 }
 
+/** What such a tool sees of this computer: a home folder of its own, where the tools are, and nothing else of the person. */
+export const appEnv = (home: string, f: Found): Record<string, string> => ({ ...projectEnv(home), ...f.vars, ANDROID_USER_HOME: path.join(home, ".android") });
+
 /** One step: `say` as people read it, and whether its results are read. */
 interface Step { say: string; program: string; args: string[]; reads?: "locked" | "all" }
 /** The flags that keep a tool from asking, reporting or downloading. */
-function quiet(kind: AppKind, c: readonly string[], t: Tools): Step {
+export function quiet(kind: AppKind, c: readonly string[], t: Tools): Step {
   const [program = "", ...args] = c, has = (f: string) => args.includes(f);
   if (kind === "kotlin") return { say: c.join(" "), program, args: [...args, "--console=plain", "--no-daemon", "-Pandroid.builder.sdkDownload=false", ...(t.downloads || has("--offline") ? [] : ["--offline"])] };
   const gets = args[0] === "pub" && ["get", "upgrade"].includes(args[1] ?? "") && !has("--offline"), fetches = program === "flutter" && ["test", "analyze", "build"].includes(args[0] ?? "") && !has("--no-pub");
@@ -171,6 +177,9 @@ export function lockedProblem(kind: AppKind, file: string, source: string, r: Re
 const NO_PACKAGES: Readonly<Record<AppKind, RegExp>> = { flutter: /Try again without --offline/i, kotlin: /No cached (?:version|resource)\b.*\boffline mode/i };
 const NO_SDK = /SDK location not found|licen[cs]es? have not been accepted|Failed to find (?:target with hash string|Build Tools)|Failed to install the following Android SDK/i;
 
+/** Whether it stopped for something that is not on this computer, which is no fault of the change. */
+export const lacksPackages = (kind: AppKind, out: string): boolean => NO_PACKAGES[kind].test(out) || NO_SDK.test(out);
+
 /** Which packages it asks for, by name: one an agent made up is missing in the same words, and a person can see that from its name. */
 const packagesOf = (kind: AppKind, out: string): string[] => {
   const named = [...out.matchAll(kind === "flutter" ? /could not find package ([\w.-]+) in cache|depends on (?!.*from (?:sdk|path|git))([\w.-]+) .*?doesn't exist/gi : /No cached (?:version|resource)(?: of| listing for)? ['"]?([\w.:/@+-]+)/gi)].map((m) => `package ${m[1] ?? m[2]}`);
@@ -191,7 +200,12 @@ export async function appChecks(dir: string, p: AppPlan, o: AppLook): Promise<Ap
   };
   const found = look(p.kind, dir, files, p.own, o.tools);
   if (found.missing.length) return without(found.missing, 0);
-  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-")), env = { ...projectEnv(home), ...found.vars, ANDROID_USER_HOME: path.join(home, ".android") };
+  // No agent can write those folders: the Orchestrator makes them when the Software Engineer's step begins (app-shape.ts).
+  if (p.kind === "flutter" && files.includes("pubspec.yaml") && !hasFrame(files)) {
+    commands.push({ command: "folders of the app", exit: 1, ms: 1, tail: "PROBLEM The app has no folder for any device (android/, web/), so nobody could build it. The Orchestrator makes them before the next step of work: there is nothing to write for this. Only see that they hold what the app needs, such as a permission." });
+    return { commands, ms: ms(), pass: false };
+  }
+  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-")), env = appEnv(home, found);
   mkdirSync(o.tools.store, { recursive: true });
   const guard = await guarded(dir, o.lockedPaths, false);
   // Results of an earlier round, or ones somebody put in the project, are none of this one.
@@ -207,7 +221,7 @@ export async function appChecks(dir: string, p: AppPlan, o: AppLook): Promise<Ap
       let r: Ran;
       try { r = await sh([found.programs[s.program]!, ...s.args], dir, limit, env, { group: true, signal: o.signal }); } catch { return without([s.program === "flutter" || s.program === "dart" ? "Flutter" : "Gradle"], n); }
       const results = p.kind === "flutter" ? (s.reads ? readFlutterTests(r.stdout ?? r.out) : null) : readGradleTests(written());
-      if (r.exit !== 0 && !r.stopped && !results?.of.size && (NO_PACKAGES[p.kind].test(r.out) || NO_SDK.test(r.out))) return without(NO_SDK.test(r.out) ? [/Android SDK Build[- ]Tools [\d.]+/i.exec(r.out)?.[0] ?? "Android SDK"] : packagesOf(p.kind, r.out), n);
+      if (r.exit !== 0 && !r.stopped && !results?.of.size && lacksPackages(p.kind, r.out)) return without(NO_SDK.test(r.out) ? [/Android SDK Build[- ]Tools [\d.]+/i.exec(r.out)?.[0] ?? "Android SDK"] : packagesOf(p.kind, r.out), n);
       const last = p.kind === "kotlin" && p.own.length > 0 && n === all.length - 1;
       // With checks of its own a project says how its tests run: what this request adds has to be among them, older ones are only told.
       const strict = s.reads ? locked : last ? locked.filter((f) => o.added.includes(f)) : [], wrong = r.exit === 0 && results ? against(results, strict) : [];

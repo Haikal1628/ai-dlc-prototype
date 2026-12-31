@@ -66,6 +66,16 @@ describe("a version in main that is not live", () => {
     expect((await again("owen", last)).status).toBe(200);
   });
 
+  it("an app nobody has tried is not released this way either, and holds no older version up; once tried it is", async () => {
+    const older = await place(6, 1, "merged"), id = await place(7, 2, "merged", { untried: { kind: "flutter", missing: ["Flutter"] } });
+    expect(await json(await again("owen", id))).toMatchObject({ error: { code: "invalid_state", reason: { key: "refusal.releaseUntried" } } });
+    expect(await offered("owen")).toMatchObject({ run: 6, runId: older });
+    const { untried: _tried, ...run } = (await record(id)).run;
+    await db.update(aidlcRuns).set({ record: { ...await record(id), run } }).where(eq(aidlcRuns.id, id));
+    expect(await offered("owen")).toMatchObject({ run: 7, runId: id });
+    expect((await again("owen", id)).status).toBe(200);
+  });
+
   it("one whose rollback never finished says so: production may still run it", async () => {
     const id = await place(7, 1, "rejected", { parkCause: "rollbackFailed", from: "live", closed: true });
     expect(await offered("rina")).toMatchObject({ run: 7, runId: id, unfinished: true });

@@ -67,7 +67,7 @@ export async function dropIgnored(dir: string, had: readonly string[], since: nu
 const LOCKS: Record<string, string> = {
   "bun.lock": "package.json", "bun.lockb": "package.json", "package-lock.json": "package.json", "npm-shrinkwrap.json": "package.json", "yarn.lock": "package.json",
   "pnpm-lock.yaml": "package.json", "composer.lock": "composer.json", "poetry.lock": "pyproject.toml", "uv.lock": "pyproject.toml", "Pipfile.lock": "Pipfile",
-  "Gemfile.lock": "Gemfile", "Cargo.lock": "Cargo.toml", "go.sum": "go.mod",
+  "Gemfile.lock": "Gemfile", "Cargo.lock": "Cargo.toml", "pubspec.lock": "pubspec.yaml", "go.sum": "go.mod",
 };
 
 /** Of `files`, the lock files of a package list this run changed since `base`: one beside it, or above it, where several packages of one repository share it. */

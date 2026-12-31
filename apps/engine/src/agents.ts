@@ -26,6 +26,8 @@ export interface AgentInput {
   tries?: number;
   /** The files of this role's last change are back in `dir`: the gate refused it for its size or for a file outside the area. */
   restored?: boolean;
+  /** An app in Flutter without the folders only Flutter can make, since it is not on this computer. For the Software Engineer. */
+  noFrame?: boolean;
   /** Findings from the last FAIL of QA or the Security Engineer, for a rework. */
   findings: string[];
   /** The last CI round of this run, for a Builder retry and for QA's evidence. */

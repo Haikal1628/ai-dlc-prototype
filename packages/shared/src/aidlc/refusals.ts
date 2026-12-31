@@ -82,6 +82,7 @@ export const REFUSALS = {
   "refusal.stopNotNow": "This request can't be stopped now. Reload it and try again.",
   "refusal.tryAgainNotNow": "This app can't be checked again now: it was tried already, or the request is at work or waiting for the system. Reload the page.",
   "refusal.releaseNotNow": "This version can't be released from here now: it is live, or its release is still under way. Reload the page.",
+  "refusal.releaseUntried": "Nobody has built or tried this app, so it can't be released. Have it checked again first, on its request's page.",
   "refusal.releaseNoVersion": "This request brought no version that can go live, so there is nothing to release.",
   "refusal.releaseNewer": "Request #{n} brought a newer version to the app's code. Release that one: it holds this change too.",
   "refusal.reopenNotNow": "This request can't be reopened now. Reload it and try again.",

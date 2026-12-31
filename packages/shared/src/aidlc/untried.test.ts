@@ -3,8 +3,8 @@ import { checkList, evidenceOf, g2Checks, proofGiven, validEvidence } from "./ev
 import { parseEvent, toEvents } from "./events";
 import { recommend } from "./recommend";
 import {
-  buildReady, checkAgain, checkAgainProblem, ciResult, decideG1, decideG2, decisionCode, effectApplied, intakeDone, isEnded, mergeAfterSync, newRun, planReady, POLICY, qaResult,
-  settleAgain, syncedWithMain, triaged, withReviewSha, type RunState, type Viewer,
+  buildReady, checkAgain, checkAgainProblem, ciResult, decideG1, decideG2, decideReleaseAgain, decisionCode, deploySha, effectApplied, intakeDone, isEnded, mergeAfterSync, newRun, planReady, POLICY, qaResult,
+  releaseAgainProblem, settleAgain, syncedWithMain, triaged, versionInMain, withReviewSha, type RunState, type Viewer,
 } from "./run";
 import { ciPassed, untriedOf, validUntried, type Untried } from "./untried";
 
@@ -79,6 +79,18 @@ describe("checked again by a person", () => {
     expect([settleAgain(judged(main), T, true)].map((r) => [r.stage, r.applying, last(r).title, isEnded(r)])).toEqual([["merged", null, "App tried", true]]);
     // The formatter or anything else changed it on the way: what is in main is not what was judged.
     expect([settleAgain(judged(main), T, false)].map((r) => [r.stage, r.again, last(r).title])).toEqual([["verified", undefined, "Final approval asked again"]]);
+  });
+  it("is released only once it was tried, also through the release of a version in main", () => {
+    const main = merge(knows(waits()), true), older = merge(decideG2(judged(built()), RINA, "approve", "", T, OPEN, SHA)!, true);
+    expect([deploySha(main), releaseAgainProblem(main), decideReleaseAgain(main, RINA, "", T)]).toEqual(["d".repeat(40), "Nobody has built or tried this app, so it can't be released.", null]);
+    expect([versionInMain([{ run: main }]), versionInMain([{ run: older }, { run: main }])?.run]).toEqual([null, older]);
+    // While it is being tried, or while a red result is repaired, it is not over.
+    const trying = checkAgain(main, RINA, "", T)!;
+    expect([trying, ciResult(trying, false, T, 500, OPEN)].map(releaseAgainProblem)).toEqual(Array(2).fill("This request's release is not over, so it can't be started again."));
+    const tried = settleAgain(judged(trying), T, true);
+    expect([releaseAgainProblem(tried), versionInMain([{ run: tried }])?.run, decideReleaseAgain(tried, RINA, "", T)?.applying]).toEqual([null, tried, { kind: "staging", ready: false, sha: "d".repeat(40) }]);
+    // Without a way to go live nothing is recorded, as for any other app.
+    expect(deploySha(merge(knows(waits()), false))).toBeNull();
   });
   it("red: the Software Engineer repairs it, also what was approved before, and the repair needs an approval of its own", () => {
     const red = ciResult(checkAgain(merge(knows(waits())), RINA, "", T)!, false, T, 500, OPEN);
