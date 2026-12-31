@@ -2533,6 +2533,9 @@ New Order langsung menyiapkannya untuk pengembangan dan meng-commit `.aidlc/proj
 
 **Batasnya:** hasil bersih berarti "tidak ditemukan oleh pemeriksaan ini", bukan "aman", dan tidak menggantikan pentest oleh orang.
 
+**Pemindai di Docker (31 Des 2026, disetujui Alvien):** Semgrep dan Gitleaks terpasang di image API dan di stack dev, dengan versi yang dikunci. Image lama
+perlu dibangun ulang sekali (`up -d --build`).
+
 **Yang perlu dibuktikan dulu:** lama dan memori tiap pemindai di laptop yang dipakai sekarang, serta jumlah alarm palsunya. ZAP diperkirakan paling berat.
 Uji dengan agent tiruan dulu; percobaan dengan Claude sungguhan memakai kuota dan menunggu izin Alvien.
 
@@ -2544,7 +2547,7 @@ bukan terminal doang", "nanti ada opsi untuk perbaikan dibagian security nya lal
 juga. jadi bisa dilihat code sebelum diubah dan setelah diubahnya"). Diputuskan sesi design selama Alvien istirahat, menunggu dilihat olehnya:**
 
 - **Daftar dan mulai.** Menu Keamanan berisi daftar pengecekan. "Cek keamanan" membuka satu kotak: project, alamat GitHub, atau folder di satu isian, lalu
-  tiga centang (celah di kode, rahasia yang bocor, library yang berisiko), semuanya sudah tercentang.
+  tiga centang (celah di kode, rahasia yang bocor, library yang berisiko), semuanya sudah tercentang, masing-masing dengan satu baris contoh yang dicari.
 - **Selama berjalan.** Halaman pengecekan memakai pola halaman request: empat angka, "Sedang dikerjakan", dan Alur (Stepper, Jaring, 3D). Berkas yang
   ditandai pemindai atau dibuka Security Engineer tampil sebagai kode, baris yang ditandai diberi tanda dan nama pemindainya, dan garis pindai bergerak
   selama masih dibaca. Terminalnya tetap ada di sampingnya. Potongan kodenya datang dari salinan yang rahasianya sudah ditutup; berkas yang tidak boleh

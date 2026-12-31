@@ -113,6 +113,9 @@ docker compose -f docker-compose.dev.yml exec app bun run check   # tests agains
 docker compose -f docker-compose.dev.yml down                     # -v also drops the database and the volumes
 ```
 
+The image also holds Semgrep and Gitleaks, which the AI-DLC security check runs (PRD 19.9). After their version changes
+(`scripts/semgrep.txt`, the Gitleaks tag), and once for an image made before 31 December 2026, run `up -d --build`.
+
 A changed `bun.lock` is installed on `docker compose -f docker-compose.dev.yml restart app`. Stop a local
 `bun run dev` first: both use port 3000. After a Next upgrade, restart the dev runtime before using the updated
 packages; a process still running the old version can fail with mixed route-module code. If switching checkouts,

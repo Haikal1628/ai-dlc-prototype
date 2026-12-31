@@ -8,7 +8,7 @@
 #   docker compose -f docker-compose.dev.yml exec postgres psql -U postgres starterkit
 #   docker compose -f docker-compose.dev.yml down             # add -v to drop the database and the volumes
 # The database has a volume of its own: data stays across `down` and `up` (dropped by `down -v`).
-# Rebuild only when the base image changes (Bun or Node version), never for code or dependencies: a changed bun.lock
+# Rebuild only when the base image changes (Bun or Node version, the security scanners), never for code or dependencies: a changed bun.lock
 # is installed on the next `restart app`. Not for production: that is docker-compose.yml.
 name: starterkit-dev
 
@@ -38,6 +38,9 @@ services:
         RUN apt-get update && apt-get install -y --no-install-recommends openssh-sftp-server poppler-utils && rm -rf /var/lib/apt/lists/*
         COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
         COPY --from=oven/bun:1.4.3 /usr/local/bin/bun /usr/local/bin/bun
+        COPY --from=ghcr.io/gitleaks/gitleaks:v8.30.1 /usr/bin/gitleaks /usr/local/bin/gitleaks
+        COPY semgrep.txt install-semgrep.sh /opt/
+        RUN sh /opt/install-semgrep.sh
     image: starterkit-dev:local
     working_dir: /app
     command: ["sh", "scripts/with-report-mount.sh", "/var/lib/starterkit", "sh", "scripts/docker-dev.sh"]

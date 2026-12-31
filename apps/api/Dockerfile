@@ -22,6 +22,11 @@ RUN bun install --frozen-lockfile --production --filter @starterkit/api
 # Playwright Core 1.63.0 ships Chromium revision 1243. The same API/worker image owns both the executable and its libraries.
 FROM mcr.microsoft.com/playwright:v1.63.0-noble
 COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
+# The scanners of the AI-DLC security check (PRD 19.9), each at a pinned version; without them a report says "not checked".
+# docker-compose.dev.yml installs the same two (test/architecture/images.test.ts).
+COPY --from=ghcr.io/gitleaks/gitleaks:v8.30.1 /usr/bin/gitleaks /usr/local/bin/gitleaks
+COPY scripts/semgrep.txt scripts/install-semgrep.sh /opt/
+RUN sh /opt/install-semgrep.sh
 WORKDIR /app
 ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=4000
 COPY --from=deps /app/node_modules node_modules
@@ -44,6 +49,7 @@ WORKDIR /app/apps/api
 RUN install -d -m 0700 -o pwuser -g pwuser /var/lib/starterkit/reports
 USER pwuser
 RUN bun -e 'const { chromium }=require("playwright-core"); const p=chromium.executablePath(); if (!p.includes("chromium-1243/") || !await Bun.file(p).exists()) process.exit(1); const b=await chromium.launch(); try { const page=await b.newPage({javaScriptEnabled:false,offline:true}); await page.setContent("<p>Report</p>"); if (!(await page.pdf()).length) process.exitCode=1; } finally { await b.close(); }'
+RUN semgrep --version && gitleaks version
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["bun", "-e", "fetch(`http://127.0.0.1:${process.env.API_PORT}/healthz`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
