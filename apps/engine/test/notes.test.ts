@@ -8,7 +8,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** A person's note reaches the agent whole: the run's log keeps 160 characters of it, and an agent once got only those. */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const PATHS = { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };

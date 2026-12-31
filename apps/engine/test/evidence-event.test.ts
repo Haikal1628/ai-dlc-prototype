@@ -10,7 +10,7 @@ import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** PRD §12.13 item 2 (design ruling after the first real run): the G2 facts ride on the Verified PR event. */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 
 describe("engine: the G2 evidence on the Verified PR event", () => {

@@ -15,7 +15,7 @@ import { freshProject } from "./helpers";
  * back to back. The first merges. The second finds main moved: its branch takes the latest main, CI and QA run again, and
  * it merges on the approval already given when no file overlaps, or waits for a new final approval when one does.
  */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const GOODBYE = "export function farewell(name: string): string {\n  return `Goodbye, ${name}`;\n}\n";

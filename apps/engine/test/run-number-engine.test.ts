@@ -9,7 +9,7 @@ import { stubAgents } from "../src/stub";
 import { cleanup, freshProject } from "./helpers";
 
 /** A repository the AI worked in before brings its runs along: a new run starts after them and opens none of their files. */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 afterAll(cleanup);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };

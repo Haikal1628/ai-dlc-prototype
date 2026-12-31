@@ -10,7 +10,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** Each scenario drives git, CI and the gate for real: several seconds on Windows. */
-setDefaultTimeout(60_000);
+setDefaultTimeout(300_000);
 
 const RINA_OWNER: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS_APPROVER: Viewer = { person: "Dimas", role: "Approver" };

@@ -15,7 +15,7 @@ import { SCRATCH, track } from "./helpers";
  * Areas (engine contract 0.79 section 3, pesanan B3): a request names one part of the app; the Software Engineer writes
  * only there and in the shared folders. Through the real engine, git, CI and gate, with stub agents (no model, no cost).
  */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the empty list label", text: "The empty list label has a typo that users notice." };
 const AREAS = [{ id: "api", name: "Task API", paths: ["api/"] }, { id: "screens", name: "Task screens", paths: ["ui/"] }];

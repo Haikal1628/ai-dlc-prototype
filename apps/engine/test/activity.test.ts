@@ -12,7 +12,7 @@ import { freshProject } from "./helpers";
  * the engine through `onActivity(runId, actor, line)` already censored (NFR-02), and is never a run event.
  * Every secret below is made up for the test.
  */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const FAKE = { github: "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8", bearer: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJlLXRlc3Q" };
 

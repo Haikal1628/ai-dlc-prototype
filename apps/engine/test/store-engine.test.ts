@@ -19,7 +19,7 @@ import { freshProject } from "./helpers";
  * code and artifacts. Conditions: the evidence bundle carries the event log exported at G2 with its hash; a step applied to
  * git but never recorded is retried in the open with both costs counted; G1 and G2 are checked against git when decided.
  */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };

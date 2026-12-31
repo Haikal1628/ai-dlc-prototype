@@ -12,7 +12,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject, stopServers } from "./helpers";
 
 /** What was broken before a change is no fault of it; what the change broke is, whatever its own packages and build left behind (PRD 19.3). */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const put = (dir: string, files: Record<string, string>) => {

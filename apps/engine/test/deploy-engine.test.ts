@@ -18,7 +18,7 @@ import { freshProject, stopServers } from "./helpers";
  * tested commit to production and rolls it back, all on 127.0.0.1 with a small server of the sample project's own. Every
  * server a test starts is the engine's, kept by PID in the engine home, and stopped by that PID when the file ends.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 const ADMIN: Viewer = { person: "Ana", role: "Admin" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
@@ -142,7 +142,6 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(await answer(staging)).toEqual({ status: 200, text: merged });
   });
 
-  // Alone it takes 112 s on a Windows laptop, nearly all of it starting git and the project's programs; beside another file more.
   test("a release and its rollback use the settings in force when each version went live, never ones the run rolled back wrote", async () => {
     const { dir, home, production, engine } = await setup("deploy-own-rollback");
     const a = await toG3(engine);
@@ -162,7 +161,7 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const back = await e2.decideRollback(b.id, RINA, "Broke the greeting");
     expect(back.stage).toBe("rolledBack");
     expect((await answer(production))?.text).toBe(first);
-  }, 300_000);
+  });
 
   test("a release that went live before this rule, with its first settings in its own commit, rolls back with those settings and says plainly how it went", async () => {
     const dir = await freshProject("deploy-legacy"), home = `${dir}-home`;

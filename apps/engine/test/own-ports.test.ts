@@ -9,7 +9,7 @@ import { portHolder } from "../src/ports";
 import { freshProject } from "./helpers";
 
 /** Two projects from one repository, each with ports of its own (PRD 19.6 R-4). */
-setDefaultTimeout(60_000);
+setDefaultTimeout(300_000);
 const command = ["bun", "src/serve.ts"], at = (port: number) => `http://127.0.0.1:${port}/health`;
 const deploy = (staging: number, production: string) => ({ staging: { command, health: at(staging) }, production: { command, health: production } });
 async function project(name: string, value?: unknown) {

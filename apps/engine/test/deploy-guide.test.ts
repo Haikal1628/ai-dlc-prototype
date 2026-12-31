@@ -12,7 +12,7 @@ import type { PromptRole } from "../src/prompts";
 import { freshProject } from "./helpers";
 
 /** What agents are told about deploy settings. Its examples are not only read: they run here. */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const servers = new Set<number>();
 afterAll(async () => { for (const pid of servers) await stopPid(pid); });
 

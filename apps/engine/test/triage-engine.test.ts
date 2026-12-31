@@ -8,7 +8,7 @@ import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
 /** PRD §5.2 layer 2 (decision 17): the Orchestrator reads the light Builder's diff and moves the run up when it must. */
-setDefaultTimeout(90_000);
+setDefaultTimeout(300_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 

@@ -18,7 +18,7 @@ import { freshProject, stopServers } from "./helpers";
  * Deploy settings are set up by an ordinary request (kontrak G3 section 9), and they count from the next one on. So the
  * engine tries them before QA and a person see them: a project whose app cannot start this way must not find out later.
  */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 afterAll(stopServers, 120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" }, ANA: Viewer = { person: "Ana", role: "Admin" };
 const FILE = ".aidlc/project.json";
