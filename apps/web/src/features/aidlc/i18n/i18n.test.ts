@@ -72,7 +72,7 @@ describe("AI-DLC message catalogs", () => {
       // The 3D office's one-word state: Triage and Live, as above.
       "office.word.gather", "office.word.done",
       // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
-      "admin.audit.title", "admin.audit.col.request", "admin.audit.quoted",
+      "admin.audit.title", "h2.page.audit", "h2.page.insights", "admin.audit.col.request", "admin.audit.quoted",
       // Settings (Q36): the AI coding tool's product name and version.
       "admin.tools.codingValue",
       // Results (F-B5): the PRD's own names of two proof layers (§11.2), and the Request and Project columns.
