@@ -35,7 +35,9 @@ function source(): string {
 /** `leaky`: Gitleaks still sees a secret after the blanking. `none`: it is not installed. */
 function scanners(o: { leaky?: boolean; none?: boolean } = {}): Scanners {
   let looks = 0;
-  return { which: (x) => (o.none && x === "gitleaks" ? null : x), run: async (cmd, cwd) => {
+  return { which: (x) => (o.none && x === "gitleaks" ? null : x), run: async (cmd, cwd, _ms, env) => {
+    // Its question for a newer version of itself would hang a check without internet.
+    if (cmd.length === 2 && cmd[0] === "semgrep") expect(env.SEMGREP_ENABLE_VERSION_CHECK).toBe("0");
     const leak = JSON.stringify([{ RuleID: "github-pat", Description: "A GitHub token", File: "src/mail.ts", StartLine: 1, EndLine: 1, StartColumn: 21, EndColumn: 60, Commit: "" }]);
     const hit = (line: number) => ({ check_id: "x.own-sql-glued", path: "src/find.ts", start: { line }, end: { line }, extra: { severity: "ERROR", message: "SQL is glued", metadata: { category: "security", impact: "HIGH", likelihood: "HIGH", cwe: ["CWE-89: SQL"] } } });
     const out = cmd[1] === "dir" ? (looks++ && !o.leaky ? "[]" : leak) : cmd[1] === "git" ? "[]" : cmd[1] === "scan" ? JSON.stringify({ results: [hit(1), hit(3)], errors: [] }) : "1.2.3";

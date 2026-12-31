@@ -41,7 +41,8 @@ const json = (s: string | undefined): unknown => { try { return JSON.parse((s ??
 const text = (x: unknown): string => (typeof x === "string" ? x : "");
 const texts = (x: unknown): string[] => (Array.isArray(x) ? x : x === undefined ? [] : [x]).filter((y): y is string => typeof y === "string");
 async function versionOf(s: Scanners, bin: string, arg: string, signal?: AbortSignal): Promise<string | null> {
-  const r = await s.run([bin, arg], RULES, VERSION_MS, scrubbedEnv(), { signal });
+  // Semgrep asks the internet for a newer version of itself first, and without one it waits for minutes.
+  const r = await s.run([bin, arg], RULES, VERSION_MS, { ...scrubbedEnv(), SEMGREP_ENABLE_VERSION_CHECK: "0" }, { signal });
   return /\d+\.\d+\.\d+/.exec(r.stdout ?? "")?.[0] ?? null;
 }
 const missing = (step: CheckScan["step"], tool: string): ScanOut => ({ raw: [], unchecked: [{ step, why: "notInstalled", what: tool, files: null }], scan: { step, state: "unchecked", tool: null, version: null, ms: 0 } });
