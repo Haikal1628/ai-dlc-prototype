@@ -37,6 +37,15 @@
     "productRequest": {
       "type": "string",
       "pattern": "^R-\\d{1,4}$"
+    },
+    "buildWith": {
+      "type": "string",
+      "enum": [
+        "web",
+        "mobile",
+        "flutter",
+        "kotlin"
+      ]
     }
   },
   "required": [

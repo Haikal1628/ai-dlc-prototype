@@ -50,3 +50,17 @@ it("a project that already has a plan, or whose answer is not in yet, sends noth
   expect(document.body.textContent).toContain("Checking this project.");
   expect(calls.api).not.toHaveBeenCalled();
 });
+it("the kind chosen for the new app goes with its plan, and is not asked for one with code", async () => {
+  await open({ ...base, from: "code" });
+  expect(document.querySelector('select[id$="-build"]')).toBeNull();
+  await open({ ...base, from: "idea" });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(words()!, "Patients queue from their phone.");
+    words()!.dispatchEvent(new Event("input", { bubbles: true }));
+    const kind = document.querySelector<HTMLSelectElement>('select[id$="-build"]')!;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(kind, "mobile");
+    kind.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await send();
+  expect(body().buildWith).toBe("mobile");
+});

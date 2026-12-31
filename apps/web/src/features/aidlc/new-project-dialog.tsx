@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
+import type { BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { problemOf, readLocation, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, Segmented } from "@starterkit/ui/ds";
@@ -15,6 +16,7 @@ import { Textarea } from "@starterkit/ui/ui/textarea";
 import { toast } from "@starterkit/ui/ui/toast";
 import { api, errorText } from "@/lib/client/api";
 import { AIDLC_KEY } from "@/lib/shared/queries";
+import { BuildWithField } from "./build-with-field";
 import { useT } from "./i18n/lang";
 import { failedField, locationShown, whereMade } from "./new-project-model";
 import { IDEA_MAX, IDEA_MIN } from "./plan-model";
@@ -56,6 +58,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("app");
   const [idea, setIdea] = useState("");
+  const [buildWith, setBuildWith] = useState<BuildWith | null>(null);
   const [location, setLocation] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,7 +90,7 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
     setBusy(true); setFailed(null);
     try {
       const out = await api<AidlcNewProjectDto>("/api/aidlc/projects", {
-        method: "POST", body: JSON.stringify({ name: name.trim(), ...(code ? { location: location.trim() } : { location: null, idea: written }) }),
+        method: "POST", body: JSON.stringify({ name: name.trim(), ...(code ? { location: location.trim() } : { location: null, idea: written, ...(buildWith ? { buildWith } : {}) }) }),
       });
       await qc.invalidateQueries({ queryKey: AIDLC_KEY });
       toast.success(t(code ? "newProject.created" : "newProject.createdApp", { name: out.project.name }));
@@ -121,11 +124,12 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
                 <LocationInput ref={locationRef} id={`${id}-location`} value={location} kind={shown && !("problem" in shown) ? t(`newProject.kind.${shown.kind}`) : null}
                   onChange={(e) => { setLocation(e.target.value); if (failed?.field === "location") setFailed(null); }} />
               </Field>
-            ) : (
+            ) : (<>
               <Field id={`${id}-idea`} label={t("newProject.idea")} required error={ideaError}>
                 <Textarea ref={ideaRef} id={`${id}-idea`} rows={5} limit={IDEA_MAX} kit={kit} value={idea} onChange={(e) => setIdea(e.target.value)} />
               </Field>
-            )}
+              <BuildWithField id={`${id}-build`} value={buildWith} disabled={busy} onChange={setBuildWith} />
+            </>)}
             {shown && !("problem" in shown) && shown.kind === "github" && (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
                 <h3 className="m-0 text-label text-fg">{t("newProject.githubChanges")}</h3>

@@ -557,6 +557,38 @@
         }
       ]
     },
+    "buildWith": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "chosen": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "mobile",
+                    "flutter",
+                    "kotlin"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "chosen"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "createdAt": {
       "type": "string"
     }

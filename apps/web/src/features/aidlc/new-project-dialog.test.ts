@@ -144,3 +144,18 @@ describe("a project from code that is there already", () => {
     expect([field("name").value, idea().value, calls.close.mock.calls.length]).toEqual(["Shop", IDEA, 0]);
   });
 });
+
+it("a new app may say what it is built with, asked once for its whole plan; code that is there is not asked", async () => {
+  await open();
+  await type("name", "Clinic");
+  await tell(IDEA);
+  await act(async () => {
+    const kind = document.querySelector<HTMLSelectElement>('select[id$="-build"]')!;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(kind, "flutter");
+    kind.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await create();
+  expect(JSON.parse((calls.api.mock.calls[0]![1] as { body: string }).body)).toEqual({ name: "Clinic", location: null, idea: IDEA, buildWith: "flutter" });
+  await existing();
+  expect(document.querySelector('select[id$="-build"]')).toBeNull();
+});

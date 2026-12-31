@@ -9,10 +9,12 @@ import { toast } from "@starterkit/ui/ui/toast";
 
 const who = vi.hoisted(() => ({ id: "u1" }));
 const sent = vi.hoisted(() => ({ api: vi.fn(), upload: vi.fn() }));
+/** What the project says about its kind: null once it has an app. */
+const built = vi.hoisted(() => ({ with: null as { chosen: string | null } | null, read: "done" as "done" | "loading" | "failed" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: who.id, roles: [] } }) }));
 vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: sent.api, apiUpload: sent.upload }));
-vi.mock("./use-aidlc", () => ({ useAidlcMemberFaces: () => ({ data: { items: [] } }), useAidlcPartMatch: () => ({ data: undefined }) }));
+vi.mock("./use-aidlc", () => ({ useAidlcMemberFaces: () => ({ data: { items: [] } }), useAidlcPartMatch: () => ({ data: undefined }), useAidlcProject: () => ({ data: built.read === "done" ? { buildWith: built.with } : undefined, isError: built.read === "failed" }) }));
 vi.mock("@/components/lazy-confirm", async () => ({ LazyConfirmActionDialog: (await import("@starterkit/ui/ds/confirm-action-dialog")).ConfirmActionDialog }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,7 +22,7 @@ const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 3, 42);
 const me = { user: "u1", start: "" };
 const d = (o: Partial<RequestDraft> = {}): RequestDraft => ({ project: "p1", opened: "p1", text: "Refuse an email without an @ sign", title: null, at: NOW, ...o });
 
-beforeEach(() => { localStorage.clear(); who.id = "u1"; sent.api.mockReset(); sent.upload.mockReset(); });
+beforeEach(() => { localStorage.clear(); built.with = null; built.read = "done"; who.id = "u1"; sent.api.mockReset(); sent.upload.mockReset(); });
 
 describe("request drafts in the browser (PRD 0.92)", () => {
   it("keeps the attached files' names, never the files; a list that isn't names is read as none", () => {
@@ -305,3 +307,96 @@ describe("attached files in the New request dialog (F-A7, mockup request-baru-mo
   });
 });
 
+describe("what a new app is built with", () => {
+  const kind = () => document.querySelector<HTMLSelectElement>('select[id$="-build"]');
+  const posted = () => JSON.parse((sent.api.mock.calls.find((c) => String(c[0]).endsWith("/aidlc/runs"))![1] as { body: string }).body) as Record<string, unknown>;
+  const go = async () => { sent.api.mockResolvedValue({ id: "r", number: 4, aiStopped: null }); await press("Continue"); };
+
+  it("is not asked once the project has an app", async () => {
+    await open();
+    expect(kind()).toBeNull();
+    await set(area(), TEXT);
+    await go();
+    await press("Send request");
+    expect(posted()).not.toHaveProperty("buildWith");
+  });
+  it("starts as not decided and says who asks; nothing is sent for it then", async () => {
+    built.with = { chosen: null };
+    await open();
+    expect([...kind()!.options].map((o) => o.textContent)).toEqual(["Not decided yet", "Website (Next.js)", "React Native", "Flutter", "Kotlin"]);
+    expect(document.getElementById(kind()!.getAttribute("aria-describedby")!)!.textContent).toBe("If this is an app for phones, the System Analyst asks you.");
+    await set(area(), TEXT);
+    await go();
+    expect(document.querySelector('[data-slot="request-build"]')).toBeNull();
+    await press("Send request");
+    expect(posted()).not.toHaveProperty("buildWith");
+  });
+  it("the choice is kept in the draft, shown on the check step and sent", async () => {
+    built.with = { chosen: null };
+    await open();
+    await set(area(), TEXT);
+    await set(kind()!, "kotlin");
+    expect(document.body.textContent).toContain("For Android phones only, not iPhone.");
+    await esc();
+    await open();
+    expect(kind()!.value).toBe("kotlin");
+    await go();
+    expect(document.querySelector('[data-slot="request-build"]')!.textContent).toContain("Kotlin");
+    await press("Send request");
+    expect(posted().buildWith).toBe("kotlin");
+  });
+  it("a kind chosen before is only said, and the server takes it over", async () => {
+    built.with = { chosen: "flutter" };
+    await open();
+    expect(kind()).toBeNull();
+    expect(document.querySelector('[data-slot="built-with"]')!.textContent).toBe("This app is built with Flutter. That was chosen before.");
+    await set(area(), TEXT);
+    await go();
+    await press("Send request");
+    expect(posted()).not.toHaveProperty("buildWith");
+  });
+  it("Send waits while the project is being read, so a restored choice is not left out", async () => {
+    writeDraft(localStorage, me, d({ at: Date.now(), buildWith: "kotlin" }));
+    built.read = "loading";
+    await open();
+    await go();
+    expect(document.body.textContent).toContain("Wait until this project has been read.");
+    await press("Send request");
+    await act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(sent.api).not.toHaveBeenCalled();
+  });
+  it("a project that could not be read keeps the choice made: shown and sent, for the server to check", async () => {
+    writeDraft(localStorage, me, d({ at: Date.now(), buildWith: "kotlin" }));
+    built.read = "failed";
+    await open();
+    expect(kind()!.value).toBe("kotlin");
+    await go();
+    expect(document.querySelector('[data-slot="request-build"]')!.textContent).toContain("Kotlin");
+    await press("Send request");
+    expect(posted().buildWith).toBe("kotlin");
+  });
+  it("another project starts undecided: the choice was the first app's", async () => {
+    built.with = { chosen: null };
+    await open();
+    await set(area(), TEXT);
+    await set(kind()!, "flutter");
+    await set(document.querySelector<HTMLSelectElement>('select[id$="-project"]')!, "p2");
+    expect([area().value, kind()!.value]).toEqual([TEXT, ""]);
+    expect(readDrafts(localStorage, me, Date.now())[0]).not.toHaveProperty("buildWith");
+  });
+  it("a choice alone in a dialog that brought its own words is unsaved work: kept, and Cancel asks first", async () => {
+    built.with = { chosen: null };
+    let onClose = await open({ initialText: TEXT });
+    await set(kind()!, "flutter");
+    await esc();
+    onClose = await open({ initialText: TEXT });
+    expect(kind()!.value).toBe("flutter");
+    await press("Cancel");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Discard this request?");
+  });
+  it("a draft with an unknown kind is read without it", () => {
+    writeDraft(localStorage, me, d({ buildWith: "cobol" as never }));
+    expect(readDrafts(localStorage, me, NOW)[0]).not.toHaveProperty("buildWith");
+  });
+});

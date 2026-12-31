@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { BUILD_NAMES, isBuildWith, type BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
 import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcReviewBody, AidlcStopBody, AidlcReopenBody, AidlcReleaseAgainBody, AidlcTryAgainBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
@@ -96,6 +97,7 @@ export async function projectDto(tx: InTx, x: Project, me?: string): Promise<Aid
     archived: await isSpaceArchived(tx, x.spaceId),
     portClash: clashShown(x),
     liveApp: await liveAppOf(tx, x),
+    buildWith: (await notBuiltYet(tx, x)) ? { chosen: await chosenBuild(tx, x) } : null,
     ...(me ? { releasable: await releasableOf(tx, x, me) } : {}),
     createdAt: iso(x.createdAt),
   };
@@ -588,6 +590,19 @@ export async function notBuiltYet(tx: InTx, x: Project): Promise<boolean> {
   // An ended request may have been added to the app first; only its log says so.
   return !built && !(await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, x.id), isNull(r.product), inArray(r.stage, ENDED)))).some((e) => mergeOf((e.record as { run: RunState }).run));
 }
+/** What a new app is built with, as its product plan or else its newest request that was not closed says; null: nobody chose yet. `but`: a request left out. */
+async function chosenBuild(tx: InTx, x: Project, but?: string): Promise<BuildWith | null> {
+  const said = sql<string | null>`${r.record}->'run'->>'buildWith'`;
+  const [one] = await tx.select({ kind: said }).from(r).where(and(eq(r.projectId, x.id), isNotNull(said), notInArray(r.stage, ["rejected", "killed"]), but ? ne(r.id, but) : undefined))
+    .orderBy(desc(isNotNull(r.product)), desc(r.number)).limit(1);
+  return isBuildWith(one?.kind) ? one.kind : null;
+}
+/** One answer for a new app: refused when the other requests say another kind than this one is about to. Under the project row's lock, as a send. */
+async function sameBuild(tx: InTx, x: Project, own: string, kind: BuildWith | undefined, words: "refusal.buildWithOther" | "refusal.buildWithAnswer" | "refusal.buildWithReopen"): Promise<void> {
+  if (!kind || !(await notBuiltYet(tx, x))) return;
+  const other = await chosenBuild(tx, x, own);
+  if (other && other !== kind) throw refuse("invalid_state", words, { kind: BUILD_NAMES[other] });
+}
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -630,8 +645,12 @@ export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRu
   const number = Math.max(last?.n ?? 0, !repo || "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
   // A new request works under the newest ground rules (Q12) to its end. A plan of the product has its own pictures.
   const figma = !b.product && usesFigma(x, roles);
-  const designFirst = figma && (await notBuiltYet(tx, x));
-  const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}), ...(fixes ? { fixes } : {}) });
+  const fresh = await notBuiltYet(tx, x), designFirst = figma && fresh;
+  // One answer for the whole app (Haikal, 31 Dec 2026): what was chosen before goes along, and another choice beside it is refused.
+  if (b.buildWith && !fresh) throw refuse("invalid_state", "refusal.buildWithBuilt");
+  const before = fresh ? await chosenBuild(tx, x) : null, buildWith = before ?? b.buildWith;
+  if (b.buildWith && buildWith !== b.buildWith) throw refuse("invalid_state", "refusal.buildWithOther", { kind: BUILD_NAMES[buildWith!] });
+  const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles, ...(area ? { area } : {}), ...(designFirst ? { designFirst } : {}), ...(b.product ? { product: b.product } : {}), ...(fixes ? { fixes } : {}), ...(buildWith ? { buildWith } : {}) });
   // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
   const out = aiStopped ? (() => {
     const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
@@ -643,7 +662,7 @@ export async function sendRun(tx: InTx, actor: Ctx, x: Project, b: SubmitAidlcRu
   // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
   await attachToRun(tx, x.spaceId, actor.user.id, made!.id, b.attachments ?? []);
   if (x.setup === "ready") await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: made!.id }, { key: made!.id, tx });
-  await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}), ...(fixes ? { securityCheck: fixes.check } : {}) } });
+  await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title, ...(b.product ? { product: b.product } : {}), ...(b.productRequest ? { productRequest: b.productRequest } : {}), ...(fixes ? { securityCheck: fixes.check } : {}), ...(buildWith ? { buildWith } : {}) } });
   return { made: made!, aiStopped };
 }
 
@@ -668,11 +687,10 @@ function apply(run: RunState, v: Viewer, b: AidlcDecisionBody, at: number, polic
 export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
-    // A release or a rollback changes production: the project row's lock, taken before the run's (as the kill switch
-    // takes it), puts them one after another.
-    // A parked run's resume may run a rollback again (a rollback that failed), so it takes the lock too.
-    const changesProduction = (b.gate === "g3" && b.choice === "release") || b.gate === "rollback" || (b.gate === "parked" && b.choice !== "close");
-    const x = await projectRow(tx, ctx.space!.id, changesProduction);
+    // The project row's lock, taken before the run's (as the kill switch takes it): a release, a rollback and a resume that runs one
+    // again change production one after another, and the words of a decision may choose what a new app is built with (`sameBuild`),
+    // which a send at this moment may choose too.
+    const x = await projectRow(tx, ctx.space!.id, true);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
     if (!locked) throw notFound("request");
     const rec = locked.record as RunRecord;
@@ -723,6 +741,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (plan && b.gate === "g1" && b.design !== design!.id) throw refuse("invalid_state", "refusal.designChanged");
     const run = apply(rec.run, v, b, now, ruled, design?.version ?? undefined);
     if (!run) throw refuse("invalid_state", "refusal.decideNotNow");
+    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, b.gate === "answer" ? "refusal.buildWithAnswer" : "refusal.buildWithOther");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     // What is put back is to run, also when a person had turned the live app off before (`switchLive`). A release says so once
@@ -748,9 +767,10 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
 export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
+    // The project's lock first, as a send takes it: the words may choose what a new app is built with (`sameBuild`).
+    const x = await projectRow(tx, ctx.space!.id, true);
     const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
     if (!locked) throw notFound("request");
-    const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
@@ -762,6 +782,7 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
     const run = upgradeToFull(rec.run, v, b.reason, now);
     if (!run) throw refuse("invalid_state", "refusal.pathNotNow");
+    if (run.buildWith !== rec.run.buildWith) await sameBuild(tx, x, locked.id, run.buildWith, "refusal.buildWithOther");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
@@ -828,6 +849,7 @@ export function reopenRequest(ctx: Ctx, id: string, b: AidlcReopenBody) {
     const problem = reopenProblem(rec.run);
     if (problem) throw new ApiError("invalid_state", problem);
     await reopenCheck(tx, x, locked);
+    await sameBuild(tx, x, locked.id, rec.run.buildWith, "refusal.buildWithReopen");
     const run = reopenRun(rec.run, v, b.reason, now);
     if (!run) throw refuse("invalid_state", "refusal.reopenNotNow");
     const out = recordWith(rec, run);

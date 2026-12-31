@@ -6,6 +6,7 @@ import { ruleWords } from "./triage-words";
 import { PathLine } from "./components/path-line";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
+import type { BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { triage } from "@starterkit/shared/aidlc/triage";
 import type { SubmitAidlcRunAnswer } from "@starterkit/shared/contracts/aidlc";
 import { BlockedButton, Field, InfoTip } from "@starterkit/ui/ds";
@@ -23,10 +24,11 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { api, errorText } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
+import { BuildWithField, buildName } from "./build-with-field";
 import { useT } from "./i18n/lang";
 import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
 import { TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
-import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
+import { useAidlcMemberFaces, useAidlcPartMatch, useAidlcProject } from "./use-aidlc";
 import { useGiveBack } from "./use-give-back";
 import { RequestAttachments, useRequestAttachments } from "./request-attachments";
 import { filesNote } from "./request-attachments-model";
@@ -73,6 +75,8 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
   const [project, setProject] = useState(first.draft?.project || (initial ?? ""));
   const [text, setText] = useState(first.draft?.text ?? initialText);
   const [title, setTitle] = useState<string | null>(first.draft?.title ?? null);
+  /** What a new app is built with, while it has nothing in it yet; null: not decided. */
+  const [buildWith, setBuildWith] = useState<BuildWith | null>(first.draft?.buildWith ?? null);
   /** When the draft on screen was last changed; null when nothing was restored. */
   const [restored, setRestored] = useState<number | null>(first.draft?.at ?? null);
   /** False once the browser refused to keep the draft: closing then asks first. */
@@ -88,6 +92,12 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
   const projectRef = useRef<HTMLSelectElement>(null);
 
   const chosen = projects.find((p) => p.id === project) ?? null;
+  const app = useAidlcProject(chosen?.spaceId ?? "");
+  /** Whether the project is a new app is not known yet: Send waits, so a restored choice is never left out unseen. */
+  const reading = !!chosen && !app.data && !app.isError;
+  /** Null once the app has something in it: then nothing is asked. A project that could not be read keeps the choice made; the server checks it. */
+  const build = app.data?.buildWith ?? (app.isError && !app.data && buildWith ? { chosen: null } : null);
+  const built = build && (build.chosen ?? buildWith);
   const files = useRequestAttachments(chosen?.spaceId ?? null);
   /** The names a restored draft had attached: they are attached again by hand. */
   const again = filesNote(first.draft?.files ?? []);
@@ -113,15 +123,15 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
   const projectError = tried && !chosen ? t("req.pickProject") : null;
   const titleError = step === 2 && !shownTitle.trim() ? t("req.titleEmpty") : null;
 
-  const written = (x: { text: string; title: string | null }) => !!x.text.trim() && (x.text.trim() !== initialText.trim() || x.title !== null);
+  const written = (x: { text: string; title: string | null; buildWith: BuildWith | null }) => !!x.text.trim() && (x.text.trim() !== initialText.trim() || x.title !== null || !!x.buildWith);
   /** Shows a change and keeps it in the browser; a dialog without words of its own keeps no draft. */
-  function change(next: { project?: string; text?: string; title?: string | null; files?: string[] }) {
+  function change(next: { project?: string; text?: string; title?: string | null; files?: string[]; buildWith?: BuildWith | null }) {
     if (busy) return; // being sent: a change now would bring the sent draft back
-    const { files: names = files.names, ...rest } = next;
+    const { files: names = files.names, buildWith: kind = buildWith, ...rest } = next;
     const d = { project, text, title, ...rest }, store = draftStore();
-    setProject(d.project); setText(d.text); setTitle(d.title);
-    const has = written(d);
-    const ok = has && writeDraft(store, owner, { ...d, opened: initial ?? "", at: Date.now(), ...(names.length ? { files: names } : {}) });
+    setProject(d.project); setText(d.text); setTitle(d.title); setBuildWith(kind);
+    const has = written({ ...d, buildWith: kind });
+    const ok = has && writeDraft(store, owner, { ...d, opened: initial ?? "", at: Date.now(), ...(names.length ? { files: names } : {}), ...(kind ? { buildWith: kind } : {}) });
     if (ok || !has) {
       for (const s of slots.current) if (!has || s !== d.project) dropDraft(store, owner, s);
       slots.current = new Set([d.project]);
@@ -138,20 +148,20 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
    */
   function pickProject(id: string) {
     const own = slots.current.has(id) ? undefined : readDrafts(draftStore(), owner, Date.now()).find((d) => d.project === id);
-    if (!own) change({ project: id });
+    if (!own) change({ project: id, buildWith: null }); // the choice is the other app's
     else if (!kept) setAsking(own);
     else show(own);
   }
   function show(own: RequestDraft) {
-    setProject(own.project); setText(own.text); setTitle(own.title); setRestored(own.at); setKept(true);
+    setProject(own.project); setText(own.text); setTitle(own.title); setBuildWith(own.buildWith ?? null); setRestored(own.at); setKept(true);
     slots.current = new Set([own.project]);
   }
   function clear() {
-    change({ text: initialText, title: null });
+    change({ text: initialText, title: null, buildWith: null });
     setRestored(null);
     textRef.current?.focus();
   }
-  const cancel = () => { if (busy) return; if (written({ text, title })) setAsking("discard"); else onClose(); };
+  const cancel = () => { if (busy) return; if (written({ text, title, buildWith })) setAsking("discard"); else onClose(); };
   const close = () => { if (kept) { if (!busy) onClose(); } else cancel(); };
   const next = () => {
     setTried(true);
@@ -164,12 +174,12 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
     requestAnimationFrame(() => (focus === "project" ? projectRef.current : textRef.current)?.focus());
   };
   async function send() {
-    if (busy || !chosen || titleError) return;
+    if (busy || !chosen || titleError || reading) return;
     setBusy(true); setError(null);
     try {
       const run = await api<SubmitAidlcRunAnswer>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
         method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed, ...(files.ids.length ? { attachments: files.ids } : {}), ...(pickedPart ? { part: pickedPart } : {}),
-          ...(productRequest ? { productRequest } : {}) }),
+          ...(productRequest ? { productRequest } : {}), ...(build && !build.chosen && buildWith ? { buildWith } : {}) }),
       });
       files.sent();
       dropAll();
@@ -216,6 +226,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
                   <Field id={`${id}-text`} label={t("req.textLabel")} required error={textError} note={t("req.textNote", { min: TEXT_MIN })}>
                     <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} kit={kit} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={t("req.placeholder")} />
                   </Field>
+                  {build && <BuildWithField id={`${id}-build`} value={buildWith} chosen={build.chosen} onChange={(k) => change({ buildWith: k })} />}
                   <RequestAttachments files={files.files} canAdd={!!chosen}
                     onNeedProject={() => { setTried(true); projectRef.current?.focus(); }}
                     onAdd={(picked) => { files.add(picked); change({ files: [...files.names, ...picked.map((f) => f.name)].slice(0, 5) }); }}
@@ -236,6 +247,12 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
                       <dt className="text-body-sm text-fg-3">{t("req.yourRequest")}</dt><dd className="line-clamp-2 text-body-sm text-fg">{trimmed}</dd>
                       <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => back("text")}>{t("req.edit")}</Button>
                     </div>
+                    {built && (
+                      <div className={ROW} data-slot="request-build">
+                        <dt className="text-body-sm text-fg-3">{t("build.label")}</dt><dd className="truncate text-body-sm text-fg">{buildName(t, built)}</dd>
+                        {!build.chosen && <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => back()}>{t("req.change")}</Button>}
+                      </div>
+                    )}
                     {files.ids.length > 0 && (
                       <div className={ROW} data-slot="request-documents">
                         <dt className="text-body-sm text-fg-3">{t(files.ids.length > 1 ? "req.attachDocuments" : "req.attachDocument")}</dt>
@@ -285,7 +302,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", initialT
                 <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>{t("dialog.cancel")}</Button>
                 {step === 1
                   ? <Button type="submit">{t("req.continue")}</Button>
-                  : <BlockedButton type="submit" variant="create-solid" pending={busy} reason={files.busy ? t("req.attachWait") : null}>{t("req.send")}</BlockedButton>}
+                  : <BlockedButton type="submit" variant="create-solid" pending={busy} reason={files.busy ? t("req.attachWait") : reading ? t("build.loading") : null}>{t("req.send")}</BlockedButton>}
               </div>
             </DialogFooter>
           </form>

@@ -167,7 +167,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.creator_revoke": ["user", "on", "on"],
   "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
   "aidlc.parts_write": ["aidlc_project", "–", "retry"],
-  "aidlc.request": ["aidlc_run", "–", "number, title, the plan or security check it came from"],
+  "aidlc.request": ["aidlc_run", "–", "number, title, the plan or security check it came from, what a new app is built with"],
   "aidlc.attachment_add": ["aidlc_attachment", "–", "name, kind, size"],
   "aidlc.attachment_remove": ["aidlc_attachment", "name", "–"],
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],

@@ -69,7 +69,7 @@ async function repoPathTaken(tx: InTx, slug: string): Promise<boolean> {
 
 export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<AidlcNewProjectDto> {
   // The idea is planned at once (PRD 1.53): refused, nothing is made; sent, it waits for the folder (`setupProjectJob`).
-  const { first: plan, ...made } = await makeProject(ctx, b, b.idea ? { send: async (s, x) => (await sendRun(s, ctx, x, { title: x.name, text: b.idea!, product: "idea" })).made } : {});
+  const { first: plan, ...made } = await makeProject(ctx, b, b.idea ? { send: async (s, x) => (await sendRun(s, ctx, x, { title: x.name, text: b.idea!, product: "idea", ...(b.buildWith ? { buildWith: b.buildWith } : {}) })).made } : {});
   return { ...made, plan: plan && { runId: plan.id, number: plan.number } };
 }
 /** `check`: runs in the transaction before anything is made, and throws to refuse. `send`: the request sent with the project, which waits for its folder. */
@@ -98,7 +98,9 @@ export async function makeProject(ctx: Ctx, b: NewAidlcProjectBody, o: { check?:
       const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job }, ...newAppSettings(source), ...(b.idea ? { agentRoles: [...PLANNED_APP_AGENTS] } : {}) }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
       await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
-      return { project: await projectDto(s, row!), first: o.send ? await o.send(s, row!) : null };
+      // Sent first: the answer says what its plan chose (`buildWith`).
+      const first = o.send ? await o.send(s, row!) : null;
+      return { project: await projectDto(s, row!), first };
     }, tx);
     return { spaceId: space.id, ...x };
   });

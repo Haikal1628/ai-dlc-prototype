@@ -38,7 +38,7 @@ export function kindAfter(before: BuildWith | undefined, words: string): BuildWi
   return kindWanted(words) ?? (before && before !== "web" && !kindsNamed(words).length && parts(words).some((x) => TO_WEBSITE.test(x)) ? "web" : before);
 }
 
-/** An answer that leaves it to New Order, which then takes what it suggested. */
+/** An answer that leaves the choice open: what was suggested is taken then. */
 const LEFT_OPEN = /\b(?:you (?:can |may )?(?:choose|decide|pick)|your (?:choice|call)|up to you|whatever|whichever|any(?: of them| one)?|either|no preference|don['’]?t (?:care|mind)|terserah|bebas|sembarang|(?:apa|mana|yang mana) (?:aja|saja)|pilihin|(?:kamu|lu|lo|anda) (?:aja |saja )?(?:yang |yg )?(?:pilih|tentukan|tentuin))\b/i;
 /** Whether a question lets a person choose between them. */
 export const asksKind = (q: { options: readonly string[] }): boolean => new Set(q.options.flatMap(kindsNamed)).size > 1;

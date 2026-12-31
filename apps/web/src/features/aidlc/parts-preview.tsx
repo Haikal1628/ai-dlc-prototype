@@ -7,6 +7,8 @@ import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/
 import { LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
 import type { Lang, Messages } from "./i18n";
+import { BuildWithField } from "./build-with-field";
+import type { BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { ActorLabel, DataSourceLabel, PathBadge, PersonRoleChip, RiskBadge, RunStatusChip, runStatusLegend, SourceMark } from "./components/status";
 import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
@@ -126,6 +128,10 @@ const RELEASED = {
   ],
 } as RunState;
 
+function BuiltWith() {
+  const [kind, setKind] = useState<BuildWith | null>(null);
+  return <><BuildWithField id="sample-build" value={kind} onChange={setKind} /><BuildWithField id="sample-built" value={null} chosen="flutter" onChange={() => undefined} /></>;
+}
 function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
@@ -235,6 +241,7 @@ function Parts() {
             reading={{ title: "Add a date filter to the shipping report", requester: "Rina", question: null, waitingFor: [] }} />
         </div>
       </Section>
+      <Section title="Built with: a new app, open and chosen before"><BuiltWith /></Section>
       <Section title="Generic parts (design system)">
         <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
       </Section>

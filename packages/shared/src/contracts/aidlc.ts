@@ -5,6 +5,7 @@ import { DESIGN_BASES, DESIGN_JOB_STATES, DESIGN_LIMITS, DESIGN_PICTURES_MAX, FI
 import { DEPLOY_KEY_MAX, DEPLOY_KEY_MIN, deployKeyName } from "../aidlc/deploy";
 import { LIVE_WHY } from "../aidlc/live-check";
 import { PRIORITIES, PRODUCT_FROM, PRODUCT_MAX } from "../aidlc/product";
+import { BUILD_WITH } from "../aidlc/build-with";
 import { ACTORS, BLOCK_CODES, REVIEW_LABELS, STAGES } from "../aidlc/run";
 import { REVIEW_NOTE_MAX } from "../aidlc/human-review";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -63,6 +64,11 @@ export const AidlcProjectDto = z.object({
    * (`POST …/runs/{id}/release-again` checks again). Null: nothing to release. Absent on the answer to a settings change.
    */
   releasable: z.object({ run: z.int(), runId: z.uuid(), title: z.string(), stage: z.enum(["merged", "rolledBack", "rejected", "killed"]), unfinished: z.literal(true).optional(), may: z.boolean() }).nullable().optional(),
+  /**
+   * The app has nothing in it yet, so its first requests may say what it is built with; null: it has, and they may not. `chosen`: what its
+   * plan or a request that stands says already, which every later one takes over.
+   */
+  buildWith: z.object({ chosen: z.enum(BUILD_WITH).nullable() }).nullable().optional(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -74,7 +80,10 @@ export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 export const NewAidlcProjectBody = z.strictObject({
   name, location: z.string().max(500).nullable(),
   idea: z.string().trim().min(20, "Describe the app in at least one sentence (20 characters).").max(2000).optional(),
-}).refine((b) => !(b.idea && b.location?.trim()), { message: "Only a new app starts from an idea.", path: ["idea"] });
+  /** What the new app is built with, for its whole plan; left out: nobody chose yet. */
+  buildWith: z.enum(BUILD_WITH).optional(),
+}).refine((b) => !(b.idea && b.location?.trim()), { message: "Only a new app starts from an idea.", path: ["idea"] })
+  .refine((b) => !b.buildWith || !!b.idea, { message: "Say what the app is for, to choose what it is built with.", path: ["buildWith"] });
 export type NewAidlcProjectBody = z.infer<typeof NewAidlcProjectBody>;
 /** Connect GitHub repository (PRD 1.31): an empty repository for a project that sends its code nowhere yet. */
 export const ConnectAidlcProjectBody = z.strictObject({ location: z.string().max(500) });
@@ -275,6 +284,8 @@ export const SubmitAidlcRunBody = z.strictObject({
   product: z.enum(PRODUCT_FROM).optional(),
   /** The suggested request of the approved plan this one was sent from. */
   productRequest: z.string().regex(/^R-\d{1,4}$/).optional(),
+  /** What a new app is built with; only while the app has nothing in it yet. Left out: what was chosen before, else nobody chose. */
+  buildWith: z.enum(BUILD_WITH).optional(),
 }).refine((b) => !(b.product && b.productRequest), { message: "A plan of the product is not one of its requests.", path: ["productRequest"] });
 /** A file staged for a request, or attached to a run (F-A7): its cleaned name, kind and size in bytes. */
 export const AidlcAttachmentDto = z.strictObject({

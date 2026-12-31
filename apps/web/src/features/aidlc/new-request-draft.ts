@@ -1,3 +1,5 @@
+import { isBuildWith, type BuildWith } from "@starterkit/shared/aidlc/build-with";
+
 /**
  * New request drafts (PRD 0.92, "Draf tidak hilang"): what a person wrote stays in their own browser until they discard
  * it, send it or leave it for seven days. One draft per person, starting words (a fix request has its own, PRD 8.6) and
@@ -10,8 +12,9 @@ const PREFIX = "aidlc:request-draft:";
 /**
  * `project`: "" while none is chosen. `opened`: the project the dialog opened on. `title`: null while it follows the text.
  * `files`: the names of the files that were attached (never the files: they are attached again, F-A7).
+ * `buildWith`: what a new app is to be built with, when that was chosen.
  */
-export interface RequestDraft { project: string; opened: string; text: string; title: string | null; at: number; files?: string[] }
+export interface RequestDraft { project: string; opened: string; text: string; title: string | null; at: number; files?: string[]; buildWith?: BuildWith }
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 /** Whose draft, and the words the dialog started from ("" for a plain request). */
 export interface DraftOwner { user: string; start: string }
@@ -29,7 +32,7 @@ function parse(raw: string | null, now: number): RequestDraft | null {
     if (!d || typeof d.project !== "string" || typeof d.opened !== "string" || typeof d.text !== "string" || !d.text.trim()) return null;
     if ((d.title !== null && typeof d.title !== "string") || typeof d.at !== "number" || !(now - d.at < DRAFT_DAYS * 86_400_000)) return null;
     const files = Array.isArray(d.files) && d.files.length > 0 && d.files.length <= 5 && d.files.every((f) => typeof f === "string" && f.length > 0 && f.length <= 120) ? d.files : undefined;
-    return { project: d.project, opened: d.opened, text: d.text, title: d.title, at: d.at, ...(files ? { files } : {}) };
+    return { project: d.project, opened: d.opened, text: d.text, title: d.title, at: d.at, ...(files ? { files } : {}), ...(isBuildWith(d.buildWith) ? { buildWith: d.buildWith } : {}) };
   } catch { return null; }
 }
 

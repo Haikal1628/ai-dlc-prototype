@@ -57,6 +57,7 @@ describe("AI-DLC message catalogs", () => {
     // codes and pure placeholders.
     const SAME = new Set([
       "design.system", // The approved viewer keeps "Design system" in both.
+      "build.web", // A website is a website in both, with the product name beside it.
       "push.push", // The word git and GitHub use, kept in both.
       "source.live", "actorKind.agent", "home4.barOne", "meta.endedAgo", "step.request", "step.triage", "flow.triage",
       "title.killed",

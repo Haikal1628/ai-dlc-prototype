@@ -143,8 +143,8 @@ describe("Create", () => {
   it("a new app with its idea (PRD 1.53): the plan is sent with it, waits for the folder and starts by itself; Remove takes both", async () => {
     const send = (name: string, body: object) => { made.push(slugOf(name)); return call("POST", "/v1/aidlc/projects", { token: f.token.ana, body: { name, location: null, ...body } }); };
     const idea = "Patients take a queue number from their phone.";
-    const out = (await (await send(unique(), { idea })).json()) as { spaceId: string; project: { id: string; agentRoles: string[] }; plan: { runId: string; number: number } };
-    expect([out.project.agentRoles, out.plan.number]).toEqual([["Architect", "Designer"], 1]);
+    const out = (await (await send(unique(), { idea, buildWith: "flutter" })).json()) as { spaceId: string; project: { id: string; agentRoles: string[]; buildWith: unknown }; plan: { runId: string; number: number } };
+    expect([out.project.agentRoles, out.plan.number, out.project.buildWith]).toEqual([["Architect", "Designer"], 1, { chosen: "flutter" }]);
     const at = { spaceId: out.spaceId, runId: out.plan.runId };
     const queued = () => boss().then(async (q) => (await q.findJobs(QUEUES.aidlcAdvance, { key: out.plan.runId })).length > 0);
     expect(await advanceRun(db, at)).toMatchObject({ more: false });
@@ -156,7 +156,7 @@ describe("Create", () => {
     expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(204);
     expect(await projectIn(out.spaceId)).toBeUndefined();
     // An idea is for a new app only, and long enough to plan from.
-    for (const body of [{ idea: "Too short" }, { idea, location: "D:/work/x" }]) expect((await send(unique(), body)).status).toBe(400);
+    for (const body of [{ idea: "Too short" }, { idea, location: "D:/work/x" }, { location: "D:/work/x", buildWith: "web" }]) expect((await send(unique(), body)).status).toBe(400);
   });
 
   // PRD 1.33 (4.2): a new app's screens are made from nothing, so its first request already meets the UI/UX Designer.

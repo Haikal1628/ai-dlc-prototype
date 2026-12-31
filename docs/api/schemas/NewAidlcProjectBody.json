@@ -23,6 +23,15 @@
       "type": "string",
       "minLength": 20,
       "maxLength": 2000
+    },
+    "buildWith": {
+      "type": "string",
+      "enum": [
+        "web",
+        "mobile",
+        "flutter",
+        "kotlin"
+      ]
     }
   },
   "required": [

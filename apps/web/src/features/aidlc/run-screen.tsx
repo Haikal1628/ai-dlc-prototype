@@ -16,7 +16,7 @@ import { AvatarStack, ChunkBoundary, EmptyState, Panel, Segmented } from "@start
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, CodeIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
@@ -32,6 +32,7 @@ import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
 import type { RunDialog } from "./components/run-dialogs";
 import { PersonNextLine } from "./components/person-next";
+import { buildName } from "./build-with-field";
 import { MetaItem, MetaRow } from "./components/meta";
 import { Evidence } from "./components/proof";
 import { agoText } from "./components/status-line";
@@ -313,6 +314,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
           <MetaRow>
             {project.data?.name && <MetaItem icon={FolderIcon} label={t("meta.project", { name: project.data.name })}>{project.data.name}</MetaItem>}
+            {run.buildWith && <MetaItem icon={CodeIcon} label={t("build.meta", { kind: buildName(t, run.buildWith) })}>{buildName(t, run.buildWith)}</MetaItem>}
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"

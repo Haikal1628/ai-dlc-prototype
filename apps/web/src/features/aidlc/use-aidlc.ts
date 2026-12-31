@@ -28,7 +28,7 @@ export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" =
 
 export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
-  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound, refetchInterval: (x) => { const a = x.state.data?.liveApp; return a ? liveEvery(a.off, a.check) : false; } });
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), enabled: !!space, retry: retryUnlessNotFound, refetchInterval: (x) => { const a = x.state.data?.liveApp; return a ? liveEvery(a.off, a.check) : false; } });
 }
 /**
  * The live version's state changes without a change of a request, which is all the stream tells of: asked soon after a person

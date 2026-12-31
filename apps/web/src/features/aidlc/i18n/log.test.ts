@@ -46,7 +46,7 @@ describe("the log's words", () => {
  */
 describe("every entry is still a sentence some writer records", () => {
   const ROOT = path.resolve(import.meta.dirname, "../../../../../..");
-  const OLD_LOGS = new Set<EventTextKey>(["nextPlanOld", "checksRoundsOld", "whoDecidesOld", "mergedOld", "appliedOld"]);
+  const OLD_LOGS = new Set<EventTextKey>(["nextPlanOld", "checksRoundsOld", "whoDecidesOld", "mergedOld", "appliedOld", "planStructure"]);
   /** Put together from parts in the code: the parts to look for. */
   const PARTS: Partial<Record<EventTextKey, string[]>> = {
     queueProject: ["Waiting for its turn behind earlier requests ", "in this project"], queuePart: ["Waiting for its turn behind earlier requests ", "on this part of the app"],
