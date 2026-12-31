@@ -580,7 +580,7 @@ export const aidlcSecurityChecks = pgTable(
     signIn: boolean("sign_in").notNull().default(false),
     name: text("name").notNull(),
     language: text("language").notNull(),
-    /** What was chosen to look for (`FINDING_KINDS`). */
+    /** What it looked for (`FINDING_KINDS`): all of them, but for a check made while a person could still choose. */
     kinds: text("kinds").array().notNull(),
     startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
     state: text("state").notNull().default("pending"),

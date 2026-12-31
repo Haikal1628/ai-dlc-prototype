@@ -146,7 +146,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.run_push": ["aidlc_run", "–", "again"],
   "aidlc.run_hold": ["aidlc_run", "–", "held"],
   "aidlc.run_design": ["aidlc_run", "–", "attempt"],
-  "aidlc.security_check": ["aidlc_security_check", "–", "kind (project, github or folder), location, kinds"],
+  "aidlc.security_check": ["aidlc_security_check", "–", "kind (project, github or folder), location"],
   "aidlc.security_remove": ["aidlc_security_check", "kind, location, state", "–"],
   "aidlc.setup_push": ["aidlc_project", "–", "source folder"],
   "aidlc.project_remove": ["aidlc_project", "name and where the code came from", "–"],

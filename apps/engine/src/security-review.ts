@@ -168,8 +168,6 @@ export interface ReviewJob {
   runner: Runner;
   copy: Pick<RepoCopy, "code" | "files">;
   raw: readonly Raw[];
-  /** Whether it also looks for what no scanner sees; not when only secrets or libraries were asked for. */
-  look: boolean;
   language: CheckLanguage;
   /** Parts no scanner could read, by name. */
   unread: readonly string[];
@@ -183,8 +181,6 @@ export interface ReviewJob {
 /** Never throws for what the agent did: what it did not finish is in `unchecked`, and what it finished counts. */
 export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
   const out: Reviewed = { weighed: new Map(), added: [], unchecked: [], cost: 0, ms: 0, costLowerBound: false };
-  // Nothing to weigh and nothing asked: no agent is paid.
-  if (!j.raw.length && !j.look) return out;
   const cwd = path.dirname(j.copy.code), files = new Set(j.copy.files), not = (why: UncheckedPart["why"], n: number | null = null) => { out.unchecked.push({ step: "review", why, what: null, files: n }); };
   // The most severe first: they are what must not be left over.
   const order = j.raw.map((r, n) => ({ n, r })).sort((a, b) => SEVERITIES.indexOf(b.r.level) - SEVERITIES.indexOf(a.r.level));
@@ -194,7 +190,7 @@ export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
   try {
     const rules = placeSlopRules("security", cwd, CHECK_HOME);
     for (const [i, part] of parts.entries()) {
-      const list = new Map(part.map((p) => [p.n, p.r])), look = j.look && i === parts.length - 1;
+      const list = new Map(part.map((p) => [p.n, p.r])), look = i === parts.length - 1;
       const known = [...out.weighed.values()].flatMap((w) => (w.is === "real" ? [w.title] : []));
       writeFileSync(path.join(cwd, CHECK_HOME, FINDINGS_FILE), JSON.stringify({
         weigh: part.map(({ n, r }) => ({
