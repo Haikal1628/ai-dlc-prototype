@@ -2,13 +2,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
 import { brokenImports, heldByImports, readImportRules } from "@starterkit/shared/aidlc/import-rules";
-import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK } from "@starterkit/shared/aidlc/run";
-import { CODE_FILE, judged, misplaced, NAMINGS, readStructure, standardAsked, standardFor, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
+import { asksKind, BUILD_NAMES, kindWanted, type BuildWith } from "@starterkit/shared/aidlc/build-with";
+import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK, type RunState } from "@starterkit/shared/aidlc/run";
+import { CODE_FILE, judged, misplaced, NAMINGS, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
+import type { PhoneKind } from "@starterkit/shared/aidlc/structure";
 import type { AgentInput } from "./agents";
 import type { CiCommand } from "./ci";
 import { DEPLOY_GUIDE } from "./deploy-guide";
 import { gitRun, movedFiles, names } from "./git";
-import { isPhoneApp, plansPhoneKind } from "./phone-app";
+import { isPhoneApp, phoneKind, plansPhoneKind } from "./phone-app";
 import type { PromptRole } from "./prompts";
 
 /**
@@ -27,11 +29,44 @@ const textOf = (f: string): string | null => { try { return readFileSync(f, "utf
 /** The `docs/structure.md` a plan's structure.md stands for: a standard by its name, else the layout it holds. Null: neither. */
 const becomes = (text: string): string | null => { const kind = standardAsked(text); return kind ? standardFor(kind, standard()) : readStructure(text) ? text : null; };
 
+/** What a new app is built with: what was chosen (`buildWith` holds that, also after a later decision), else what the request itself asks for. */
+const choiceOf = (r: RunState): BuildWith | null => r.buildWith ?? kindWanted(`${r.title}\n${r.text}`);
+const isNew = async (dir: string, locked: readonly string[]): Promise<boolean> => !existsSync(path.join(dir, STRUCTURE_FILE)) && !(await names(dir, "ls-files")).some((f) => judged(f, locked));
+/** What kind of app for phones the project is, or this request makes it: by its code, its plan, or what people decided. */
+export async function kindOf(dir: string, run: RunState, runDir: string, locked: readonly string[]): Promise<PhoneKind | null> {
+  const known = plansPhoneKind(textOf(path.join(dir, runDir, RUN_STRUCTURE))) || await phoneKind(dir, "HEAD");
+  const chosen = known ? null : choiceOf(run);
+  return known || (chosen && chosen !== "web" && await isNew(dir, locked) ? chosen : null);
+}
+/** What the plan written now builds with, when it is one a person chooses; undefined for any other plan, and in a project that has code. */
+export async function plannedKind(dir: string, runDir: string, locked: readonly string[]): Promise<BuildWith | undefined> {
+  const own = textOf(path.join(dir, runDir, RUN_STRUCTURE));
+  return own === null || !(await isNew(dir, locked)) ? undefined : plansPhoneKind(own) || (standardAsked(own) === "web" ? "web" : undefined);
+}
+/**
+ * Why the plan of a new app goes back by itself, or null: it builds with something else than was chosen, or makes an app for phones while
+ * nobody chose with what (Haikal, 31 Dec 2026: the person chooses, never the AI).
+ */
+export async function choiceProblem(dir: string, run: RunState, runDir: string, locked: readonly string[]): Promise<string | null> {
+  const own = textOf(path.join(dir, runDir, RUN_STRUCTURE));
+  if (own === null || !(await isNew(dir, locked))) return null;
+  const standard = standardAsked(own), kind = plansPhoneKind(own), chosen = choiceOf(run);
+  if (chosen) return (standard ? standard === chosen : chosen === "web" ? !kind : kind === chosen) ? null : `The plan builds this in another way than was chosen for it, which is ${BUILD_NAMES[chosen]}.`;
+  return kind ? `The plan makes this an app in ${BUILD_NAMES[kind]}, but nobody chose that: whoever sent the request is asked first.` : null;
+}
+/** What the plan of an app for phones has to hold beside what the request asks. */
+const phonePlan = (kind: PhoneKind, guide: string): string[] => [
+  'Say in "notIncluded" that a file to install (APK), an iPhone version and the app stores are not part of this yet.',
+  kind === "kotlin" ? "An app in Kotlin cannot be opened in a browser: plan no preview, leave `deploy` in .aidlc/project.json as it is, and plan a picture of each screen as that text says."
+    : `The plan has a task for "deploy.preview" in .aidlc/project.json and ${kind === "mobile" ? "scripts/preview.ts" : "tool/preview.ts"}, whatever the request says: without them nobody can open the app. ${guide} has both under "An app for phones (${kind === "mobile" ? "Expo" : "Flutter"})".`,
+];
+
 /** What this role is told of it, and the standard as a file when it has to choose or write one. */
 export async function placeStructure(role: PromptRole, i: AgentInput, locked: readonly string[]): Promise<string | null> {
   if (!existsSync(i.dir) || i.run.product || (role === "architect" && findsCause(i.run))) return null;
   const has = existsSync(path.join(i.dir, STRUCTURE_FILE)), own = `${i.runDir}${RUN_STRUCTURE}`, rules = `${i.runDir}${STRUCTURE_RULES}`;
-  const place = () => { mkdirSync(path.join(i.dir, i.runDir), { recursive: true }); writeFileSync(path.join(i.dir, rules), standard()); };
+  const place = () => { mkdirSync(path.join(i.dir, i.runDir), { recursive: true }); writeFileSync(path.join(i.dir, rules), decided ? standardFor(decided, standard()) : role === "builder" ? standard() : standardInShort(standard())); };
+  const chosen = choiceOf(i.run), decided = chosen && await isNew(i.dir, locked) ? chosen : null;
   const code = async () => (await names(i.dir, "ls-files")).some((f) => judged(f, locked));
   if (role === "planner") {
     const list = "In tasks.md name the full path of every new file, each in a folder that structure names. A plan that puts one elsewhere is sent back to you. Name what is there already and can be used, before you plan something new.";
@@ -40,12 +75,18 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
       `It changes only when the request asks for another layout or technology. Then write the whole new one, in the same form, as ${own}, and say it in "defaults"; the Orchestrator puts it in place once the plan is approved. Never plan a change of ${STRUCTURE_FILE} as a task.`].join("\n");
     if (!(await code())) {
       place();
+      if (decided) return [`This project has no code yet. It is built with ${BUILD_NAMES[decided]}: people decided that, so do not ask about it or offer another. Where something older on this request says otherwise, this holds.`,
+        `Read ${rules}: where everything of such a project lies. Write ${own} with one line, "Standard: ${decided}"; the Orchestrator puts that text in the project as ${STRUCTURE_FILE} once the plan is approved, so it is no task.`,
+        ...(decided === "web" ? [] : phonePlan(decided, `${i.runDir}${DEPLOY_GUIDE}`)),
+        `Say in "defaults", in plain words, what the project is built with. ${list}`].join("\n");
       return [`This project has no code yet, so this request decides how it is laid out. Read ${rules}: the standard for each kind of project.`,
-        `Write ${own} with one line: "Standard: web", "Standard: page", "Standard: service" or "Standard: mobile". When the request names no technology, a web project is "web": Next.js (App Router), TypeScript and Tailwind CSS.`,
-        `For an app for phones choose between two, and say in "defaults", first and in plain words, which one it is and that the other can be asked for: a website people can put on the home screen of their phone ("web", with a web app manifest),`,
-        '  unless the request asks for an app to install, an APK or Expo, or needs what a website cannot do on a phone (work in the background, a scanner, a list of contacts); then "mobile". With "mobile", say in "notIncluded" that a file to install (APK), an iPhone version and the app stores are not part of this yet.',
-        `  The plan of a "mobile" project has a task for "deploy.preview" in .aidlc/project.json and scripts/preview.ts, whatever the request says: without them nobody can open the app. ${i.runDir}${DEPLOY_GUIDE} has both under "An app for phones (Expo)".`,
-        "A technology the request names wins. When no kind fits it, write a layout of your own there instead, in the form of that file: a table whose first column holds the folders, then the names, the longest file, one place for colours, and reuse. Add the line \"Kind: mobile\" when it is an app for phones only.",
+        `Write ${own} with one line: "Standard: web", "Standard: page", "Standard: service", "Standard: mobile" (React Native), "Standard: flutter" or "Standard: kotlin". When the request names no technology, a web project is "web": Next.js (App Router), TypeScript and Tailwind CSS.`,
+        "When it is an app for phones, what to build it with is for the person who sent the request to choose, never for you: before you write a plan, ask one blocking question about it and nothing else.",
+        '  Its options: "React Native", "Flutter", "Kotlin (Android only)" and, when a website can do all the request needs, "A website people can put on the home screen of their phone". Ask in the language of the request, but keep those three names. Leave "changesScope" false, suggest React Native and say why in one plain sentence.',
+        "  A plan for a phone goes back to you as long as nobody chose. What the app is about chooses nothing: an app about Kotlin may be made with anything.",
+        ...(i.run.question?.answer && asksKind(i.run.question) ? ["  The answer to that question settled nothing. Ask it once more, without what the answer refuses."] : []),
+        '  The website is "web", with a web app manifest.',
+        "When no kind fits it, write a layout of your own there instead, in the form of that file: a table whose first column holds the folders, then the names, the longest file, one place for colours, and reuse. Add the line \"Kind: mobile\" (React Native), \"Kind: flutter\" or \"Kind: kotlin\" when it is an app for phones only.",
         `The Orchestrator puts it in the project as ${STRUCTURE_FILE} once the plan is approved, so it is no task. Say in "defaults", in plain words, what the project is built with. ${list}`].join("\n");
     }
     if (assigned(i.run, "Architect")) return `This project has not written down how its code is laid out yet; the Solution Architect does that in this request. Look how the code lies and is named now, and keep to it. ${list}`;
@@ -62,6 +103,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
   if (role === "builder" && !has && !(await code())) {
     // The light path: no plan chose a layout, and what is written now is what the next plan finds.
     place();
+    if (decided) return `This project has no code yet. It is built with ${BUILD_NAMES[decided]}, as people decided. Read ${rules}: put each new file where it says, named as it says. Do not write a structure file.`;
     return `This project has no code yet and no plan chose its layout. Read ${rules}, the standard for each kind of project: put each new file where the part of the kind that fits says, named as it says. Do not write a structure file.`;
   }
   if (role === "builder") return has ? [`${STRUCTURE_FILE} says where everything of this project lies and how it is named; read it before you make a file. The Orchestrator keeps that file: never change it.`,
@@ -82,7 +124,7 @@ const recording = (own: string, rules: string, more: string) => [
   `This project has code but never wrote down how it is laid out. Write ${own}: how it lies and is named NOW, so that new code follows it. ${rules} shows the form, not what to write: never prescribe another layout, and plan no move of old files.`,
   "It needs a table whose first column holds, in backticks, each folder the code lies in (`src/pages/`, or `src/<name>/` where any name fits), with what belongs there. Then in words: how files are named, where the colours and styles are, where tests lie.",
   "Write the line \"File and folder names: `kebab-case`\" only when that holds for the names there now (`snake_case` for Dart, `Kotlin` for Kotlin's own way), and a line \"Longest file: `<number>` lines\" only when the project has such a limit.",
-  `Add the line "Kind: mobile" when the project is an app for phones only. The Orchestrator puts it in the project as docs/structure.md once the plan is approved. ${more}`].join("\n");
+  `Add the line "Kind: mobile" (React Native), "Kind: flutter" or "Kind: kotlin" when the project is an app for phones only. The Orchestrator puts it in the project as docs/structure.md once the plan is approved. ${more}`].join("\n");
 /** Takes the standard away after the call. What it says: an agent that had to write the project's layout did not. */
 export function removeStructure(role: PromptRole, i: AgentInput): string | null {
   const at = path.join(i.dir, i.runDir), had = existsSync(path.join(at, STRUCTURE_RULES));
@@ -100,7 +142,7 @@ function ofPackage(dir: string, tasks: string) {
 /** Why the plan just written does not fit the project's structure (S-3), or null. `before`: what tasks.md held when it was approved, for a replan. */
 export function structureProblem(dir: string, runDir: string, locked: readonly string[], before = ""): string | null {
   const own = textOf(path.join(dir, runDir, RUN_STRUCTURE)), next = own === null ? textOf(path.join(dir, STRUCTURE_FILE)) : becomes(own);
-  if (own !== null && next === null) return "The plan's structure.md names no standard (Standard: web, page, service or mobile) and lists no folder in a table, so nobody could follow it.";
+  if (own !== null && next === null) return "The plan's structure.md names no standard (Standard: web, page, service, mobile, flutter or kotlin) and lists no folder in a table, so nobody could follow it.";
   const unread = own === null || next !== own ? [] : unreadPlaces(own);
   if (unread.length) return `These places in the plan's structure.md cannot be read, so files there would be refused: ${unread.slice(0, 10).join(", ")}. Write each as a folder or a file of the project, such as src/<name>/.`;
   const s = next === null ? null : readStructure(next);
@@ -112,6 +154,11 @@ export function structureProblem(dir: string, runDir: string, locked: readonly s
   return [...(places.length ? [`The plan puts new files where docs/structure.md has no place for them: ${some(places)}.`] : []), ...(odd.length ? [`The plan names new files another way than docs/structure.md asks: ${some(odd)}.`] : [])].join(" ") || null;
 }
 
+/** Whether docs/structure.md is, letter for letter, what the plan of this run brought: then nobody has to review it as code. */
+export function asPlanned(dir: string, runDir: string): boolean {
+  const own = textOf(path.join(dir, runDir, RUN_STRUCTURE)), next = own === null ? null : becomes(own);
+  return next !== null && textOf(path.join(dir, STRUCTURE_FILE))?.replace(/\r\n/g, "\n") === next.replace(/\r\n/g, "\n");
+}
 /** Puts the approved structure in the project; false when there is none or it is there already. */
 export function recordStructure(dir: string, runDir: string): boolean {
   const own = textOf(path.join(dir, runDir, RUN_STRUCTURE)), next = own === null ? null : becomes(own), at = path.join(dir, STRUCTURE_FILE);
@@ -148,7 +195,7 @@ export async function structureCheck(dir: string, o: { base: string; approved: s
       const now = lines(o.tidied?.get(f)?.replace(/\r\n/g, "\n") ?? await at(o.head, f)), was = added.includes(f) ? moved.get(f) : f;
       if (tooLong(f, now, s, o.locked) && !tooLong(f, was === undefined ? 0 : lines(await at(o.base, was)), s, o.locked)) problems.push(`${f}: ${now} lines, and ${STRUCTURE_FILE} allows ${s.longest}. Split it by concern.`);
     }
-    const rules = readImportRules(text), held = rules ? all.filter((f) => heldByImports(f) && !made.has(f) && !wrong.some((b) => b.file === f && b.odd === null)) : [];
+    const rules = readImportRules(text), held = rules ? all.filter((f) => heldByImports(f, rules) && !made.has(f) && !wrong.some((b) => b.file === f && b.odd === null)) : [];
     if (rules && held.length) {
       const own = async (rev: string) => /^name:[ \t]*["']?(\w+)/m.exec(await at(rev, "pubspec.yaml") ?? "")?.[1] ?? null, now = await own(o.head);
       for (const f of held) {

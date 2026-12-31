@@ -181,7 +181,7 @@ const NO_SDK = /SDK location not found|licen[cs]es? have not been accepted|Faile
 export const lacksPackages = (kind: AppKind, out: string): boolean => NO_PACKAGES[kind].test(out) || NO_SDK.test(out);
 
 /** Which packages it asks for, by name: one an agent made up is missing in the same words, and a person can see that from its name. */
-const packagesOf = (kind: AppKind, out: string): string[] => {
+export const packagesOf = (kind: AppKind, out: string): string[] => {
   const named = [...out.matchAll(kind === "flutter" ? /could not find package ([\w.-]+) in cache|depends on (?!.*from (?:sdk|path|git))([\w.-]+) .*?doesn't exist/gi : /No cached (?:version|resource)(?: of| listing for)? ['"]?([\w.:/@+-]+)/gi)].map((m) => `package ${m[1] ?? m[2]}`);
   return named.length ? [...new Set(named)] : ["package"];
 };
@@ -209,7 +209,7 @@ export async function appChecks(dir: string, p: AppPlan, o: AppLook): Promise<Ap
   mkdirSync(o.tools.store, { recursive: true });
   const guard = await guarded(dir, o.lockedPaths, false);
   // Results of an earlier round, or ones somebody put in the project, are none of this one.
-  const reports = p.kind === "kotlin" ? [...new Set(files.filter((f) => /\.gradle(?:\.kts)?$/.test(f)).map((f) => path.join(dir, path.posix.dirname(f), "build", "test-results")))] : [];
+  const reports = p.kind === "kotlin" ? [...new Set(files.filter((f) => /\.gradle(?:\.kts)?$/.test(f)).flatMap((f) => ["test-results", "outputs/roborazzi"].map((x) => path.join(dir, path.posix.dirname(f), "build", x))))] : [];
   for (const d of reports) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
   const written = () => reports.flatMap((d) => (existsSync(d) ? [...new Bun.Glob("**/TEST-*.xml").scanSync({ cwd: d })].map((f) => text(path.join(d, f))) : []));
   const setup = o.changed.filter((f) => SETUP[p.kind].test(f));

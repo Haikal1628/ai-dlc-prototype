@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
-import { dockerState, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind, type DockerState } from "./phone-app";
-import { recordStructure, RUN_STRUCTURE, structureCheck, structureMeets, structureProblem } from "./structure";
+import { dockerState, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind, toolsLine, type DockerState } from "./phone-app";
+import { asPlanned, choiceProblem, kindOf, plannedKind, recordStructure, RUN_STRUCTURE, structureCheck, structureMeets, structureProblem } from "./structure";
 import { putTidied, tidyChange, type Tidied } from "./tidy";
 import { STRUCTURE_FILE } from "@starterkit/shared/aidlc/structure";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
@@ -25,8 +25,8 @@ import { redactActivity } from "./activity";
 import { CallFailed, ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { BROWSER_COMMAND, browserStopped, lastShots, pageNowDir, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { type CiCommand, ciPlan, provenBy, runChecks, TEST_FILE } from "./ci";
-import { changedCode, flutterFrame, formatApp, untouchedFrame } from "./app-shape";
-import { appChecks, appPlan, isAppTest, toolsHere, withoutApp, type Tools } from "./toolchain";
+import { changedCode, flutterFrame, formatApp, keepPictures, untouchedFrame } from "./app-shape";
+import { appChecks, appPlan, look, isAppTest, toolsHere, withoutApp, type Tools } from "./toolchain";
 import { checkDeploy, deployStopped } from "./deploy-check";
 import { heavy, lookAgain, onlyByHand, scanChange, type ChangeScanners } from "./security-change";
 import { answersOn, type PortsFolder } from "./ports";
@@ -478,10 +478,10 @@ export class Engine {
    * knows what it cost.
    */
   private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>): Promise<{ done: boolean; spent: Meter | null }> {
-    const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
+    const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now(), kind = await kindOf(wd, r, runDir(r.id), (await readProject(wd)).lockedPaths);
     let out: PlanCheckOut;
     try {
-      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, ports: this.o.ports, signal: this.o.signal });
+      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), ...(kind ? { kind } : {}), attempt: 1, findings: [], ci: null, ports: this.o.ports, signal: this.o.signal });
     } catch (e) {
       const paid = e instanceof CallFailed ? e.meter : null;
       if (this.stopped && (!paid || paid.lost)) {
@@ -560,7 +560,10 @@ export class Engine {
       // The page as a person sees it and new deploy settings, only once the tests are green: a red round already goes back to
       // the Software Engineer. Both in one round, so one try can repair what both found.
       const sha = await withLocks(wd, s.base, base, [...tidied?.files.keys() ?? []]);
-      const stopped = (await this.openPages(s, ci, sha, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, sha));
+      // An app that could not be built here cannot be started here either, and no agent could repair that.
+      const stopped = ci.untried ? null : (await this.openPages(s, ci, sha, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, sha));
+      if (ci.untried) rmSync(screensDir(this.o.home, s.run.id), { recursive: true, force: true });
+      else if (app?.kind === "kotlin" && !stopped && ci.pass) await keepPictures(wd, screensDir(this.o.home, s.run.id));
       if (!stopped && ci.pass && this.o.scanners && !this.stopped) await this.scanned(s, ci, base, sha, this.o.scanners, read);
       return { ci, stopped };
     });
@@ -857,14 +860,16 @@ export class Engine {
     // settings with it (deploy commands run on this computer), the run's own documents not.
     if (actor === "Security" || actor === "QA" || cause) {
       // What `flutter create` made and nobody changed would push the app's own code out of what fits here.
-      const made = await untouchedFrame(this.wd(s.run.id), s.base);
-      const d = (await git(this.wd(s.run.id), attrsAt(s.base), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs", ...made.map((f) => `:(exclude,literal)${f}`))).out;
-      input.diff = `${made.length ? `[left out: ${made.length} files that flutter create made and nobody changed]\n` : ""}${d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d}`;
+      const made = await untouchedFrame(this.wd(s.run.id), s.base), planned = asPlanned(this.wd(s.run.id), input.runDir);
+      const d = (await git(this.wd(s.run.id), attrsAt(s.base), "diff", ...PLAIN, `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc/runs", ...made.map((f) => `:(exclude,literal)${f}`), ...(planned ? [`:(exclude,literal)${STRUCTURE_FILE}`] : []))).out;
+      input.diff = `${made.length ? `[left out: ${made.length} files that flutter create made and nobody changed]\n` : ""}${planned ? `[left out: ${STRUCTURE_FILE}, which is what the approved plan brought]\n` : ""}${d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d}`;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
     // would be bound to the new plan's version (review C1), and its screens would hold the Software Engineer to words the new
     // plan may not have. A replan keeps the agreed plan, so it keeps both.
     if (actor === "Planner" && !r.replanning) for (const f of [ARTIFACTS.planSummary, SCREENS_FILE, RUN_STRUCTURE]) rmSync(this.file(r.id, f), { force: true });
+    const kind = await kindOf(this.wd(r.id), r, input.runDir, cfg.lockedPaths);
+    if (kind) input.kind = kind;
     const tell = this.o.onActivity;
     if (await this.restoreKept(s, actor, base)) input.restored = true;
     // The approved plan's photos (B8), in the project before the Software Engineer starts, so its code can use them.
@@ -930,15 +935,19 @@ export class Engine {
     // Where its new files go (PRD 19.4 S-3): the plan goes back by itself, before a person reads it.
     const wrote = actor === "Planner" || (actor === "Architect" && g.ok && g.files.includes(`${input.runDir}${RUN_STRUCTURE}`));
     const lost = g.ok && "lacks" in out && out.lacks ? out.lacks : g.ok && wrote ? structureProblem(wd, input.runDir, cfg.lockedPaths, r.replanning ? (await git(wd, "show", `${base}:${input.runDir}${ARTIFACTS.tasks}`)).stdout ?? "" : "") : null;
-    if (lost) {
+    const other = !lost && g.ok && actor === "Planner" && !r.replanning ? await choiceProblem(wd, r, input.runDir, cfg.lockedPaths) : null;
+    if (lost || other) {
       await undo(wd, base);
       this.sync(s);
-      this.push(s, "Orchestrator", "gate", "Gate refused", lost);
-      s.run = planMisplaced(r, lost, done, meter, actor === "Architect" ? "Architect" : "Planner");
+      this.push(s, "Orchestrator", "gate", "Gate refused", (lost || other)!);
+      s.run = planMisplaced(r, (lost || other)!, done, meter, actor === "Architect" ? "Architect" : "Planner");
       return;
     }
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    // What the plan that passed builds with is the choice from here on, for the next requests of this new app too.
+    const plans = g.ok && actor === "Planner" && !r.replanning ? await plannedKind(wd, input.runDir, cfg.lockedPaths) : undefined;
+    if (plans) r = { ...r, buildWith: plans };
     if (g.ok && actor === "Planner" && !r.replanning) await this.phoneApp(s);
     if (!g.ok && g.kept) this.keep(r.id, actor, base, g.kept);
     // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.
@@ -1048,7 +1057,7 @@ export class Engine {
    */
   private async startPreview(s: State) {
     const sha = s.run.reviewSha;
-    if (!sha) return;
+    if (!sha || s.run.untried) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
     const id = s.run.id, home = this.deployHome;
@@ -1151,7 +1160,7 @@ export class Engine {
     const made = await flutterFrame(wd, { runId: s.run.id, tests: locked.filter((f) => added.includes(f)), folder: path.basename(this.o.dir), tools: this.o.tools, signal: this.o.signal });
     if (!made || "failed" in made) return made;
     const told = "files" in made ? `Flutter made the folders of the app: ${made.files} files. Its id is ${made.id}; whoever puts it in a store picks another one first.`
-      : s.attempts.Builder ? null : "Flutter is not on this computer, so the app's folders for Android and the browser could not be made. Until they are there, nobody can build it. They are made with the next step of work on the app once Flutter is here.";
+      : s.attempts.Builder ? null : `The app's folders for Android and the browser could not be made without ${made.missing.join(", ")}, and nobody can build it until they are there. They are made with the next step of work on the app once that is here.`;
     this.sync(s);
     if (told) this.push(s, "Orchestrator", "step", "App for phones", told);
     if (!("files" in made)) return made;
@@ -1162,9 +1171,13 @@ export class Engine {
   /** What this computer can do with an app for phones, with each new plan and before a person reads it (PRD 19.5 A-4). */
   private async phoneApp(s: State): Promise<void> {
     const own = this.file(s.run.id, RUN_STRUCTURE);
-    const before = await phoneKind(this.o.dir, s.base), was = before === "mobile";
-    // These lines are true of Expo only: it is tried in a browser, and Docker is all it waits for.
-    if ((plansPhoneKind(existsSync(own) ? readFileSync(own, "utf8") : null) ?? before) !== "mobile") return;
+    const before = await phoneKind(this.o.dir, s.base), was = before === "mobile", kind = plansPhoneKind(existsSync(own) ? readFileSync(own, "utf8") : null) ?? before;
+    if (!kind) return;
+    if (kind !== "mobile") {
+      const wd = this.wd(s.run.id);
+      this.push(s, "Orchestrator", "step", "App for phones", toolsLine(kind, look(kind, wd, await names(wd, "ls-files"), [], this.o.tools).missing));
+      return;
+    }
     // A new one gets its preview with the plan: CI holds it to that. An older one may have none.
     const opens = !was || (await readPreview(this.o.dir, s.base))?.ok === true || this.planHere(s.run.id).includes(PROJECT_FILE);
     for (const line of phoneTools(await this.o.docker(), opens)) this.push(s, "Orchestrator", "step", "App for phones", line);

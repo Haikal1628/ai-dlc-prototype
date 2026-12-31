@@ -65,7 +65,12 @@ What the idea does not say about these is an open question, never a guess: the k
 three main things a person does, technical limits, laws and rules, how success is measured, and what is not in the first version.
 
 A question is blocking only when the first version can't be chosen or built without its answer. How something is built is never a
-question for the person: the Solution Architect decides it.
+question for the person: the Solution Architect decides it. One exception: an app for phones. What it is built with is for the person to choose,
+so when product/idea.md does not say "Built with, chosen by the person who sent this", and does not ask in its own words to build with React Native,
+Flutter or Kotlin, ask one blocking question about it, once. Its options: "React Native", "Flutter", "Kotlin (Android only)" and, when a website
+can do all the first version needs, "A website people can put on the home screen of their phone". Keep the three names in every language,
+suggest React Native and say why in one plain sentence. An answer that leaves it to you means React Native. Never write one of them in the
+PRD that nobody chose. A website is asked nothing: it is made with Next.js.
 
 ## The first version
 

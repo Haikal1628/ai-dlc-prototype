@@ -65,6 +65,10 @@ const looksOf = (more: With): readonly Look[] => (more.phone ? LOOKS.filter((l) 
 /** The window the first page is opened in to see where it leads. */
 const firstView = (more: With) => { const { width, height } = looksOf(more)[0]!.view; return { viewport: { width, height } }; };
 const at = (l: Look) => `${l.view.name} ${l.view.width}px, ${l.scheme}`;
+/** Flutter draws nothing until its engine runs, long after the page itself has loaded, and says so with an event of its own. */
+const FLUTTER = { seen: "addEventListener('flutter-first-frame', () => { window.__drawn = true; }, true)", drawn: "!document.querySelector('script[src*=\"flutter\"]') || window.__drawn === true" };
+/** False when it never drew. A page of anything else is drawn at once. */
+const drawn = (page: Page): Promise<boolean> => page.waitForFunction(FLUTTER.drawn, undefined, { timeout: LOAD_MS }).then(() => true, () => false);
 const MAX_PAGES = 12, LOAD_MS = 15_000, SETTLE_MS = 400, DATA_MS = 3_000;
 /** How long a page may take to answer once it is open, and what each step of a state adds to that. */
 const ANSWER_MS = 20_000, STEP_MS = 8_000;
@@ -199,6 +203,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
 /** Opens one page, watches it load, lets `use` act on it (in `steps` steps), then reads what a person would see. False when that is not worth another try. */
 async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; phone?: boolean; url: string; name: string; l: Look; to: Findings; shot?: string; steps?: number; use?: (page: Page, boxes: string[]) => Promise<void> }): Promise<boolean> {
   const { name, to, origin } = o, where = at(o.l), page = await ctx.newPage(), boxes: string[] = [];
+  await page.addInitScript(FLUTTER.seen);
   page.on("dialog", (d) => { boxes.push(d.message()); d.accept().catch(() => {}); });
   page.on("pageerror", (e) => to.add(`Script error: ${short(e.message)}`, name, where));
   // A file that does not load is told below, by the request itself: the browser's own line says neither which nor why.
@@ -242,6 +247,7 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
       if (!/interrupted by another navigation|ERR_BLOCKED_BY_CLIENT|ERR_ABORTED/.test(why)) throw e;
       await page.waitForLoadState("load", { timeout: LOAD_MS }).catch(() => {});
     }
+    if (!(await drawn(page))) { to.add(`The app drew nothing within ${LOAD_MS / 1000} seconds after its page had loaded`, name, where); return false; }
     return await within(ANSWER_MS + (o.steps ?? 0) * STEP_MS, (async () => {
       if (o.server) await page.waitForLoadState("networkidle", { timeout: DATA_MS }).catch(() => {}); // what the page asks its server for
       await page.waitForTimeout(SETTLE_MS);
@@ -430,9 +436,11 @@ async function pagesOn(browser: Browser, server: string, entry: string, more: Wi
     for (const f of more.also ?? []) { const a = await addressOf(ctx, server, f); if (a) out.add(a); }
     if (!out.has(entry)) return [...out];
     const page = await ctx.newPage();
+    await page.addInitScript(FLUTTER.seen);
     page.on("dialog", (d) => { d.accept().catch(() => {}); });
     const links = await (async () => {
       await page.goto(server + entry, { waitUntil: "load", timeout: LOAD_MS });
+      await drawn(page);
       await page.waitForLoadState("networkidle", { timeout: DATA_MS }).catch(() => {});
       return within(ANSWER_MS, page.evaluate<string[]>(APP_LINKS));
     })().catch(() => [] as string[]); // what is wrong with the first page is told when it is looked at

@@ -1,6 +1,7 @@
 import type { QaCriterion } from "@starterkit/shared/aidlc/evidence";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
+import type { PhoneKind } from "@starterkit/shared/aidlc/structure";
 import { modelName } from "@starterkit/shared/aidlc/model";
 import type { ChangeFound } from "./security-change";
 import type { CiRun } from "./ci";
@@ -26,6 +27,8 @@ export interface AgentInput {
   tries?: number;
   /** The files of this role's last change are back in `dir`: the gate refused it for its size or for a file outside the area. */
   restored?: boolean;
+  /** What the project is, or this request makes it: the locked test is written in that language. Absent: TypeScript, as for a website. */
+  kind?: PhoneKind;
   /** An app in Flutter without the folders only Flutter can make, since it is not on this computer. For the Software Engineer. */
   noFrame?: boolean;
   /** Findings from the last FAIL of QA or the Security Engineer, for a rework. */

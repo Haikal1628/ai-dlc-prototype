@@ -1,6 +1,7 @@
 import path from "node:path";
 import { PHONE_KINDS, standardAsked, type PhoneKind } from "@starterkit/shared/aidlc/structure";
 import type { CiCommand } from "./ci";
+import type { AppKind } from "./toolchain";
 import { readPreview } from "./deploy";
 import { gitRun, names } from "./git";
 import { scrubbedEnv, sh } from "./proc";
@@ -76,12 +77,19 @@ export const phoneTools = (docker: DockerState, opens: boolean): string[] => [
   `A file to install on an Android phone (APK) cannot be made yet. That step will use Docker, a program that builds the file apart from everything else here. ${DOCKER[docker]}`,
 ];
 
+/** The same for Flutter and Kotlin: what of their tools is not on this computer, or how such an app is tried here. */
+export const toolsLine = (kind: AppKind, missing: readonly string[]): string => missing.length
+  ? `This is an app for phones in ${kind === "flutter" ? "Flutter" : "Kotlin"}. Not on this computer: ${missing.join(", ")}. Until that is here nobody can build or try the app, and the final approval says so. Nothing is installed or downloaded for it.`
+  : kind === "flutter" ? "This is an app for phones in Flutter. It is built here and tried in a browser at phone size, up to the final approval."
+    : "This is an app for phones in Kotlin. It is built and tested here, and QA sees pictures of its screens; nobody can try it in a browser.";
+
 /** CI's look at such an app: without a preview nobody can open it. One that was an app for phones before this change is only told. */
 export async function phoneCheck(repo: string, base: string, head: string): Promise<CiCommand | null> {
   const t0 = performance.now();
-  // Flutter's web version and Kotlin's pictures get checks of their own; what is said here is true of Expo.
-  if ((await phoneKind(repo, head)) !== "mobile") return null;
-  const read = await readPreview(repo, head), had = (await phoneKind(repo, base)) === "mobile";
+  // Kotlin has nothing a browser could open: QA sees the pictures its tests make.
+  const kind = await phoneKind(repo, head);
+  if (kind !== "mobile" && kind !== "flutter") return null;
+  const read = await readPreview(repo, head), had = (await phoneKind(repo, base)) === kind;
   const lacks = read?.ok ? null : "`.aidlc/project.json` has no valid `deploy.preview`, so nobody can open this app in a browser. Start its web version there, as the deploy guide shows for an app for phones.";
   return {
     command: PHONE_COMMAND, exit: lacks && !had ? 1 : 0, ms: Math.max(1, Math.round(performance.now() - t0)),

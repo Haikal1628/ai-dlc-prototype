@@ -2,11 +2,13 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
+import { readText } from "@starterkit/shared/aidlc/event-texts";
+import { standardFor } from "@starterkit/shared/aidlc/structure";
 import type { AgentInput } from "../src/agents";
 import { runCi } from "../src/ci";
 import { Engine } from "../src/engine";
 import { git, head } from "../src/git";
-import { placeStructure, recordStructure, removeStructure, structureCheck, structureMeets, structureProblem } from "../src/structure";
+import { choiceProblem, kindOf, plannedKind, placeStructure, recordStructure, removeStructure, structureCheck, structureMeets, structureProblem } from "../src/structure";
 import { stubAgents, type StubScript } from "../src/stub";
 import { tidyChange } from "../src/tidy";
 import { freshProject, stopServers } from "./helpers";
@@ -14,7 +16,7 @@ import { freshProject, stopServers } from "./helpers";
 /** PRD 19.4: one layout for a project's code, from the plan to CI. */
 setDefaultTimeout(120_000);
 afterAll(stopServers);
-const RINA: Viewer = { person: "Rina", role: "Owner" }, DOC = "docs/structure.md", RUN = ".aidlc/runs/1/", LOCKED = ["test/acceptance/"];
+const RINA: Viewer = { person: "Rina", role: "Owner" }, DOC = "docs/structure.md", RUN = ".aidlc/runs/1/", LOCKED = ["test/acceptance/"], standard = readFileSync(path.resolve(import.meta.dir, "../rules/structure.md"), "utf8");
 const LAYOUT = "# Layout\n\n| Where | What |\n| --- | --- |\n| `src/<name>.ts` | code |\n| `test/` | tests |\n\n- File and folder names: `kebab-case`\n- Longest file: `40` lines\n";
 const put = (dir: string, files: Record<string, string>) => {
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); }
@@ -52,6 +54,72 @@ describe("what each role is told", () => {
     const dir = await freshProject("told-qa");
     expect(await told(dir, "qa", {}, { diff: "--- a/README.md\n+++ b/README.md\n+x" })).toBeNull();
     expect(await told(dir, "qa", {}, { diff: "--- a/src/a.ts\n+++ b/src/a.ts\n+x" })).toContain('"Structure check"');
+  });
+});
+
+describe("the person chooses what an app is built with", () => {
+  const empty = async (name: string) => { const dir = await freshProject(name); await git(dir, "rm", "-q", "-r", "src", "test/greet.test.ts"); return dir; };
+  const run = (more: Partial<RunState>) => ({ id: 1, title: "A job app", text: "People find work near them.", roles: [], log: [], ...more }) as unknown as RunState;
+  const ask = (dir: string, r: RunState) => placeStructure("planner", { dir, runDir: RUN, run: r } as AgentInput, LOCKED);
+  test("chosen: only that kind's text, and it is not asked again; not chosen: asked, and what the app is about chooses nothing", async () => {
+    const dir = await empty("chosen"), rules = path.join(dir, RUN, "structure-rules.md");
+    for (const [k, name] of [["flutter", "Flutter"], ["kotlin", "Kotlin"], ["mobile", "React Native"], ["web", "Next.js"]] as const) {
+      const told = (await ask(dir, run({ buildWith: k })))!;
+      expect(told).toContain(`It is built with ${name}: people decided that, so do not ask`);
+      expect([told.includes("tool/preview.ts"), told.includes("scripts/preview.ts"), told.includes("plan no preview")]).toEqual([k === "flutter", k === "mobile", k === "kotlin"]);
+      expect(readFileSync(rules, "utf8")).toBe(standardFor(k, standard));
+    }
+    const open = (await ask(dir, run({ text: "A quiz about Kotlin." })))!;
+    expect([open.includes("ask one blocking question"), open.includes("settled nothing")]).toEqual([true, false]);
+    expect(readFileSync(rules, "utf8")).toContain("## Kind: kotlin");
+    const question = { text: "With what?", options: ["React Native", "Flutter"], answer: "Jangan Flutter" } as unknown as RunState["question"];
+    expect(await ask(dir, run({ question }))).toContain("The answer to that question settled nothing. Ask it once more");
+    // The request's own words choose too, and the locked test has the name of that kind from the first plan on.
+    const words = run({ text: "Make it with Flutter." });
+    expect(await ask(dir, words)).toContain("It is built with Flutter");
+    expect([await kindOf(dir, words, RUN, LOCKED), await kindOf(dir, run({ text: "A website for our Flutter course." }), RUN, LOCKED), await kindOf(dir, run({ buildWith: "web" }), RUN, LOCKED)]).toEqual(["flutter", null, null]);
+  });
+  test("a plan that chooses by itself goes back; one that keeps to what a person chose does not", async () => {
+    const dir = await empty("choice"), plan = async (text: string, r: Partial<RunState> = {}) => { put(dir, { [`${RUN}structure.md`]: text }); return choiceProblem(dir, run(r), RUN, LOCKED); };
+    const none = "The plan makes this an app in Flutter, but nobody chose that: whoever sent the request is asked first.", other = "The plan builds this in another way than was chosen for it, which is Kotlin.";
+    const asked = { question: { text: "React Native, Flutter or Kotlin?", options: ["React Native", "Flutter"], answer: "Jangan Kotlin" } } as unknown as Partial<RunState>;
+    expect([await plan("Standard: flutter"), await plan("Standard: flutter", asked), await plan("Standard: flutter", { text: "Use Flutter." }), await plan("Standard: flutter", { buildWith: "flutter" }), await plan("Standard: web")]).toEqual([none, none, null, null, null]);
+    // Neither what the app is about nor the words of a question replace a choice.
+    expect([await plan("Standard: flutter", { buildWith: "kotlin", text: "A quiz, made with Flutter in mind." }), await plan("Standard: web", { buildWith: "kotlin" })]).toEqual([other, other]);
+    expect([await plan("Kind: flutter\n\n| Where | What |\n| --- | --- |\n| `lib/` | code |\n", { buildWith: "flutter" }), await plannedKind(dir, RUN, LOCKED)]).toEqual([null, "flutter"]);
+    // Nor does a plan of the product, which an agent wrote.
+    put(dir, { "docs/product/architecture.md": "The app is built with Flutter." });
+    expect(await plan("Standard: flutter")).toBe(none);
+    for (const t of [none, other]) expect(readText(t).filter((p) => typeof p === "string" && p.trim())).toEqual([]);
+    expect([(await plan("Standard: web"), await plannedKind(dir, RUN, LOCKED)), (await plan("Standard: service"), await plannedKind(dir, RUN, LOCKED))]).toEqual(["web", undefined]);
+    // A project that has code already is not asked.
+    expect(await choiceProblem(await freshProject("choice-old"), run({ buildWith: "kotlin" }), RUN, LOCKED)).toBeNull();
+  });
+  test("through a whole request: asked, answered, and changed by a short word at the plan's approval", async () => {
+    const dir = await empty("choice-run"), stub = stubAgents(), kinds: unknown[] = [];
+    await git(dir, "commit", "-q", "-am", "empty");
+    const layout = (k: string) => `Kind: ${k}\n\n| Where | What |\n| --- | --- |\n| \`src/\` | code |\n`;
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: { ...stub, planner: async (i: AgentInput) => {
+      kinds.push([i.run.buildWith, i.kind]);
+      if (!i.run.buildWith) return { meter: { cost: 0, ms: 1 }, question: { text: "With what?", options: ["React Native", "Flutter", "Kotlin (Android only)"], suggested: 0 } } as never;
+      const out = await stub.planner(i);
+      put(i.dir, { [`${i.runDir}structure.md`]: layout(i.run.buildWith) });
+      return out;
+    } } });
+    const { id } = await engine.submit(RINA, "An app for phones", "People see jobs near them on their phone and save one.");
+    expect((await engine.advance(id)).stage).toBe("needsInput");
+    await engine.answer(id, RINA, "Flutter");
+    const g1 = await engine.advance(id);
+    expect([g1.stage, g1.buildWith]).toEqual(["g1", "flutter"]);
+    await engine.decideG1(id, RINA, "change", "Ganti ke Kotlin.", g1.baselineVersion!);
+    const next = await engine.advance(id);
+    expect([next.stage, next.buildWith, kinds]).toEqual(["g1", "kotlin", [[undefined, undefined], ["flutter", "flutter"], ["kotlin", "kotlin"]]]);
+  });
+  test("an app that wrote its layout down keeps it", async () => {
+    const dir = await empty("keeps");
+    put(dir, { [DOC]: LAYOUT });
+    expect(await ask(dir, run({ buildWith: "flutter" }))).toContain("Read docs/structure.md");
+    expect([recordStructure(dir, RUN), read(dir, DOC)]).toEqual([false, LAYOUT]);
   });
 });
 

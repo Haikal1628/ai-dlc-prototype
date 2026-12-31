@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { underAny } from "@starterkit/shared/aidlc/writable";
@@ -8,7 +8,7 @@ import { git, gitRun, head, names } from "./git";
 import { phoneKind } from "./phone-app";
 import { sh, type Ran } from "./proc";
 import type { Tidied } from "./tidy";
-import { appEnv, hasFrame, isAppTest, lacksPackages, look, quiet, wrapped, type AppKind, type Tools } from "./toolchain";
+import { appEnv, hasFrame, isAppTest, lacksPackages, look, packagesOf, quiet, wrapped, type AppKind, type Tools } from "./toolchain";
 
 /**
  * What a machine does for an app in Flutter or Kotlin, so that no agent is judged for it: the folders `flutter create` makes, and the
@@ -79,6 +79,19 @@ export async function formatApp(dir: string, kind: AppKind, o: { base: string | 
   ];
   return { files: done, command: { command: say, exit: 0, ms: r.ran.ms, tail: tail.join("\n") || `${files.length} files looked at, nothing to put right.` } };
 }
+/** Where the tests of an app in Kotlin leave the pictures of its screens (Roborazzi). */
+const SHOTS = "build/outputs/roborazzi", MOST = 24, BIGGEST = 5_000_000;
+/** Those pictures into `out`, for QA, in place of a browser's; a few of each app module. Returns how many. */
+export async function keepPictures(dir: string, out: string): Promise<number> {
+  const modules = [...new Set((await names(dir, "ls-files")).filter((f) => /\.gradle(?:\.kts)?$/.test(f)).map((f) => path.posix.dirname(f)))];
+  const found = modules.flatMap((m) => { const at = path.join(dir, m, SHOTS); return existsSync(at) ? readdirSync(at, { withFileTypes: true }).filter((e) => e.isFile() && /^[\w.-]+\.png$/.test(e.name)).map((e) => path.join(at, e.name)) : []; })
+    .filter((f) => lstatSync(f).size <= BIGGEST).sort().slice(0, MOST);
+  if (!found.length) return 0;
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  found.forEach((f, n) => cpSync(f, path.join(out, `${String(n + 1).padStart(2, "0")}-${path.basename(f)}`)));
+  return found.length;
+}
 /** The files of `base..head` an agent may be judged for: not the run's own, not the locked tests, not what a generator made. */
 export async function changedCode(dir: string, base: string, at: string, locked: readonly string[], generated: (files: string[]) => Promise<readonly string[]>): Promise<string[]> {
   const files = (await names(dir, "diff", "--name-only", "--no-renames", "--diff-filter=AM", `${base}..${at}`)).filter((f) => !f.startsWith(".aidlc/") && !underAny(f, locked));
@@ -112,6 +125,8 @@ export async function flutterFrame(dir: string, o: { runId: number; tests: reado
   const at = await head(dir), name = appName(dir, tests, o.folder);
   const r = await start(dir, "flutter", () => ["flutter", "create", "--no-pub", "--offline", "--empty", "--platforms=android,web", "--org", ORG, "--project-name", name, "."], [], o.tools, o.signal);
   if (r && "missing" in r) return r;
+  // A package of Flutter's own that was never fetched is something missing here, no failure of the request.
+  if (r && r.ran.exit !== 0 && !r.ran.stopped && lacksPackages("flutter", r.ran.out)) { await undo(dir, at); return { missing: packagesOf("flutter", r.ran.out) }; }
   if (!r || r.ran.exit !== 0 || !existsSync(path.join(dir, "android"))) { await undo(dir, at); return { failed: r ? lastLines(r.ran) || "it made no android folder" : "it could not be started" }; }
   // Settings of one person's editor, where the project's own .gitignore does not leave them out.
   const fresh = await names(dir, "ls-files", "--others", "--exclude-standard");

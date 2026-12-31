@@ -1,4 +1,5 @@
 import { DESIGNED_SCREENS, type ProductProposal } from "@starterkit/shared/aidlc/product";
+import { BUILD_NAMES, type BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -110,4 +111,6 @@ export async function exportCode(wd: string, to: string): Promise<void> {
 }
 
 /** The idea as the phase takes it: the request's title and text. */
-export const productIdea = (r: { title: string; text: string }, max: number): string => (r.text.includes(r.title) ? r.text : `${r.title}\n\n${r.text}`).slice(0, max);
+/** What the person chose to build it with, before their idea: the plan of the product is made for that. */
+const builtWith = (k?: BuildWith): string => (k ? `Built with, chosen by the person who sent this: ${BUILD_NAMES[k]}.\n\n` : "");
+export const productIdea = (r: { title: string; text: string; buildWith?: BuildWith }, max: number): string => builtWith(r.buildWith) + (r.text.includes(r.title) ? r.text : `${r.title}\n\n${r.text}`).slice(0, max - builtWith(r.buildWith).length);

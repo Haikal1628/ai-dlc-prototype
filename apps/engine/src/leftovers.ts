@@ -27,7 +27,7 @@ export async function cleanIgnored(dir: string): Promise<void> {
  */
 export async function holdIgnored(dir: string, lockedPaths: readonly string[] = []): Promise<void> {
   const left = (await names(dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--", ".aidlc/runs", ...lockedPaths))
-    .filter((f) => f.startsWith(".aidlc/runs/") || /[._](?:test|spec)\.[cm]?[jt]sx?$/.test(f));
+    .filter((f) => f.startsWith(".aidlc/runs/") || /[._](?:test|spec)\.[cm]?[jt]sx?$|_test\.dart$|Test\.kt$/.test(f));
   for (let i = 0; i < left.length; i += 100) await git(dir, "add", "-f", "--", ...left.slice(i, i + 100).map((f) => `:(literal)${f}`));
 }
 

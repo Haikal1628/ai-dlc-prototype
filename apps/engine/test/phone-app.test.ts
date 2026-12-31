@@ -77,7 +77,9 @@ describe("the checks", () => {
   test("a new one without a preview goes back; one that was there before is only told", async () => {
     const dir = await freshProject("phone-check"), base = await head(dir), first = await save(dir, { "package.json": EXPO });
     expect(await phoneCheck(dir, base, base)).toBeNull();
-    // What the check says is true of Expo only: Flutter and Kotlin are not held to a preview here.
+    // No browser opens an app in Kotlin; one in Flutter needs its preview as one in Expo does.
+    const fl = await freshProject("phone-check-flutter"), was = await head(fl);
+    expect((await phoneCheck(fl, was, await save(fl, { "pubspec.yaml": "name: a\ndependencies:\n  flutter:\n    sdk: flutter\n", "lib/main.dart": "void main() {}\n" })))!.exit).toBe(1);
     const other = await freshProject("phone-check-kotlin"), start = await head(other);
     expect(await phoneCheck(other, start, await save(other, { "app/build.gradle.kts": 'plugins { id("com.android.application") }\n', "app/src/main/kotlin/MainActivity.kt": "class MainActivity\n" }))).toBeNull();
     const no = await phoneCheck(dir, base, first);
@@ -101,6 +103,17 @@ describe("the checks", () => {
     expect(ok.text).toContain("at phone 390px, light and dark: 4 screenshots.");
     const bad = await run("Width 1440");
     expect([bad.exit, bad.text.includes("On a phone only")]).toEqual([1, false]);
+  });
+  test("a page of Flutter is looked at once it has drawn, and one that never draws is a problem", async () => {
+    const dir = await freshProject("phone-flutter"), out = `${dir}-shots`, look = async (draw: string) => {
+      put(dir, { "with.json": JSON.stringify({ phone: true, screens: [{ name: "Home", steps: [], see: ["Jobs near you"] }] }), "flutter_bootstrap.js": draw, "index.html": '<!doctype html><html lang="en"><head><title>x</title><meta name="viewport" content="width=device-width"></head><body><script src="flutter_bootstrap.js" async></script></body></html>' });
+      const p = Bun.spawn([process.execPath, BROWSER_TOOL, "--dir", dir, "--entry", "index.html", "--out", out, "--with", path.join(dir, "with.json")], { stdout: "pipe", stderr: "pipe", windowsHide: true }), text = await new Response(p.stdout).text();
+      return { exit: await p.exited, text };
+    };
+    const late = await look('setTimeout(() => { document.body.append("Jobs near you"); window.dispatchEvent(new Event("flutter-first-frame")); }, 2500);');
+    expect([late.exit, late.text.includes("PROBLEM")]).toEqual([0, false]);
+    const never = await look("1;");
+    expect([never.exit, never.text.includes("The app drew nothing within 15 seconds")]).toEqual([1, true]);
   });
   test("what lies below the screen is in the picture, and what is too wide inside it is told", async () => {
     const dir = await freshProject("phone-inside"), out = `${dir}-shots`, look = async (wide: number) => {
@@ -143,8 +156,8 @@ describe("a request for one", () => {
     const dir = await freshProject("phone-told"), i = { dir, runDir: RUN, run: { roles: [], roster: [], log: [] }, findings: [], ci: null, attempt: 1 } as unknown as AgentInput;
     expect(await placeStructure("designer", i, [])).toBeNull();
     await git(dir, "rm", "-q", "-r", "src", "test/greet.test.ts");
-    expect(await placeStructure("planner", i, ["test/acceptance/"])).toContain("a website people can put on the home screen of their phone");
-    expect(await placeStructure("planner", i, ["test/acceptance/"])).toContain("has a task for \"deploy.preview\"");
+    expect(await placeStructure("planner", i, ["test/acceptance/"])).toContain("A website people can put on the home screen of their phone");
+    expect(await placeStructure("planner", { ...i, run: { ...i.run, buildWith: "mobile" } }, ["test/acceptance/"])).toContain("has a task for \"deploy.preview\"");
     put(dir, { [`${RUN}structure.md`]: "Standard: mobile\n" });
     expect(await placeStructure("designer", i, [])).toContain("390 px wide");
     const qa = (shots: string[]) => taskPrompt("qa", { ...i, run: { ...i.run, id: 1, title: "x", text: "x", requester: "Rina" } } as AgentInput, { builderPaths: ["src/"], lockedPaths: [] }, false, shots);

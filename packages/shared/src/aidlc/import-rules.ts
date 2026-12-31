@@ -81,14 +81,15 @@ function fits(entry: string, dart: boolean, feature: string | null): RegExp {
 /** A name written out in full, without an import. The first ones are packages and nothing else; the others may be a value (`org.name`), so a class has to follow. */
 const FULL = /(?<![\w.])(?:(?:androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]+|(?:com|dev|io|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)/g;
 
-/** Whether the table speaks of a file: the app's own code, not its tests. */
-export const heldByImports = (file: string): boolean => /^lib\/.+\.dart$/.test(file) || /(?:^|\/)src\/(?!test|androidTest)\w+\/(?:java|kotlin)\/.+\.(?:kt|java)$/.test(file);
+/** Whether the table speaks of a file: the app's own code, not its tests. With `rules` those of Dart hold Dart alone: the Kotlin beside it is what Flutter lays down for Android. */
+export const heldByImports = (file: string, rules?: ImportRules): boolean => (!rules || file.endsWith(".dart") === rules.rows.some((r) => r.from.some((f) => f.startsWith("lib/")))) && isCode(file);
+const isCode = (file: string): boolean => /^lib\/.+\.dart$/.test(file) || /(?:^|\/)src\/(?!test|androidTest)\w+\/(?:java|kotlin)\/.+\.(?:kt|java)$/.test(file);
 
 /**
  * What a file uses that it may not, each in a sentence. `dartPackage`: the project's own name in pubspec.yaml, by which its files import each other.
  */
 export function brokenImports(file: string, text: string, rules: ImportRules, dartPackage: string | null): string[] {
-  if (!heldByImports(file)) return [];
+  if (!heldByImports(file, rules)) return [];
   const dart = file.endsWith(".dart"), { code: raw, strings } = plain(text, dart), out = new Set<string>();
   if (dart && dartPackage === null) return [`${file}: pubspec.yaml has no name, so nobody can tell which files it imports.`];
   // A name may be broken over lines, and in Kotlin stand in backticks.

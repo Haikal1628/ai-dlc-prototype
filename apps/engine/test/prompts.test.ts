@@ -62,6 +62,7 @@ describe("prompts: the interface the locked tests and the code share", () => {
     const file = acceptanceFile(7, PATHS)!;
     expect(file).toBe("test/acceptance/run-7.accept.test.ts");
     expect(taskPrompt("planner", input(), PATHS)).toContain(file);
+    expect((["mobile", "flutter", "kotlin"] as const).map((k) => acceptanceFile(7, PATHS, k))).toEqual([file, "test/acceptance/run_7_accept_test.dart", "test/acceptance/Run7AcceptTest.kt"]);
     expect(acceptanceFile(7, { lockedPaths: ["test/locked.test.ts", "e2e/locked/"] })).toBe("e2e/locked/run-7.accept.test.ts");
     // Read as the gate reads it: a folder written without its slash is the same folder.
     expect(acceptanceFile(7, { lockedPaths: ["e2e/locked"] })).toBe("e2e/locked/run-7.accept.test.ts");

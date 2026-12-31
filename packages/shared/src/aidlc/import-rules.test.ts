@@ -54,6 +54,14 @@ describe("who may use whom, held without Flutter and without Gradle", () => {
   });
 });
 
+describe("the Android folder Flutter lays down", () => {
+  it("is Kotlin the table does not speak of, in an app in Flutter; an app in Kotlin has no Dart to hold", () => {
+    const main = "android/app/src/main/kotlin/com/example/jobs/MainActivity.kt";
+    expect([heldByImports(main, flutter.rules), brokenImports(main, "package com.example.jobs\n", flutter.rules, JOBS)]).toEqual([false, []]);
+    expect([heldByImports("lib/main.dart", kotlin.rules), heldByImports("lib/main.dart", flutter.rules), heldByImports("app/src/main/java/com/acme/jobs/X.kt", kotlin.rules)]).toEqual([false, true, true]);
+  });
+});
+
 describe("ways around it, and what only looks like one", () => {
   const dart = (text: string, file = "lib/features/jobs/domain/usecases/x.dart") => uses(brokenImports(file, text, flutter.rules, JOBS));
   const kt = (text: string, at = "feature/notes/domain/usecase") => uses(brokenImports(`app/src/main/java/com/acme/jobs/${at}/X.kt`, `package com.acme.jobs.${at.replace(/\//g, ".")}\n${text}\n`, kotlin.rules, null));
@@ -84,7 +92,7 @@ describe("ways around it, and what only looks like one", () => {
     expect(kt("", "helpers")).toEqual([expect.stringContaining("has no row for it")]);
   });
   it("tests, scripts of Gradle and other languages are not held", () => {
-    expect(["app/src/test/java/a/B.kt", "app/src/testDebug/java/a/B.kt", "app/src/androidTest/kotlin/a/B.kt", "app/build.gradle.kts", "test/a_test.dart", "lib/a.ts", "tool/preview.ts"].map(heldByImports)).toEqual(Array(7).fill(false));
-    expect(["app/src/debug/java/a/B.kt", "lib/main.dart", "app/src/main/kotlin/a/B.java"].map(heldByImports)).toEqual([true, true, true]);
+    expect(["app/src/test/java/a/B.kt", "app/src/testDebug/java/a/B.kt", "app/src/androidTest/kotlin/a/B.kt", "app/build.gradle.kts", "test/a_test.dart", "lib/a.ts", "tool/preview.ts"].map((f) => heldByImports(f))).toEqual(Array(7).fill(false));
+    expect(["app/src/debug/java/a/B.kt", "lib/main.dart", "app/src/main/kotlin/a/B.java"].map((f) => heldByImports(f))).toEqual([true, true, true]);
   });
 });

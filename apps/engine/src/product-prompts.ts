@@ -58,7 +58,7 @@ what a later request must do the same way; what you would change stands apart, u
 Read product/prd.md, product/requests.json and product/DESIGN.md when it is there, and core.md in product/antislop/. Write product/architecture.md, that file only: at most two
 pages for the people who build it. The simplest set-up that does what the first version asks and why; the parts of the app and what each
 holds; the data it keeps; where it checks who may do what; what every request does the same way (names, errors, tests); what to
-watch out for. Name a technology only for a reason in the PRD, and say what you chose where the PRD leaves it open. Never change the PRD.
+watch out for. What product/idea.md or an answer says the app is built with is decided: never choose another one. Name a technology only for a reason in the PRD, and say what you chose where the PRD leaves it open. Never change the PRD.
 ${SLOP}
 In your answer first give "parts": every part of the app that a request changes (a screen, a kind of data, a shared file), each once, in one or
 two plain words, no two that overlap. Then for each request, by its id: "touches", all the parts it changes, in exactly the words of

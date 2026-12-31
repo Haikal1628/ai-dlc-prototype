@@ -7,7 +7,7 @@
 /** Where a project keeps it. */
 export const STRUCTURE_FILE = "docs/structure.md";
 /** The kinds of project the engine has a layout of its own for (apps/engine/rules/structure.md). */
-export const STRUCTURE_KINDS = ["web", "page", "service", "mobile"] as const;
+export const STRUCTURE_KINDS = ["web", "page", "service", "mobile", "flutter", "kotlin"] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 /** The kinds that are an app for phones: React Native with Expo, Flutter, and Kotlin for Android (Haikal, 31 Dec 2026). */
 export const PHONE_KINDS = ["mobile", "flutter", "kotlin"] as const;
@@ -125,6 +125,8 @@ export function misplaced(files: readonly string[], s: Structure, free: readonly
   });
 }
 
+/** The standard without its code samples, for whoever only has to choose a kind: the project gets the whole text of the one that is approved. */
+export const standardInShort = (rules: string): string => rules.replace(/\r\n/g, "\n").replace(/\n*^```[^\n]*\n[\s\S]*?^```$/gm, "").replace(/\n{3,}/g, "\n\n");
 /** Whether a file is longer than the structure allows; a test may be as long as it needs, and a page of plain HTML cannot be split. */
 export const tooLong = (file: string, lines: number, s: Structure, free: readonly string[] = []): boolean =>
   s.longest !== null && lines > s.longest && judged(file, free) && !TEST.test(file) && !/\.(?:sql|html?)$/i.test(file);
@@ -134,9 +136,13 @@ export function standardAsked(text: string): StructureKind | null {
   const m = /^\s*(?:#[^\n]*\n\s*)?\W*Standard\W+([a-z]+)\W*$/i.exec(text.trim());
   return STRUCTURE_KINDS.find((k) => k === m?.[1]?.toLowerCase()) ?? null;
 }
+/** A part's name and the kind it is written for: "Names (flutter)" stands in place of "Names" in a project of that kind. */
+const headOf = (part: string) => { const m = /^## (.+?)(?: \((\w+)\))?\n/.exec(part); return { name: m?.[1] ?? "", only: m?.[2] }; };
 /** The `docs/structure.md` of a project of this kind, from the engine's standard: its own part, then what holds for every kind. */
 export function standardFor(kind: StructureKind, rules: string): string {
   const parts = rules.replace(/\r\n/g, "\n").split(/^(?=## )/m), of = parts.find((p) => p.startsWith(`## Kind: ${kind}\n`));
   if (!of) throw new Error(`The standard has no part for a project of the kind ${kind}.`);
-  return `# Code structure\n\nWhere everything of this project lies. A new file follows it; a change of it is asked for and approved like any other change.\n\n${[of.slice(of.indexOf("\n") + 1).trim(), ...parts.slice(1).filter((p) => !p.startsWith("## Kind: ")).map((p) => p.trim())].join("\n\n")}\n`;
+  const common = parts.slice(1).filter((p) => !p.startsWith("## Kind: "));
+  const its = common.filter((p) => { const { name, only } = headOf(p); return only ? only === kind : !common.some((x) => { const h = headOf(x); return h.name === name && h.only === kind; }); });
+  return `# Code structure\n\nWhere everything of this project lies. A new file follows it; a change of it is asked for and approved like any other change.\n\n${[of.slice(of.indexOf("\n") + 1).trim(), ...its.map((p) => p.trim().replace(/^(## .+?) \(\w+\)\n/, "$1\n"))].join("\n\n")}\n`;
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { notesFor } from "./notes";
 import { designsFirst, directions, findsCause, LOOK_ROUNDS, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import { DESIGN_LIMITS } from "@starterkit/shared/aidlc/figma";
+import type { PhoneKind } from "@starterkit/shared/aidlc/structure";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
@@ -112,7 +113,7 @@ and plan-summary.json: the same plan in short form for the approval card, a JSON
 per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one line per non-goal, may be empty) and "fields"
 (the kinds of work the change needs, any of "frontend", "backend", "database", "devops"). No line breaks inside a value.
 Write plan-summary.json again whenever you write goal-baseline.md, with one criterion per AC-n.
-Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
+Write one acceptance test file at the path you are given, with bun:test (or the tool your task names beside that path), one test per criterion, each test name starting "AC-n:".
 These tests are locked after G1: write them to check behaviour, not implementation details. When the request has a screen, at least one of
 them proves that the screen uses the code (the page loads the script, the control calls it), not only that the calculation is right.
 Never change, empty or delete any other test file in that folder: it belongs to another request, and a plan that touches one is refused. The one at your path is
@@ -403,14 +404,14 @@ export function testDir(paths: { lockedPaths: string[] }): string | null {
 function retiredBlock(role: PromptRole, i: AgentInput, paths: { lockedPaths: string[] }): string | null {
   const list = retiredLines(shortPlan(i.run.planSummary, i.run.baselineVersion)?.retiredTests ?? []).map((l) => `- ${l}`);
   if (role === "planner" && !i.run.replanning) {
-    const own = acceptanceFile(i.run.id, paths), old = oldTests(i.dir, paths.lockedPaths).filter((f) => f !== own);
+    const own = acceptanceFile(i.run.id, paths, i.kind), old = oldTests(i.dir, paths.lockedPaths).filter((f) => f !== own);
     if (!old.length) return null;
     return block("Old acceptance tests", [
       "These are of earlier requests. They run on every change and stay as they are, unless this request makes one untrue: it orders the",
       "opposite of what the test checks, or takes away what it looks at. No agent may change such a test, and the work can't pass while it runs.",
       'So look for them, and list each in plan-summary.json under one more key, "retiredTests": a list of',
       '{"criterion": <the number of the AC-n that replaces it>, "file": "<its path>", "test": "<its name, word for word>", "reason": "<one plain sentence, for the person approving>"}.',
-      'Two tests of one name: put the names of their describe blocks before it, as in "cart > adds up". Leave "test" out only when every test in that file is untrue. Once the plan is approved the Orchestrator takes exactly these out of the checks.',
+      'Two tests of one name: put the names of their describe blocks before it, as in "cart > adds up". Leave "test" out only when every test in that file is untrue; of a test in Dart or Kotlin only the whole file can be listed. Once the plan is approved the Orchestrator takes exactly these out of the checks.',
       "This list is how you ask for that decision, so it needs no blocking question. Never list a test because it is hard to pass, slow or badly written, and never one",
       "that still holds, a snapshot or a helper. Say in goal-baseline.md what no longer holds in words, without the old test's AC number: every AC number there counts as one of this plan. When you are not sure that the request really means it, ask. The criterion that replaces it has a test of its own. Leave the key out when there is none.",
       ...old.slice(0, 60).map((f) => `- ${f}`), ...(old.length > 60 ? [`- and ${old.length - 60} more in the same folders`] : []),
@@ -423,10 +424,16 @@ function retiredBlock(role: PromptRole, i: AgentInput, paths: { lockedPaths: str
   return null;
 }
 /** The System Analyst's acceptance test in that folder: one path for the roles that write or read it. */
-export function acceptanceFile(id: number, paths: { lockedPaths: string[] }): string | null {
+export function acceptanceFile(id: number, paths: { lockedPaths: string[] }, kind?: PhoneKind): string | null {
   const dir = testDir(paths);
-  return dir && `${dir}run-${id}.accept.test.ts`;
+  return dir && `${dir}${kind === "flutter" ? `run_${id}_accept_test.dart` : kind === "kotlin" ? `Run${id}AcceptTest.kt` : `run-${id}.accept.test.ts`}`;
 }
+/** How such a test is written when it is not in TypeScript. */
+const TEST_TOOL: Partial<Record<PhoneKind, string>> = {
+  flutter: "Write it with flutter_test, never with bun:test: one testWidgets or test per criterion, as the project's structure text shows for a locked test.",
+  kotlin: "Write it with JUnit 4, never with bun:test: one @Test function per criterion, its name in backticks and starting \"AC-n \" (Kotlin allows no colon there), as the project's structure text shows for a locked test.",
+};
+const testAt = (id: number, paths: { lockedPaths: string[] }, kind?: PhoneKind): string => { const f = acceptanceFile(id, paths, kind), how = kind && TEST_TOOL[kind]; return f ? (how ? `${f}\n${how}` : f) : NO_TEST_DIR; };
 const NO_TEST_DIR = "This project has no locked test folder: write no test file.";
 
 /** Where the Claude adapter puts the diff for the reviewers, in the run folder, for the length of one call. */
@@ -477,7 +484,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (guide) {
     parts.push(block("Deploy guide (from the Orchestrator, removed after your answer)", role === "qa" || role === "security"
       ? `This change touches the project's deploy settings. Read ${guide}: its last part says what to look at.`
-      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up. One exception: an app for phones without a preview gets that with its first plan, as the guide says for Expo.`));
+      : `${guide} says how this project gets a test server and goes live. Read it when the request or the plan asks for one of those, and follow it. For any other request leave the deploy settings as they are and do not bring them up. One exception: an app for phones without a preview gets that with its first plan, as the guide says for Expo or for Flutter; one in Kotlin gets none.`));
   }
   if (structure) parts.push(block("Where the code goes", structure));
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
@@ -578,7 +585,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "planCheck") {
     const p = shortPlan(r.planSummary, r.baselineVersion);
-    const tests = acceptanceFile(r.id, paths);
+    const tests = acceptanceFile(r.id, paths, i.kind);
     parts.push(block("What will check the plan", [...(tests ? [`${tests} (one test per criterion)`] : []), `${i.runDir}${SCREENS_FILE} (only for a page that opens by itself)`].map((f) => `- ${f}`).join("\n")));
     parts.push(block("The plan in short form", p ? JSON.stringify({ build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, ...(p.photos ? { photos: p.photos } : {}) }, null, 2) : "none"));
   }
@@ -586,7 +593,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("Where the Software Engineer may write", paths.builderPaths.length
       ? `Everywhere in the project, its settings files at the root included, but ${offLimits(paths.lockedPaths)}. The project's code was in ${paths.builderPaths.join(", ")} when it was set up: keep to that unless the request changes it.${guide ? " For the deploy settings alone, also .aidlc/project.json (see the deploy guide)." : ""}`
       : "nothing: this project lets no agent change code. Ask a blocking question if the request needs code."));
-    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
+    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : testAt(r.id, paths, i.kind)));
   }
   const aside = role === "planner" ? r.log.findLast((e) => e.setAside) : undefined;
   if (aside?.setAside) {

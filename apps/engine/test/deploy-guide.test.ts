@@ -9,6 +9,7 @@ import { git } from "../src/git";
 import { ownPorts } from "../src/ports";
 import { sh, stopPid } from "../src/proc";
 import type { PromptRole } from "../src/prompts";
+import { stand } from "./app-tools";
 import { freshProject } from "./helpers";
 
 /** What agents are told about deploy settings. Its examples are not only read: they run here. */
@@ -32,8 +33,8 @@ async function page(name: string, deploy?: unknown) {
 }
 const withDeploy = (file: string, guide: string) => `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), ...(JSON.parse(examples(guide, "json")[0]!) as object) }, null, 2)}\n`;
 /** Starts a script of the project as the Orchestrator does and waits for its health. */
-async function serve(dir: string, script: string) {
-  const port = 30_000 + Math.floor(Math.random() * 9_000), app = Bun.spawn([process.execPath, script], { cwd: dir, env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" }, stdout: "pipe", stderr: "pipe" });
+async function serve(dir: string, script: string, PATH?: string) {
+  const port = 30_000 + Math.floor(Math.random() * 9_000), app = Bun.spawn([process.execPath, script], { cwd: dir, env: { ...process.env, ...(PATH ? { PATH: `${PATH}${path.delimiter}${process.env.PATH}`, AIDLC_RUN_ID: "1" } : {}), PORT: String(port), HOST: "127.0.0.1" }, stdout: "pipe", stderr: "pipe" });
   servers.add(app.pid);
   const get = async (at: string) => { const r = await fetch(`http://127.0.0.1:${port}${at}`, { redirect: "manual" }); return { status: r.status, text: await r.text(), to: r.headers.get("location"), type: r.headers.get("content-type") }; };
   for (let i = 0; i < 300 && !(await get("/health").then((r) => r.status === 200, () => false)); i++) await Bun.sleep(100);
@@ -52,7 +53,7 @@ describe("the deploy guide's examples", () => {
   });
 
   test("the page server and the acceptance test work as they stand, and the test fails without the settings or the server", async () => {
-    const p = await page("page"), [server, , , check] = examples(p.guide, "ts") as [string, string, string, string], TEST = "test/acceptance/run-1.accept.test.ts";
+    const p = await page("page"), all = examples(p.guide, "ts"), server = all[0]!, check = all.at(-1)!, TEST = "test/acceptance/run-1.accept.test.ts";
     const run = () => sh([process.execPath, "test", `./${TEST}`], p.dir, 60_000);
     put(p.dir, { [TEST]: check });
     expect((await run()).exit).not.toBe(0);
@@ -114,6 +115,22 @@ describe("the preview of an app for phones", () => {
       expect([(await app.get("/js/a.js")).status, (await app.get("/js/b.js")).status, (await app.get("/package.json")).status]).toEqual([200, 404, 404]);
     } finally { await app.stop(); }
     expect(previewOf({ preview: { command: ["bun", "scripts/preview.ts"], health: "/health" }, healthTimeoutSec: 600 })).toMatchObject({ ok: true });
+  });
+});
+
+describe("the preview of an app in Flutter", () => {
+  test("builds its web version with example data and without Google's servers, and shows a wide window a phone", async () => {
+    const p = await page("flutter"), script = examples(p.guide, "ts")[3]!;
+    expect(script).toContain("flutter");
+    put(p.dir, { "tool/preview.ts": script });
+    const tools = stand(p.dir, ["flutter"], { build: { files: { "build/web/index.html": "<html><head></head><body>App</body></html>", "build/web/main.dart.js": "1" } } });
+    const app = await serve(p.dir, "tool/preview.ts", tools.env.PATH);
+    try {
+      const home = await app.get("/");
+      expect([home.status, home.text.includes("/phone-frame"), (await app.get("/jobs/5")).text === home.text]).toEqual([200, true, true]);
+      expect([(await app.get("/main.dart.js")).status, (await app.get("/assets/none.json")).status, (await app.get("/phone-frame")).text.includes('width="390" height="844"')]).toEqual([200, 404, true]);
+    } finally { await app.stop(); }
+    expect(tools.calls().map((c) => c.args)).toEqual([["pub", "get"], ["build", "web", "--release", "--no-web-resources-cdn", "--dart-define=EXAMPLE_DATA=true"]]);
   });
 });
 

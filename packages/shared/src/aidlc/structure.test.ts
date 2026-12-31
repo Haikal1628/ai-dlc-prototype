@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { misplaced, readStructure, standardAsked, standardFor, STRUCTURE_KINDS, tooLong, unreadPlaces } from "./structure";
+import { misplaced, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_KINDS, tooLong, unreadPlaces } from "./structure";
 
 const RULES = readFileSync(new URL("../../../../apps/engine/rules/structure.md", import.meta.url), "utf8");
 const of = (kind: (typeof STRUCTURE_KINDS)[number]) => readStructure(standardFor(kind, RULES))!;
@@ -10,15 +10,25 @@ describe("New Order's standard (PRD 19.4 S-1)", () => {
   it("each kind is a whole structure file: folders, names and the longest file", () => {
     for (const k of STRUCTURE_KINDS) {
       const text = standardFor(k, RULES);
-      expect(readStructure(text), k).toMatchObject({ names: "kebab", longest: 400 });
+      expect(readStructure(text), k).toMatchObject({ names: k === "flutter" ? "snake" : k === "kotlin" ? "kotlin" : "kebab", longest: 400 });
       expect(text).not.toContain("Kind:");
+      expect(text, k).not.toMatch(/^## .*\((?:web|page|service|mobile|flutter|kotlin)\)$/m);
+      expect(unreadPlaces(text), k).toEqual([]);
       expect(text.match(/^## .+/gm), k).toEqual(["## Names", "## When a file is split", "## One place for colours and styles", "## Before you add something"]);
-      expect(of(k).places, k).toContain("src/features/<name>/");
+      if (k !== "flutter" && k !== "kotlin") expect(of(k).places, k).toContain("src/features/<name>/");
     }
   });
   it("the System Analyst asks for one with a line of its own; anything else is a layout", () => {
-    expect(["Standard: web", "# Code structure\n\nStandard: `page`\n", "- **Standard:** service.", "Standard: mobile"].map(standardAsked)).toEqual(["web", "page", "service", "mobile"]);
+    expect(["Standard: web", "# Code structure\n\nStandard: `page`\n", "- **Standard:** service.", "Standard: mobile", "Standard: flutter", "Standard: Kotlin"].map(standardAsked)).toEqual(["web", "page", "service", "mobile", "flutter", "kotlin"]);
     expect(["Standard: desktop", "", "Standard: web\n\n| `src/` | x |", "The web standard"].map(standardAsked)).toEqual([null, null, null, null]);
+  });
+});
+
+describe("the standard for whoever only chooses", () => {
+  it("holds every kind and no code sample", () => {
+    const short = standardInShort(RULES);
+    for (const k of STRUCTURE_KINDS) expect(short).toContain(`## Kind: ${k}\n`);
+    expect([short.includes("```"), short.length < RULES.length]).toEqual([false, true]);
   });
 });
 

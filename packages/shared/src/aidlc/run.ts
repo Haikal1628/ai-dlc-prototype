@@ -20,6 +20,7 @@ import type { SecurityFixes } from "./security-check";
 import { STAGES, type Stage } from "./stages";
 import { TRIAGE_RULES } from "./triage-rules";
 import { triage } from "./triage";
+import { kindAfter, kindAnswered, type BuildWith } from "./build-with";
 import { CI_GREEN, CI_UNTRIED, missingText, untriedOf, UNTRIED_KIND, type Untried } from "./untried";
 import { mayWriteCode, noProjectFile, topFile } from "./writable";
 export { STAGES, type Stage };
@@ -224,6 +225,8 @@ export interface RunState {
   models: Models;
   /** The model and effort chosen per agent when the request was sent (PRD 19.7 M-3): fixed from then on. Absent: as always. */
   agentSettings?: AgentSettings;
+  /** What a new app is built with: chosen with the request, or answered to the System Analyst's question. Absent: nobody chose. */
+  buildWith?: BuildWith;
   policyVersion: string;
   /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
   baselineVersion: string | null;
@@ -307,13 +310,14 @@ function settingsAsked(x: AgentSettings | undefined): { agentSettings?: AgentSet
   if (!agentSettings) throw new Error(SETTINGS_UNREADABLE);
   return { agentSettings };
 }
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom; fixes?: SecurityFixes; agentSettings?: AgentSettings }): RunState {
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string; designFirst?: boolean; product?: ProductFrom; fixes?: SecurityFixes; agentSettings?: AgentSettings; buildWith?: BuildWith }): RunState {
   return {
     ...(i.fixes ? { fixes: i.fixes } : {}),
     ...(i.product ? { product: { from: i.product, answers: [] } } : {}),
     ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
     ...(i.designFirst ? { designFirst: true as const } : {}),
     ...settingsAsked(i.agentSettings),
+    ...(i.buildWith ? { buildWith: i.buildWith } : {}),
     ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
@@ -1350,7 +1354,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
 export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (pathChangeProblem(v, r, "full")) return null;
   const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
-  return toFull(enter({ ...noted(r, "path", v, reason, at), triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
+  return toFull(enter({ ...noted(rechosen(r, reason), "path", v, reason, at), triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
 const COST_UNKNOWN = "Its cost is unknown, so the run's cost is shown as a lower bound.";
@@ -1601,6 +1605,8 @@ export const withNote = <R extends RunState>(r: R, n: DecisionNote): R =>
   n.text.trim() ? { ...r, notes: [...(r.notes ?? []), { ...n, text: n.text.trim() }] } : r;
 const noted = <R extends RunState>(r: R, gate: DecisionNote["gate"], v: Viewer, reason: string, at: number): R =>
   reason.trim().length > LOG_REASON_MAX ? withNote(r, { gate, person: v.person, at, text: reason }) : r;
+/** What a new app is built with follows what a person writes with a decision that has its plan written again. */
+const rechosen = <R extends RunState>(r: R, reason: string): R => { const k = kindAfter(r.buildWith, reason); return k && k !== r.buildWith ? { ...r, buildWith: k } : r; };
 const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
 /**
  * The decisions people made on this run that direct the agent of `kind`, oldest first, each with its title and the reason
@@ -1642,7 +1648,8 @@ export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: strin
   if (blockReason(v, r, "answer") || !r.question || !answer || !r.resume) return null;
   // The sentence brings its own full stop.
   const { asks, ...product } = r.product ?? { from: "idea" as const, answers: [] };
-  const next = r.product ? { product: { ...product, answers: [...product.answers, { question: r.question.text, answer }] } } : {};
+  const built = kindAnswered(r.question, answer);
+  const next = { ...(r.product ? { product: { ...product, answers: [...product.answers, { question: r.question.text, answer }] } } : {}), ...(built ? { buildWith: built } : {}) };
   const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer.replace(/\.$/, "")}.`, at);
   if (asks?.length) return productAsks(enter({ ...r, ...next, question: { ...r.question, answer }, resume: null }, r.resume, at, a), asks, at);
   return enter({ ...r, ...next, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
@@ -1657,14 +1664,14 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   if (r.product && d === "approve") {
     return enter({ ...noted(r, "g1", v, reason, at), applying: { kind: "merge", sha: null, by: v.person } }, "g1", at, { ...decided(v, r, "g1", "G1 approved", `The product plan is agreed; its documents go into the project next.${said(reason)}`, at), ...at1 });
   }
-  if (r.product && d === "change") return withWish(enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The product plan is written again with this; its approval is asked again.${said(reason)}`, at), ...at1 }), reason);
+  if (r.product && d === "change") return withWish(enter(noted(rechosen(r, reason), "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The product plan is written again with this; its approval is asked again.${said(reason)}`, at), ...at1 }), reason);
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
     return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline${design ? ` and design v${design}` : ""} agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
       firstOn(r, designsFirst(r) && r.designRound ? ["TestAutomation"] : ["Designer", "TestAutomation"]));
   }
-  if (d === "change") return enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline${designsFirst(r) ? ", then the UI/UX Designer the design" : ""}; G1 is asked again.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(noted(rechosen(r, reason), "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline${designsFirst(r) ? ", then the UI/UX Designer the design" : ""}; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
 /**
@@ -1934,7 +1941,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     // An approved merge that was not applied yet lapses: whoever asks for a new plan does not want this version in the app.
     const lapsed = r.applying?.kind === "merge" ? r.applying : null;
     const notMerged = lapsed ? [ev("Orchestrator", "G2 approval not applied", `${lapsed.by} approved G2; a new plan was asked for before the merge. Nothing was merged.`, at)] : [];
-    return enter({ ...fresh, ...rebase, ...(lapsed ? { applying: null } : {}), ...(r.turn ? { turn: null } : {}), ...again }, "planning", at, ...notMerged,
+    return enter({ ...(planApproved(r) ? fresh : rechosen(fresh, reason)), ...rebase, ...(lapsed ? { applying: null } : {}), ...(r.turn ? { turn: null } : {}), ...again }, "planning", at, ...notMerged,
       human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
@@ -1945,7 +1952,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   // Back at G2 (a G2 timeout, a system stop while it waited there): QA's verdict on the same commit still stands, or the
   // final approval could never be given.
   const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict, ...(r.looks ? { looks: r.looks } : {}) } : {};
-  return enter({ ...(back === "planning" ? withWish(fresh, r.product?.result && r.parkCause !== "changed" ? reason : "") : fresh), ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  return enter({ ...(back === "planning" ? withWish(rechosen(fresh, reason), r.product?.result && r.parkCause !== "changed" ? reason : "") : fresh), ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
 /** A closed run as it was just before it was closed: paused, with the same cause, ways on and pending effect. */
 export function parkedAgain<R extends RunState>(r: R): R {

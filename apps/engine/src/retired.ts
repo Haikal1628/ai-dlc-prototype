@@ -113,7 +113,7 @@ async function textAt(dir: string, rev: string, file: string): Promise<string | 
   const r = await gitRun(["show", `${rev}:${file}`], dir);
   return r.exit === 0 ? r.stdout ?? r.out : null;
 }
-const TESTS = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
+const TESTS = /[._](?:test|spec)\.[cm]?[jt]sx?$|_test\.dart$|Test\.kt$/;
 const there = (dir: string, file: string) => lstatSync(path.join(dir, file), { throwIfNoEntry: false })?.isFile() ?? false;
 
 /** Why the plan's list cannot be carried out, before a person reads it; null when it can. `base`: main, whose tests are the old ones. */
