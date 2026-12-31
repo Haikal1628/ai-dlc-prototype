@@ -1,0 +1,1226 @@
+=== structure docs/structure.md
+# Code structure
+
+Where everything of this project lies. A new file follows it; a change of it is asked for and approved like any other change.
+
+An app for phones with Flutter and Dart, laid out as most Flutter apps with a clean architecture are: a folder for each feature, and in it
+`data`, `domain` and `presentation`. Settings of the tools lie at the root.
+
+| Where | What belongs there |
+| --- | --- |
+| `lib/main.dart` | Makes the repositories, gives them to the app and starts it. Nothing else |
+| `lib/app/` | `app.dart` (theme and router), `routes.dart` (the addresses), `router.dart` (which page stands at which address, and which cubit it gets), `app_shell.dart` (the navigation around the pages), `example_data.dart` |
+| `lib/features/<name>/domain/` | What the feature is about, without a screen, a phone or an API: `entities/` (`job.dart`), `repositories/` (`job_repository.dart`: what can be read and saved, as an `abstract interface class`), `usecases/` (`filter_jobs.dart`: one decision each) |
+| `lib/features/<name>/data/` | `repositories/` (`job_repository_impl.dart`: reads and saves), `models/` (`job_model.dart`: an entity as the API or the phone writes it), `datasources/` only when one repository reads from two places |
+| `lib/features/<name>/presentation/cubit/` | `job_listings_cubit.dart` and `job_listings_state.dart`: what the page shows now, and what a person can do |
+| `lib/features/<name>/presentation/pages/` | `job_listings_page.dart`: one whole screen each. It shows the state of its cubit |
+| `lib/features/<name>/presentation/widgets/` | The parts of those pages. They get values and functions, never a cubit |
+| `lib/core/theme/` | `app_colors.dart`, `app_spacing.dart`, `app_theme.dart`: the one place for colours, type and spacing, light and dark |
+| `lib/core/widgets/` | Small parts with no knowledge of the business: a button, a field, a message |
+| `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | The one client of the API; the failure people can read; helpers two or more features use. Never a rule of one feature |
+| `lib/l10n/` | The texts, only when the app speaks more than one language |
+| `test/` | Tests, in the same folders as what they test below `lib/`, each named `<file>_test.dart`; `fakes/` holds the stand-ins for repositories |
+| `integration_test/` | Tests that use the app on a phone or an emulator. Only when there is one |
+| `assets/` | Pictures, fonts and icons |
+| `tool/` | Programs a person or CI starts by hand, `preview.ts` among them |
+| `android/`, `web/` | Made by `flutter create` |
+
+- File and folder names: `snake_case`
+
+Who may use whom goes one way: a page uses its cubit, the cubit uses the domain, the data does what the domain asks for. This table says it
+exactly; `<name>` is the feature a file itself lies in, `<other>` any other one. `test/architecture_test.dart` reads it and refuses the rest.
+
+| File in | May import | Never imports |
+| --- | --- | --- |
+| every file | `package:collection/`, `package:equatable/`, `package:intl/`, `package:meta/`, `dart:async`, `dart:collection`, `dart:convert`, `dart:core`, `dart:math`, `dart:typed_data` | `package:flutter/material.dart`, `package:flutter/cupertino.dart` |
+| `lib/features/<name>/domain/` | `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:`, `dart:` |
+| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/` |
+| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/` |
+| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/l10n/` | `lib/l10n/` | |
+| `lib/app/`, `lib/main.dart` | `lib/app/`, `lib/core/`, `lib/features/`, `lib/l10n/` | |
+
+- A feature never reaches into another one but for its `domain/entities/`. Where two features meet, `router.dart` hands the page a function:
+  `JobListingsPage(onSave: ...)`. So a page knows no address and no other feature. What both need moves to `lib/core/`.
+- A use case is written when there is a decision to make. A cubit that only reads a list asks the repository; no class that only passes a call on.
+- State is a `Cubit` of `flutter_bloc`, with one `sealed` state class: loading, failed, loaded. A page is one `switch` over it, so none can be
+  forgotten. `BlocProvider` in `router.dart` makes the cubit and closes it; after an `await` a cubit asks `isClosed` before it emits.
+- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people. Only the API client uses `http`; only `data/` uses the phone's
+  store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
+  `sqflite`, which has no web version: the preview then gets another implementation of the repository, chosen in `main.dart`.
+- Material comes from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and the parts of the two do not fit together.
+- A widget reads colours and type from `Theme.of(context)` and distances from `AppSpacing`, never a value of its own. Pictures and fonts are files
+  no agent can write: icons are `Icons`, the font is the phone's own, and a text holds no emoji (the preview would look for it on the internet).
+- Before the first file the engine runs `flutter create --empty --platforms=android,web --org <org> --project-name <name> .`. From it come `android/`,
+  `web/`, `.metadata`, `.gitignore`, `pubspec.yaml`, `analysis_options.yaml`, `lib/main.dart` and `README.md`. Of `android/` and `web/` only the app's name and what a
+  request needs is changed; an app that uses an API needs `<uses-permission android:name="android.permission.INTERNET"/>` in
+  `android/app/src/main/AndroidManifest.xml`. `pubspec.lock` is in git and is written by `flutter pub get`, never by hand.
+- `pubspec.yaml` has `publish_to: none`, `sdk: ^3.14.0`, `flutter: ">=3.50.2"`, `uses-material-design: true` and `flutter_web_plugins` from the SDK.
+  `analysis_options.yaml` includes `package:flutter_lints/flutter.yaml`, leaves out `android/**`, `build/**` and `web/**`, sets `strict-casts`,
+  `strict-inference` and `strict-raw-types` to true under `analyzer: language:`, and adds the rules `always_use_package_imports` and
+  `prefer_single_quotes`. `.gitignore` names `.dart_tool/`, `.flutter-plugins-dependencies`, `.idea/`, `*.iml`, `/build/`, `/coverage/`, `*.jks`,
+  `*.keystore` and `/android/key.properties`.
+- The commands are `dart format .`, `flutter analyze`, `flutter test`, `flutter build apk` and `flutter build web --no-web-resources-cdn`. Addresses and
+  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`. What is given that way can be read by anyone who
+  has the app: never a secret.
+- The preview is the web version, started by `tool/preview.ts`, and it comes with the first screen. The browser that checks it has no internet and sees only
+  a canvas, so three things have to be there: `--no-web-resources-cdn` puts the renderer (CanvasKit) and the font Roboto into the build;
+  `main.dart` calls `usePathUrlStrategy()` before `runApp`, so that `/saved` is an address; and right after `runApp` it says
+  `if (kIsWeb) SemanticsBinding.instance.ensureSemantics();`, which writes the texts and buttons into the page.
+  Every button without a text has a `tooltip`, and every field a `labelText`: that is how they are found. A part that only a phone has, such as the
+  camera, gets a plain answer there instead of an error.
+- A use case, a repository and a cubit are tested with values and a fake, a page with `testWidgets`. No golden pictures: they are files no agent
+  can write, and they differ from one computer to the next. What a page looks like is proven by the states of screens.json in the preview.
+- `test/architecture_test.dart` is this file, word for word; a project may add to it, never take out:
+
+```dart
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+final _span = RegExp('`([^`]+)`');
+final _directive = RegExp(
+  r'(?:^|;)\s*(?:import|export|part)\s[^;]*(?=;)',
+  multiLine: true,
+);
+final _quoted = RegExp(r'''['"]([^'"]+)['"]''');
+final _look = RegExp(r'\bColors\.|\bColor\(|\bColor\.from|\bfontSize:');
+
+List<String> _spans(String cell) => [
+  for (final match in _span.allMatches(cell)) match[1]!,
+];
+
+/// `<name>` is the feature the file itself lies in, `<other>` is any feature.
+bool _under(String path, String place, {String feature = '[^/]+'}) {
+  final pattern = place
+      .replaceAll('<name>', feature)
+      .replaceAll('<other>', '[^/]+');
+  return RegExp('^$pattern').hasMatch(path);
+}
+
+/// Reads "Who may use whom" in docs/structure.md, the table with three columns,
+/// and gives one line for each thing in the lib/ of [root] that breaks it.
+List<String> brokenRules(
+  Directory root, {
+  required String package,
+  required String structure,
+}) {
+  final rows = [
+    for (final line in structure.split('\n'))
+      if (line.split('|') case ['', final from, final uses, final never, _])
+        (from: from.trim(), uses: _spans(uses), never: _spans(never)),
+  ];
+  final every = rows.where((row) => row.from == 'every file').single;
+  final broken = <String>[];
+  final files = Directory('${root.path}/lib').listSync(recursive: true);
+  for (final file in files.whereType<File>()) {
+    if (!file.path.endsWith('.dart')) continue;
+    final path = file.path
+        .substring(root.path.length + 1)
+        .replaceAll(r'\', '/');
+    final row = rows
+        .where((row) => _spans(row.from).any((from) => _under(path, from)))
+        .firstOrNull;
+    if (row == null) {
+      broken.add('$path lies in no folder of the table');
+      continue;
+    }
+    final feature = RegExp('^lib/features/([^/]+)/').firstMatch(path)?[1] ?? '';
+    final code = file
+        .readAsLinesSync()
+        .where((line) => !line.trimLeft().startsWith('//'))
+        .join('\n');
+    for (final directive in _directive.allMatches(code)) {
+      for (final quoted in _quoted.allMatches(directive[0]!)) {
+        final uri = quoted[1]!;
+        final own = uri.startsWith('package:$package/')
+            ? uri.replaceFirst('package:$package/', 'lib/')
+            : uri.contains(':')
+            ? null
+            : Uri.parse(path).resolve(uri).path;
+        final allowed = own != null
+            ? row.uses.any((place) => _under(own, place, feature: feature))
+            : !every.never.any(uri.startsWith) &&
+                  (every.uses.any(uri.startsWith) ||
+                      !row.never.any(uri.startsWith));
+        if (!allowed) broken.add('$path may not use $uri');
+      }
+    }
+    if (!path.startsWith('lib/core/theme/') && _look.hasMatch(code)) {
+      broken.add('$path has a colour or a type size of its own');
+    }
+  }
+  return broken;
+}
+
+void main() {
+  test('every file of lib/ uses only what docs/structure.md allows', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final name = RegExp(r'^name:\s*(\w+)', multiLine: true).firstMatch(pubspec);
+    final structure = File('docs/structure.md').readAsStringSync();
+    expect(
+      brokenRules(Directory('.'), package: name![1]!, structure: structure),
+      isEmpty,
+    );
+  });
+}
+```
+
+- These versions were the newest on 31 December 2026, and their own limits fit each other: Flutter 3.50.4 with Dart 3.14.4; bloc 9.2.3,
+  equatable 3.0.0, flutter_bloc 9.1.4, go_router 18.2.1, http 1.7.0, material_ui 1.14.0, shared_preferences 2.5.6; for development
+  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and, as `flutter create` writes them, Gradle 9.5.0 and the Android
+  Gradle Plugin 9.3.1.
+
+## Names
+
+- Names of files, folders and code are English, and short: `job_seekers`, not a piece of a sentence. What people read on a screen is in the
+  project's language.
+- A name says what is inside: `format_money.dart`, not `utils.dart`, `helpers2.dart` or `new_page.dart`.
+- A component is written `JobCard` in `job_card.dart`; a function starts with a verb.
+
+## When a file is split
+
+- Longest file: `400` lines
+- One file has one concern. Split it when it holds two that change for different reasons, when a part of it is needed elsewhere, or when it
+  nears the longest length. A file that is only long because it holds a list may stay whole below that length.
+- Do not split ahead of need: no folder with a single re-export, no layer that only passes a call on.
+
+## One place for colours and styles
+
+- Every colour, type size, radius and shadow stands in the files of `lib/core/theme/`. A widget uses them, never a value of its own.
+- The styles of a part lie beside that part, not in one sheet for the whole app.
+
+## Before you add something
+
+- Look for what is there first: a component, a helper, a token, a query. Use it, or widen it where both uses stay simple.
+- The same rule is written once. Two places that must agree call the same function.
+=== good lib/app/app.dart
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:job_board/app/router.dart';
+import 'package:job_board/core/theme/app_theme.dart';
+import 'package:job_board/features/job_listings/domain/repositories/job_repository.dart';
+import 'package:job_board/features/saved_jobs/domain/repositories/saved_job_repository.dart';
+import 'package:material_ui/material_ui.dart';
+
+class App extends StatefulWidget {
+  const App({required this.jobs, required this.savedJobs, super.key});
+
+  final JobRepository jobs;
+  final SavedJobRepository savedJobs;
+
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  // Made once: a router made again in build() forgets where the person was.
+  final _router = createRouter();
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<JobRepository>.value(value: widget.jobs),
+        RepositoryProvider<SavedJobRepository>.value(value: widget.savedJobs),
+      ],
+      child: MaterialApp.router(
+        title: 'Job board',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        routerConfig: _router,
+      ),
+    );
+  }
+}
+=== good lib/app/app_shell.dart
+import 'package:go_router/go_router.dart';
+import 'package:job_board/app/routes.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The frame around every page: the navigation at the bottom.
+class AppShell extends StatelessWidget {
+  const AppShell({required this.location, required this.child, super.key});
+
+  final String location;
+  final Widget child;
+
+  static const _places = [Routes.jobs, Routes.saved];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: child,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: location == Routes.saved ? 1 : 0,
+        onDestinationSelected: (index) => context.go(_places[index]),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.work_outline), label: 'Jobs'),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_outline),
+            label: 'Saved',
+          ),
+        ],
+      ),
+    );
+  }
+}
+=== good lib/app/example_data.dart
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const exampleUrl = 'https://example.invalid/';
+
+/// Answers like the API, with invented jobs, and never uses the network.
+http.Client exampleClient() {
+  return MockClient(
+    (request) async => http.Response(
+      jsonEncode(_jobs),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    ),
+  );
+}
+
+const _jobs = [
+  {
+    'id': '1',
+    'title': 'Warehouse planner',
+    'company': 'Northwind Foods',
+    'city': 'Bandung',
+    'remote': false,
+  },
+  {
+    'id': '2',
+    'title': 'Support engineer',
+    'company': 'Bluebird Software',
+    'city': 'Jakarta',
+    'remote': true,
+  },
+  {
+    'id': '3',
+    'title': 'Junior bookkeeper',
+    'company': 'Harbour Clinic',
+    'city': 'Surabaya',
+    'remote': false,
+  },
+];
+=== good lib/app/router.dart
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:job_board/app/app_shell.dart';
+import 'package:job_board/app/routes.dart';
+import 'package:job_board/features/job_listings/domain/repositories/job_repository.dart';
+import 'package:job_board/features/job_listings/presentation/cubit/job_listings_cubit.dart';
+import 'package:job_board/features/job_listings/presentation/pages/job_listings_page.dart';
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+import 'package:job_board/features/saved_jobs/domain/repositories/saved_job_repository.dart';
+import 'package:job_board/features/saved_jobs/presentation/cubit/saved_jobs_cubit.dart';
+import 'package:job_board/features/saved_jobs/presentation/pages/saved_jobs_page.dart';
+
+/// Which page stands at which address. Here two features meet: neither knows
+/// the other, so what a tap on "Save" does is handed to the page.
+GoRouter createRouter() {
+  return GoRouter(
+    initialLocation: Routes.jobs,
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) =>
+            AppShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+            path: Routes.jobs,
+            builder: (context, state) => BlocProvider(
+              create: (context) =>
+                  JobListingsCubit(context.read<JobRepository>())..load(),
+              child: JobListingsPage(
+                onSave: (job) => context.read<SavedJobRepository>().save(
+                  SavedJob.fromJob(job),
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: Routes.saved,
+            builder: (context, state) => BlocProvider(
+              create: (context) =>
+                  SavedJobsCubit(context.read<SavedJobRepository>())..load(),
+              child: const SavedJobsPage(),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+=== good lib/app/routes.dart
+/// The addresses of the app. The web version shows them in the address bar.
+abstract final class Routes {
+  static const jobs = '/';
+  static const saved = '/saved';
+}
+=== good lib/core/error/app_exception.dart
+/// A failure with a sentence that a person can read on the screen.
+class AppException implements Exception {
+  const AppException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'AppException: $message';
+}
+=== good lib/core/network/api_client.dart
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:job_board/core/error/app_exception.dart';
+
+/// Reads from the API. Whatever goes wrong leaves here as an [AppException].
+class ApiClient {
+  const ApiClient(this._client, this._base);
+
+  final http.Client _client;
+  final Uri _base;
+
+  Future<Object?> get(String path) async {
+    if (!_base.hasAuthority) {
+      throw const AppException('This app was built without API_URL.');
+    }
+    try {
+      final answer = await _client
+          .get(_base.resolve(path))
+          .timeout(const Duration(seconds: 15));
+      if (answer.statusCode != 200) {
+        throw AppException('The server answered ${answer.statusCode}.');
+      }
+      return jsonDecode(utf8.decode(answer.bodyBytes));
+    } on http.ClientException {
+      throw const AppException('No connection. Check the internet.');
+    } on TimeoutException {
+      throw const AppException('The server took too long to answer.');
+    } on FormatException {
+      throw const AppException('The answer of the server cannot be read.');
+    }
+  }
+}
+=== good lib/core/theme/app_colors.dart
+import 'package:material_ui/material_ui.dart';
+
+/// Every colour of the app, light and dark.
+abstract final class AppColors {
+  static const light = ColorScheme(
+    brightness: Brightness.light,
+    primary: Color(0xFF4338CA),
+    onPrimary: Color(0xFFFFFFFF),
+    secondary: Color(0xFF0F766E),
+    onSecondary: Color(0xFFFFFFFF),
+    secondaryContainer: Color(0xFFE0E7FF),
+    onSecondaryContainer: Color(0xFF312E81),
+    error: Color(0xFFB3261E),
+    onError: Color(0xFFFFFFFF),
+    surface: Color(0xFFF7F8FC),
+    onSurface: Color(0xFF16202E),
+    onSurfaceVariant: Color(0xFF4A5568),
+    surfaceContainerLow: Color(0xFFFFFFFF),
+    surfaceContainer: Color(0xFFFFFFFF),
+    outline: Color(0xFF6B7588),
+    outlineVariant: Color(0xFFD5DBE6),
+  );
+
+  static const dark = ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFFA5B4FC),
+    onPrimary: Color(0xFF1E1B4B),
+    secondary: Color(0xFF5EEAD4),
+    onSecondary: Color(0xFF042F2E),
+    secondaryContainer: Color(0xFF312E81),
+    onSecondaryContainer: Color(0xFFE0E7FF),
+    error: Color(0xFFFFB4AB),
+    onError: Color(0xFF690005),
+    surface: Color(0xFF0F1420),
+    onSurface: Color(0xFFE6EAF2),
+    onSurfaceVariant: Color(0xFFAAB4C5),
+    surfaceContainerLow: Color(0xFF1A2130),
+    surfaceContainer: Color(0xFF1A2130),
+    outline: Color(0xFF8A94A8),
+    outlineVariant: Color(0xFF2E3748),
+  );
+}
+=== good lib/core/theme/app_spacing.dart
+/// Every distance and corner of the app, in logical pixels.
+abstract final class AppSpacing {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 16;
+  static const double lg = 24;
+
+  static const double corner = 16;
+}
+=== good lib/core/theme/app_theme.dart
+import 'package:job_board/core/theme/app_colors.dart';
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Colours, type and shapes together, as Material parts read them.
+abstract final class AppTheme {
+  static final light = _of(AppColors.light);
+  static final dark = _of(AppColors.dark);
+
+  static ThemeData _of(ColorScheme colors) {
+    return ThemeData(
+      colorScheme: colors,
+      scaffoldBackgroundColor: colors.surface,
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        bodyMedium: TextStyle(fontSize: 14, height: 1.45),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(AppSpacing.corner),
+        ),
+      ),
+    );
+  }
+}
+=== good lib/core/widgets/message_view.dart
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// What a page shows when there is no list to show: nothing yet, or a failure.
+class MessageView extends StatelessWidget {
+  const MessageView({required this.text, this.onRetry, super.key});
+
+  final String text;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.md,
+          children: [
+            Text(text, textAlign: TextAlign.center),
+            if (onRetry != null)
+              FilledButton(onPressed: onRetry, child: const Text('Try again')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+=== good lib/features/job_listings/data/models/job_model.dart
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+/// A [Job] as the API writes it.
+class JobModel extends Job {
+  const JobModel({
+    required super.id,
+    required super.title,
+    required super.company,
+    required super.city,
+    required super.remote,
+  });
+
+  factory JobModel.fromJson(Object? json) {
+    return switch (json) {
+      {
+        'id': final String id,
+        'title': final String title,
+        'company': final String company,
+        'city': final String city,
+        'remote': final bool remote,
+      } =>
+        JobModel(
+          id: id,
+          title: title,
+          company: company,
+          city: city,
+          remote: remote,
+        ),
+      _ => throw const FormatException('This is not a job.'),
+    };
+  }
+}
+=== good lib/features/job_listings/data/repositories/job_repository_impl.dart
+import 'package:job_board/core/error/app_exception.dart';
+import 'package:job_board/core/network/api_client.dart';
+import 'package:job_board/features/job_listings/data/models/job_model.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+import 'package:job_board/features/job_listings/domain/repositories/job_repository.dart';
+
+class JobRepositoryImpl implements JobRepository {
+  const JobRepositoryImpl(this._api);
+
+  final ApiClient _api;
+
+  @override
+  Future<List<Job>> getJobs() async {
+    final answer = await _api.get('jobs');
+    try {
+      return switch (answer) {
+        final List<Object?> items => items.map(JobModel.fromJson).toList(),
+        _ => throw const FormatException('This is not a list.'),
+      };
+    } on FormatException {
+      throw const AppException('The list of jobs cannot be read.');
+    }
+  }
+}
+=== good lib/features/job_listings/domain/entities/job.dart
+import 'package:equatable/equatable.dart';
+
+class Job extends Equatable {
+  const Job({
+    required this.id,
+    required this.title,
+    required this.company,
+    required this.city,
+    required this.remote,
+  });
+
+  final String id;
+  final String title;
+  final String company;
+  final String city;
+  final bool remote;
+
+  @override
+  List<Object?> get props => [id, title, company, city, remote];
+}
+=== good lib/features/job_listings/domain/repositories/job_repository.dart
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+abstract interface class JobRepository {
+  /// Throws an `AppException` when the jobs cannot be read.
+  Future<List<Job>> getJobs();
+}
+=== good lib/features/job_listings/domain/usecases/filter_jobs.dart
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+/// Which jobs match what a person typed and chose.
+class FilterJobs {
+  const FilterJobs();
+
+  List<Job> call(
+    List<Job> jobs, {
+    required String text,
+    required bool remoteOnly,
+  }) {
+    final words = text.toLowerCase().split(' ').where((w) => w.isNotEmpty);
+    return [
+      for (final job in jobs)
+        if ((!remoteOnly || job.remote) && words.every(_textOf(job).contains))
+          job,
+    ];
+  }
+
+  String _textOf(Job job) =>
+      '${job.title} ${job.company} ${job.city}'.toLowerCase();
+}
+=== good lib/features/job_listings/presentation/cubit/job_listings_cubit.dart
+import 'package:bloc/bloc.dart';
+import 'package:job_board/core/error/app_exception.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+import 'package:job_board/features/job_listings/domain/repositories/job_repository.dart';
+import 'package:job_board/features/job_listings/domain/usecases/filter_jobs.dart';
+import 'package:job_board/features/job_listings/presentation/cubit/job_listings_state.dart';
+
+class JobListingsCubit extends Cubit<JobListingsState> {
+  JobListingsCubit(this._repository) : super(const JobListingsLoading());
+
+  final JobRepository _repository;
+  final _filter = const FilterJobs();
+
+  List<Job> _jobs = const [];
+  String _text = '';
+  bool _remoteOnly = false;
+
+  Future<void> load() async {
+    emit(const JobListingsLoading());
+    try {
+      _jobs = await _repository.getJobs();
+      // The person may have left the page while the answer was on its way.
+      if (!isClosed) _show();
+    } on AppException catch (e) {
+      if (!isClosed) emit(JobListingsFailed(e.message));
+    }
+  }
+
+  void search(String text) {
+    _text = text;
+    _show();
+  }
+
+  void showRemoteOnly(bool remoteOnly) {
+    _remoteOnly = remoteOnly;
+    _show();
+  }
+
+  void _show() {
+    emit(
+      JobListingsLoaded(
+        jobs: _filter(_jobs, text: _text, remoteOnly: _remoteOnly),
+        remoteOnly: _remoteOnly,
+      ),
+    );
+  }
+}
+=== good lib/features/job_listings/presentation/cubit/job_listings_state.dart
+import 'package:equatable/equatable.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+sealed class JobListingsState extends Equatable {
+  const JobListingsState();
+
+  @override
+  List<Object?> get props => [];
+}
+
+final class JobListingsLoading extends JobListingsState {
+  const JobListingsLoading();
+}
+
+final class JobListingsFailed extends JobListingsState {
+  const JobListingsFailed(this.message);
+
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
+}
+
+/// The jobs that match; an empty list when none does.
+final class JobListingsLoaded extends JobListingsState {
+  const JobListingsLoaded({required this.jobs, required this.remoteOnly});
+
+  final List<Job> jobs;
+  final bool remoteOnly;
+
+  @override
+  List<Object?> get props => [jobs, remoteOnly];
+}
+=== good lib/features/job_listings/presentation/pages/job_listings_page.dart
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:job_board/core/error/app_exception.dart';
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:job_board/core/widgets/message_view.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+import 'package:job_board/features/job_listings/presentation/cubit/job_listings_cubit.dart';
+import 'package:job_board/features/job_listings/presentation/cubit/job_listings_state.dart';
+import 'package:job_board/features/job_listings/presentation/widgets/job_card.dart';
+import 'package:job_board/features/job_listings/presentation/widgets/job_filter_bar.dart';
+import 'package:material_ui/material_ui.dart';
+
+class JobListingsPage extends StatelessWidget {
+  const JobListingsPage({required this.onSave, super.key});
+
+  final Future<void> Function(Job job) onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Jobs')),
+      body: BlocBuilder<JobListingsCubit, JobListingsState>(
+        builder: (context, state) => switch (state) {
+          JobListingsLoading() => const Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+          ),
+          JobListingsFailed(:final message) => MessageView(
+            text: message,
+            onRetry: context.read<JobListingsCubit>().load,
+          ),
+          final JobListingsLoaded loaded => _content(context, loaded),
+        },
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, JobListingsLoaded state) {
+    final cubit = context.read<JobListingsCubit>();
+    return Column(
+      children: [
+        JobFilterBar(
+          remoteOnly: state.remoteOnly,
+          onText: cubit.search,
+          onRemoteOnly: cubit.showRemoteOnly,
+        ),
+        Expanded(
+          child: state.jobs.isEmpty
+              ? const MessageView(text: 'No job matches this search.')
+              : ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  itemCount: state.jobs.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) => JobCard(
+                    job: state.jobs[index],
+                    onSave: () => _save(context, state.jobs[index]),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _save(BuildContext context, Job job) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var text = '${job.title} is saved.';
+    try {
+      await onSave(job);
+    } on AppException catch (e) {
+      text = e.message;
+    }
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+  }
+}
+=== good lib/features/job_listings/presentation/widgets/job_card.dart
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+import 'package:material_ui/material_ui.dart';
+
+class JobCard extends StatelessWidget {
+  const JobCard({required this.job, required this.onSave, super.key});
+
+  final Job job;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final place = job.remote ? '${job.city}, remote' : job.city;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          spacing: AppSpacing.sm,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.xs,
+                children: [
+                  Text(job.title, style: theme.textTheme.titleMedium),
+                  Text(
+                    '${job.company}, $place',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: onSave,
+              tooltip: 'Save ${job.title}',
+              icon: const Icon(Icons.bookmark_add_outlined),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+=== good lib/features/job_listings/presentation/widgets/job_filter_bar.dart
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:material_ui/material_ui.dart';
+
+class JobFilterBar extends StatelessWidget {
+  const JobFilterBar({
+    required this.remoteOnly,
+    required this.onText,
+    required this.onRemoteOnly,
+    super.key,
+  });
+
+  final bool remoteOnly;
+  final ValueChanged<String> onText;
+  final ValueChanged<bool> onRemoteOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: Row(
+        spacing: AppSpacing.sm,
+        children: [
+          Expanded(
+            child: TextField(
+              onChanged: onText,
+              decoration: const InputDecoration(
+                labelText: 'Search jobs',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
+          FilterChip(
+            label: const Text('Remote only'),
+            selected: remoteOnly,
+            onSelected: onRemoteOnly,
+          ),
+        ],
+      ),
+    );
+  }
+}
+=== good lib/features/saved_jobs/data/models/saved_job_model.dart
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+
+/// A [SavedJob] as the phone keeps it.
+class SavedJobModel extends SavedJob {
+  const SavedJobModel({
+    required super.id,
+    required super.title,
+    required super.company,
+  });
+
+  factory SavedJobModel.fromJson(Object? json) {
+    return switch (json) {
+      {
+        'id': final String id,
+        'title': final String title,
+        'company': final String company,
+      } =>
+        SavedJobModel(id: id, title: title, company: company),
+      _ => throw const FormatException('This is not a saved job.'),
+    };
+  }
+
+  static Map<String, Object?> toJson(SavedJob job) => {
+    'id': job.id,
+    'title': job.title,
+    'company': job.company,
+  };
+}
+=== good lib/features/saved_jobs/data/repositories/saved_job_repository_impl.dart
+import 'dart:convert';
+
+import 'package:job_board/core/error/app_exception.dart';
+import 'package:job_board/features/saved_jobs/data/models/saved_job_model.dart';
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+import 'package:job_board/features/saved_jobs/domain/repositories/saved_job_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SavedJobRepositoryImpl implements SavedJobRepository {
+  SavedJobRepositoryImpl(this._preferences);
+
+  static const _key = 'saved_jobs';
+
+  final SharedPreferencesAsync _preferences;
+
+  /// Changes wait for each other: two quick taps would otherwise both start
+  /// from the same list, and one of the two jobs would be lost.
+  Future<void> _last = Future.value();
+
+  @override
+  Future<List<SavedJob>> getSavedJobs() async {
+    final text = await _preferences.getString(_key);
+    if (text == null) return const [];
+    try {
+      return switch (jsonDecode(text)) {
+        final List<Object?> items => items.map(SavedJobModel.fromJson).toList(),
+        _ => throw const FormatException('This is not a list.'),
+      };
+    } on FormatException {
+      throw const AppException('The saved jobs cannot be read.');
+    }
+  }
+
+  @override
+  Future<void> save(SavedJob job) =>
+      _change((jobs) => [job, ...jobs.where((other) => other.id != job.id)]);
+
+  @override
+  Future<void> remove(String id) =>
+      _change((jobs) => jobs.where((job) => job.id != id));
+
+  Future<void> _change(
+    Iterable<SavedJob> Function(List<SavedJob> jobs) change,
+  ) {
+    final done = _last.then((_) async {
+      final jobs = change(await getSavedJobs());
+      final json = jobs.map(SavedJobModel.toJson).toList();
+      await _preferences.setString(_key, jsonEncode(json));
+    });
+    _last = done.then((_) {}, onError: (Object _) {});
+    return done;
+  }
+}
+=== good lib/features/saved_jobs/domain/entities/saved_job.dart
+import 'package:equatable/equatable.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+/// What the phone keeps of a job, so that it can be read without internet.
+class SavedJob extends Equatable {
+  const SavedJob({
+    required this.id,
+    required this.title,
+    required this.company,
+  });
+
+  SavedJob.fromJob(Job job)
+    : this(id: job.id, title: job.title, company: job.company);
+
+  final String id;
+  final String title;
+  final String company;
+
+  @override
+  List<Object?> get props => [id, title, company];
+}
+=== good lib/features/saved_jobs/domain/repositories/saved_job_repository.dart
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+
+abstract interface class SavedJobRepository {
+  /// The newest first. Throws an `AppException` when they cannot be read.
+  Future<List<SavedJob>> getSavedJobs();
+
+  /// Saving a job again moves it to the front.
+  Future<void> save(SavedJob job);
+
+  Future<void> remove(String id);
+}
+=== good lib/features/saved_jobs/presentation/cubit/saved_jobs_cubit.dart
+import 'package:bloc/bloc.dart';
+import 'package:job_board/core/error/app_exception.dart';
+import 'package:job_board/features/saved_jobs/domain/repositories/saved_job_repository.dart';
+import 'package:job_board/features/saved_jobs/presentation/cubit/saved_jobs_state.dart';
+
+class SavedJobsCubit extends Cubit<SavedJobsState> {
+  SavedJobsCubit(this._repository) : super(const SavedJobsLoading());
+
+  final SavedJobRepository _repository;
+
+  Future<void> load() => _showAfter(() async {});
+
+  Future<void> remove(String id) => _showAfter(() => _repository.remove(id));
+
+  Future<void> _showAfter(Future<void> Function() change) async {
+    try {
+      await change();
+      final jobs = await _repository.getSavedJobs();
+      if (!isClosed) emit(SavedJobsLoaded(jobs));
+    } on AppException catch (e) {
+      if (!isClosed) emit(SavedJobsFailed(e.message));
+    }
+  }
+}
+=== good lib/features/saved_jobs/presentation/cubit/saved_jobs_state.dart
+import 'package:equatable/equatable.dart';
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+
+sealed class SavedJobsState extends Equatable {
+  const SavedJobsState();
+
+  @override
+  List<Object?> get props => [];
+}
+
+final class SavedJobsLoading extends SavedJobsState {
+  const SavedJobsLoading();
+}
+
+final class SavedJobsFailed extends SavedJobsState {
+  const SavedJobsFailed(this.message);
+
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
+}
+
+final class SavedJobsLoaded extends SavedJobsState {
+  const SavedJobsLoaded(this.jobs);
+
+  final List<SavedJob> jobs;
+
+  @override
+  List<Object?> get props => [jobs];
+}
+=== good lib/features/saved_jobs/presentation/pages/saved_jobs_page.dart
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:job_board/core/theme/app_spacing.dart';
+import 'package:job_board/core/widgets/message_view.dart';
+import 'package:job_board/features/saved_jobs/presentation/cubit/saved_jobs_cubit.dart';
+import 'package:job_board/features/saved_jobs/presentation/cubit/saved_jobs_state.dart';
+import 'package:job_board/features/saved_jobs/presentation/widgets/saved_job_tile.dart';
+import 'package:material_ui/material_ui.dart';
+
+class SavedJobsPage extends StatelessWidget {
+  const SavedJobsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Saved jobs')),
+      body: BlocBuilder<SavedJobsCubit, SavedJobsState>(
+        builder: (context, state) => switch (state) {
+          SavedJobsLoading() => const Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+          ),
+          SavedJobsFailed(:final message) => MessageView(
+            text: message,
+            onRetry: context.read<SavedJobsCubit>().load,
+          ),
+          SavedJobsLoaded(jobs: []) => const MessageView(
+            text: 'Nothing saved yet. Save a job and it stays here.',
+          ),
+          SavedJobsLoaded(:final jobs) => ListView.separated(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            itemCount: jobs.length,
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) => SavedJobTile(
+              job: jobs[index],
+              onRemove: () =>
+                  context.read<SavedJobsCubit>().remove(jobs[index].id),
+            ),
+          ),
+        },
+      ),
+    );
+  }
+}
+=== good lib/features/saved_jobs/presentation/widgets/saved_job_tile.dart
+import 'package:job_board/features/saved_jobs/domain/entities/saved_job.dart';
+import 'package:material_ui/material_ui.dart';
+
+class SavedJobTile extends StatelessWidget {
+  const SavedJobTile({required this.job, required this.onRemove, super.key});
+
+  final SavedJob job;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        title: Text(job.title),
+        subtitle: Text(job.company),
+        trailing: IconButton(
+          onPressed: onRemove,
+          tooltip: 'Remove ${job.title}',
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ),
+    );
+  }
+}
+=== good lib/main.dart
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:http/http.dart' as http;
+import 'package:job_board/app/app.dart';
+import 'package:job_board/app/example_data.dart';
+import 'package:job_board/core/network/api_client.dart';
+import 'package:job_board/features/job_listings/data/repositories/job_repository_impl.dart';
+import 'package:job_board/features/saved_jobs/data/repositories/saved_job_repository_impl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Where the API lives, such as `https://api.example.com/`, and whether the
+/// app shows invented jobs instead: both are given when the app is built.
+const apiUrl = String.fromEnvironment('API_URL');
+const showExampleData = bool.fromEnvironment('EXAMPLE_DATA');
+
+void main() {
+  usePathUrlStrategy();
+  final client = showExampleData ? exampleClient() : http.Client();
+  final base = Uri.parse(showExampleData ? exampleUrl : apiUrl);
+  runApp(
+    App(
+      jobs: JobRepositoryImpl(ApiClient(client, base)),
+      savedJobs: SavedJobRepositoryImpl(SharedPreferencesAsync()),
+    ),
+  );
+  // The web version draws on a canvas. This writes its texts and buttons into
+  // the page too, where a screen reader and a browser test find them.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+}
+=== bad lib/core/widgets/job_badge.dart
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Breaks: shared code knows no feature. This belongs in the feature.
+class JobBadge extends StatelessWidget {
+  const JobBadge({required this.job, super.key});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) => Chip(label: Text(job.city));
+}
+=== bad lib/features/job_listings/domain/usecases/sort_jobs.dart
+import 'package:flutter/foundation.dart';
+import 'package:job_board/features/job_listings/domain/entities/job.dart';
+
+/// Breaks: a decision knows no Flutter, so that a test needs only the values.
+class SortJobs {
+  const SortJobs();
+
+  List<Job> call(List<Job> jobs) {
+    debugPrint('Sorting ${jobs.length} jobs');
+    return [...jobs]..sort((a, b) => a.title.compareTo(b.title));
+  }
+}
+=== bad lib/features/saved_jobs/presentation/cubit/saved_count_cubit.dart
+import 'package:bloc/bloc.dart';
+import 'package:job_board/features/job_listings/presentation/cubit/job_listings_cubit.dart';
+
+/// Breaks: of another feature only `domain/entities/` may be used.
+class SavedCountCubit extends Cubit<int> {
+  SavedCountCubit(this._jobs) : super(0);
+
+  final JobListingsCubit _jobs;
+
+  void count() => emit(_jobs.state.props.length);
+}
+=== bad lib/features/job_listings/presentation/pages/raw_jobs_page.dart
+import 'package:job_board/features/job_listings/data/repositories/job_repository_impl.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Breaks: a page asks its cubit and never reads the data itself.
+class RawJobsPage extends StatelessWidget {
+  const RawJobsPage({required this.repository, super.key});
+
+  final JobRepositoryImpl repository;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder(
+      future: repository.getJobs(),
+      builder: (context, jobs) => Text('${jobs.data?.length}'),
+    );
+  }
+}
+=== bad lib/features/job_listings/presentation/widgets/new_label.dart
+import 'package:material_ui/material_ui.dart';
+
+/// Breaks: every colour and type size lies in `lib/core/theme/`.
+class NewLabel extends StatelessWidget {
+  const NewLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const Text('New', style: TextStyle(color: Color(0xFFE11D48)));
+}

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
+import { brokenImports, heldByImports, readImportRules } from "@starterkit/shared/aidlc/import-rules";
 import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK } from "@starterkit/shared/aidlc/run";
 import { CODE_FILE, judged, misplaced, NAMINGS, readStructure, standardAsked, standardFor, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
 import type { AgentInput } from "./agents";
@@ -122,7 +123,8 @@ export function recordStructure(dir: string, runDir: string): boolean {
 
 /**
  * CI's look at where this change's files lie (S-4), against the structure as it was approved. Only files this run added, or made longer
- * than a file may be: old code is never held against it. A place the approved tasks name is agreed. Null when the project has no structure
+ * than a file may be: old code is never held against it. In Dart and Kotlin also whom a file uses, by the table of that structure, so the
+ * direction is held where neither Flutter nor Gradle is installed. A place the approved tasks name is agreed. Null when the project has no structure
  * a machine can read.
  */
 export async function structureCheck(dir: string, o: { base: string; approved: string; head: string; runDir: string; locked: readonly string[]; generated: (files: string[]) => Promise<readonly string[]>; /** Files as they were formatted since. */ tidied?: ReadonlyMap<string, string> }): Promise<CiCommand | null> {
@@ -136,7 +138,8 @@ export async function structureCheck(dir: string, o: { base: string; approved: s
   const added = await diff("A"), all = s ? [...added, ...await diff("M")].filter((f) => judged(f, o.locked)) : [], made = new Set(all.length ? await o.generated(all) : []);
   if (s) {
     const agreed = plannedFiles(textOf(path.join(dir, o.runDir, ARTIFACTS.tasks)) ?? "");
-    for (const b of misplaced(added.filter((f) => !agreed.includes(f) && !made.has(f)), s, o.locked)) problems.push(b.odd === null
+    const wrong = misplaced(added.filter((f) => !agreed.includes(f) && !made.has(f)), s, o.locked);
+    for (const b of wrong) problems.push(b.odd === null
       ? `${b.file}: ${STRUCTURE_FILE} names no folder for it. Move it to the one that fits.` : `${b.file}: "${b.odd}" is not in ${NAMINGS[s.names!].means}.`);
     const lines = (t: string | null) => (t ? t.split("\n").length - (t.endsWith("\n") ? 1 : 0) : 0);
     const moved = await movedFiles(dir, o.base, o.head);
@@ -144,6 +147,14 @@ export async function structureCheck(dir: string, o: { base: string; approved: s
       if (made.has(f)) continue;
       const now = lines(o.tidied?.get(f)?.replace(/\r\n/g, "\n") ?? await at(o.head, f)), was = added.includes(f) ? moved.get(f) : f;
       if (tooLong(f, now, s, o.locked) && !tooLong(f, was === undefined ? 0 : lines(await at(o.base, was)), s, o.locked)) problems.push(`${f}: ${now} lines, and ${STRUCTURE_FILE} allows ${s.longest}. Split it by concern.`);
+    }
+    const rules = readImportRules(text), held = rules ? all.filter((f) => heldByImports(f) && !made.has(f) && !wrong.some((b) => b.file === f && b.odd === null)) : [];
+    if (rules && held.length) {
+      const own = async (rev: string) => /^name:[ \t]*["']?(\w+)/m.exec(await at(rev, "pubspec.yaml") ?? "")?.[1] ?? null, now = await own(o.head);
+      for (const f of held) {
+        const before = added.includes(f) ? null : await at(o.base, f), had = before === null ? [] : brokenImports(f, before, rules, await own(o.base));
+        problems.push(...brokenImports(f, o.tidied?.get(f) ?? await at(o.head, f) ?? "", rules, now).filter((p) => !had.includes(p)));
+      }
     }
   }
   const some = problems.slice(0, 20);

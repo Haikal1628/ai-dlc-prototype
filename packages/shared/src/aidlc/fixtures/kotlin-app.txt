@@ -1,0 +1,1107 @@
+=== structure docs/structure.md
+# Code structure
+
+Where everything of this project lies. A new file follows it; a change of it is asked for and approved like any other change.
+
+An app for Android phones in Kotlin with Jetpack Compose: one Gradle module, features first, and in each feature the three layers most
+Android apps have: `data`, `domain` and `presentation`. Settings of the tools lie at the root.
+
+| Where | What belongs there |
+| --- | --- |
+| `app/src/main/java/<com>/<owner>/<app>/MainActivity.kt`, `app/src/main/java/<com>/<owner>/<app>/<App>Application.kt` | Where Android starts the app: the one activity shows the navigation in the theme, the application carries `@HiltAndroidApp`. Nothing else |
+| `app/src/main/java/<com>/<owner>/<app>/navigation/` | `Routes.kt` (one `@Serializable` route for each screen) and `AppNavigation.kt` (which screen a route shows, and the bar with the tabs) |
+| `app/src/main/java/<com>/<owner>/<app>/feature/<name>/domain/` | One thing people do or manage, such as `joblistings`, without a phone: `model/` (what it is, and decisions as plain functions), `repository/` (interfaces: what can be read and saved), `usecase/` (one task each, `AddNoteUseCase.kt`) |
+| `app/src/main/java/<com>/<owner>/<app>/feature/<name>/data/` | Where it comes from: `repository/` (`NoteRepositoryImpl.kt`), `remote/` (the Retrofit interface and what the API sends, `QuoteApi.kt`, `QuoteDto.kt`), `mapper/` (from a row or an answer to a model) |
+| `app/src/main/java/<com>/<owner>/<app>/feature/<name>/presentation/` | `NotesScreen.kt`, `NotesViewModel.kt`, `NotesUiState.kt`; parts of a screen in `components/` |
+| `app/src/main/java/<com>/<owner>/<app>/core/domain/` | Models and interfaces two or more features need, with the same folders as a feature's `domain/` |
+| `app/src/main/java/<com>/<owner>/<app>/core/data/` | What fulfils the interfaces of `core/domain/` |
+| `app/src/main/java/<com>/<owner>/<app>/core/database/` | Room: `AppDatabase.kt`, and an entity and a DAO for each table |
+| `app/src/main/java/<com>/<owner>/<app>/core/network/` | What every call to an API shares: errors, sign-in |
+| `app/src/main/java/<com>/<owner>/<app>/di/` | Hilt modules: `DatabaseModule.kt`, `NetworkModule.kt`, `RepositoryModule.kt` |
+| `app/src/main/java/<com>/<owner>/<app>/ui/theme/` | `Color.kt`, `Type.kt`, `Spacing.kt`, `Theme.kt`: the one place for colours, type and spacing, light and dark |
+| `app/src/main/java/<com>/<owner>/<app>/ui/components/` | Small parts with no knowledge of the business: a button, a message, a dialog |
+| `app/src/main/res/` | Texts (`values/strings.xml`), pictures and the icon, as XML. No layouts |
+| `app/src/test/java/<com>/<owner>/<app>/` | Tests, in the same packages as what they test, and `ArchitectureTest.kt` |
+| `app/src/test/resources/` | `robolectric.properties` |
+| `app/schemas/` | What Room writes about each version of the database |
+| `app/build.gradle.kts` | How the app is built, and the packages it uses |
+| `test/acceptance/` | Locked tests, run with the app's own unit tests |
+| `gradle/` | `libs.versions.toml`, the one place for versions, and `wrapper/gradle-wrapper.properties` |
+| `docs/` | `structure.md`, `product/` when the project has a product plan, and `decisions/`: a short file for a technical choice that is hard to undo. Only when there is one |
+
+- File and folder names: `Kotlin`
+- A file is named after the class or the screen in it (`NotesScreen.kt`), a package is one word in lower-case letters (`joblistings`).
+  Only the folders a feature needs: one without an API has no `remote/`.
+
+Who may use whom goes one way: screen, ViewModel, use case, repository, database or API. This table says it exactly, and
+`ArchitectureTest.kt` reads it and refuses the rest, whether a name is imported or written out in full.
+
+| File in | May import | Never imports |
+| --- | --- | --- |
+| every file | `kotlin`, `kotlinx.coroutines`, `java`, `javax.inject` | |
+| `feature.<name>.domain` | `feature.<name>.domain`, `core.domain` | `*` |
+| `feature.<name>.data` | `feature.<name>.data`, `feature.<name>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `feature.<name>.presentation.<other>ViewModel` | `feature.<name>.presentation`, `feature.<name>.domain`, `core.domain` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `feature.<name>.presentation` | `feature.<name>.presentation`, `feature.<name>.domain.model`, `core.domain.model`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `core.domain` | `core.domain` | `*` |
+| `core.data` | `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `core.database` | `core.database` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `retrofit2`, `okhttp3` |
+| `core.network` | `core.network` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `androidx.room`, `androidx.sqlite`, `android.database` |
+| `ui` | `ui`, `R` | `androidx.lifecycle`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `navigation` | `navigation`, `feature.<other>.presentation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `di` | `di`, `feature.<other>.data`, `feature.<other>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `MainActivity` | `navigation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `<other>Application` | `R` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+
+A name stands for itself and all below it; this app's own packages are written without `com.example.app` in front. `<name>` is the feature the
+file itself lies in, `<other>` any one name. The first row that fits the file's package and name holds, together with `every file`. A package of
+this app that the row does not list is refused; a library only when the last column names it, where `*` is each one the two rows do not allow.
+
+- A feature never reaches into another feature. What both need moves to `core/domain/`, `core/data/` or `ui/components/`.
+- A use case is there when it decides something or joins two repositories. One that would only pass a call on is left out: the ViewModel
+  calls the repository interface itself.
+- A ViewModel has one `uiState: StateFlow` and functions the screen calls. `NotesScreen` takes it with `hiltViewModel()` and reads it with
+  `collectAsStateWithLifecycle()`; `NotesContent` beside it takes only the state and functions, so a test and a preview can show it.
+- Hilt puts the parts together: `@Inject constructor` on a class, `@Binds` from an interface to its `Impl`, `@Provides` for Room and Retrofit.
+- A table changes with a higher `version` and a migration, never with `fallbackToDestructiveMigration`. A text on a screen is in `strings.xml`.
+- `ArchitectureTest.kt` is this file, word for word but for its first line, and reads the table from `docs/structure.md`; a project may add to
+  it, never take out:
+
+```kotlin
+package com.example.pocket
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Reads the table "File in, May import, Never imports" in docs/structure.md and refuses every source file that goes another way. */
+class ArchitectureTest {
+    private class Row(val from: List<String>, val uses: List<String>, val never: List<String>)
+
+    private val app = ArchitectureTest::class.java.name.substringBeforeLast(".")
+    private val rows = File("../docs/structure.md").readLines()
+        .dropWhile { !it.startsWith("| File in |") }.drop(2).takeWhile { it.startsWith("|") }
+        .map { line -> line.split("|").map { cell -> Regex("`([^`]+)`").findAll(cell).map { it.groupValues[1] }.toList() } }
+        .map { Row(it[1], it[2], it[3]) }
+    private val every = rows.single { it.from.isEmpty() }
+
+    private val notCode = Regex(""""{3}[\s\S]*?"{3}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|/\*[\s\S]*?\*/|//[^\n]*""")
+    private val packageLine = Regex("""^\s*package\s+([\w.]+).*""", RegexOption.MULTILINE)
+    private val importLine = Regex("""^\s*import\s+(?:static\s+)?([\w.]+)""", RegexOption.MULTILINE)
+    private val fullName = Regex("""(?<![\w.])(?:${Regex.escape(app)}|android|androidx|com|dagger|kotlinx|okhttp3|org|retrofit2)\.[\w.]+""")
+    private val ownLook = Regex("""\bColor\(\s*0x|\d\.sp\b""")
+
+    /** Whether a name is one of these or lies below it: `<name>` is the file's own feature, `<other>` any one name, `*` everything. */
+    private fun List<String>.hold(name: String, feature: String = "[a-z0-9]+") = any {
+        val place = it.replace(".", "\\.").replace("*", ".*").replace("<name>", feature).replace("<other>", "[A-Za-z0-9]+")
+        Regex("$place(\\..*)?").matches(name)
+    }
+
+    private fun problems(path: String, text: String): List<String> {
+        val code = text.replace(notCode, " ").replace("`", "")
+        val place = packageLine.find(code)?.groupValues?.get(1).orEmpty()
+        val name = path.substringAfterLast("/")
+        val file = "$place.${name.substringBefore(".")}".removePrefix("$app.")
+        val feature = Regex("""feature\.([a-z0-9]+)\..*""").matchEntire(file)?.groupValues?.get(1).orEmpty()
+        val row = rows.firstOrNull { it.from.hold(file) } ?: return listOf("$path lies in no package of the table")
+        val body = code.replace(packageLine, "")
+        val used = importLine.findAll(body).map { it.groupValues[1] } + fullName.findAll(body).map { it.value }
+        val wrong = used.distinct().filterNot {
+            if (it.startsWith("$app.")) {
+                row.uses.hold(it.removePrefix("$app."), feature)
+            } else {
+                !every.never.hold(it) && ((every.uses + row.uses).hold(it) || !row.never.hold(it))
+            }
+        }
+        val problems = wrong.map { "$path may not use $it" }.toMutableList()
+        if (!path.endsWith("/${place.replace(".", "/")}/$name")) problems += "$path is not in the folder of its package"
+        if (!file.startsWith("ui.theme.") && ownLook.containsMatchIn(body)) problems += "$path has a colour or a text size of its own"
+        return problems
+    }
+
+    @Test
+    fun everyFileUsesOnlyWhatItMay() {
+        val files = File("src").walk().filter { it.extension == "kt" || it.extension == "java" }
+            .map { it.invariantSeparatorsPath to it.readText() }
+            .filterNot { (path, _) -> path.startsWith("src/test") || path.startsWith("src/androidTest") }.toList()
+        assertTrue("No source file below ${File("src").absolutePath}", files.isNotEmpty())
+        assertEquals("", files.flatMap { (path, text) -> problems(path, text) }.joinToString("\n"))
+    }
+}
+```
+
+- `app/build.gradle.kts` has these parts beside its `plugins`, `spotless` and `dependencies`, with the project's own name for `com.example.pocket`:
+
+```kotlin
+android {
+    namespace = "com.example.pocket"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "com.example.pocket"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    testOptions.unitTests.isIncludeAndroidResources = true
+
+    // The locked tests lie at the root of the project and run with the app's own unit tests.
+    sourceSets.named("test") { kotlin.directories += "../test/acceptance" }
+}
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// The Android that the tests run on. Gradle fetches it like any library, so that Robolectric fetches nothing while the tests run.
+val robolectricSdk = configurations.create("robolectricSdk") {
+    isTransitive = false
+    isCanBeConsumed = false
+}
+
+class RobolectricJar(@get:Classpath val jar: FileCollection) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Drobolectric.dependency.dir=${jar.singleFile.parent}")
+}
+
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1536m"
+    jvmArgumentProviders += RobolectricJar(robolectricSdk)
+    // ArchitectureTest reads these files as text, so a change of them has to run the tests again.
+    inputs.files("../docs/structure.md", "src").withPathSensitivity(PathSensitivity.RELATIVE)
+    // What Robolectric asks for on Java 17: https://robolectric.org/getting-started/
+    jvmArgs(
+        listOf("java.lang", "java.util", "java.io", "java.net", "java.security", "java.text", "jdk.internal.access")
+            .map { "--add-opens=java.base/$it=ALL-UNNAMED" } +
+            listOf(
+                "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+            ),
+    )
+}
+```
+
+- `dependencies` names what the last line of this list names. Hilt's and Room's compiler go in `ksp(...)`, `ui-tooling` and `ui-test-manifest`
+  in `debugImplementation(...)`, what tests use in `testImplementation(...)`, and the Android for the tests in
+  `"robolectricSdk"(libs.robolectric.sdk35)`. The Compose BOM is a `platform(...)`, for the app and once more for the tests.
+- `robolectric.properties` has `sdk=35` (the newest that runs on Java 17), `graphicsMode=NATIVE` and `qualifiers=w390dp-h844dp-xhdpi`.
+  `gradle.properties` has `android.useAndroidX=true`, `roborazzi.test.record=true`, `org.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m`,
+  `org.gradle.workers.max=2`, `kotlin.compiler.execution.strategy=in-process` and `android.builder.sdkDownload=false`.
+- `AndroidManifest.xml` lies in `app/src/main/`. The icon is `res/mipmap-anydpi/ic_launcher.xml`, an `<adaptive-icon>` of two vector drawables;
+  from `minSdk` 26 on no picture file is needed.
+- Gradle comes from the computer (`gradle`, not `./gradlew`); its version is written in `gradle-wrapper.properties`, which Android Studio reads.
+  `gradle spotlessApply` formats, `gradle spotlessCheck` checks that, `gradle lintDebug` is Android's own check, `gradle testDebugUnitTest` runs
+  every test, `gradle assembleDebug` makes `app/build/outputs/apk/debug/app-debug.apk`. `.gitignore` names `build/`, `.gradle/`, `.kotlin/`,
+  `.idea/` and `local.properties`.
+- Every test runs on the computer, without a phone. A test of a screen uses `createComposeRule()` of `androidx.compose.ui.test.junit4.v2`, and
+  `onRoot().captureRoboImage("build/outputs/roborazzi/notes-light.png")` leaves a picture in `app/build/outputs/roborazzi/`: one in light and one
+  in dark for each screen, for whoever looks at the app. A locked test starts the whole app with `createAndroidComposeRule<MainActivity>()`.
+- These versions are chosen to work together: Gradle 9.7.0, Java 17, compileSdk 37, targetSdk 36, minSdk 26. Plugins: com.android.application 9.3.1
+  (it brings Kotlin: no `org.jetbrains.kotlin.android`), org.jetbrains.kotlin.plugin.compose and org.jetbrains.kotlin.plugin.serialization 2.4.21,
+  com.google.devtools.ksp 2.3.16, com.google.dagger.hilt.android 2.61, io.github.takahirom.roborazzi 1.85.0, com.diffplug.spotless 8.12.0 with
+  ktlint 1.8.0. Packages: androidx.compose:compose-bom 2026.09.00 (it gives material3, ui, ui-tooling, ui-tooling-preview, ui-test-junit4 and
+  ui-test-manifest their version), androidx.activity:activity-compose 1.13.1, androidx.lifecycle:lifecycle-runtime-compose and
+  lifecycle-viewmodel-navigation3 2.11.1, androidx.navigation3:navigation3-runtime and navigation3-ui 1.2.2,
+  androidx.hilt:hilt-lifecycle-viewmodel-compose 1.4.0, com.google.dagger:hilt-android and hilt-compiler 2.61, androidx.room:room-runtime,
+  room-ktx and room-compiler 2.8.5, com.squareup.retrofit2:retrofit and converter-kotlinx-serialization 3.0.0,
+  org.jetbrains.kotlinx:kotlinx-coroutines-android, kotlinx-coroutines-test and kotlinx-serialization-json 1.11.0; for tests junit:junit 4.13.2,
+  androidx.test.ext:junit 1.3.0, org.robolectric:robolectric 4.18.1 with org.robolectric:android-all-instrumented 15-robolectric-14663667-2-i7
+  (`libs.robolectric.sdk35`), io.github.takahirom.roborazzi:roborazzi 1.85.0. A newer Compose needs compileSdk 37.1.
+
+## Names
+
+- File and folder names: `kebab-case`
+- Names of files, folders and code are English, and short: `job-seekers`, not a piece of a sentence. What people read on a screen is in the
+  project's language.
+- A name says what is inside: `format-money.ts`, not `utils.ts`, `helpers2.ts` or `new-page.ts`.
+- A component is written `JobCard` in `job-card.tsx`; a function starts with a verb.
+
+## When a file is split
+
+- Longest file: `400` lines
+- One file has one concern. Split it when it holds two that change for different reasons, when a part of it is needed elsewhere, or when it
+  nears the longest length. A file that is only long because it holds a list may stay whole below that length.
+- Do not split ahead of need: no folder with a single re-export, no layer that only passes a call on.
+
+## One place for colours and styles
+
+- Every colour, type size, radius and shadow is a token in the tokens file of `src/styles/`. A component uses tokens, never a value of its own.
+- The styles of a part lie beside that part, not in one sheet for the whole app.
+
+## Before you add something
+
+- Look for what is there first: a component, a helper, a token, a query. Use it, or widen it where both uses stay simple.
+- The same rule is written once. Two places that must agree call the same function.
+=== good app/src/main/java/com/example/pocket/MainActivity.kt
+package com.example.pocket
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.example.pocket.navigation.AppNavigation
+import com.example.pocket.ui.theme.PocketTheme
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            PocketTheme { AppNavigation() }
+        }
+    }
+}
+=== good app/src/main/java/com/example/pocket/PocketApplication.kt
+package com.example.pocket
+
+import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
+
+@HiltAndroidApp
+class PocketApplication : Application()
+=== good app/src/main/java/com/example/pocket/core/database/AppDatabase.kt
+package com.example.pocket.core.database
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+
+@Database(entities = [NoteEntity::class], version = 1)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun noteDao(): NoteDao
+}
+=== good app/src/main/java/com/example/pocket/core/database/NoteDao.kt
+package com.example.pocket.core.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY id DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
+
+    @Insert
+    suspend fun insert(note: NoteEntity)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+=== good app/src/main/java/com/example/pocket/core/database/NoteEntity.kt
+package com.example.pocket.core.database
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "notes")
+data class NoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+)
+=== good app/src/main/java/com/example/pocket/core/network/ApiResult.kt
+package com.example.pocket.core.network
+
+import kotlinx.serialization.SerializationException
+import retrofit2.HttpException
+import java.io.IOException
+
+/** Calls the API. No connection, an error answer and an unreadable answer become a failure; any other error is a bug and is thrown. */
+suspend fun <T> apiResult(call: suspend () -> T): Result<T> =
+    try {
+        Result.success(call())
+    } catch (e: IOException) {
+        Result.failure(e)
+    } catch (e: HttpException) {
+        Result.failure(e)
+    } catch (e: SerializationException) {
+        Result.failure(e)
+    }
+=== good app/src/main/java/com/example/pocket/di/DatabaseModule.kt
+package com.example.pocket.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.pocket.core.database.AppDatabase
+import com.example.pocket.core.database.NoteDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    @Provides
+    @Singleton
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+    ): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "pocket.db").build()
+
+    @Provides
+    fun provideNoteDao(database: AppDatabase): NoteDao = database.noteDao()
+}
+=== good app/src/main/java/com/example/pocket/di/NetworkModule.kt
+package com.example.pocket.di
+
+import com.example.pocket.feature.quote.data.remote.QuoteApi
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.create
+import javax.inject.Singleton
+
+/** A stand-in: nothing answers there, so the app shows its failed state until a real address stands here. */
+private const val API_URL = "https://example.com/"
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+    @Provides
+    @Singleton
+    fun provideRetrofit(): Retrofit {
+        val json = Json { ignoreUnknownKeys = true }
+        return Retrofit
+            .Builder()
+            .baseUrl(API_URL)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideQuoteApi(retrofit: Retrofit): QuoteApi = retrofit.create()
+}
+=== good app/src/main/java/com/example/pocket/di/RepositoryModule.kt
+package com.example.pocket.di
+
+import com.example.pocket.feature.notes.data.repository.NoteRepositoryImpl
+import com.example.pocket.feature.notes.domain.repository.NoteRepository
+import com.example.pocket.feature.quote.data.repository.QuoteRepositoryImpl
+import com.example.pocket.feature.quote.domain.repository.QuoteRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds
+    abstract fun bindNoteRepository(repository: NoteRepositoryImpl): NoteRepository
+
+    @Binds
+    abstract fun bindQuoteRepository(repository: QuoteRepositoryImpl): QuoteRepository
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/data/mapper/NoteMapper.kt
+package com.example.pocket.feature.notes.data.mapper
+
+import com.example.pocket.core.database.NoteEntity
+import com.example.pocket.feature.notes.domain.model.Note
+
+fun NoteEntity.toNote() = Note(id = id, text = text)
+=== good app/src/main/java/com/example/pocket/feature/notes/data/repository/NoteRepositoryImpl.kt
+package com.example.pocket.feature.notes.data.repository
+
+import com.example.pocket.core.database.NoteDao
+import com.example.pocket.core.database.NoteEntity
+import com.example.pocket.feature.notes.data.mapper.toNote
+import com.example.pocket.feature.notes.domain.model.Note
+import com.example.pocket.feature.notes.domain.repository.NoteRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+
+class NoteRepositoryImpl @Inject constructor(
+    private val dao: NoteDao,
+) : NoteRepository {
+    override fun observeNotes(): Flow<List<Note>> = dao.observeAll().map { rows -> rows.map { it.toNote() } }
+
+    override suspend fun add(text: String) = dao.insert(NoteEntity(text = text))
+
+    override suspend fun delete(id: Long) = dao.delete(id)
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/domain/model/Note.kt
+package com.example.pocket.feature.notes.domain.model
+
+data class Note(
+    val id: Long,
+    val text: String,
+)
+=== good app/src/main/java/com/example/pocket/feature/notes/domain/model/NoteProblem.kt
+package com.example.pocket.feature.notes.domain.model
+
+const val LONGEST_NOTE = 280
+
+/** Why a text cannot be saved as a note. */
+enum class NoteProblem { EMPTY, TOO_LONG }
+
+fun noteProblem(text: String): NoteProblem? =
+    when {
+        text.isBlank() -> NoteProblem.EMPTY
+        text.trim().length > LONGEST_NOTE -> NoteProblem.TOO_LONG
+        else -> null
+    }
+=== good app/src/main/java/com/example/pocket/feature/notes/domain/repository/NoteRepository.kt
+package com.example.pocket.feature.notes.domain.repository
+
+import com.example.pocket.feature.notes.domain.model.Note
+import kotlinx.coroutines.flow.Flow
+
+interface NoteRepository {
+    /** The newest first. */
+    fun observeNotes(): Flow<List<Note>>
+
+    suspend fun add(text: String)
+
+    suspend fun delete(id: Long)
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/domain/usecase/AddNoteUseCase.kt
+package com.example.pocket.feature.notes.domain.usecase
+
+import com.example.pocket.feature.notes.domain.model.NoteProblem
+import com.example.pocket.feature.notes.domain.model.noteProblem
+import com.example.pocket.feature.notes.domain.repository.NoteRepository
+import javax.inject.Inject
+
+class AddNoteUseCase @Inject constructor(
+    private val notes: NoteRepository,
+) {
+    /** Saves the text without the spaces around it, or saves nothing and says why. */
+    suspend operator fun invoke(text: String): NoteProblem? {
+        val problem = noteProblem(text)
+        if (problem == null) notes.add(text.trim())
+        return problem
+    }
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/presentation/NotesScreen.kt
+package com.example.pocket.feature.notes.presentation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.pocket.R
+import com.example.pocket.feature.notes.domain.model.LONGEST_NOTE
+import com.example.pocket.feature.notes.domain.model.Note
+import com.example.pocket.feature.notes.domain.model.NoteProblem
+import com.example.pocket.feature.notes.domain.model.noteProblem
+import com.example.pocket.ui.components.ScreenMessage
+import com.example.pocket.ui.theme.PocketTheme
+import com.example.pocket.ui.theme.Spacing
+
+@Composable
+fun NotesScreen(
+    modifier: Modifier = Modifier,
+    viewModel: NotesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    NotesContent(state = state, onAdd = viewModel::add, onDelete = viewModel::delete, modifier = modifier)
+}
+
+@Composable
+fun NotesContent(
+    state: NotesUiState,
+    onAdd: (String) -> Unit,
+    onDelete: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().padding(horizontal = Spacing.medium)) {
+        Text(
+            text = stringResource(R.string.notes_title),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(vertical = Spacing.medium),
+        )
+        NewNote(onAdd)
+        when (state) {
+            NotesUiState.Loading -> ScreenMessage(stringResource(R.string.notes_loading))
+            is NotesUiState.Ready ->
+                if (state.notes.isEmpty()) {
+                    ScreenMessage(stringResource(R.string.notes_empty))
+                } else {
+                    NoteList(state.notes, onDelete)
+                }
+        }
+    }
+}
+
+@Composable
+private fun NewNote(onAdd: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val problem = noteProblem(text)
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(stringResource(R.string.notes_field)) },
+        isError = problem == NoteProblem.TOO_LONG,
+        supportingText = {
+            if (problem == NoteProblem.TOO_LONG) Text(stringResource(R.string.notes_too_long, LONGEST_NOTE))
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(
+        onClick = {
+            onAdd(text)
+            text = ""
+        },
+        enabled = problem == null,
+        modifier = Modifier.padding(vertical = Spacing.small),
+    ) {
+        Text(stringResource(R.string.notes_save))
+    }
+}
+
+@Composable
+private fun NoteList(
+    notes: List<Note>,
+    onDelete: (Long) -> Unit,
+) {
+    LazyColumn {
+        items(notes, key = { it.id }) { note ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.small),
+            ) {
+                Text(note.text, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onDelete(note.id) }) { Text(stringResource(R.string.notes_delete)) }
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun NotesPreview() {
+    PocketTheme {
+        NotesContent(NotesUiState.Ready(listOf(Note(1, "Buy milk"))), onAdd = {}, onDelete = {})
+    }
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/presentation/NotesUiState.kt
+package com.example.pocket.feature.notes.presentation
+
+import com.example.pocket.feature.notes.domain.model.Note
+
+sealed interface NotesUiState {
+    data object Loading : NotesUiState
+
+    data class Ready(
+        val notes: List<Note>,
+    ) : NotesUiState
+}
+=== good app/src/main/java/com/example/pocket/feature/notes/presentation/NotesViewModel.kt
+package com.example.pocket.feature.notes.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.pocket.feature.notes.domain.repository.NoteRepository
+import com.example.pocket.feature.notes.domain.usecase.AddNoteUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class NotesViewModel @Inject constructor(
+    private val notes: NoteRepository,
+    private val addNote: AddNoteUseCase,
+) : ViewModel() {
+    val uiState: StateFlow<NotesUiState> =
+        notes
+            .observeNotes()
+            .map { NotesUiState.Ready(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState.Loading)
+
+    fun add(text: String) {
+        viewModelScope.launch { addNote(text) }
+    }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { notes.delete(id) }
+    }
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/data/mapper/QuoteMapper.kt
+package com.example.pocket.feature.quote.data.mapper
+
+import com.example.pocket.feature.quote.data.remote.QuoteDto
+import com.example.pocket.feature.quote.domain.model.Quote
+
+fun QuoteDto.toQuote() = Quote(text = text, author = author.orEmpty())
+=== good app/src/main/java/com/example/pocket/feature/quote/data/remote/QuoteApi.kt
+package com.example.pocket.feature.quote.data.remote
+
+import retrofit2.http.GET
+
+interface QuoteApi {
+    @GET("quote.json")
+    suspend fun getQuote(): QuoteDto
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/data/remote/QuoteDto.kt
+package com.example.pocket.feature.quote.data.remote
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class QuoteDto(
+    val text: String,
+    val author: String? = null,
+)
+=== good app/src/main/java/com/example/pocket/feature/quote/data/repository/QuoteRepositoryImpl.kt
+package com.example.pocket.feature.quote.data.repository
+
+import com.example.pocket.core.network.apiResult
+import com.example.pocket.feature.quote.data.mapper.toQuote
+import com.example.pocket.feature.quote.data.remote.QuoteApi
+import com.example.pocket.feature.quote.domain.model.Quote
+import com.example.pocket.feature.quote.domain.repository.QuoteRepository
+import javax.inject.Inject
+
+class QuoteRepositoryImpl @Inject constructor(
+    private val api: QuoteApi,
+) : QuoteRepository {
+    override suspend fun getQuote(): Result<Quote> = apiResult { api.getQuote().toQuote() }
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/domain/model/Quote.kt
+package com.example.pocket.feature.quote.domain.model
+
+data class Quote(
+    val text: String,
+    val author: String,
+)
+=== good app/src/main/java/com/example/pocket/feature/quote/domain/repository/QuoteRepository.kt
+package com.example.pocket.feature.quote.domain.repository
+
+import com.example.pocket.feature.quote.domain.model.Quote
+
+interface QuoteRepository {
+    suspend fun getQuote(): Result<Quote>
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/presentation/QuoteScreen.kt
+package com.example.pocket.feature.quote.presentation
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.pocket.R
+import com.example.pocket.feature.quote.domain.model.Quote
+import com.example.pocket.ui.components.ScreenMessage
+import com.example.pocket.ui.theme.PocketTheme
+import com.example.pocket.ui.theme.Spacing
+
+@Composable
+fun QuoteScreen(
+    modifier: Modifier = Modifier,
+    viewModel: QuoteViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    QuoteContent(state = state, onLoad = viewModel::load, modifier = modifier)
+}
+
+@Composable
+fun QuoteContent(
+    state: QuoteUiState,
+    onLoad: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().padding(horizontal = Spacing.medium)) {
+        Text(
+            text = stringResource(R.string.quote_title),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(vertical = Spacing.medium),
+        )
+        when (state) {
+            QuoteUiState.Loading -> ScreenMessage(stringResource(R.string.quote_loading))
+            QuoteUiState.Failed -> {
+                ScreenMessage(stringResource(R.string.quote_failed))
+                Button(onClick = onLoad) { Text(stringResource(R.string.quote_retry)) }
+            }
+            is QuoteUiState.Ready -> {
+                Text(state.quote.text, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = state.quote.author,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = Spacing.small),
+                )
+                Button(onClick = onLoad) { Text(stringResource(R.string.quote_next)) }
+            }
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun QuotePreview() {
+    PocketTheme {
+        QuoteContent(QuoteUiState.Ready(Quote("Less, but better.", "Dieter Rams")), onLoad = {})
+    }
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/presentation/QuoteUiState.kt
+package com.example.pocket.feature.quote.presentation
+
+import com.example.pocket.feature.quote.domain.model.Quote
+
+sealed interface QuoteUiState {
+    data object Loading : QuoteUiState
+
+    data object Failed : QuoteUiState
+
+    data class Ready(
+        val quote: Quote,
+    ) : QuoteUiState
+}
+=== good app/src/main/java/com/example/pocket/feature/quote/presentation/QuoteViewModel.kt
+package com.example.pocket.feature.quote.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.pocket.feature.quote.domain.repository.QuoteRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class QuoteViewModel @Inject constructor(
+    private val quotes: QuoteRepository,
+) : ViewModel() {
+    private val state = MutableStateFlow<QuoteUiState>(QuoteUiState.Loading)
+    val uiState: StateFlow<QuoteUiState> = state.asStateFlow()
+
+    private var loading: Job? = null
+
+    init {
+        load()
+    }
+
+    fun load() {
+        loading?.cancel()
+        state.value = QuoteUiState.Loading
+        loading =
+            viewModelScope.launch {
+                state.value = quotes.getQuote().fold({ QuoteUiState.Ready(it) }, { QuoteUiState.Failed })
+            }
+    }
+}
+=== good app/src/main/java/com/example/pocket/navigation/AppNavigation.kt
+package com.example.pocket.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.example.pocket.R
+import com.example.pocket.feature.notes.presentation.NotesScreen
+import com.example.pocket.feature.quote.presentation.QuoteScreen
+
+private data class Tab(
+    val route: NavKey,
+    @param:StringRes val label: Int,
+    @param:DrawableRes val icon: Int,
+)
+
+private val tabs =
+    listOf(
+        Tab(NotesRoute, R.string.notes_title, R.drawable.ic_notes),
+        Tab(QuoteRoute, R.string.quote_title, R.drawable.ic_quote),
+    )
+
+@Composable
+fun AppNavigation(modifier: Modifier = Modifier) {
+    val backStack = rememberNavBackStack(NotesRoute)
+    Scaffold(
+        modifier = modifier,
+        bottomBar = {
+            NavigationBar {
+                tabs.forEach { tab ->
+                    NavigationBarItem(
+                        selected = backStack.lastOrNull() == tab.route,
+                        // The first tab stays below the others, so that Back leads to it and then out of the app.
+                        onClick = {
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                            if (tab.route != NotesRoute) backStack.add(tab.route)
+                        },
+                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        label = { Text(stringResource(tab.label)) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            entryDecorators =
+                listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+            entryProvider =
+                entryProvider {
+                    entry<NotesRoute> { NotesScreen() }
+                    entry<QuoteRoute> { QuoteScreen() }
+                },
+        )
+    }
+}
+=== good app/src/main/java/com/example/pocket/navigation/Routes.kt
+package com.example.pocket.navigation
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object NotesRoute : NavKey
+
+@Serializable
+data object QuoteRoute : NavKey
+=== good app/src/main/java/com/example/pocket/ui/components/ScreenMessage.kt
+package com.example.pocket.ui.components
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.example.pocket.ui.theme.Spacing
+
+/** What a screen says while it has nothing to show: it loads, it is empty, or something went wrong. */
+@Composable
+fun ScreenMessage(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(vertical = Spacing.large),
+    )
+}
+=== good app/src/main/java/com/example/pocket/ui/theme/Color.kt
+package com.example.pocket.ui.theme
+
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+
+internal val LightColors =
+    lightColorScheme(
+        primary = Color(0xFF1F6F5C),
+        onPrimary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFD3E8E0),
+        onSecondaryContainer = Color(0xFF0B2A22),
+        background = Color(0xFFFAFBFA),
+        onBackground = Color(0xFF17201D),
+        surface = Color(0xFFFAFBFA),
+        onSurface = Color(0xFF17201D),
+        onSurfaceVariant = Color(0xFF4A5753),
+        surfaceContainer = Color(0xFFEFF3F1),
+        outline = Color(0xFF6F7C78),
+        outlineVariant = Color(0xFFCBD4D1),
+        error = Color(0xFFB3261E),
+        onError = Color(0xFFFFFFFF),
+    )
+
+internal val DarkColors =
+    darkColorScheme(
+        primary = Color(0xFF7FD6BE),
+        onPrimary = Color(0xFF00382C),
+        secondaryContainer = Color(0xFF24463C),
+        onSecondaryContainer = Color(0xFFD3E8E0),
+        background = Color(0xFF101614),
+        onBackground = Color(0xFFE2E8E5),
+        surface = Color(0xFF101614),
+        onSurface = Color(0xFFE2E8E5),
+        onSurfaceVariant = Color(0xFFB3BFBB),
+        surfaceContainer = Color(0xFF1B2320),
+        outline = Color(0xFF84918D),
+        outlineVariant = Color(0xFF3A4541),
+        error = Color(0xFFF2B8B5),
+        onError = Color(0xFF601410),
+    )
+=== good app/src/main/java/com/example/pocket/ui/theme/Spacing.kt
+package com.example.pocket.ui.theme
+
+import androidx.compose.ui.unit.dp
+
+object Spacing {
+    val small = 8.dp
+    val medium = 16.dp
+    val large = 24.dp
+}
+=== good app/src/main/java/com/example/pocket/ui/theme/Theme.kt
+package com.example.pocket.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+
+@Composable
+fun PocketTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = AppTypography,
+    ) {
+        Surface(color = MaterialTheme.colorScheme.background, content = content)
+    }
+}
+=== good app/src/main/java/com/example/pocket/ui/theme/Type.kt
+package com.example.pocket.ui.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+/** What is not named here keeps the size of Material 3. */
+internal val AppTypography =
+    Typography(
+        headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 36.sp),
+        titleLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 30.sp),
+        bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    )
+=== bad app/src/main/java/com/example/pocket/core/domain/model/CoreDomainUsesAndroidx.kt
+// Broken on purpose: what features share of their decisions knows no phone either.
+package com.example.pocket.core.domain.model
+
+import androidx.compose.runtime.Immutable
+
+@Immutable
+data class CoreDomainUsesAndroidx(val id: Long)
+=== bad app/src/main/java/com/example/pocket/core/database/CoreKnowsFeature.kt
+// Broken on purpose: what all features share knows none of them.
+package com.example.pocket.core.database
+
+import com.example.pocket.feature.notes.domain.model.Note
+
+fun Note.coreKnowsFeature() = NoteEntity(id, text)
+=== bad app/src/main/java/com/example/pocket/feature/notes/domain/usecase/DomainUsesAndroid.kt
+// Broken on purpose: decisions know no Android and no database, so that a test needs nothing but the values.
+package com.example.pocket.feature.notes.domain.usecase
+
+import android.content.Context
+import androidx.room.Room
+
+class DomainUsesAndroid(private val context: Context) {
+    fun open() = Room.databaseBuilder(context, androidx.room.RoomDatabase::class.java, "pocket.db")
+}
+=== bad app/src/main/java/com/example/pocket/feature/quote/presentation/FeatureUsesOtherFeature.kt
+// Broken on purpose: a feature never reaches into another one, also not by its full name without an import.
+package com.example.pocket.feature.quote.presentation
+
+fun featureUsesOtherFeature(note: com.example.pocket.feature.notes.domain.model.Note) = note.text
+=== bad app/src/main/java/com/example/pocket/feature/quote/data/repository/FeatureUsesOtherFeaturesData.kt
+// Broken on purpose: another feature's data is as closed as the rest of it.
+package com.example.pocket.feature.quote.data.repository
+
+import com.example.pocket.feature.notes.data.mapper.toNote
+
+val featureUsesOtherFeaturesData = com.example.pocket.core.database.NoteEntity(text = "Buy milk").toNote()
+=== bad app/src/main/java/com/example/pocket/feature/quote/presentation/FullNameWithoutImport.kt
+// Broken on purpose: a library written out in full is used as much as an imported one.
+package com.example.pocket.feature.quote.presentation
+
+fun fullNameWithoutImport() = retrofit2.Retrofit.Builder().baseUrl("https://example.com/").build()
+=== bad app/src/main/java/com/example/pocket/feature/notes/presentation/ImportWithAnotherName.kt
+// Broken on purpose: `as` gives a class another name, not another place.
+package com.example.pocket.feature.notes.presentation
+
+import com.example.pocket.feature.notes.data.repository.NoteRepositoryImpl as Notes
+
+fun importWithAnotherName(notes: Notes) = notes.observeNotes()
+=== bad app/src/main/java/com/example/pocket/feature/quote/presentation/ScreenHasOwnColour.kt
+// Broken on purpose: colours and text sizes stand in ui/theme only, or dark mode cannot follow.
+package com.example.pocket.feature.quote.presentation
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+
+@Composable
+fun ScreenHasOwnColour() = Text("Quote", color = Color(0xFF1F6F5C))
+=== bad app/src/main/java/com/example/pocket/feature/notes/presentation/ScreenReadsDatabase.kt
+// Broken on purpose: a screen gets its data from its ViewModel, never from the database.
+package com.example.pocket.feature.notes.presentation
+
+import androidx.compose.runtime.Composable
+import com.example.pocket.core.database.NoteDao
+
+@Composable
+fun ScreenReadsDatabase(notes: NoteDao) = notes.observeAll()
+=== bad app/src/main/java/com/example/pocket/feature/notes/presentation/ScreenUsesRepository.kt
+// Broken on purpose: only a ViewModel uses a repository, a screen gets the state.
+package com.example.pocket.feature.notes.presentation
+
+import com.example.pocket.feature.notes.domain.repository.NoteRepository
+
+fun screenUsesRepository(notes: NoteRepository) = notes.observeNotes()

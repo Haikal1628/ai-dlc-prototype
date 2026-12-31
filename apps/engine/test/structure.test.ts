@@ -144,6 +144,33 @@ async function project(name: string, main: Record<string, string>, script: StubS
 }
 const rounds = (events: { kind: string; command?: string; exit?: number; text: string }[], command: string) => events.filter((e) => e.command === command).map((e) => [e.exit, e.text] as const);
 
+describe("who may use whom, without Flutter and without Gradle", () => {
+  /** The sample apps of the shared package, as files. */
+  const sample = (name: string, tag: string) => Object.fromEntries(readFileSync(new URL(`../../../packages/shared/src/aidlc/fixtures/${name}-app.txt`, import.meta.url), "utf8").replace(/\r\n/g, "\n").split(/^=== /m).slice(1)
+    .map((p) => /^(\w+) (\S+)\n([\s\S]*)$/.exec(p)!).filter((m) => m[1] === tag).map((m) => [m[2]!, m[3]!]));
+  const check = async (dir: string, base: string, approved = base) => { const c = await structureCheck(dir, { base, approved, head: await head(dir), runDir: RUN, locked: LOCKED, generated: async () => [] }); return { exit: c!.exit, problems: c!.tail.split("\n").filter((l) => l.startsWith("PROBLEM ")) }; };
+  test("the sample apps are green; each file that goes another way is red with its name", async () => {
+    for (const [name, bad] of [["flutter", 5], ["kotlin", 10]] as const) {
+      const dir = await freshProject(`imports-${name}`), base = await save(dir, { ...sample(name, "structure"), "pubspec.yaml": "name: job_board\n" });
+      await save(dir, sample(name, "good"));
+      expect(await check(dir, base)).toEqual({ exit: 0, problems: [] });
+      const wrong = sample(name, "bad");
+      await save(dir, wrong);
+      const now = await check(dir, base);
+      expect(now.exit).toBe(1);
+      expect([Object.keys(wrong).length, Object.keys(wrong).filter((f) => !now.problems.some((p) => p.includes(f)))]).toEqual([bad, []]);
+    }
+  });
+  test("what an old file did before this change is not held against it, what the change adds is", async () => {
+    const at = "lib/features/jobs/domain/usecases/x.dart", dir = await freshProject("imports-old");
+    const base = await save(dir, { ...sample("flutter", "structure"), "pubspec.yaml": "name: job_board\n", [at]: "import 'dart:io';\n" });
+    await save(dir, { [at]: "import 'dart:io';\n// more\n" });
+    expect(await check(dir, base)).toEqual({ exit: 0, problems: [] });
+    await save(dir, { [at]: "import 'dart:io';\nimport 'dart:ui';\n" });
+    expect((await check(dir, base)).problems).toEqual([`PROBLEM ${at} may not use dart:ui: docs/structure.md says who may use whom.`]);
+  });
+});
+
 describe("a run", () => {
   test("a plan with a file in the wrong place goes back by itself and reaches G1 once it is right", async () => {
     const t = await project("plan-back", { [DOC]: LAYOUT }, {}, undefined, [["lib/farewell.ts"], ["src/farewell.ts"]]);
