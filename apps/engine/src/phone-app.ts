@@ -1,5 +1,5 @@
 import path from "node:path";
-import { standardAsked } from "@starterkit/shared/aidlc/structure";
+import { PHONE_KINDS, standardAsked, type PhoneKind } from "@starterkit/shared/aidlc/structure";
 import type { CiCommand } from "./ci";
 import { readPreview } from "./deploy";
 import { gitRun, names } from "./git";
@@ -12,19 +12,36 @@ import { scrubbedEnv, sh } from "./proc";
 export const PHONE_COMMAND = "phone app check";
 
 const WEBSITE = ["next", "nuxt", "astro", "vite", "gatsby", "@angular/core", "@remix-run/react", "@sveltejs/kit", "react-scripts"];
-/** Whether the project is one at this version: a package.json asks for Expo and React Native, in a folder of it too, and none for a website. */
-export async function isPhoneApp(repo: string, rev: string): Promise<boolean> {
-  const lists = (await names(repo, "ls-tree", "-r", "--name-only", rev).catch(() => [])).filter((f) => path.posix.basename(f) === "package.json" && f.split("/").length <= 4 && !f.includes("node_modules/"));
+/** Tools that make an app for phones out of web or JavaScript code: the Android folder they keep is theirs, and no Kotlin project. */
+const OTHER_NATIVE = ["react-native", "expo", "@capacitor/core", "@capacitor/android", "cordova", "cordova-android", "@nativescript/core"];
+/**
+ * What kind of app for phones the project is at this version, or null: Flutter by a pubspec.yaml that asks for its SDK, with an app to
+ * start; Expo by its packages; Kotlin by a Gradle build of an Android app, with Kotlin code. The project's own folder decides, and only
+ * when that has none do its other ones; beside a website it is none. Flutter and Expo both keep a Gradle build, so Kotlin comes last.
+ */
+export async function phoneKind(repo: string, rev: string): Promise<PhoneKind | null> {
+  const files = (await names(repo, "ls-tree", "-r", "--name-only", rev).catch(() => [])).filter((f) => !f.includes("node_modules/")), has = new Set(files);
+  const near = (name: RegExp) => files.filter((f) => name.test(path.posix.basename(f)) && f.split("/").length <= 4).slice(0, 40);
+  const text = async (f: string): Promise<string> => { const r = await gitRun(["show", `${rev}:${f}`], repo); return r.exit === 0 ? (r.stdout ?? r.out).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n") : ""; };
   const wants = async (f: string): Promise<Record<string, unknown>> => {
-    const r = await gitRun(["show", `${rev}:${f}`], repo);
-    try { return (JSON.parse((r.stdout ?? r.out).replace(/^\uFEFF/, "")) as { dependencies?: Record<string, unknown> }).dependencies ?? {}; } catch { return {}; }
+    try { return (JSON.parse(await text(f)) as { dependencies?: Record<string, unknown> }).dependencies ?? {}; } catch { return {}; }
   };
-  const phone = (p: Record<string, unknown>) => !!p.expo && !!p["react-native"];
-  // The project's own folder decides; only when that has neither do its other ones.
-  if (lists.includes("package.json")) { const p = await wants("package.json"); if (phone(p)) return true; if (WEBSITE.some((w) => p[w])) return false; }
-  const all = await Promise.all(lists.slice(0, 40).map(wants));
-  return all.some(phone) && !all.some((p) => !phone(p) && WEBSITE.some((w) => p[w]));
+  const flutter = async (f: string) => has.has(f.replace(/pubspec\.yaml$/, "lib/main.dart")) && /^dependencies:[^\S\n]*(?:#.*)?\n(?:(?:[ \t#].*)?\n)*?[ \t]+flutter:[^\S\n]*(?:#.*)?\n[ \t]+sdk:[ \t]*["']?flutter\b/m.test(`${await text(f)}\n`);
+  const expo = (p: Record<string, unknown>) => !!p.expo && !!p["react-native"], site = (p: Record<string, unknown>) => !expo(p) && WEBSITE.some((w) => p[w]);
+  const specs = near(/^pubspec\.yaml$/), lists = near(/^package\.json$/);
+  if (specs.includes("pubspec.yaml") && await flutter("pubspec.yaml")) return "flutter";
+  if (lists.includes("package.json")) { const p = await wants("package.json"); if (expo(p)) return "mobile"; if (site(p)) return null; }
+  const all = await Promise.all(lists.map(wants));
+  if (all.some(site)) return null;
+  if (all.some(expo)) return "mobile";
+  // An example beside a package of Flutter is no app of the project.
+  for (const f of specs) if (f !== "pubspec.yaml" && !/(?:^|\/)example\//.test(f) && await flutter(f)) return "flutter";
+  if (specs.length || all.some((p) => OTHER_NATIVE.some((n) => p[n])) || !files.some((f) => /(?:^|\/)src\/.+\.kt$/.test(f))) return null;
+  const android = await Promise.all(near(/^(?:build\.gradle(?:\.kts)?|libs\.versions\.toml)$/).map(text));
+  return android.some((x) => x.split("\n").some((l) => !/^\s*(?:\/\/|#|\*)/.test(l) && l.includes("com.android.application"))) ? "kotlin" : null;
 }
+/** Whether the project is an app for phones at this version, made with any of them. */
+export const isPhoneApp = async (repo: string, rev: string): Promise<boolean> => (await phoneKind(repo, rev)) !== null;
 /** Whether what a request can be tried on shows an app in a frame of a phone, as the guide's script does: also beside a website of the same project. */
 export async function opensAsPhone(repo: string, rev: string): Promise<boolean> {
   if (await isPhoneApp(repo, rev)) return true;
@@ -33,11 +50,11 @@ export async function opensAsPhone(repo: string, rev: string): Promise<boolean> 
   for (const f of read.preview.command.filter((w) => /\.[cm]?[jt]s$/.test(w))) if (((await gitRun(["show", `${rev}:${f.replace(/^\.\//, "")}`], repo)).stdout ?? "").includes("/phone-frame")) return true;
   return false;
 }
-/** Whether a plan's structure.md makes the project one; null when it does not say, or there is none. */
-export function plansPhoneApp(structure: string | null): boolean | null {
+/** The kind of app for phones a plan's structure.md makes the project; false when it makes it something else, null when it does not say, or there is none. */
+export function plansPhoneKind(structure: string | null): PhoneKind | false | null {
   if (structure === null) return null;
   const kind = standardAsked(structure) ?? /^\W*Kind\W+(\w+)\W*$/im.exec(structure)?.[1]?.toLowerCase();
-  return kind === undefined ? null : kind === "mobile";
+  return kind === undefined ? null : PHONE_KINDS.find((k) => k === kind) ?? false;
 }
 
 export type DockerState = "running" | "stopped" | "missing";
@@ -62,8 +79,9 @@ export const phoneTools = (docker: DockerState, opens: boolean): string[] => [
 /** CI's look at such an app: without a preview nobody can open it. One that was an app for phones before this change is only told. */
 export async function phoneCheck(repo: string, base: string, head: string): Promise<CiCommand | null> {
   const t0 = performance.now();
-  if (!(await isPhoneApp(repo, head))) return null;
-  const read = await readPreview(repo, head), had = await isPhoneApp(repo, base);
+  // Flutter's web version and Kotlin's pictures get checks of their own; what is said here is true of Expo.
+  if ((await phoneKind(repo, head)) !== "mobile") return null;
+  const read = await readPreview(repo, head), had = (await phoneKind(repo, base)) === "mobile";
   const lacks = read?.ok ? null : "`.aidlc/project.json` has no valid `deploy.preview`, so nobody can open this app in a browser. Start its web version there, as the deploy guide shows for an app for phones.";
   return {
     command: PHONE_COMMAND, exit: lacks && !had ? 1 : 0, ms: Math.max(1, Math.round(performance.now() - t0)),

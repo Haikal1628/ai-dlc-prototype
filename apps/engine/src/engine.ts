@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
-import { dockerState, isPhoneApp, opensAsPhone, phoneCheck, phoneTools, plansPhoneApp, type DockerState } from "./phone-app";
+import { dockerState, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind, type DockerState } from "./phone-app";
 import { recordStructure, RUN_STRUCTURE, structureCheck, structureMeets, structureProblem } from "./structure";
 import { putTidied, tidyChange, type Tidied } from "./tidy";
 import { STRUCTURE_FILE } from "@starterkit/shared/aidlc/structure";
@@ -1107,8 +1107,9 @@ export class Engine {
   /** What this computer can do with an app for phones, with each new plan and before a person reads it (PRD 19.5 A-4). */
   private async phoneApp(s: State): Promise<void> {
     const own = this.file(s.run.id, RUN_STRUCTURE);
-    const was = await isPhoneApp(this.o.dir, s.base);
-    if (!(plansPhoneApp(existsSync(own) ? readFileSync(own, "utf8") : null) ?? was)) return;
+    const before = await phoneKind(this.o.dir, s.base), was = before === "mobile";
+    // These lines are true of Expo only: it is tried in a browser, and Docker is all it waits for.
+    if ((plansPhoneKind(existsSync(own) ? readFileSync(own, "utf8") : null) ?? before) !== "mobile") return;
     // A new one gets its preview with the plan: CI holds it to that. An older one may have none.
     const opens = !was || (await readPreview(this.o.dir, s.base))?.ok === true || this.planHere(s.run.id).includes(PROJECT_FILE);
     for (const line of phoneTools(await this.o.docker(), opens)) this.push(s, "Orchestrator", "step", "App for phones", line);
@@ -1403,7 +1404,7 @@ export class Engine {
     const before = await readOwnerDeploy(this.wd(id), merged);
     if (before?.ok) return { deploy: true };
     const after = await readDeploy(this.wd(id), merged);
-    if (!before) return { deploy: false, added: after !== null, ...(after === null && await isPhoneApp(this.wd(id), merged) ? { phone: true } : {}) };
+    if (!before) return { deploy: false, added: after !== null, ...(after === null && (await phoneKind(this.wd(id), merged)) === "mobile" ? { phone: true } : {}) };
     return after && !after.ok ? { deploy: true } : { deploy: false, fixed: after !== null };
   }
   /** The merge effect, under the repository's merge lock: recorded if done, refused if git moved, synced if main moved. */

@@ -9,13 +9,25 @@ export const STRUCTURE_FILE = "docs/structure.md";
 /** The kinds of project the engine has a layout of its own for (apps/engine/rules/structure.md). */
 export const STRUCTURE_KINDS = ["web", "page", "service", "mobile"] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
+/** The kinds that are an app for phones: React Native with Expo, Flutter, and Kotlin for Android (Haikal, 31 Dec 2026). */
+export const PHONE_KINDS = ["mobile", "flutter", "kotlin"] as const;
+export type PhoneKind = (typeof PHONE_KINDS)[number];
 
-/** `places`: folders (ending in "/") and files, `<name>` in one stands for any one name. `kebab`: names are lower-case words with dashes. */
-export interface Structure { places: string[]; kebab: boolean; longest: number | null }
+/** How files and folders are named: words with dashes, Dart's words with underscores, or Kotlin's way. */
+export type Naming = "kebab" | "snake" | "kotlin";
+/** Each as a structure file writes it, and as a person is told of it. */
+export const NAMINGS: Readonly<Record<Naming, { written: string; means: string }>> = {
+  kebab: { written: "kebab-case", means: "kebab-case (lower-case words with dashes, such as job-list)" },
+  snake: { written: "snake_case", means: "snake_case (lower-case words with underscores, such as job_list.dart)" },
+  kotlin: { written: "Kotlin", means: "Kotlin's way (a file such as JobList.kt, in package folders of lower-case letters)" },
+};
+
+/** `places`: folders (ending in "/") and files, `<name>` in one stands for any one name. `names`: null when it says nothing a machine can hold. */
+export interface Structure { places: string[]; names: Naming | null; longest: number | null }
 
 /** Files that are code or its styles: pictures, data, settings and documents lie where a tool or a person wants them. */
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|css|s[ac]ss|less|html?|py|rb|go|rs|java|kts?|swift|php|cs|dart|sql)$/i;
-const TEST = /(?:^|\/)(?:tests?|__tests__|e2e)\/|[._](?:test|spec)\.[cm]?[jt]sx?$/;
+const TEST = /(?:^|\/)(?:tests?|__tests__|e2e|integration_test)\/|(?:^|\/)src\/(?:androidTest|test[A-Z])\w*\/|[._](?:test|spec)\.[cm]?[jt]sx?$|_test\.dart$/;
 const PLACE = /^(?:[^\\/:*?"|{}$]+\/)*(?:[^\\/:*?"|{}$]+)?$/;
 /** A path in a table as this file reads it: `{name}`, `$id` and `*` stand for any name, like `<name>`. Null: not a path of the project. */
 function placeOf(span: string): string | null {
@@ -47,7 +59,8 @@ export function readStructure(text: string): Structure | null {
   const places = placesIn(text);
   if (!places.length) return null;
   const longest = /^\W*Longest file\W+(\d{2,6})\b/im.exec(text)?.[1];
-  return { places, kebab: /^\W*File and folder names\W+kebab-case\W*$/im.test(text), longest: longest ? Number(longest) : null };
+  const said = /^\W*File and folder names\W+(kebab-case|snake_case|Kotlin)\W*$/im.exec(text)?.[1]?.toLowerCase();
+  return { places, names: (Object.keys(NAMINGS) as Naming[]).find((n) => NAMINGS[n].written.toLowerCase() === said) ?? null, longest: longest ? Number(longest) : null };
 }
 
 const one = (part: string) => new RegExp(`^${part.split(/(<[^<>]*>)/).map((x) => (/^<.*>$/.test(x) ? "[^/]+" : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("")}$`);
@@ -82,6 +95,18 @@ function oddName(file: string): string | null {
   // `list.test.ts` and `globals.d.ts` are named by their first word; `[id].tsx` has its dots outside the brackets.
   return /\.sql$/i.test(last) || /^\[.*?\]{1,2}[.+]/.test(last) || plain(last.replace(/^[.+]/, "").split(/[.+]/)[0]!) ? null : last;
 }
+/** The same for Dart, whose tools make `job.g.dart` beside `job.dart`. What Flutter itself lays down (`android/`, `web/`) is in other languages. */
+function oddDart(file: string): string | null {
+  if (!file.endsWith(".dart")) return null;
+  return file.split("/").find((x) => !x.split(".").every((w) => /^_?[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(w))) ?? null;
+}
+/** And for Kotlin: the file, and the folders of its package; a module (`feature-login/`) and a source set (`src/androidTest/`) are named by Gradle. */
+function oddKotlin(file: string): string | null {
+  if (!file.endsWith(".kt")) return null;
+  const last = file.split("/").at(-1)!, packages = /(?:^|\/)src\/\w+\/(?:kotlin|java)\/(.*)\/[^/]+$/.exec(file)?.[1]?.split("/") ?? [];
+  return packages.find((x) => !/^[a-z][a-z0-9]*$/.test(x)) ?? (/^[A-Z][A-Za-z0-9]*(?:\.[a-z]\w*)?\.kt$/.test(last) ? null : last);
+}
+const ODD: Readonly<Record<Naming, (file: string) => string | null>> = { kebab: oddName, snake: oddDart, kotlin: oddKotlin };
 
 const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
 /**
@@ -95,7 +120,7 @@ export interface Misplaced { file: string; odd: string | null }
 export function misplaced(files: readonly string[], s: Structure, free: readonly string[] = []): Misplaced[] {
   return files.filter((f) => judged(f, free)).flatMap((file): Misplaced[] => {
     if (!placed(file, s.places)) return [{ file, odd: null }];
-    const odd = s.kebab ? oddName(file) : null;
+    const odd = s.names ? ODD[s.names](file) : null;
     return odd === null ? [] : [{ file, odd }];
   });
 }

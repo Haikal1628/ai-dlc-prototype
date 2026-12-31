@@ -2,12 +2,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
 import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK } from "@starterkit/shared/aidlc/run";
-import { CODE_FILE, judged, misplaced, readStructure, standardAsked, standardFor, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
+import { CODE_FILE, judged, misplaced, NAMINGS, readStructure, standardAsked, standardFor, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
 import type { AgentInput } from "./agents";
 import type { CiCommand } from "./ci";
 import { DEPLOY_GUIDE } from "./deploy-guide";
 import { gitRun, movedFiles, names } from "./git";
-import { isPhoneApp, plansPhoneApp } from "./phone-app";
+import { isPhoneApp, plansPhoneKind } from "./phone-app";
 import type { PromptRole } from "./prompts";
 
 /**
@@ -68,7 +68,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
     'Where you could not keep to it, say so in "departures" with the reason. CI checks the place, the name and the length of the files you add, tidies their format, and runs the project\'s lint on them.'].join("\n") : null;
   if (role === "designer") {
     const own = path.join(i.dir, i.runDir, RUN_STRUCTURE);
-    return (plansPhoneApp(textOf(own)) ?? await isPhoneApp(i.dir, "HEAD"))
+    return (plansPhoneKind(textOf(own)) ?? await isPhoneApp(i.dir, "HEAD"))
       ? "This is an app for phones and nothing else: design each screen at 390 px wide, in light and dark, and leave the desktop out. What people touch is at least 44 px high with room around it, nothing depends on a mouse, and the top and bottom of the screen stay free of the phone's own bars." : null;
   }
   if (role !== "qa" || !i.diff?.split("\n").some((l) => l.startsWith("+++ b/") && CODE_FILE.test(l.trim()))) return null;
@@ -80,7 +80,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
 const recording = (own: string, rules: string, more: string) => [
   `This project has code but never wrote down how it is laid out. Write ${own}: how it lies and is named NOW, so that new code follows it. ${rules} shows the form, not what to write: never prescribe another layout, and plan no move of old files.`,
   "It needs a table whose first column holds, in backticks, each folder the code lies in (`src/pages/`, or `src/<name>/` where any name fits), with what belongs there. Then in words: how files are named, where the colours and styles are, where tests lie.",
-  "Write the line \"File and folder names: `kebab-case`\" only when that holds for the names there now, and a line \"Longest file: `<number>` lines\" only when the project has such a limit.",
+  "Write the line \"File and folder names: `kebab-case`\" only when that holds for the names there now (`snake_case` for Dart, `Kotlin` for Kotlin's own way), and a line \"Longest file: `<number>` lines\" only when the project has such a limit.",
   `Add the line "Kind: mobile" when the project is an app for phones only. The Orchestrator puts it in the project as docs/structure.md once the plan is approved. ${more}`].join("\n");
 /** Takes the standard away after the call. What it says: an agent that had to write the project's layout did not. */
 export function removeStructure(role: PromptRole, i: AgentInput): string | null {
@@ -137,7 +137,7 @@ export async function structureCheck(dir: string, o: { base: string; approved: s
   if (s) {
     const agreed = plannedFiles(textOf(path.join(dir, o.runDir, ARTIFACTS.tasks)) ?? "");
     for (const b of misplaced(added.filter((f) => !agreed.includes(f) && !made.has(f)), s, o.locked)) problems.push(b.odd === null
-      ? `${b.file}: ${STRUCTURE_FILE} names no folder for it. Move it to the one that fits.` : `${b.file}: "${b.odd}" is not in kebab-case (lower-case words with dashes, such as job-list).`);
+      ? `${b.file}: ${STRUCTURE_FILE} names no folder for it. Move it to the one that fits.` : `${b.file}: "${b.odd}" is not in ${NAMINGS[s.names!].means}.`);
     const lines = (t: string | null) => (t ? t.split("\n").length - (t.endsWith("\n") ? 1 : 0) : 0);
     const moved = await movedFiles(dir, o.base, o.head);
     for (const f of all) {

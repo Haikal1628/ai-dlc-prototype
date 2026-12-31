@@ -8,7 +8,7 @@ import type { AgentInput } from "../src/agents";
 import { BROWSER_TOOL } from "../src/browser";
 import { Engine } from "../src/engine";
 import { git, head } from "../src/git";
-import { dockerState, isPhoneApp, opensAsPhone, phoneCheck, phoneTools, plansPhoneApp } from "../src/phone-app";
+import { dockerState, isPhoneApp, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind } from "../src/phone-app";
 import { taskPrompt } from "../src/prompts";
 import { placeStructure } from "../src/structure";
 import { stubAgents } from "../src/stub";
@@ -31,7 +31,29 @@ describe("what a project is", () => {
     expect(await isPhoneApp(dir, await save(dir, { "package.json": EXPO }))).toBe(true);
     expect(await isPhoneApp(dir, await save(dir, { "package.json": "{ not json" }))).toBe(false);
     const layout = "| Where | What |\n| --- | --- |\n| `src/app/` | The booths of the Surabaya Job Expo |";
-    expect([null, "Standard: web", "Standard: mobile", layout, `Kind: mobile\n\n${layout}`, `- Kind: website\n\n${layout}`].map(plansPhoneApp)).toEqual([null, false, true, null, true, false]);
+    expect([null, "Standard: web", "Standard: mobile", layout, `Kind: mobile\n\n${layout}`, `- Kind: website\n\n${layout}`, `Kind: flutter\n\n${layout}`, `Kind: Kotlin\n\n${layout}`].map(plansPhoneKind)).toEqual([null, false, "mobile", null, "mobile", false, "flutter", "kotlin"]);
+  });
+  const PUBSPEC = "name: jobs\n\ndependencies:\n  # what it is made with\n  intl: ^0.20.0\n\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n";
+  const GRADLE = 'plugins {\n    id("com.android.application")\n}\n', KT = { "app/src/main/kotlin/MainActivity.kt": "class MainActivity\n" };
+  /** Each in a repository of its own, by what its files say. */
+  const kindOf = async (files: Record<string, string>) => { const dir = await freshProject("phone-kind"); return phoneKind(dir, await save(dir, files)); };
+  test("Flutter and Kotlin are told apart, though both hold an Android build", async () => {
+    expect(await kindOf({ "pubspec.yaml": PUBSPEC, "lib/main.dart": "void main() {}\n", "android/app/build.gradle.kts": GRADLE, "android/app/src/main/kotlin/MainActivity.kt": "class MainActivity\n" })).toBe("flutter");
+    expect(await kindOf({ "package.json": "{}", "apps/phone/pubspec.yaml": PUBSPEC.replaceAll("\n", "\r\n"), "apps/phone/lib/main.dart": "void main() {}\n" })).toBe("flutter");
+    expect(await kindOf({ "app/build.gradle.kts": GRADLE, ...KT })).toBe("kotlin");
+    expect(await kindOf({ "app/build.gradle.kts": "plugins { alias(libs.plugins.android.application) }\n", "gradle/libs.versions.toml": '[plugins]\nandroid-application = { id = "com.android.application", version = "9.0.0" }\n', ...KT })).toBe("kotlin");
+  });
+  test("what only looks like one is none, as before: a package, a tool that keeps an Android folder, a library, a website beside it", async () => {
+    const android = { "android/app/build.gradle": "apply plugin: 'com.android.application'\n", "android/app/src/main/java/MainActivity.kt": "class MainActivity\n" };
+    expect(await kindOf({ "pubspec.yaml": PUBSPEC, "lib/jobs.dart": "class Job {}\n", "example/pubspec.yaml": PUBSPEC, "example/lib/main.dart": "void main() {}\n" })).toBeNull();
+    expect(await kindOf({ "pubspec.yaml": PUBSPEC.replace("  flutter:\n    sdk: flutter\n", ""), "lib/main.dart": "void main() {}\n" })).toBeNull();
+    expect(await kindOf({ "package.json": JSON.stringify({ dependencies: { "react-native": "0.88.2" } }), ...android })).toBeNull();
+    expect(await kindOf({ "package.json": JSON.stringify({ dependencies: { "@capacitor/core": "8.0.0" } }), ...android })).toBeNull();
+    expect(await kindOf({ "app/build.gradle.kts": GRADLE.replace("application", "library"), ...KT })).toBeNull();
+    expect(await kindOf({ "app/build.gradle.kts": `// ${GRADLE.replaceAll("\n", " ")}\n`, ...KT })).toBeNull();
+    expect(await kindOf({ "app/build.gradle.kts": GRADLE, "app/src/main/java/MainActivity.java": "class MainActivity {}\n" })).toBeNull();
+    expect(await kindOf({ "app/build.gradle.kts": GRADLE, ...KT, "site/package.json": JSON.stringify({ dependencies: { next: "16.0.0" } }) })).toBeNull();
+    expect(await kindOf({ "package.json": EXPO, ...android })).toBe("mobile");
   });
   test("also one in a folder, but not beside a website; what it is tried on may show it all the same", async () => {
     const dir = await freshProject("phone-mono"), web = JSON.stringify({ dependencies: { next: "16.0.0" } });
@@ -55,6 +77,9 @@ describe("the checks", () => {
   test("a new one without a preview goes back; one that was there before is only told", async () => {
     const dir = await freshProject("phone-check"), base = await head(dir), first = await save(dir, { "package.json": EXPO });
     expect(await phoneCheck(dir, base, base)).toBeNull();
+    // What the check says is true of Expo only: Flutter and Kotlin are not held to a preview here.
+    const other = await freshProject("phone-check-kotlin"), start = await head(other);
+    expect(await phoneCheck(other, start, await save(other, { "app/build.gradle.kts": 'plugins { id("com.android.application") }\n', "app/src/main/kotlin/MainActivity.kt": "class MainActivity\n" }))).toBeNull();
     const no = await phoneCheck(dir, base, first);
     expect([no!.exit, no!.tail.includes("PROBLEM `.aidlc/project.json` has no valid `deploy.preview`")]).toEqual([1, true]);
     const old = await phoneCheck(dir, first, await save(dir, { "README.md": "x" }));

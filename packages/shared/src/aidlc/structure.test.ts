@@ -10,7 +10,7 @@ describe("New Order's standard (PRD 19.4 S-1)", () => {
   it("each kind is a whole structure file: folders, names and the longest file", () => {
     for (const k of STRUCTURE_KINDS) {
       const text = standardFor(k, RULES);
-      expect(readStructure(text), k).toMatchObject({ kebab: true, longest: 400 });
+      expect(readStructure(text), k).toMatchObject({ names: "kebab", longest: 400 });
       expect(text).not.toContain("Kind:");
       expect(text.match(/^## .+/gm), k).toEqual(["## Names", "## When a file is split", "## One place for colours and styles", "## Before you add something"]);
       expect(of(k).places, k).toContain("src/features/<name>/");
@@ -51,7 +51,7 @@ describe("where a new file lies", () => {
 describe("a project's own structure file", () => {
   it("another technology and its own names are read as written; a text without a table checks nothing", () => {
     const own = readStructure("# Layout\n| Folder | What |\n|---|---|\n| `app/Http/`, `app/Models/` | see `resources/x/` |\n| `resources/views/<name>.blade.php` | views |\n```\n| `no/` |\n```\n")!;
-    expect(own).toEqual({ places: ["app/Http/", "app/Models/", "resources/views/<name>.blade.php"], kebab: false, longest: null });
+    expect(own).toEqual({ places: ["app/Http/", "app/Models/", "resources/views/<name>.blade.php"], names: null, longest: null });
     expect(misplaced(["app/Http/Controllers/JobController.php", "resources/views/home.blade.php", "src/x.php"], own).length).toBe(1);
     expect(readStructure("We keep code in `src/`.")).toBeNull();
     expect(readStructure("| `../outside/` | x |\n| plain | x |")).toBeNull();
@@ -63,8 +63,23 @@ describe("a project's own structure file", () => {
     expect(misplaced(["src/pages/home.tsx", "packages/ui/src/a.ts", "Halaman Utama/x.js"], readStructure(text)!)).toEqual([]);
   });
   it("kebab-case with an exception behind it is no rule a machine can hold", () => {
-    const say = (l: string) => readStructure(`| \`src/\` | x |\n\n${l}`)!.kebab;
-    expect(["- File and folder names: `kebab-case`", "File and folder names: kebab-case.", "- File and folder names: `kebab-case`, but components are PascalCase"].map(say)).toEqual([true, true, false]);
+    const say = (l: string) => readStructure(`| \`src/\` | x |\n\n${l}`)!.names;
+    expect(["- File and folder names: `kebab-case`", "File and folder names: kebab-case.", "- File and folder names: `kebab-case`, but components are PascalCase"].map(say)).toEqual(["kebab", "kebab", null]);
+    expect(["- File and folder names: `snake_case`", "File and folder names: `Kotlin`", "File and folder names: Kotlin, but some are not", "Nothing"].map(say)).toEqual(["snake", "kotlin", null, null]);
+  });
+  const odd = (naming: string, files: string[]) => misplaced(files, readStructure(`| \`lib/\`, \`app/\`, \`web/\`, \`android/\`, \`test/\`, \`feature-login/\`, \`scripts/\` | x |\n\nFile and folder names: \`${naming}\``)!).map((x) => x.odd);
+  it("snake_case is Dart's own; what Flutter lays down beside it has no such name", () => {
+    expect(odd("snake_case", ["lib/main.dart", "lib/features/job_listings/job_card.dart", "lib/job.g.dart", "lib/_parts/x.dart", "test/job_card_test.dart", "android/app/src/main/kotlin/MainActivity.kt", "web/index.html", "scripts/preview-app.ts"])).toEqual([]);
+    expect(odd("snake_case", ["lib/JobCard.dart", "lib/job-card.dart", "lib/features/jobListings/rules.dart", "lib/job.G.dart"])).toEqual(["JobCard.dart", "job-card.dart", "jobListings", "job.G.dart"]);
+  });
+  it("Kotlin's files start with a capital, its packages are lower case; Gradle's folders and scripts are its own", () => {
+    expect(odd("Kotlin", ["app/src/main/kotlin/com/acme/jobs/MainActivity.kt", "app/src/main/java/com/acme/jobs/ui/JobCard.kt", "app/src/androidTest/kotlin/com/acme/JobTest.kt", "feature-login/src/main/kotlin/Login.kt", "app/src/iosMain/kotlin/Platform.ios.kt", "app/build.gradle.kts"])).toEqual([]);
+    expect(odd("Kotlin", ["app/src/main/kotlin/com/acme/jobCard.kt", "app/src/main/kotlin/com/acme/Job_Card.kt", "app/src/main/kotlin/com/acme/jobListings/Rules.kt", "app/src/main/kotlin/com/my_app/Rules.kt"])).toEqual(["jobCard.kt", "Job_Card.kt", "jobListings", "my_app"]);
+  });
+  it("a test may be as long as it needs, in Dart and Kotlin too", () => {
+    const s = readStructure("| `lib/`, `app/` | x |\n\nLongest file: `100` lines")!, long = (f: string) => tooLong(f, 101, s);
+    expect(["lib/job_test.dart", "integration_test/app.dart", "app/src/test/kotlin/JobTest.kt", "app/src/testDebug/kotlin/JobTest.kt", "app/src/androidTest/kotlin/JobTest.kt"].map(long)).toEqual([false, false, false, false, false]);
+    expect(["lib/job.dart", "lib/latest.dart", "app/src/main/kotlin/Job.kt", "app/testUtils/job.ts"].map(long)).toEqual([true, true, true, true]);
   });
   it("the longest file counts for code, not for tests or SQL", () => {
     const s = of("web");
