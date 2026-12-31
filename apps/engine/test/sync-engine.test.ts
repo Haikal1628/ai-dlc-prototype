@@ -180,14 +180,14 @@ describe("one merge at a time per repository", () => {
   test("a second merge waits for the first to let go of the lock", async () => {
     const dir = await freshProject("sync-lock");
     const order: string[] = [];
-    let release!: () => void;
-    const held = new Promise<void>((r) => { release = r; });
-    const first = withMergeLock(dir, async () => { order.push("first in"); await held; order.push("first out"); });
-    await new Promise((r) => setTimeout(r, 50));
+    const held = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
+    const first = withMergeLock(dir, async () => { order.push("first in"); entered.resolve(); await held.promise; order.push("first out"); });
+    // Finding the lock's place starts git, which takes as long as it takes: the first one says itself when it is in.
+    await Promise.race([entered.promise, first]);
     const second = withMergeLock(dir, async () => { order.push("second in"); }, { pollMs: 10 });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 1_000));
     expect(order).toEqual(["first in"]);
-    release();
+    held.resolve();
     await Promise.all([first, second]);
     expect(order).toEqual(["first in", "first out", "second in"]);
   });
