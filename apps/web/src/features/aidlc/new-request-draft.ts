@@ -61,6 +61,14 @@ export function dropDraft(store: Store | null, o: DraftOwner, project: string): 
   try { store?.removeItem(keyOf(o, project)); } catch { /* nothing was kept */ }
 }
 
+/** Every draft of one person, gone: the guided training leaves none of its example behind. */
+export function dropDraftsOf(store: Store | null, user: string): void {
+  try {
+    const start = PREFIX + JSON.stringify([user]).slice(0, -1);
+    for (const k of Array.from({ length: store?.length ?? 0 }, (_, i) => store!.key(i))) if (k?.startsWith(start)) store!.removeItem(k);
+  } catch { /* nothing was kept */ }
+}
+
 /**
  * The draft the dialog opens with: the project's own; else the one last written from this same place for another project;
  * else one without a project yet. Opened on no project: the newest. Only for projects the person may still send to.

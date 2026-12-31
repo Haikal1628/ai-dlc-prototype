@@ -74,7 +74,7 @@ function Shown({ c, log, stale }: { c: SecurityCheckDto; log: ReturnType<typeof 
   return (
     <div className="grid gap-section">
       <PageHeader title={c.name} back={back} description={t("checks.startedBy", { where: whereOf(t, c), name: c.startedByName ?? t("checks.someone") })} more={more.length ? more : undefined}
-        actions={done && watched && tab === null ? <Button onClick={() => setTab("result")}>{t("checks.seeResult")}</Button> : undefined} />
+        actions={done && watched && tab === null ? <Button data-help="check-result" onClick={() => setTab("result")}>{t("checks.seeResult")}</Button> : undefined} />
       {again && <ChunkBoundary><CheckStartDialog from={c} onClose={() => setAgain(false)} /></ChunkBoundary>}
       {stale}
       {c.state === "failed" && <Notice tone="error"><span>{t(`checks.fail.${c.failure ?? "failed"}`)}. {t(`checks.fix.${c.failure ?? "failed"}`)}</span></Notice>}

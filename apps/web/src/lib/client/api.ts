@@ -57,6 +57,20 @@ export function setCsrf(token: string | null): void {
   csrfToken = token;
 }
 
+/** Answers a call without the server: what `api()` gives back for that path and body. */
+export type Answers = (path: string, init: RequestInit) => unknown;
+let answers: Answers | null = null;
+/**
+ * The guided training (features/aidlc/training) shows the real screens with example content: while it is open every call is
+ * answered in the page and nothing reaches the server. Null: calls go to the server as always. Set and cleared by the
+ * training alone, together with the screens it shows.
+ */
+export function setAnswers(a: Answers | null): void {
+  answers = a;
+}
+/** Calls are answered in the page now: a live connection has nothing to listen to. */
+export const answeredHere = (): boolean => answers !== null;
+
 /** Sign-in steps explain their own 401 (wrong credentials, expired step): no automatic redirect. */
 const OWN_401 = /^\/api\/auth(\/|\?|$)/;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -69,6 +83,8 @@ export function assertApiPath(path: string): void {
 /** Call the app's API. 401 outside /api/auth → the sign-in page, returning here afterwards. Errors throw ApiError. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   assertApiPath(path);
+  // A copy, as from the server: a screen that keeps an answer never sees it change afterwards.
+  if (answers) return structuredClone(await answers(path, init)) as T;
   const method = (init.method ?? "GET").toUpperCase();
   // Headers in any form the Fetch API takes (object, tuple list, Headers instance); the caller's own values win.
   const headers = new Headers(init.headers);
@@ -97,6 +113,7 @@ export async function apiFailure(res: Response, path: string): Promise<ApiError>
  */
 export function apiUpload<T>(path: string, file: File, o: { onProgress?: (done: number) => void; signal?: AbortSignal } = {}): Promise<T> {
   assertApiPath(path);
+  if (answers) return Promise.reject(new Error(errorText(null)));
   return new Promise<T>((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("POST", path);

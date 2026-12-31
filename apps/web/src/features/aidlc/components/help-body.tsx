@@ -1,15 +1,19 @@
 "use client";
 import { cn } from "@starterkit/ui/lib/cn";
+import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, ChevronDownIcon, CloseIcon, SearchIcon, ShowIcon } from "@starterkit/ui/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@starterkit/ui/ui/tabs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useAuth } from "@/lib/client/auth-context";
 import { HELP_PANEL_ID } from "@/lib/shared/help-event";
 import { helpGuides, helpPage, helpQuestions, helpSearch, helpWordGroups, type HelpGuide, type HelpPage, type HelpPart, type HelpQuestion, type HelpRole, type HelpStepRow, type HelpWord, type ShowMeStep } from "../help-v2";
 import { useT } from "../i18n/lang";
+import { progressStore, readProgress, TRAININGS } from "../training/list";
+import { filled, TOUR_WORDS, TRAINING_WORDS } from "../training/words";
 
 /** A Show me anchor that is on the page now (a control the page renders with `data-help`). */
 const present = (anchor: string) => typeof document !== "undefined" && !!document.querySelector(`[data-help="${anchor}"]`);
@@ -21,12 +25,12 @@ const present = (anchor: string) => typeof document !== "undefined" && !!documen
  * /aidlc/help page both render it. `onShowMe` runs Show me; without it (the page) no Show me is offered, since the
  * controls are on another page.
  */
-export function HelpBody({ page, role, onShowMe, searchRef, className }: {
-  page: HelpPage | null; role: HelpRole; onShowMe?: (steps: ShowMeStep[]) => void; searchRef?: RefObject<HTMLInputElement | null>; className?: string;
+export function HelpBody({ page, role, start = "questions", onShowMe, searchRef, className }: {
+  page: HelpPage | null; role: HelpRole; /** The tab it opens on. */ start?: "questions" | "training"; onShowMe?: (steps: ShowMeStep[]) => void; searchRef?: RefObject<HTMLInputElement | null>; className?: string;
 }) {
   const t = useT();
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState("questions");
+  const [tab, setTab] = useState<string>(start);
   const qs = helpQuestions(t, page);
   const [openKey, setOpenKey] = useState<string | null>(qs.page[0]?.key ?? null);
   const guides = helpGuides(t, role, page);
@@ -61,6 +65,7 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
             <TabsTrigger value="questions">{t("h2.tab.questions")}</TabsTrigger>
             <TabsTrigger value="steps">{t("h2.tab.steps")}</TabsTrigger>
             <TabsTrigger value="words">{t("h2.tab.words")}</TabsTrigger>
+            <TabsTrigger value="training">{TOUR_WORDS[t.lang].tab}</TabsTrigger>
           </TabsList>
           <TabsContent value="questions" className="scroll-quiet grid min-h-0 content-start gap-5 overflow-y-auto">
             {page && qs.page.length > 0 && <Group label={t("h2.onPage", { page: t(`h2.page.${page}`) })}><div className="grid gap-2">{qs.page.map((x) => ask(x, true))}</div></Group>}
@@ -74,6 +79,7 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
           <TabsContent value="words" className="scroll-quiet grid min-h-0 content-start gap-5 overflow-y-auto">
             {helpWordGroups(t).map((g) => <Group key={g.key} label={g.label}><Words words={g.words} /></Group>)}
           </TabsContent>
+          <TabsContent value="training" className="scroll-quiet grid min-h-0 content-start gap-5 overflow-y-auto"><Trainings /></TabsContent>
         </Tabs>
       )}
       <p className="mt-3 flex justify-between gap-4 border-t border-line pt-3 text-caption text-fg-3">
@@ -86,6 +92,39 @@ export function HelpBody({ page, role, onShowMe, searchRef, className }: {
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return <section className="grid gap-2"><h3 className="m-0 text-caption font-normal text-fg-3">{label}</h3>{children}</section>;
+}
+
+const never = () => () => {};
+/**
+ * The guided trainings (Alvien, 31 Dec 2026: only here, never a button over the pages): what each one teaches, how far this
+ * person is in it, and the way in. The progress is in the browser, so the server's page is without it.
+ */
+function Trainings() {
+  const t = useT(), { user } = useAuth(), say = TOUR_WORDS[t.lang];
+  const here = useSyncExternalStore(never, () => true, () => false), store = here ? progressStore() : null;
+  return (
+    <>
+      <p className="m-0 text-body-sm text-fg-2">{say.lead}</p>
+      <ul className="m-0 grid list-none gap-2 p-0">
+        {TRAININGS.map((k) => {
+          const w = TRAINING_WORDS[t.lang][k], p = readProgress(store, user.id, k), n = w.steps.length, open = p.at > 0;
+          return (
+            <li key={k} data-training={k} className="flex items-center gap-4 rounded-lg bg-tray px-4 py-3">
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <h3 className="m-0 text-body font-semibold text-fg">{w.name}</h3>
+                <p className="m-0 text-body-sm text-fg-2">{w.about}</p>
+                <p className="m-0 flex items-center gap-1.5 text-caption text-fg-3">
+                  {(open || p.done) && <span aria-hidden="true" className={cn("size-1.5 rounded-full", open ? "bg-progress-mark" : "bg-healthy-mark")} />}
+                  {open ? filled(say.at, { n: p.at + 1, total: n }) : p.done ? say.done : filled(say.steps, { n })}
+                </p>
+              </div>
+              <Button asChild size="sm" variant="secondary" className="shrink-0"><Link href={`/aidlc/training/${k}`} aria-label={`${open ? say.go : p.done ? say.again : say.start}: ${w.name}`}>{open ? say.go : p.done ? say.again : say.start}</Link></Button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
 }
 
 /** A line that opens in place: a question to its answer, a guide to its steps. `boxed` (On this page) sits on a tray card, the others on lines. */
