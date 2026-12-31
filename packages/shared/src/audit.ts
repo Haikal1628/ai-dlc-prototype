@@ -85,6 +85,7 @@ export const ACTION_LABEL = {
   "aidlc.kill_org_lift": "AI turned on in every project",
   "aidlc.policy_save": "AI-DLC ground rules changed",
   "aidlc.agent_switch": "AI-DLC trial agent turned on or off",
+  "aidlc.agent_models": "AI-DLC agents' models changed",
   "aidlc.creator_grant": "Allowed to create AI-DLC projects",
   "aidlc.creator_revoke": "No longer allowed to create AI-DLC projects",
   "aidlc.parts_save": "AI-DLC parts changed",

@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { type AgentSettings, DEFAULT_SETTING, type Effort, effortOfStep } from "@starterkit/shared/aidlc/model";
 import {
   betterLook, DESIGNED_SCREENS, LOOK_PASS, parseLook, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, REFERENCES_MIN, restyleProblems, toImprove, waitsForAnswers, waves,
   type IdentityItem, type LookFinding, type LookScore, type ProductAnswer, type ProductPlan, type ProductScreen,
 } from "@starterkit/shared/aidlc/product";
-import { LOOK_ROUNDS } from "@starterkit/shared/aidlc/run";
+import { LOOK_ROUNDS, pieceAgent } from "@starterkit/shared/aidlc/run";
 import { placeSlopRules, removeSlopRules, SLOP_DIR } from "./antislop";
 import type { BrowserCheck } from "./browser";
 import { agentWatcher, type Runner } from "./claude";
@@ -47,6 +47,8 @@ const AS_IT_IS = "The app exists already: its look is described as it is, no pag
 
 export interface ProductJob {
   runner: Runner;
+  /** What each agent thinks with (PRD 19.7); the steps' own efforts are for an agent at medium (`effortOfStep`). */
+  settings?: AgentSettings;
   browser: BrowserCheck;
   /** Takes the pictures of the pages the search found. */
   photograph: PhotographPages;
@@ -82,7 +84,7 @@ export interface ProductJob {
   onStep?: (step: ProductStep) => void | Promise<void>;
   signal?: AbortSignal;
 }
-export interface ProductStep { role: ProductRole; cost: number; ms: number; costLowerBound: boolean; /** It ended without an answer: its cost counts, nothing of it is used. */ failed?: true }
+export interface ProductStep { role: ProductRole; /** The one it really ran at. */ effort: Effort; cost: number; ms: number; costLowerBound: boolean; /** It ended without an answer: its cost counts, nothing of it is used. */ failed?: true }
 /** One product to learn from: the engine's own picture of its public page, and what the Designer saw on it. */
 export interface Reference { url: string; title: string; field: "same" | "other"; files: string[]; notes: string }
 export interface ProductLook {
@@ -134,7 +136,7 @@ class Refused extends Error {
 const RULES: Record<ProductRole, PromptRole | null> = { prdCode: "planner", style: "designer", prd: "planner", guide: "architect", references: null, read: null, design: "designer", fix: "designer", look: "qa" };
 const WRITE = "Read,Glob,Grep,Write,Edit";
 const TOOLS: Record<ProductRole, string> = { prdCode: WRITE, style: WRITE, prd: WRITE, guide: WRITE, references: "WebSearch", read: "Read", design: WRITE, fix: WRITE, look: "Read,Glob,Grep" };
-const EFFORT: Record<ProductRole, string> = { prdCode: "high", style: "medium", prd: "high", guide: "medium", references: "low", read: "medium", design: "high", fix: "high", look: "medium" };
+const EFFORT: Record<ProductRole, Effort> = { prdCode: "high", style: "medium", prd: "high", guide: "medium", references: "low", read: "medium", design: "high", fix: "high", look: "medium" };
 /** The files each may write or change, from the product folder; nothing outside it. */
 const MAY: Record<ProductRole, RegExp> = {
   prdCode: /^prd\.md$/, style: /^DESIGN\.md$/, prd: /^prd\.md$/, guide: /^architecture\.md$/, references: /^$/, read: /^$/, look: /^$/,
@@ -279,17 +281,17 @@ export async function makeProduct(j: ProductJob): Promise<ProductResult> {
   async function call(role: ProductRole, prompt: string): Promise<ToolLog> {
     if (j.signal?.aborted) throw new Refused("stopped");
     await j.onStart?.(role, round);
-    const cwd = role === "references" ? empty : role === "read" ? shown : work, rules = RULES[role], before = filesIn(work), see = agentWatcher(cwd);
+    const think = j.settings?.[pieceAgent(role) as keyof AgentSettings] ?? DEFAULT_SETTING, effort = effortOfStep(EFFORT[role], think.effort), cwd = role === "references" ? empty : role === "read" ? shown : work, rules = RULES[role], before = filesIn(work), see = agentWatcher(cwd);
     const run = async (): Promise<ToolLog> => {
       if (rules) placeSlopRules(rules, work, HOME);
       if (role === "prd" || role === "prdCode") writeFileSync(at(`${SLOP_DIR}/product-prd.md`), FORM);
       if (role === "prdCode") writeFileSync(at(`${SLOP_DIR}/product-prd-code.md`), CODE_FORM);
       const r = await j.runner([
         "-p", prompt, "--append-system-prompt", PRODUCT_SYSTEM[role], "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(PRODUCT_SCHEMA[role]),
-        "--model", AGENT_MODEL, "--effort", EFFORT[role], "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
+        "--model", think.model, "--effort", effort, "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
         "--permission-mode", "dontAsk", "--permission-prompts", "none", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
       ], cwd, 0, j.onActivity ? (line) => { for (const a of see(line)) j.onActivity!(role, a); } : undefined, j.signal);
-      const log = readToolLog(r.stdout), step: ProductStep = { role, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log, ...(!log || log.failed || r.exit !== 0 || j.signal?.aborted ? { failed: true as const } : {}) };
+      const log = readToolLog(r.stdout), step: ProductStep = { role, effort, cost: log?.cost ?? 0, ms: log?.ms || r.ms, costLowerBound: !log, ...(!log || log.failed || r.exit !== 0 || j.signal?.aborted ? { failed: true as const } : {}) };
       spent.steps.push(step);
       spent.cost += step.cost;
       spent.ms += step.ms;

@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_policy" ADD COLUMN "agent_models" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "aidlc_policy" ADD CONSTRAINT "aidlc_policy_agent_models" CHECK (jsonb_typeof("aidlc_policy"."agent_models") = 'object');

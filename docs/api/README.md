@@ -292,6 +292,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.kill_org_lift` | AI turned on in every project | aidlc_org | – | reason |
 | `aidlc.policy_save` | AI-DLC ground rules changed | aidlc_policy | the rules and extra areas | the rules and extra areas |
 | `aidlc.agent_switch` | AI-DLC trial agent turned on or off | aidlc_policy | – | agent, on |
+| `aidlc.agent_models` | AI-DLC agents' models changed | aidlc_policy | the changed agents, each with its model and effort | the changed agents, each with its model and effort |
 | `aidlc.creator_grant` | Allowed to create AI-DLC projects | user | on | on |
 | `aidlc.creator_revoke` | No longer allowed to create AI-DLC projects | user | on | on |
 | `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
@@ -526,6 +527,7 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | PUT | `/api/aidlc/admin/creators/{id}` | app Admin (checked in the service, and again inside the transaction after the user's row lock, with actor rank, PRD 0.74); turns "Can create projects" on or off; their projects stay | [AdminCreatorBody](schemas/AdminCreatorBody.json) | [AdminCreatorDto](schemas/AdminCreatorDto.json) | `forbidden` (also a user who outranks the actor), `not_found`, `bad_request`, `invalid_state` (an app Admin always may; an inactive user can't be turned on) |
 | GET | `/api/aidlc/admin/agents` | app Admin (checked in the service before any read, Q36) | | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden` |
 | POST | `/api/aidlc/admin/agents` | app Admin (checked in the service, and again inside the transaction, Q36); turns one trial agent on or off in every project, for new requests | [AdminAgentBody](schemas/AdminAgentBody.json) | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
+| POST | `/api/aidlc/admin/agents/models` | app Admin (checked in the service, and again inside the transaction, PRD 19.7); sets the model and effort of all six agents for new requests, as a new version on `baseVersion` | [AdminAgentModelsBody](schemas/AdminAgentModelsBody.json) | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
 | GET | `/api/aidlc/admin/kill-history` | app Admin (checked in the service before any read, Q12); every turn of the organisation's kill switch, from the activity log | [AdminKillHistoryQuery](schemas/AdminKillHistoryQuery.json) | [AdminKillHistoryPage](schemas/AdminKillHistoryPage.json) | `forbidden`, `bad_request` |
 | POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.kill` in the space (the project's Product Owner and Admin, PRD 0.84) | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.view` in the space | none | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found` |

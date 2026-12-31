@@ -1,4 +1,5 @@
 import { rmSync } from "node:fs";
+import type { AgentSetting } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES } from "@starterkit/shared/aidlc/run";
 import { CHECK_MAX, NO_COUNTS, type CheckActivity, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import type { Runner } from "./claude";
@@ -21,6 +22,8 @@ export interface CheckJob {
   osv: Osv;
   /** null: AI is switched off, and the report holds the scanners' word alone. */
   runner: Runner | null;
+  /** What the Security Engineer thinks with (PRD 19.7). */
+  setting?: AgentSetting;
   onStep?: (step: CheckStep, state: StepState) => void | Promise<void>;
   /** What happens, for the terminal of the check: no secret, and of the code only what `excerptsOf` lets through. */
   onActivity?: (step: CheckStep, a: CheckActivity) => void;
@@ -105,7 +108,7 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     await step("review", "running");
     const t0 = performance.now(), stops = [j.signal, j.aiOff].filter((s) => s !== undefined);
     const review = !j.runner || j.aiOff?.aborted ? none("aiOff") : !secrets.blanked ? none("secretsOpen")
-      : await reviewCode({ runner: j.runner, copy: c, raw, language: j.language, onActivity: (a) => j.onActivity?.("review", a), excerpt: excerpts.read, unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
+      : await reviewCode({ runner: j.runner, ...(j.setting ? { setting: j.setting } : {}), copy: c, raw, language: j.language, onActivity: (a) => j.onActivity?.("review", a), excerpt: excerpts.read, unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
     Object.assign(spent, { cost: review.cost, ms: review.ms, costLowerBound: review.costLowerBound });
     const did = review.weighed.size > 0 || review.added.length > 0 || !review.unchecked.length;
     const looked: CheckScan = { step: "review", state: !did ? "unchecked" : review.unchecked.length ? "partly" : "done", tool: null, version: null, ms: Math.round(performance.now() - t0) };

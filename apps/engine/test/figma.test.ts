@@ -116,6 +116,11 @@ describe("the Figma call's options", () => {
     expect(calls.map((c) => opt(c.args, "--tools"))).toEqual(["ToolSearch", "Read,Glob,Grep,ToolSearch", ...Array(4).fill("ToolSearch")]);
     for (const { args } of calls) expect(opt(args, "--allowedTools")).not.toMatch(/whoami|create_session|upload|generate|delete/);
   });
+  test("runs on what the UI/UX Designer was set to: every call its model, the drawing its effort, the small steps stay low (PRD 19.7)", async () => {
+    const { calls, runner } = fake(drawn());
+    expect(await drawDesign(job({ runner, setting: { model: "claude-fable-5-2", effort: "high" } }))).toMatchObject({ ok: true });
+    expect(calls.map((c) => [opt(c.args, "--model"), opt(c.args, "--effort")])).toEqual(["low", "xhigh", "low", "low"].map((e) => ["claude-fable-5-2", e]));
+  });
   test("the file comes first, in a call of its own: created when the project has none, else kept as a version", async () => {
     const has = fake(drawn());
     expect(await drawDesign(job({ runner: has.runner }))).toMatchObject({ ok: true, created: false });

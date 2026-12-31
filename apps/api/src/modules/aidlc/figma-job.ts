@@ -14,6 +14,7 @@
  */
 import { DESIGN_LIMITS, DESIGN_OFF, designKeys, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, keptVersionName } from "@starterkit/shared/aidlc/figma";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
+import type { AgentSetting } from "@starterkit/shared/aidlc/model";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
@@ -29,6 +30,7 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { approvedDesign, designBegun, designerOn, designsRoot, mergedAs, mergeOf, pictureFile, planDesign, planRound } from "./designs";
 import { gitEnv, SAFE_GIT } from "./new-project-check";
+import { orgPoliciesOf } from "./org-policy";
 import { refuse } from "./refuse";
 import { resolveRepo } from "./repos";
 import { aidlcDecisions as dec, aidlcDesignPictures as pic, aidlcDesigns as g, aidlcProjects as p, aidlcRuns as r } from "./schema";
@@ -41,10 +43,11 @@ export interface FigmaTools {
   /** A clean copy of the project at `sha`, apart from its working folder, and its removal. */
   checkout: (repo: string, dir: string, sha: string) => Promise<void>;
   release: (repo: string, dir: string) => Promise<void>;
-  screens: (j: { dir: string; files: string[]; planned?: string; brief: string; known: DesignScreen[]; signal: AbortSignal }) => Promise<Spent & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: string })>;
+  screens: (j: { setting?: AgentSetting; dir: string; files: string[]; planned?: string; brief: string; known: DesignScreen[]; signal: AbortSignal }) => Promise<Spent & ({ ok: true; screens: DesignScreen[] } | { ok: false; reason: string })>;
   /** What it costs is told call by call (`onCall`). */
   draw: (j: {
-    dir: string; runDir: string; outDir: string; project: string; file: { key: string } | { planKey: string; name: string }; screens: DesignScreen[]; brief: string;
+    /** What the UI/UX Designer thinks with, as the run's own version of the rules has it (PRD 19.7). */
+    setting?: AgentSetting; dir: string; runDir: string; outDir: string; project: string; file: { key: string } | { planKey: string; name: string }; screens: DesignScreen[]; brief: string;
     basis: DesignBasis; onCall: (call: DesignCall) => Promise<void>; version: { now: string; before: string | null }; frames?: Record<string, string>; notInCode?: string[]; onFile: (key: string) => Promise<void>; signal: AbortSignal;
   }) => Promise<
     | { ok: true; pictures: { key: string; file: string; nodeId: string; width: number; height: number }[]; check: DesignCheck; notInCode: string[] }
@@ -242,7 +245,9 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
       const [project] = await tx.select().from(p).where(eq(p.id, d.projectId));
       const [run] = d.runId ? await tx.select().from(r).where(eq(r.id, d.runId)) : [];
       const done = await tx.select({ version: g.version, screens: g.screens }).from(g).where(and(eq(g.spaceId, d.spaceId), eq(g.projectId, d.projectId), eq(g.state, "done"))).orderBy(desc(g.createdAt), desc(g.id));
-      return project && run ? { project, run, done } : null;
+      if (!project || !run) return null;
+      const version = (run.record as { run: RunState }).run.policyVersion;
+      return { project, run, done, setting: (await orgPoliciesOf(tx, [version]))(version)?.agentModels.Designer };
     }, on);
     const repo = x && resolveRepo(x.project.repoPath, reposRoot(), APP_ROOT);
     const state = x && (x.run.record as { run: RunState }).run;
@@ -251,6 +256,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     // Before its code a design lies on the run's own branch, as the UI/UX Designer left it with the plan.
     const made = repo && !("problem" in repo) && x && planned ? (await git(repo.path, "rev-parse", "--verify", "--quiet", `refs/heads/aidlc/run-${x.run.number}^{commit}`))?.trim() : null;
     if (!x || !state || !repo || "problem" in repo || !(merge || made)) return await end("failed", { reason: planned ? "noDesign" : "noMerge" });
+    const think = x.setting ? { setting: x.setting } : {};
     // Before anything that costs money: a new file needs the plan to make it in.
     const plan = deps.plan ?? aidlcFigmaPlan(), key = x.project.figmaFileKey;
     if (!key && !plan) return await end("failed", { reason: "noPlan" });
@@ -269,7 +275,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
       const known = new Map<string, DesignScreen>();
       for (const one of x.done.flatMap((y) => y.screens as DesignScreen[])) if (!known.has(one.id)) known.set(one.id, one);
       called = true;
-      const read = await deps.tools.screens({ dir: copy.dir, files: merge?.files ?? [], ...(planned ? { planned: `${runDir(x.run.number)}${ARTIFACTS.design}` } : {}), brief, known: [...known.values()], signal });
+      const read = await deps.tools.screens({ ...think, dir: copy.dir, files: merge?.files ?? [], ...(planned ? { planned: `${runDir(x.run.number)}${ARTIFACTS.design}` } : {}), brief, known: [...known.values()], signal });
       calls.push({ step: "screens", cost: read.cost, ms: read.ms, costLowerBound: read.costLowerBound });
       called = false;
       if (!read.ok) return await end("failed", { reason: read.reason });
@@ -280,7 +286,7 @@ async function drawOne(on: typeof db, d: Design, deps: FigmaDeps): Promise<"done
     const version = nextVersion(x.done.map((y) => y.version!)), outDir = path.join(folder, "new");
     called = true;
     const out = await deps.tools.draw({
-      dir: copy.dir, runDir: runDir(x.run.number), outDir, project: x.project.name, file: key ? { key } : { planKey: plan!, name: x.project.name }, screens, brief, basis: d.basis as DesignBasis, version, signal,
+      ...think, dir: copy.dir, runDir: runDir(x.run.number), outDir, project: x.project.name, file: key ? { key } : { planKey: plan!, name: x.project.name }, screens, brief, basis: d.basis as DesignBasis, version, signal,
       ...(frames ? { frames, notInCode: d.notInCode ?? [] } : {}),
       // Kept call by call: a worker that dies half way still leaves what was spent, and the name of the version to go back to.
       onCall: async (c) => { calls.push(c); await withSpace(scope, (tx) => save(tx, c.step === "version" ? { keptVersion: keptVersionName(version.now) } : {}), on); },

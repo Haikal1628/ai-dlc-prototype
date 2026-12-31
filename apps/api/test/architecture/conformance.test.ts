@@ -262,7 +262,7 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/aidlc/admin/results/network": "Insights / Results: the combined network's desks and lines (at most 9 desks), over the same runs as Results (F-B5)",
   "GET /v1/aidlc/admin/spending": "Insights / Spending: the cards and one entry per day of the range, over at most 2,000 runs (Q10)",
   "GET /v1/aidlc/admin/policy": "Settings / Ground rules: the organisation's rules now, one record (Q12)",
-  "GET /v1/aidlc/admin/agents": "Settings / AI helpers: the trial agents' switches, the model and the AI coding tool, one record (Q36)",
+  "GET /v1/aidlc/admin/agents": "Settings / AI helpers: the trial agents' switches, each agent's model and the AI coding tool, one record (Q36)",
   "GET /v1/aidlc/admin/decisions/summary": "Audit / Run decisions: the four cards, one entry per week and the top five deciders, counted in the database (Q11)",
   "GET /v1/aidlc/search": "the AI-DLC bar's search, at most 5 runs, projects and people (Q8, decision 28)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",

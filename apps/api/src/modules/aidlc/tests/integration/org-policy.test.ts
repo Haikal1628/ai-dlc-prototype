@@ -7,6 +7,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { BUILT_IN_PATHS, ruledBy } from "@starterkit/shared/aidlc/org-policy";
+import { PRESETS } from "@starterkit/shared/aidlc/model";
 import { limits, POLICY, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { AdminAgentsDto, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
@@ -182,12 +183,12 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
 describe("Settings / AI helpers (Q36, Q37)", () => {
   const sw = (agent: string, on: boolean, baseVersion: number | null, token = admin) => call("POST", AGENTS_URL, { token, body: { agent, on, baseVersion } });
 
-  it("an app Admin reads the switches, the one model and the AI coding tool; nobody else", async () => {
+  it("an app Admin reads the switches, what each agent thinks with and the AI coding tool; nobody else", async () => {
     expect((await call("GET", AGENTS_URL, {})).status).toBe(401);
     expect((await call("GET", AGENTS_URL, { token: f.token.rina })).status).toBe(403);
     expect((await sw("Security", false, null, f.token.rina)).status).toBe(403);
     const d = await json<AdminAgentsDto>(await call("GET", AGENTS_URL, { token: admin }));
-    expect(d).toMatchObject({ version: null, agentsOff: [], model: expect.stringMatching(/^claude-/) });
+    expect(d).toMatchObject({ version: null, agentsOff: [], settings: PRESETS.balanced, compare: [] });
   });
 
   it("a trial agent turned off is called in no project for a new request; a request under way keeps its team; recorded", async () => {
@@ -206,5 +207,42 @@ describe("Settings / AI helpers (Q36, Q37)", () => {
     expect(await db.select({ a: activity.after }).from(activity).where(eq(activity.action, "aidlc.agent_switch")).orderBy(asc(activity.at), asc(activity.id))).toEqual([{ a: { agent: "Security", on: false } }, { a: { agent: "Security", on: true } }]);
     expect((await sw("Builder", false, 2)).status).toBe(400);
     expect((await sw("Designer", false, 1)).status).toBe(409);
+  });
+
+  // PRD 19.7, M-1 and M-3.
+  const models = (settings: unknown, baseVersion: number | null, token = admin) => call("POST", `${AGENTS_URL}/models`, { token, body: { settings, baseVersion } });
+  it("each agent's model and effort: an app Admin sets all six as a new version, recorded with the agents that changed; the same again adds nothing", async () => {
+    expect((await models(PRESETS.saver, null, f.token.rina)).status).toBe(403);
+    expect((await models({ ...PRESETS.saver, QA: { model: "gpt-x", effort: "high" } }, null)).status).toBe(400);
+    expect((await models({ ...PRESETS.saver, QA: { model: "claude-opus-5-5", effort: "huge" } }, null)).status).toBe(400);
+    expect((await models({ Builder: PRESETS.saver.Builder }, null)).status).toBe(400);
+    expect((await models(PRESETS.balanced, null)).status).toBe(200);
+    expect(await db.select().from(aidlcPolicy)).toHaveLength(0);
+    expect(await json<AdminAgentsDto>(await models(PRESETS.saver, null))).toMatchObject({ version: 1, settings: PRESETS.saver });
+    expect(await json<AdminAgentsDto>(await models(PRESETS.saver, 1))).toMatchObject({ version: 1 });
+    expect((await models(PRESETS.strongest, null)).status).toBe(409);
+    const was = "claude-opus-5-5, medium";
+    expect(await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.agent_models")))
+      .toEqual([{ before: { Builder: was, Architect: was, Designer: was }, after: { Builder: "claude-sonnet-5-6, high", Architect: "claude-sonnet-5-6, medium", Designer: "claude-sonnet-5-6, high" } }]);
+    // The Ground rules and the switches keep them, and the Ground rules' entry says nothing of them.
+    expect((await save({ baseVersion: 1, ci: 1 })).status).toBe(200);
+    expect(await json<AdminAgentsDto>(await sw("Security", false, 2))).toMatchObject({ version: 3, settings: PRESETS.saver });
+    expect(JSON.stringify(await db.select({ a: activity.after }).from(activity).where(eq(activity.action, "aidlc.policy_save")))).not.toContain("sonnet");
+  });
+
+  it("a request works to its end with the models it began with; the next one takes the new ones", async () => {
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
+    const seen: Record<string, unknown[]> = {}, before = await send();
+    const step = (id: string) => advanceRun(db, { spaceId: f.spaceId, runId: id }, { live: true, liveAgents: async (_dir, settings) => { (seen[id] ??= []).push(settings); return stubAgents(); } });
+    await step(before);
+    expect((await models(PRESETS.saver, null)).status).toBe(200);
+    while ((await step(before)).more);
+    // One request at a time in a project: the first one makes room.
+    await db.update(aidlcRuns).set({ stage: "killed" }).where(eq(aidlcRuns.id, before));
+    const after = await send();
+    await step(after);
+    expect(seen[before]!.length).toBeGreaterThan(1);
+    expect(seen[before]!.every((s) => !s || !Object.keys(s).length)).toBe(true);
+    expect(seen[after]).toEqual([PRESETS.saver]);
   });
 });

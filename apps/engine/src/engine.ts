@@ -743,6 +743,7 @@ export class Engine {
         onStep: async (step) => {
           s.open = null;
           const agent = pieceAgent(step.role), m = step.costLowerBound ? null : { cost: step.cost, ms: step.ms };
+          (s.effort ??= {})[agent] = step.effort;
           // What broke off is never told as done; its cost counts all the same.
           s.run = step.failed ? callFailed(s.run, this.o.now(), agent, s.attempts[agent] ?? 1, m) : productPiece(s.run, step.role, this.o.now(), m);
           await this.save(s, `${pieceAgent(step.role)} finished`);
