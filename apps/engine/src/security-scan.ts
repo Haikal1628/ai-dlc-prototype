@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Severity } from "@starterkit/shared/aidlc/run";
 import type { CheckLibrary, CheckPlace, CheckScan, FindingKind, PersonNeed, UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import { scrubbedEnv, sh, type Ran, type ShOptions } from "./proc";
-import { blankEnvFiles, blankSecrets, type SecretSpot } from "./security-copy";
+import { blankEnvFiles, blankSecrets, fileAt, heartOf, type SecretSpot } from "./security-copy";
 
 /**
  * The scanners of a security check (PRD 19.9, K-2 and K-7): programs, not AI, with the engine's own settings
@@ -32,6 +32,8 @@ export interface Scanners { which: (name: "semgrep" | "gitleaks") => string | nu
 export const realScanners: Scanners = { which: (name) => Bun.which(name), run: sh };
 
 const RULES = path.resolve(import.meta.dir, "../rules");
+/** How many files of the history are read to tell an earlier secret from the one still there. */
+const HISTORY_READS = 500;
 const CODE_MS = 20 * 60_000, SECRETS_MS = 10 * 60_000, VERSION_MS = 60_000;
 export const keyOf = (...parts: string[]): string => createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 32);
 const slash = (f: string) => f.replaceAll("\\", "/").replace(/^\.\//, "");
@@ -39,7 +41,8 @@ const json = (s: string | undefined): unknown => { try { return JSON.parse((s ??
 const text = (x: unknown): string => (typeof x === "string" ? x : "");
 const texts = (x: unknown): string[] => (Array.isArray(x) ? x : x === undefined ? [] : [x]).filter((y): y is string => typeof y === "string");
 async function versionOf(s: Scanners, bin: string, arg: string, signal?: AbortSignal): Promise<string | null> {
-  const r = await s.run([bin, arg], RULES, VERSION_MS, scrubbedEnv(), { signal });
+  // Semgrep asks the internet for a newer version of itself first, and without one it waits for minutes.
+  const r = await s.run([bin, arg], RULES, VERSION_MS, { ...scrubbedEnv(), SEMGREP_ENABLE_VERSION_CHECK: "0" }, { signal });
   return /\d+\.\d+\.\d+/.exec(r.stdout ?? "")?.[0] ?? null;
 }
 const missing = (step: CheckScan["step"], tool: string): ScanOut => ({ raw: [], unchecked: [{ step, why: "notInstalled", what: tool, files: null }], scan: { step, state: "unchecked", tool: null, version: null, ms: 0 } });
@@ -83,15 +86,28 @@ export async function scanSecrets(s: Scanners, c: { git: string | null; code: st
     if (!now) return { raw: [], blanked: false, unchecked: [{ step: "secrets", why: here.stopped ? "timeout" : "failed", what: TOOL, files: null }], scan: { step: "secrets", state: "unchecked", tool: TOOL, version, ms: Math.round(performance.now() - t0) } };
     if (!then) unchecked.push({ step: "secrets", why: past!.stopped ? "timeout" : "failed", what: "git history", files: null });
     const found = new Map<string, Raw>(), allowed = (l: Leak) => /gitleaks:allow/.test(readFileSync(path.join(c.code, l.spot.file), "utf8").split("\n")[l.spot.line - 1] ?? "");
-    const add = (l: Leak, place: CheckPlace, exempted: boolean) => {
-      const key = keyOf("secret", l.rule, l.spot.file), was = found.get(key);
+    const add = (l: Leak, place: CheckPlace, exempted: boolean, key = keyOf("secret", l.rule, l.spot.file)) => {
+      const was = found.get(key);
       if (was) { was.exempted &&= exempted; if (!was.places.some((p) => p.line === place.line && p.commit === place.commit)) was.places.push(place); return; }
       found.set(key, { keys: [key], kind: "secret", rule: l.rule, level: GUESSED.test(l.rule) ? "Medium" : "High", message: l.about, fix: "", places: [place], tool: TOOL, refs: ["CWE-798"], exempted, library: null, needs: "rotateSecret" });
     };
     for (const l of now) if (existsSync(path.join(c.code, l.spot.file))) add(l, { file: l.spot.file, line: l.spot.line, commit: null }, allowed(l));
     const inCode = new Set(found.keys());
-    // Still in the files: the history says nothing new. Gone from them: whoever has the repository can still read it.
-    for (const l of then ?? []) if (!inCode.has(keyOf("secret", l.rule, l.spot.file))) add(l, { file: l.spot.file, line: l.spot.line, commit: l.commit.slice(0, 12) }, false);
+    // Gone from the files: whoever has the repository can still read it. A file that holds one now may have held another before it, a
+    // finding of its own; the one it holds now is in the history too and says nothing new. One request's change (`log`) is
+    // compared with what was there before it, so there the file's own finding is enough.
+    const hearts = new Map<string, string[]>(), read = new Map<string, string | null>();
+    if (then && !c.log) for (const l of now) if (existsSync(path.join(c.code, l.spot.file))) hearts.set(l.spot.file, [...(hearts.get(l.spot.file) ?? []), heartOf(readFileSync(path.join(c.code, l.spot.file), "utf8"), l.spot)]);
+    for (const l of then ?? []) {
+      const place = { file: l.spot.file, line: l.spot.line, commit: l.commit.slice(0, 12) };
+      if (!inCode.has(keyOf("secret", l.rule, l.spot.file))) { add(l, place, false); continue; }
+      if (c.log) continue;
+      const at = `${l.commit}:${l.spot.file}`;
+      if (!read.has(at)) read.set(at, read.size < HISTORY_READS ? await fileAt(c.git!, l.commit, l.spot.file, signal) : null);
+      const lines = read.get(at)?.split("\n").slice(l.spot.line - 1, l.spot.endLine).map((x) => x.replace(/\r$/, "")).join("\n");
+      // What could not be read is told, not taken for the one still there.
+      if (lines === undefined || !hearts.get(l.spot.file)?.some((h) => h && lines.includes(h))) add(l, place, false, keyOf("secret", l.rule, l.spot.file, "history"));
+    }
     blankSecrets(c.code, now.map((l) => l.spot));
     for (const e of blankEnvFiles(c.code, c.files)) {
       if ([...found.values()].some((r) => r.places.some((p) => p.file === e.file && p.commit === null))) continue;

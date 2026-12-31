@@ -107,27 +107,20 @@ Project yang sudah ada tidak ditanya soal port, hanya yang baru dibuat.
 
 ## 19.7
 
-Mesin sudah siap. Halaman Agents, tempat menyimpan, dan perbandingan M-5 bagian sisi web.
+Disatukan dengan versi Alvien (PRD 1.59, 18.14): daftar, tipe, pilihan jadi, halaman, dan penyimpanannya milik versi itu.
 
 ```ts
-export const AGENT_MODELS = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"];
-export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-export const SETTABLE_AGENTS = ["Planner", "Architect", "Designer", "Builder", "QA", "Security"];
-export type AgentSettings = Partial<Record<SettableAgent, { model?: AgentModel; effort?: Effort }>>;
+export type AgentSettings = Partial<Record<TeamAgent, { model: ModelId; effort: Effort }>>;
 readAgentSettings(x: unknown): AgentSettings | null;   // null: ada yang tidak dikenal, jangan dipakai diam-diam
 // RunState.agentSettings?, requestRecord({ …, agentSettings }), EngineOptions.agentSettings?
 ```
 
-- Setelan disalin ke request saat dibuat dan berlaku sampai request itu selesai. Tanpa setelan, semuanya seperti sebelumnya.
+- Website memakai setelan dari versi aturan Admin yang dipakai request itu. `RunState.agentSettings`, bila ada, menang atas itu.
 - Percobaan ulang naik satu tingkat dari effort yang dipilih; `xhigh` dan `max` tetap. Langkah kecil yang memang `low` tidak ikut naik.
-- Judul baru bila effort-nya dipilih orang: `Code and self-tests pushed`, `Fix pushed`, `The Software Engineer tries again`. Effort dan model
-  yang dipakai ada di kejadiannya.
-- Model yang ditolak Claude Code menghentikan langkah itu dengan kalimat yang menyebut modelnya dan halaman Agents. Setelan baru hanya berlaku
-  untuk request baru, jadi request itu dikirim lagi.
+- Judul `The Software Engineer tries again` dipakai bila effort di `RunState.agentSettings` membuat percobaan ulangnya bukan high.
+- Model yang ditolak Claude Code menghentikan langkah itu dengan kalimat yang menyebut modelnya dan Pengaturan, tab Pembantu AI. Setelan baru hanya
+  berlaku untuk request baru, jadi request itu dikirim lagi.
 - Setelan yang tidak dikenal ditolak saat request dibuat, dan menghentikan langkahnya bila sudah terlanjur tersimpan.
-
-Yang perlu dari sisi web: simpan `AgentSettings` di sebelah `agentsOff`, kirim ke `requestRecord`, baca lagi lewat `readAgentSettings`.
-Isi paket pilihan (preset) masih menunggu Alvien. Bawaan pindah ke Opus 5.6 (M-6) baru sesudah uji nyata yang diizinkan.
 
 ## 19.8
 
@@ -157,5 +150,4 @@ Tambahan sesudah versi Alvien (1.54) digabung. Hanya `byHand` di daftar request 
 
 1. Baris tes yang dipensiunkan di kartu G1, alasan rilis tertahan di kartu G3, tombol rilis ulang, dan tawaran port sudah dibuat sederhana oleh
    sisi mesin. Mohon ditinjau: `g1-facts.tsx`, `release-hold.tsx`, `release-again.tsx`, `port-clash-notice.tsx`.
-2. 19.7: halaman Agents, penyimpanan, dan perbandingan M-5.
-3. 19.8: tampilan sebelum dan sesudah, layar yang tidak bisa difoto beserta alasannya, dan `decide`.
+2. 19.8: tampilan sebelum dan sesudah, layar yang tidak bisa difoto beserta alasannya, dan `decide`.

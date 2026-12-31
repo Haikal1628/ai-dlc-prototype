@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { useTheme } from "next-themes";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button } from "@starterkit/ui/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
@@ -21,6 +20,7 @@ import { QUALITIES, arrowTo, escStep, needOf, readQuality, stageText, stageTone,
 import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE, type Corner } from "../office-layout";
 import { PLACES, type PlaceState } from "../office-idle";
+import { MOOD_CHOICES, moodAt, moodLasts, readMood, writeMood, type MoodChoice } from "../office-mood";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
 import type { Screens } from "../office-monitor";
 import { isDesk, type FolderAt, type FolderTag, type Told } from "../office-story";
@@ -138,7 +138,17 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 }) {
   const t = useT();
   const reduced = usePrefersReducedMotion();
-  const dark = useTheme().resolvedTheme === "dark";
+  // The light in the scene goes by the clock or the viewer's choice, never by the app's theme.
+  const [choice, setChoice] = useState(() => readMood(() => window.localStorage)), [clocked, setClocked] = useState(() => moodAt(new Date()));
+  const mood = choice === "auto" ? clocked : choice, night = mood === "night";
+  useEffect(() => {
+    let id: ReturnType<typeof setTimeout>;
+    // Asked again at each change, and when the page comes back: a laptop that slept has missed it.
+    const ask = () => { clearTimeout(id); const now = new Date(); setClocked(moodAt(now)); id = setTimeout(ask, moodLasts(now)); };
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    return () => { clearTimeout(id); document.removeEventListener("visibilitychange", ask); };
+  }, []);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const host = useRef<HTMLDivElement>(null), office = useRef<Office | null>(null);
   const bubbleEl = useRef<HTMLDivElement>(null), tagEl = useRef<HTMLDivElement>(null), folderEl = useRef<HTMLDivElement>(null), tabletEl = useRef<HTMLDivElement>(null);
@@ -165,6 +175,8 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const [loaded, setLoaded] = useState<"loading" | "scene" | "failed">("loading");
   const flat = reduced || quality === "still", mode: Mode = flat ? "still" : !gl ? "noWebgl" : loaded === "scene" && !begun ? "loading" : loaded;
   const live = mode === "scene", still = mode !== "scene" && mode !== "loading";
+  /** Between night and the rest the scene is made anew: its last picture stands meanwhile, then fades. No loader, and the bars stay. */
+  const [held, setHeld] = useState<HTMLCanvasElement | null>(null), visible = live || (!!held && mode === "loading");
   const [load, setLoad] = useState(START);
   /** The scene stands, perhaps still under the loader: what its screens say is drawn there, where it holds nothing up. */
   const up = load.step === 3;
@@ -254,20 +266,28 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
   const replayIntro = () => { again.current = true; setCard(null); setView("auto"); setOpened((n) => n + 1); root?.parentElement?.focus(); };
   const firstQuality = useRef(quality);
   useEffect(() => { firstQuality.current = quality; office.current?.quality(quality); }, [quality]);
+  const moodNow = useRef(mood);
+  // Before the effect below lets the old scene go: it tells a change of the light from every other end.
+  useLayoutEffect(() => { moodNow.current = mood; });
+  useEffect(() => { office.current?.mood(mood); }, [mood]);
+  const standing = useRef(false);
   useEffect(() => {
     if (flat || !gl) return;
     let on = true;
+    const swap = standing.current;
+    standing.current = false;
     const shown = performance.now(), late = setTimeout(() => setLoad((l) => ({ ...l, slow: true })), LOAD.slow * 1000);
     const at = (step: LoadStep) => setLoad((l) => ({ ...l, step }));
     const build = async () => {
-      const [m] = await Promise.all([import("../office/office-scene"), seconds(LOAD.logo)]);
+      const [m] = await Promise.all([import("../office/office-scene"), seconds(swap ? 0 : LOAD.logo)]);
       if (!on) return;
       at(1);
       await painted();
       if (!on || !host.current) return;
-      const intro = again.current || introDue(session);
+      // The office comes back as it stood: no drone for a change of the light.
+      const intro = !swap && (again.current || introDue(session));
       const made = await m.createOffice(host.current, {
-        dark, quality: firstQuality.current, intro, closed: () => !on,
+        mood: moodNow.current, quality: firstQuality.current, intro, closed: () => !on,
         onHover: setHover,
         onPick: (who) => pick.current(who),
         onFollowStart: () => { setCard(null); setCamera("follow"); },
@@ -282,6 +302,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       office.current = made;
       // Chosen while it was being made.
       made.quality(firstQuality.current);
+      made.mood(moodNow.current);
       if (intro) setCamera("intro");
       else if (resting.current !== "auto") made.aim(restOf(resting.current));
       latest.current?.();
@@ -289,13 +310,19 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       await made.ready;
       if (!on) return;
       at(3);
-      await seconds(Math.max(0, LOAD.least - (performance.now() - shown) / 1000) + LOAD.last);
+      if (!swap) await seconds(Math.max(0, LOAD.least - (performance.now() - shown) / 1000) + LOAD.last);
       if (on) setLoaded("scene");
     };
-    build().catch(() => { if (on) setLoaded("failed"); });
-    // The theme changed: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
-    return () => { on = false; clearTimeout(late); office.current?.dispose(); office.current = null; setLoaded("loading"); setLoad(START); setCamera(null); setHanding(null); setAway({}); };
-  }, [flat, gl, dark, opened]);
+    build().catch(() => { if (on) { setHeld(null); setLoaded("failed"); } });
+    // Night fell or ended: the scene is built again, so nothing counts as on screen until the new one is, and whatever hangs on `live` is handed to it.
+    return () => {
+      on = false; clearTimeout(late);
+      const last = (moodNow.current === "night") !== night ? office.current?.still() ?? null : null;
+      standing.current = !!last;
+      office.current?.dispose(); office.current = null; setHeld(last); setLoaded("loading"); setLoad(last ? { ...START, gone: true } : START);
+      setCamera(null); setHanding(null); setAway({});
+    };
+  }, [flat, gl, night, opened]);
   const parted = () => {
     setLoad((l) => ({ ...l, gone: true }));
     if (camera !== "intro") return;
@@ -338,7 +365,7 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
 
   const why = mode === "still" ? t(reduced ? "office.still" : "office.stillChosen") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const need = needOf(t, scene, waiting), tone = stageTone(scene);
-  const opens = mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
+  const opens = !visible && mode === "loading" || pending, canReplay = live && !replay && scene.who.owner.place === "table";
   const hidden = full && "invisible", cameraWord = t(view === "auto" ? "office.camera.wide" : "office.camera.follow");
   /** Quality can be chosen wherever a scene could be drawn: over the still picture too, or nobody could leave it. */
   const tunable = !reduced && gl && loaded !== "failed";
@@ -398,9 +425,9 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
             </Button>
             {items && <Divider />}
           </>}
-          {live && <Button type="button" variant="ghost" size="icon" onClick={() => look(view === "auto" ? "wide" : "auto")} data-slot="office-camera" aria-label={cameraWord} title={cameraWord}><Icon icon={view === "auto" ? WholeOfficeIcon : FollowWorkIcon} /></Button>}
-          {live && load.gone && camera !== "intro" && !replay && <Button type="button" variant="ghost" size="icon" onClick={replayIntro} data-slot="office-intro-again" aria-label={t("office.intro.again")} title={t("office.intro.again")}><Icon icon={RefreshIcon} /></Button>}
-          {live && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
+          {visible && <Button type="button" variant="ghost" size="icon" onClick={() => look(view === "auto" ? "wide" : "auto")} data-slot="office-camera" aria-label={cameraWord} title={cameraWord}><Icon icon={view === "auto" ? WholeOfficeIcon : FollowWorkIcon} /></Button>}
+          {visible && load.gone && camera !== "intro" && !replay && <Button type="button" variant="ghost" size="icon" onClick={replayIntro} data-slot="office-intro-again" aria-label={t("office.intro.again")} title={t("office.intro.again")}><Icon icon={RefreshIcon} /></Button>}
+          {visible && <Button ref={fullBtn} type="button" variant="ghost" size="icon" onClick={() => setFull(true)} data-slot="office-full" aria-label={t("office.full")} title={t("office.full")}><Icon icon={FullViewIcon} /></Button>}
           {items && (
             <DropdownMenu open={menu === "more"} onOpenChange={(on) => { if (on) setListing(false); setMenu(on ? "more" : null); }}>
               <DropdownMenuTrigger asChild>
@@ -416,6 +443,16 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
                     <DropdownMenuSubContent>
                       <DropdownMenuRadioGroup value={quality} onValueChange={(q) => { setQuality(q as Quality); writeQuality(() => window.localStorage, q as Quality); }}>
                         {QUALITIES.map((q) => <DropdownMenuRadioItem key={q} value={q}>{t(`office.quality.${q}`)}</DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                {tunable && quality !== "still" && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger data-slot="office-mood">{t("office.mood")}<span className="text-fg-3">{t(`office.mood.${choice}`)}</span></DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup value={choice} onValueChange={(m) => { setChoice(m as MoodChoice); writeMood(() => window.localStorage, m as MoodChoice); }}>
+                        {MOOD_CHOICES.map((m) => <DropdownMenuRadioItem key={m} value={m}>{t(`office.mood.${m}`)}</DropdownMenuRadioItem>)}
                       </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
@@ -441,6 +478,10 @@ export default function OfficeView({ scene, narration, said = {}, told = null, s
       )}
 
       <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("absolute inset-0", still && "hidden", mode === "loading" && "invisible", live && !load.gone && NEAR)} />
+      {held && !still && (
+        <div data-slot="office-held" aria-hidden="true" ref={(el) => el?.replaceChildren(held)} onTransitionEnd={() => setHeld(null)}
+          className={cn("pointer-events-none absolute inset-0 transition-opacity duration-(--dur-tween) ease-(--ease-out) *:size-full", live && "opacity-0")} />
+      )}
       {!still && !load.gone && <OfficeLoader step={load.step} slow={load.slow} leaving={live} onGone={parted} />}
       {replay && !opens && (
         <div role="group" aria-label={t("office.film.start")} data-slot="office-replay" className={cn(BAR, "absolute bottom-5 left-1/2 z-10 w-max -translate-x-1/2 pl-3", hidden)}>

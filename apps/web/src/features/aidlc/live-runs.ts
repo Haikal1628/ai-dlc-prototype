@@ -1,3 +1,5 @@
+import { answeredHere } from "@/lib/client/api";
+
 /**
  * One space's AI-DLC run stream (API `modules/aidlc/stream.ts`, design ruling on WB 4c D): a frame only names a run that
  * changed (`{id, seq}`), never its content, so the page reads through its normal permission-checked GETs. The same
@@ -9,6 +11,8 @@
  * countdown), and with null once a frame arrives again.
  */
 export function connectAidlcRuns(spaceId: string, refresh: () => void, onLive?: (retryAt: number | null) => void, onActivity?: (runId: string) => void): () => void {
+  // The guided training: its example lives in the page, so there is no space to listen to.
+  if (answeredHere()) return () => {};
   let source: EventSource | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;

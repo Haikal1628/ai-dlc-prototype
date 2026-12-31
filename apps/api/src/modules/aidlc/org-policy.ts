@@ -1,5 +1,6 @@
 import { desc, inArray } from "drizzle-orm";
-import { BUILT_IN_PATHS } from "@starterkit/shared/aidlc/org-policy";
+import { type AgentSetting, DEFAULT_SETTING } from "@starterkit/shared/aidlc/model";
+import { BUILT_IN_PATHS, TEAM, type TeamAgent } from "@starterkit/shared/aidlc/org-policy";
 import { type ConditionalAgent, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
 import type { InTx } from "../../kernel/db";
 import { POLICY_VERSION } from "./rules";
@@ -40,6 +41,12 @@ export async function orgPoliciesOf(tx: InTx, policyVersions: readonly (string |
     return x;
   };
 }
+
+/** What each agent thinks with under a version (PRD 19.7), as before any setting where none was chosen; always in `TEAM`'s order. */
+export const teamSettings = (org: OrgPolicy | null) => Object.fromEntries(TEAM.map((a) => {
+  const { model, effort } = org?.agentModels[a] ?? DEFAULT_SETTING;
+  return [a, { model, effort }];
+})) as Record<TeamAgent, AgentSetting>;
 
 interface ProjectRules { slaHours: number; lightMaxFiles: number | null; lightMaxLines: number | null }
 /**

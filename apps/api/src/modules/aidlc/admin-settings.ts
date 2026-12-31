@@ -1,10 +1,11 @@
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { COUNTED_SOURCES } from "@starterkit/shared/aidlc/admin-results";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { COUNTED_SOURCES, RESULTS_RUN_CAP } from "@starterkit/shared/aidlc/admin-results";
+import { compareAgents } from "@starterkit/shared/aidlc/agent-compare";
+import { TEAM } from "@starterkit/shared/aidlc/org-policy";
 import { POLICY } from "@starterkit/shared/aidlc/run";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
-import type { AdminAgentBody, AdminAgentsDto, AdminKillHistoryDto, AdminKillHistoryPage, AdminKillHistoryQuery, AdminPolicyBody, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
+import type { AdminAgentBody, AdminAgentModelsBody, AdminAgentsDto, AdminKillHistoryDto, AdminKillHistoryPage, AdminKillHistoryQuery, AdminPolicyBody, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { db, type InTx } from "../../kernel/db";
 import { isUniqueViolation } from "../../kernel/errors";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
@@ -13,7 +14,7 @@ import { currentMutationActor, type Ctx } from "../auth";
 import { withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcSpaceIds, requireAppAdmin } from "./admin-access";
-import { latestOrgPolicy, type OrgPolicy, orgVersionName } from "./org-policy";
+import { latestOrgPolicy, type OrgPolicy, orgVersionName, teamSettings } from "./org-policy";
 import { refuse } from "./refuse";
 import { aidlcPolicy, aidlcRuns as r } from "./schema";
 
@@ -46,7 +47,7 @@ export async function adminKillHistory(ctx: Ctx, q: AdminKillHistoryQuery): Prom
 const rulesOf = (x: OrgPolicy | null) => ({
   ci: x?.ci ?? POLICY.ci, rework: x?.rework ?? POLICY.rework, replan: x?.replan ?? POLICY.replan,
   lightMaxFiles: x?.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x?.lightMaxLines ?? POLICY.lightMaxLines, slaHours: x?.slaHours ?? DEFAULT_SLA_HOURS,
-  extraAreas: x?.extraAreas ?? [], agentsOff: x?.agentsOff ?? [],
+  extraAreas: x?.extraAreas ?? [], agentsOff: x?.agentsOff ?? [], agentModels: x?.agentModels ?? {},
 });
 
 async function savedBy(tx: InTx, x: OrgPolicy | null): Promise<string | null> {
@@ -60,7 +61,7 @@ export async function adminPolicy(ctx: Ctx): Promise<AdminPolicyDto> {
   requireAppAdmin(ctx);
   return db.transaction(async (tx) => {
     const x = await latestOrgPolicy(tx);
-    const { agentsOff: _, ...rules } = rulesOf(x);
+    const { agentsOff: _, agentModels: _m, ...rules } = rulesOf(x);
     return { ...rules, version: x?.version ?? null, savedAt: x?.createdAt.toISOString() ?? null, savedByName: await savedBy(tx, x) };
   });
 }
@@ -70,13 +71,13 @@ export async function adminPolicy(ctx: Ctx): Promise<AdminPolicyDto> {
  * an Admin who saved on an older page gets 409 instead of undoing someone else's change. Saving the rules as they are
  * adds nothing. The role is read again inside the transaction (a removed Admin stops at once).
  */
-function saveVersion(ctx: Ctx, base: number | null, change: (now: ReturnType<typeof rulesOf>) => ReturnType<typeof rulesOf>, entry: (before: ReturnType<typeof rulesOf>, after: ReturnType<typeof rulesOf>) => Parameters<typeof recordActivity>[2]) {
+function saveVersion(ctx: Ctx, base: number | null, change: (now: ReturnType<typeof rulesOf>, x: OrgPolicy | null) => ReturnType<typeof rulesOf>, entry: (before: ReturnType<typeof rulesOf>, after: ReturnType<typeof rulesOf>) => Parameters<typeof recordActivity>[2]) {
   return db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
     requireAppAdmin(actor);
     const x = await latestOrgPolicy(tx);
     if ((x?.version ?? null) !== base) throw refuse("invalid_state", "refusal.rulesStale");
-    const before = rulesOf(x), after = change(before);
+    const before = rulesOf(x), after = change(before, x);
     if (JSON.stringify(after) !== JSON.stringify(before)) {
       const version = (x?.version ?? 0) + 1;
       await tx.insert(aidlcPolicy).values({ version, ...after, createdBy: actor.user.id }).catch((e: unknown) => {
@@ -93,7 +94,7 @@ export async function saveAdminPolicy(ctx: Ctx, b: AdminPolicyBody): Promise<Adm
   requireAppAdmin(ctx);
   const { baseVersion, ...rules } = b;
   await saveVersion(ctx, baseVersion, (now) => ({ ...now, ...rules, extraAreas: rules.extraAreas.map((a) => ({ name: a.name, paths: a.paths })) }), (before, after) => {
-    const { agentsOff: _a, ...was } = before, { agentsOff: _b, ...is } = after;
+    const { agentsOff: _a, agentModels: _c, ...was } = before, { agentsOff: _b, agentModels: _d, ...is } = after;
     return { action: "aidlc.policy_save", target: target(baseVersion), before: was, after: is };
   });
   return adminPolicy(ctx);
@@ -110,17 +111,35 @@ export function codingToolOf(record: unknown): string | null {
 /** How many of the newest live or recorded runs are read for the AI coding tool's version. */
 const TOOL_RUNS = 20;
 
-/** Settings / AI helpers: the trial agents' switches, the one model, and the AI coding tool the newest real runs used. */
+/** Settings / AI helpers: the trial agents' switches, what each agent thinks with and what that cost, and the AI coding tool the newest real runs used. */
 export async function adminAgents(ctx: Ctx): Promise<AdminAgentsDto> {
   requireAppAdmin(ctx);
   const x = await db.transaction((tx) => latestOrgPolicy(tx));
   const spaceIds = await aidlcSpaceIds();
   const runs = spaceIds.length
     ? await withSpace({ spaceIds, userId: ctx.user.id }, (tx) => tx.select({ record: r.record, at: r.updatedAt }).from(r)
-      .where(and(inArray(r.spaceId, spaceIds), inArray(r.source, [...COUNTED_SOURCES]))).orderBy(desc(r.updatedAt), desc(r.id)).limit(TOOL_RUNS))
+      .where(and(inArray(r.spaceId, spaceIds), inArray(r.source, [...COUNTED_SOURCES]))).orderBy(desc(r.updatedAt), desc(r.id)).limit(RESULTS_RUN_CAP))
     : [];
-  const seen = runs.map((y) => ({ version: codingToolOf(y.record), seenAt: y.at.toISOString() })).find((y) => y.version);
-  return { version: x?.version ?? null, agentsOff: rulesOf(x).agentsOff as AdminAgentsDto["agentsOff"], model: AGENT_MODEL, codingTool: seen ? { version: seen.version!, seenAt: seen.seenAt } : null };
+  const seen = runs.slice(0, TOOL_RUNS).map((y) => ({ version: codingToolOf(y.record), seenAt: y.at.toISOString() })).find((y) => y.version);
+  return {
+    version: x?.version ?? null, agentsOff: rulesOf(x).agentsOff as AdminAgentsDto["agentsOff"], settings: teamSettings(x),
+    compare: compareAgents(runs.map((y) => (y.record as RunRecord).run)), codingTool: seen ? { version: seen.version!, seenAt: seen.seenAt } : null,
+  };
+}
+
+/** Sets what every agent thinks with (PRD 19.7, M-1, M-3): new requests only; one under way keeps the version it began with. */
+export async function saveAgentModels(ctx: Ctx, b: AdminAgentModelsBody): Promise<AdminAgentsDto> {
+  requireAppAdmin(ctx);
+  let was = teamSettings(null);
+  await saveVersion(ctx, b.baseVersion, (now, x) => {
+    was = teamSettings(x);
+    return TEAM.every((a) => was[a].model === b.settings[a].model && was[a].effort === b.settings[a].effort) ? now : { ...now, agentModels: b.settings };
+  }, () => {
+    const changed = TEAM.filter((a) => JSON.stringify(was[a]) !== JSON.stringify(teamSettings({ agentModels: b.settings } as OrgPolicy)[a]));
+    const words = (s: typeof was) => Object.fromEntries(changed.map((a) => [a, `${s[a].model}, ${s[a].effort}`]));
+    return { action: "aidlc.agent_models", target: target(b.baseVersion), before: words(was), after: words(b.settings) };
+  });
+  return adminAgents(ctx);
 }
 
 /** Turns one trial agent on or off in every project (decision 26, Q36): new requests only; a running one keeps its team. */

@@ -26,8 +26,240 @@
         ]
       }
     },
-    "model": {
-      "type": "string"
+    "settings": {
+      "type": "object",
+      "properties": {
+        "Planner": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Builder": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "QA": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Architect": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Designer": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Security": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "Planner",
+        "Builder",
+        "QA",
+        "Architect",
+        "Designer",
+        "Security"
+      ],
+      "additionalProperties": false
+    },
+    "compare": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "enum": [
+              "Planner",
+              "Builder",
+              "QA",
+              "Architect",
+              "Designer",
+              "Security"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "usd": {
+            "type": "number"
+          },
+          "retries": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "agent",
+          "model",
+          "requests",
+          "usd",
+          "retries"
+        ],
+        "additionalProperties": false
+      }
     },
     "codingTool": {
       "anyOf": [
@@ -56,7 +288,8 @@
   "required": [
     "version",
     "agentsOff",
-    "model",
+    "settings",
+    "compare",
     "codingTool"
   ],
   "additionalProperties": false

@@ -158,7 +158,7 @@ describe("the worker's look at a live app", () => {
 
 describe("turning the live app off and on", () => {
   /** The engine's record of the version in production: its own process, or one a deploy script put live (no process). */
-  const slot = (pid: number | null) => writeSlot(deployHome(projectId), "production", { run: 1, sha: SHA, pid, startedAt: null, dir: null, at: NOW });
+  const slot = (pid: number | null, run = 1) => writeSlot(deployHome(projectId), "production", { run, sha: SHA, pid, startedAt: null, dir: null, at: NOW });
   const row = async () => (await db.select().from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!;
   const said = async (r: Response) => [r.status, ((await r.json()) as { error: { message: string } }).error.message];
   const page = async (id: string, who: Person) => (await (await call("GET", `${f.base}/runs/${id}`, { token: f.token[who] })).json()) as AidlcRunDetailDto;
@@ -212,7 +212,7 @@ describe("turning the live app off and on", () => {
   it("a rollback decided while it is off turns it on: the version before is to run", async () => {
     await request(1, { stage: "live" }, true);
     const id = await request(2, { stage: "live" }, true);
-    slot(4_000_000);
+    slot(4_000_000, 2);
     expect((await turn({ on: false, reason: "Wrong prices on the page." })).status).toBe(200);
     expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "rollback", reason: "Wrong prices." } })).status).toBe(200);
     expect((await row()).liveOff).toBeNull();

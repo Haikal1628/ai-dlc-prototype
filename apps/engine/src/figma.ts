@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DESIGN_LIMITS, DESIGN_STATES, DESIGN_THEMES, designKeys, screenIdOk, screenKey, stateKey, systemKey, keptVersionName, type DesignBasis, type DesignCall, type DesignCheck, type DesignScreen, type DesignState, type DesignStep, type DesignTheme } from "@starterkit/shared/aidlc/figma";
-import { AGENT_MODEL, effortAt, readAgentSettings, type AgentSetting } from "@starterkit/shared/aidlc/model";
+import { type AgentSetting, DEFAULT_SETTING, type Effort, effortOfStep, readAgentSettings } from "@starterkit/shared/aidlc/model";
 import { modelRefused } from "./agents";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import type { Runner } from "./claude";
@@ -45,8 +45,8 @@ const AT_ONCE = 4;
 
 export interface FigmaJob {
   runner: Runner;
-  /** The UI/UX Designer's model and effort (PRD 19.7); the steps that only copy or read stay at low. Absent: as always. */
-  agent?: AgentSetting;
+  /** What the UI/UX Designer thinks with (PRD 19.7). */
+  setting?: AgentSetting;
   download: Download;
   /** The working copy the drawing call reads; the agent writes nothing in it. */
   dir: string;
@@ -257,11 +257,11 @@ const picturePrompt = (key: string, nodes: readonly string[]) =>
  * no file yet. One that can't start or answer blocks the call (`onFailure`): Claude Code would otherwise make it.
  */
 const guard = (key: string) => ({ type: "command", command: process.execPath, args: [path.join(import.meta.dir, "figma-hook.ts"), key], timeout: 30, onFailure: "block" });
-function args(key: string, o: { model?: string; prompt: string; system: string; tools: string[]; allowed: string[]; effort: string; schema?: object; usd?: number }): string[] {
+function args(key: string, o: { prompt: string; system: string; tools: string[]; allowed: string[]; effort: Effort; schema?: object; usd?: number }, think: AgentSetting): string[] {
   return [
     "-p", o.prompt, "--append-system-prompt", o.system,
     "--output-format", "stream-json", "--verbose", ...(o.schema ? ["--json-schema", JSON.stringify(o.schema)] : []),
-    "--model", o.model ?? AGENT_MODEL, "--effort", o.effort, ...(o.usd !== undefined ? ["--max-budget-usd", String(o.usd)] : []),
+    "--model", think.model, "--effort", effortOfStep(o.effort, think.effort), ...(o.usd !== undefined ? ["--max-budget-usd", String(o.usd)] : []),
     "--tools", o.tools.join(","), "--allowedTools", o.allowed.join(","),
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--restricted", "--setting-sources", "",
@@ -312,7 +312,7 @@ function check(j: FigmaJob): void {
   if (j.maxUsd !== undefined && !(Number.isFinite(j.maxUsd) && j.maxUsd > 0)) throw new Error("The Figma cost limit must be above 0.");
   if (!/^(?:[\w.-]+\/)+$/.test(j.runDir) || j.runDir.split("/").includes("..")) throw new Error("A Figma job needs the run's folder inside the working copy.");
   if (existsSync(j.outDir)) throw new Error("The folder for the design's pictures already exists.");
-  if (j.agent && !readAgentSettings({ Designer: j.agent })) throw new Error("The UI/UX Designer's settings name a model or an effort nobody can choose.");
+  if (j.setting && !readAgentSettings({ Designer: j.setting })) throw new Error("The UI/UX Designer's settings name a model or an effort nobody can choose.");
 }
 
 /** Draws the design and keeps its pictures. Never throws for what the calls did: every refusal comes with what it cost. */
@@ -347,6 +347,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     if (!fileKey) throw new Refused("newFile");
     return log;
   }
+  const ask = (key: string, o: Parameters<typeof args>[1]) => args(key, o, j.setting ?? DEFAULT_SETTING);
   const left = () => {
     if (j.maxUsd === undefined) return {};
     if (j.maxUsd - spent.cost < 0.01) throw new Refused("budget");
@@ -357,7 +358,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
   try {
     if (!frames) {
       const tool = fileKey ? VERSION : CREATE;
-      const first = await call(tool === VERSION ? "version" : "file", empty, [SEARCH, tool], args(fileKey ?? "", { prompt: filePrompt(j), system: FILE_SYSTEM, tools: [SEARCH], allowed: [SEARCH, tool], model: j.agent?.model, effort: "low", ...left() }));
+      const first = await call(tool === VERSION ? "version" : "file", empty, [SEARCH, tool], ask(fileKey ?? "", { prompt: filePrompt(j), system: FILE_SYSTEM, tools: [SEARCH], allowed: [SEARCH, tool], effort: "low", ...left() }));
       if (tool === VERSION && !first.calls.some((c) => c.name === VERSION && c.done && !c.error)) throw new Refused("version");
       if (tool === CREATE) await j.onFile?.(fileKey!);
 
@@ -365,7 +366,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
       let drawing: ToolLog;
       try {
         const rules = placeSlopRules("designer", j.dir, j.runDir);
-        drawing = await call("draw", j.dir, drawTools, args(fileKey!, { prompt: drawPrompt(j, fileKey!, rules), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, model: j.agent?.model, effort: j.agent?.effort ?? "high", schema: ANSWER_SCHEMA, ...limit }));
+        drawing = await call("draw", j.dir, drawTools, ask(fileKey!, { prompt: drawPrompt(j, fileKey!, rules), system: DRAW_SYSTEM, tools: FILE_TOOLS, allowed: drawTools, effort: "high", schema: ANSWER_SCHEMA, ...limit }));
       } finally {
         removeSlopRules(j.dir, j.runDir);
       }
@@ -377,7 +378,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     // Before the pictures, so that they show the file as it is after every call that can write.
     const read = async (step: "check" | "recheck") => {
       const checkTools = [SEARCH, SCRIPT];
-      const reading = await call(step, empty, checkTools, args(key, { prompt: checkPrompt(key, [...nodes.values()]), system: CHECK_SYSTEM, tools: [SEARCH], allowed: checkTools, model: j.agent?.model, effort: "low", ...left() }));
+      const reading = await call(step, empty, checkTools, ask(key, { prompt: checkPrompt(key, [...nodes.values()]), system: CHECK_SYSTEM, tools: [SEARCH], allowed: checkTools, effort: "low", ...left() }));
       const ran = reading.calls.filter((c) => c.name === SCRIPT);
       // Nobody knows what another script did: these frames are not offered for new pictures either.
       if (!ownScript(ran, nodes)) { frames = null; throw new Refused("script"); }
@@ -387,7 +388,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
     if (!j.frames && check.done && (check.loose.length || (j.basis === "design" && check.contrast.length))) {
       const repairTools = [SEARCH, SCRIPT, figma("get_variable_defs"), PICTURE];
       try {
-        await call("repair", empty, repairTools, args(key, { prompt: repairPrompt(key, check, j.basis), system: repairSystem(j.basis), tools: [SEARCH], allowed: repairTools, model: j.agent?.model, effort: j.agent?.effort ? effortAt(j.agent.effort, 2) : "medium", ...left() }));
+        await call("repair", empty, repairTools, ask(key, { prompt: repairPrompt(key, check, j.basis), system: repairSystem(j.basis), tools: [SEARCH], allowed: repairTools, effort: "medium", ...left() }));
       } catch (e) {
         if (e instanceof Refused && (e.reason === "otherFile" || e.reason === "tool")) frames = null;
         // A repair that stopped half way does not cost the design: it is read again as it now is.
@@ -398,7 +399,7 @@ export async function drawDesign(j: FigmaJob): Promise<FigmaResult> {
 
     const pictureTools = [SEARCH, PICTURE];
     // Copying ids into calls is all this one does, and the log is checked for each: low effort.
-    const shots = await call("pictures", empty, pictureTools, args(key, { prompt: picturePrompt(key, [...nodes.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, model: j.agent?.model, effort: "low", ...left() }));
+    const shots = await call("pictures", empty, pictureTools, ask(key, { prompt: picturePrompt(key, [...nodes.values()]), system: PICTURE_SYSTEM, tools: [SEARCH], allowed: pictureTools, effort: "low", ...left() }));
     const answers = new Map<string, string>();
     for (const c of shots.calls) if (c.name === PICTURE && !c.error && c.input.maxDimension === PICTURE_SIDE) answers.set(String(c.input.nodeId).replace("-", ":"), c.text);
 

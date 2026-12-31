@@ -31,7 +31,16 @@ const check = `
     const r = Bun.spawnSync(command);
     if (!r.success) throw new Error(command.join(" ") + " ended with " + r.exitCode + ": " + r.stdout + r.stderr);
   }
-  console.log("PASS: non-root runtime, API health, the worker's AI-DLC engine with its rules, git and the browser check");`;
+  // The security check's scanners, on a file with one weak spot of each kind they look for. No network here: Semgrep's public rules
+  // would only be asked for again and again for over a minute, so that call fails at once and the engine's own rules run.
+  const { realScanners, scanCode, scanSecrets } = await import("/app/apps/engine/src/security-scan.ts");
+  const code = "/tmp/smoke-code", files = ["a.js"], made = "ghp_" + Array.from(crypto.getRandomValues(new Uint8Array(36)), (n) => "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ0123456789"[n % 58]).join("");
+  await Bun.write(code + "/a.js", 'const token = "' + made + '";\\ndb.query("select * from orders where id=" + req.query.id);\\n');
+  const offline = { ...realScanners, run: (cmd, ...more) => (cmd.includes("p/default") ? Promise.resolve({ exit: 2, stdout: "" }) : realScanners.run(cmd, ...more)) };
+  const secrets = await scanSecrets(realScanners, { git: null, code, files }), weak = await scanCode(offline, code, files);
+  if (!secrets.raw.length || !secrets.blanked) throw new Error("Gitleaks missed the key: " + JSON.stringify([secrets.scan, secrets.unchecked]));
+  if (!weak.raw.some((r) => r.refs.includes("CWE-89"))) throw new Error("Semgrep missed the SQL injection: " + JSON.stringify([weak.scan, weak.unchecked]));
+  console.log("PASS: non-root runtime, API health, the worker's AI-DLC engine with its rules, git, the browser check and the security scanners");`;
 try {
   docker("image", "inspect", image);
   docker("run", "--pull", "never", "-d", "--rm", "--name", name, "--network", "none", ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), image);

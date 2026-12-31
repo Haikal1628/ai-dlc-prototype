@@ -27,7 +27,7 @@ export type CheckStep = (typeof CHECK_STEPS)[number];
 export const STEP_STATES = ["waiting", "running", "done", "partly", "unchecked"] as const;
 export type StepState = (typeof STEP_STATES)[number];
 
-/** What a finding is about, which is also the scanner that would see it again, and what a person chooses when a check starts (one or more). */
+/** What a finding is about, which is also the scanner that would see it again, and a check always looks for all of them. */
 export const FINDING_KINDS = ["code", "secret", "library"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 /** The step that looks for each kind. */
@@ -76,7 +76,7 @@ export interface DismissedFinding extends Pick<CheckFinding, "id" | "keys" | "le
 
 /**
  * Why a part was not looked at. `language`: no rules for it. `noLockfile`: which versions are used can't be told. `bundled`:
- * other people's code copied into the repository. `notChosen`: whoever started the check left this kind out. `secretsOpen`: the agent reads no code whose secrets could not be blanked first.
+ * other people's code copied into the repository. `notChosen`: only in an older report, whose maker left this kind out. `secretsOpen`: the agent reads no code whose secrets could not be blanked first.
  */
 export const UNCHECKED_WHY = ["notInstalled", "failed", "timeout", "offline", "language", "noLockfile", "packageManager", "unreadable", "tooMany", "bundled", "notChosen", "secretsOpen", "aiOff"] as const;
 export type UncheckedWhy = (typeof UNCHECKED_WHY)[number];

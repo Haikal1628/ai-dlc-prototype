@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminAgentModelsBody",
+  "type": "object",
+  "properties": {
+    "baseVersion": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "Planner": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Builder": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "QA": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Architect": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Designer": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        },
+        "Security": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "enum": [
+                "claude-fable-5-2",
+                "claude-opus-5-6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-6",
+                "claude-haiku-5-5"
+              ]
+            },
+            "effort": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "Planner",
+        "Builder",
+        "QA",
+        "Architect",
+        "Designer",
+        "Security"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "baseVersion",
+    "settings"
+  ],
+  "additionalProperties": false
+}

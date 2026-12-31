@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { type AgentSetting, DEFAULT_SETTING, effortOfStep } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Severity } from "@starterkit/shared/aidlc/run";
 import { CHECK_MAX, type CheckActivity, type CheckLanguage, type CheckPlace, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import { maskText } from "@starterkit/shared/log-redact";
@@ -166,10 +166,10 @@ export function readAnswer(x: unknown, list: ReadonlyMap<number, Raw>, look: boo
 
 export interface ReviewJob {
   runner: Runner;
+  /** What the Security Engineer thinks with (PRD 19.7). */
+  setting?: AgentSetting;
   copy: Pick<RepoCopy, "code" | "files">;
   raw: readonly Raw[];
-  /** Whether it also looks for what no scanner sees; not when only secrets or libraries were asked for. */
-  look: boolean;
   language: CheckLanguage;
   /** Parts no scanner could read, by name. */
   unread: readonly string[];
@@ -183,9 +183,7 @@ export interface ReviewJob {
 /** Never throws for what the agent did: what it did not finish is in `unchecked`, and what it finished counts. */
 export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
   const out: Reviewed = { weighed: new Map(), added: [], unchecked: [], cost: 0, ms: 0, costLowerBound: false };
-  // Nothing to weigh and nothing asked: no agent is paid.
-  if (!j.raw.length && !j.look) return out;
-  const cwd = path.dirname(j.copy.code), files = new Set(j.copy.files), not = (why: UncheckedPart["why"], n: number | null = null) => { out.unchecked.push({ step: "review", why, what: null, files: n }); };
+  const think = j.setting ?? DEFAULT_SETTING, cwd = path.dirname(j.copy.code), files = new Set(j.copy.files), not = (why: UncheckedPart["why"], n: number | null = null) => { out.unchecked.push({ step: "review", why, what: null, files: n }); };
   // The most severe first: they are what must not be left over.
   const order = j.raw.map((r, n) => ({ n, r })).sort((a, b) => SEVERITIES.indexOf(b.r.level) - SEVERITIES.indexOf(a.r.level));
   const taken = order.slice(0, WEIGH_AT_ONCE * WEIGH_CALLS), parts = Array.from({ length: Math.max(1, Math.ceil(taken.length / WEIGH_AT_ONCE)) }, (_, i) => taken.slice(i * WEIGH_AT_ONCE, (i + 1) * WEIGH_AT_ONCE));
@@ -194,7 +192,7 @@ export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
   try {
     const rules = placeSlopRules("security", cwd, CHECK_HOME);
     for (const [i, part] of parts.entries()) {
-      const list = new Map(part.map((p) => [p.n, p.r])), look = j.look && i === parts.length - 1;
+      const list = new Map(part.map((p) => [p.n, p.r])), look = i === parts.length - 1;
       const known = [...out.weighed.values()].flatMap((w) => (w.is === "real" ? [w.title] : []));
       writeFileSync(path.join(cwd, CHECK_HOME, FINDINGS_FILE), JSON.stringify({
         weigh: part.map(({ n, r }) => ({
@@ -207,7 +205,7 @@ export async function reviewCode(j: ReviewJob): Promise<Reviewed> {
         const prompt = checkPrompt({ language: j.language, files: files.size, findings: part.length, look, known: known.length, rules, problems: got?.problems ?? [], unread: look ? j.unread : [] });
         const r = await j.runner([
           "-p", prompt, "--append-system-prompt", CHECK_SYSTEM, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(REVIEW_SCHEMA),
-          "--model", AGENT_MODEL, "--effort", "high", "--tools", TOOLS, "--allowedTools", TOOLS,
+          "--model", think.model, "--effort", effortOfStep("high", think.effort), "--tools", TOOLS, "--allowedTools", TOOLS,
           "--permission-mode", "dontAsk", "--permission-prompts", "none", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
         ], cwd, 0, j.onActivity ? watchCheck(cwd, j.onActivity, j.excerpt) : undefined, j.signal);
         const log = readToolLog(r.stdout);

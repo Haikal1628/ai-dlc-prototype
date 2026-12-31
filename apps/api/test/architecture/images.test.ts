@@ -65,6 +65,20 @@ const besideSource = (dir: string, sources: string[]) =>
 const missingVolumes = (compose: string, all: Workspace[]) =>
   ["", ...all.map((w) => `/${w.dir}`)].flatMap((dir) => (new RegExp(`^\\s*- \\w+:/app${dir}/node_modules\\s*$`, "m").test(compose) ? [] : [`/app${dir}/node_modules has no volume`]));
 
+/** (4) The security check's scanners (PRD 19.9): the image and the dev stack install the same ones, each at a version that cannot move. */
+function scannerProblems(files: Record<string, string>, list: string): string[] {
+  const tags = new Set<string>(), out: string[] = [];
+  for (const [name, text] of Object.entries(files)) {
+    const tag = /--from=ghcr\.io\/gitleaks\/gitleaks:(\S+) /.exec(text)?.[1];
+    if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) out.push(`${name} has no Gitleaks at an exact version`);
+    else tags.add(tag!);
+    if (!/^\s*RUN sh \S*install-semgrep\.sh\s*$/m.test(text)) out.push(`${name} does not install Semgrep`);
+  }
+  if (tags.size > 1) out.push(`Gitleaks differs: ${[...tags].sort().join(", ")}`);
+  if (!/^semgrep==\d+\.\d+\.\d+ \\$/m.test(list)) out.push("semgrep.txt does not name an exact Semgrep");
+  return out;
+}
+
 describe("the Docker images follow the workspaces", () => {
   const all = workspaces();
   const engine = () => [...new Bun.Glob("apps/engine/src/*.ts").scanSync(ROOT)].map(read);
@@ -83,6 +97,11 @@ describe("the Docker images follow the workspaces", () => {
 
   it("the dev stack keeps the packages of every workspace in a volume of its own", () => {
     expect(missingVolumes(read("docker-compose.dev.yml"), all)).toEqual([]);
+  });
+
+  it("the image and the dev stack hold the security check's scanners, the same ones", () => {
+    const files = { "apps/api/Dockerfile": read("apps/api/Dockerfile"), "docker-compose.dev.yml": read("docker-compose.dev.yml") };
+    expect(scannerProblems(files, read("scripts/semgrep.txt").replaceAll("\r\n", "\n"))).toEqual([]);
   });
 
   describe("fixture: each rule fails on a violation", () => {
@@ -113,6 +132,13 @@ describe("the Docker images follow the workspaces", () => {
     it("a workspace whose packages land in the checkout", () => {
       const compose = "    volumes:\n      - .:/app\n      - node_modules:/app/node_modules\n      - api_node_modules:/app/apps/api/node_modules\n      - shared_node_modules:/app/packages/shared/node_modules\n";
       expect(missingVolumes(compose, some)).toEqual(["/app/apps/engine/node_modules has no volume"]);
+    });
+
+    it("a scanner that is missing, may move, or differs between the two", () => {
+      const both = (tag: string) => `COPY --from=ghcr.io/gitleaks/gitleaks:${tag} /usr/bin/gitleaks /usr/local/bin/gitleaks\nRUN sh /opt/install-semgrep.sh\n`, list = "semgrep==1.2.3 \\\n    --hash=sha256:0\n";
+      expect(scannerProblems({ a: both("v1.2.3"), b: both("v1.2.3") }, list)).toEqual([]);
+      expect(scannerProblems({ a: both("v1.2.3"), b: both("v1.2.4") }, list)).toEqual(["Gitleaks differs: v1.2.3, v1.2.4"]);
+      expect(scannerProblems({ a: both("latest"), b: "FROM bun" }, "semgrep>=1.2.3")).toEqual(["a has no Gitleaks at an exact version", "b has no Gitleaks at an exact version", "b does not install Semgrep", "semgrep.txt does not name an exact Semgrep"]);
     });
   });
 });

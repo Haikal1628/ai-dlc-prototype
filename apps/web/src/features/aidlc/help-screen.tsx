@@ -3,6 +3,7 @@ import { Panel } from "@starterkit/ui/ds";
 import { PageHeader } from "@/components/shell/page-header";
 import { HelpBody } from "./components/help-body";
 import { helpRole } from "./help-v2";
+import { useSearchParams } from "next/navigation";
 import { useT } from "./i18n/lang";
 import { useBar } from "./top-bar";
 
@@ -14,11 +15,13 @@ import { useBar } from "./top-bar";
 export function AidlcHelpScreen() {
   const t = useT();
   const { projects, selected } = useBar();
+  // A training comes back here, to its own tab.
+  const training = useSearchParams().get("tab") === "training";
   return (
     <div className="grid gap-6">
       <PageHeader title={t("help.title")} description={t("ui.list.help.lead")} />
       <Panel size="roomy" className="max-w-3xl">
-        <HelpBody page={null} role={helpRole(projects, selected)} />
+        <HelpBody page={null} start={training ? "training" : undefined} role={helpRole(projects, selected)} />
       </Panel>
     </div>
   );

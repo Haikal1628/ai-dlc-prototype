@@ -277,7 +277,7 @@ export const EVENT_TEXTS = {
   retiredCount: "The plan lists old tests to retire, but goal-baseline.md numbers {n} criteria and plan-summary.json lists {m}, so nobody could approve them.",
   retiredList: "The plan lists old tests to retire, but plan-summary.json is not in its format, so nobody could approve them.",
   agentFailed: "The {agent} failed to run: {rest}",
-  modelRefused: "Claude Code does not take the model chosen for this agent, {model}. An Admin can choose another one on the Agents page. That counts for new requests, so this one has to be sent again.",
+  modelRefused: "Claude Code does not take the model chosen for this agent, {model}. An Admin can choose another one in Settings, AI helpers. That counts for new requests, so this one has to be sent again.",
   // Stops by the system.
   stepTried: "It was tried several times and failed each time.",
   stepLog: "The details are in the server log.",

@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
-import { play, screenText, type Screen } from "./screen-steps";
+import { play, reading, screenText, type Screen } from "./screen-steps";
 
 /** `faults`: the problems, in their order, without where they were seen, so the engine can tell which of them the version before had too. */
 export interface BrowserReport { problems: string[]; faults?: string[]; notes: string[]; pages: string[]; screens: string[]; shots: string[]; /** With `only`: the screens (counted from 0) no picture was taken of, and why. */ unseen?: { screen: number; why: string }[] }
@@ -253,12 +253,12 @@ async function look(ctx: BrowserContext, o: { origin: string; server?: boolean; 
       await page.waitForTimeout(SETTLE_MS);
       if (left("goes at once")) return false;
       if (o.use) { await o.use(page, boxes); if (o.server) await page.waitForLoadState("networkidle", { timeout: DATA_MS }).catch(() => {}); await page.waitForTimeout(SETTLE_MS); if (left("goes, in use,")) return false; }
-      for (const line of (await page.evaluate<string>(SCREEN_TEXT)).split("\n")) {
+      for (const line of (await reading(page, () => page.evaluate<string>(SCREEN_TEXT))).split("\n")) {
         const m = STRAY.exec(line);
         if (m) to.add(`The word "${m[1] ?? m[2]}" shows on screen, in the line "${short(line, 100)}": a missing value printed as text`, name, where);
       }
-      const wide = await page.evaluate<number>(TOO_WIDE);
-      const inside = o.phone ? await page.evaluate<{ tall: number; wide: number }>(INSIDE) : { tall: 0, wide: 0 };
+      const wide = await reading(page, () => page.evaluate<number>(TOO_WIDE));
+      const inside = o.phone ? await reading(page, () => page.evaluate<{ tall: number; wide: number }>(INSIDE)) : { tall: 0, wide: 0 };
       if (wide > 1) to.add("The page is wider than the screen: the whole page scrolls sideways", name, `${where}, ${wide}px too wide`);
       else if (inside.wide > 1) to.add("What a screen holds is wider than the screen, so part of it cannot be seen", name, `${where}, ${inside.wide}px too wide`);
       if (o.shot) {

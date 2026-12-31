@@ -10,7 +10,7 @@ import { Engine } from "../src/engine";
 import { git, head } from "../src/git";
 import { screensOf } from "../src/screens";
 import { opened, takeScreens } from "../src/screens-now";
-import { openOnServer, serverSettings } from "../src/server-pages";
+import { onServer, openOnServer, serverSettings } from "../src/server-pages";
 import { stubAgents, type StubScript } from "../src/stub";
 import type { With } from "../tools/browser-check";
 import { freshProject, stopServers } from "./helpers";
@@ -85,9 +85,30 @@ describe("which settings start the app", () => {
     expect(await serverSettings(none.dir, "refs/heads/main", "refs/heads/main")).toBeNull();
   });
   test("a plan may name an address only where a server answers it", () => {
-    const text = JSON.stringify({ screens: [{ name: "Masuk", page: "/login?next=1", steps: [], see: [] }, { name: "Luar", page: "../x", steps: [], see: [] }] });
-    expect(screensOf(text, true).screens.map((s) => s.page)).toEqual(["login?next=1"]);
+    const text = JSON.stringify({ screens: [{ name: "Masuk", page: "/login?next=1", steps: [], see: [] }, { name: "Luar", page: "../x", steps: [], see: [] }, { name: "Cari", page: "/?q=Supra", steps: [], see: [] }] });
+    // The first page with a question of its own too.
+    expect(screensOf(text, true).screens.map((s) => s.page)).toEqual(["login?next=1", "?q=Supra"]);
     expect(screensOf(text).screens).toEqual([]);
+  });
+});
+
+describe("a port the app cannot have (Windows keeps whole ranges to itself, where nothing answers)", () => {
+  /** Says it could not listen on `port` the first time it starts, and counts its starts. */
+  const refused = (log: string, port: string, says: string) => `import { appendFileSync, readFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(log)}, "x");
+if (readFileSync(${JSON.stringify(log)}, "utf8").length === 1) { console.error(${says}.replace("PORT", ${port})); process.exit(1); }
+${APP()}`;
+  const start = async (name: string, port: string, says: string) => {
+    const log = path.join((await freshProject(`${name}-log`)), "starts.txt"), p = await project(name, { app: refused(log, port, JSON.stringify(says)) }), sha = await head(p.dir);
+    const app = await onServer({ repo: p.dir, home: p.home, id: 1, pollMs: 100 }, sha, (await serverSettings(p.dir, sha, sha))!.read, async (a) => ({ healthy: a.healthy, taken: a.taken }), () => {});
+    return { ...app, starts: readFileSync(log, "utf8").length };
+  };
+  test("its own port refused is no fault of the app: it starts again on another", async () => {
+    expect(await start("sp-port-bun", "process.env.PORT", "error: Failed to start server. Is port PORT in use? code: EADDRINUSE")).toEqual({ healthy: true, taken: false, starts: 2 });
+    expect(await start("sp-port-node", "process.env.PORT", "Error: listen EACCES: permission denied 127.0.0.1:PORT")).toEqual({ healthy: true, taken: false, starts: 2 });
+  });
+  test("a port the app names itself is its own fault", async () => {
+    expect(await start("sp-port-own", '"80"', "Error: listen EADDRINUSE: address already in use 127.0.0.1:PORT")).toEqual({ healthy: false, taken: false, starts: 1 });
   });
 });
 

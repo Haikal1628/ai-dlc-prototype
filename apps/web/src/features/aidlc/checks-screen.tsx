@@ -67,7 +67,7 @@ export function AidlcChecksScreen() {
   return (
     <div className="grid gap-6">
       <PageHeader title={t("checks.title")} description={t("checks.lead")} actions={
-        <Button variant="create-solid" size="sm" onClick={() => setMaking(true)}><Icon icon={AddIcon} className="size-4" />{t("checks.start")}</Button>} />
+        <Button variant="create-solid" size="sm" data-help="check-start" onClick={() => setMaking(true)}><Icon icon={AddIcon} className="size-4" />{t("checks.start")}</Button>} />
       {making && <ChunkBoundary><CheckStartDialog projects={projects} initial={selected} onClose={() => setMaking(false)} /></ChunkBoundary>}
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}

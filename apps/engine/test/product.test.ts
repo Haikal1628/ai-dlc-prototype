@@ -46,6 +46,15 @@ function world(over: Partial<Record<ProductRole, Act>> = {}, more: Partial<Produ
 }
 
 describe("the product phase: from an idea to a PRD, requests and pages", () => {
+  test("each step runs on its agent's own model and effort, and says the effort it ran at; a small low step stays low (PRD 19.7)", async () => {
+    const steps: string[] = [], w = world({}, { settings: { Designer: { model: "claude-sonnet-5-6", effort: "high" } }, onStep: (s) => { steps.push(`${s.role} ${s.effort}`); } });
+    expect((await w.go()).ok).toBe(true);
+    const opt = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+    expect(w.seen.map((s) => `${s.role} ${opt(s.args, "--model")} ${opt(s.args, "--effort")}`)).toEqual([
+      "prd claude-opus-5-5 high", "references claude-sonnet-5-6 low", "read claude-sonnet-5-6 high", "design claude-sonnet-5-6 xhigh", "look claude-opus-5-5 medium", "guide claude-opus-5-5 medium",
+    ]);
+    expect(steps).toEqual(w.seen.map((s) => `${s.role} ${opt(s.args, "--effort")}`));
+  });
   test("the four agents work in order and everything a person approves lies in one folder", async () => {
     const w = world(), r = await w.go();
     expect(w.roles()).toEqual(["prd", "references", "read", "design", "look", "guide"]);
@@ -300,14 +309,14 @@ describe("a product that exists already", () => {
 describe("model and effort per agent (PRD 19.7)", () => {
   const used = (w: ReturnType<typeof world>) => w.seen.map((s) => [s.role, s.args[s.args.indexOf("--model") + 1], s.args[s.args.indexOf("--effort") + 1]]);
   test("each piece works as the agent whose work it is; a small step stays at low, a repair goes one higher", async () => {
-    const w = world({ look: (_, turn) => judged(turn === 1 ? { colour: 2 } : {}, turn === 1 ? [FINDING] : []) }, { model: "claude-opus-5-5", settings: { Designer: { model: "claude-sonnet-5-6", effort: "medium" }, QA: { effort: "max" } } });
+    const w = world({ look: (_, turn) => judged(turn === 1 ? { colour: 2 } : {}, turn === 1 ? [FINDING] : []) }, { model: "claude-opus-5-5", settings: { Designer: { model: "claude-sonnet-5-6", effort: "low" }, QA: { model: "claude-opus-5-5", effort: "max" } } });
     expect(await w.go()).toMatchObject({ ok: true, steps: expect.arrayContaining([expect.objectContaining({ role: "fix", model: "claude-sonnet-5-6", effort: "high" })]) });
     const S = "claude-sonnet-5-6", O = "claude-opus-5-5";
-    expect(used(w)).toEqual([["prd", O, "high"], ["references", S, "low"], ["read", S, "medium"], ["design", S, "medium"], ["look", O, "max"], ["fix", S, "high"], ["look", O, "max"], ["guide", O, "medium"]]);
+    expect(used(w)).toEqual([["prd", O, "high"], ["references", S, "low"], ["read", S, "low"], ["design", S, "medium"], ["look", O, "max"], ["fix", S, "high"], ["look", O, "max"], ["guide", O, "medium"]]);
   });
   test("a model Claude Code does not take ends the work with its name, also in the search and the look, which otherwise hold nobody up", async () => {
     const no: Act = () => log(null, [], { is_error: true, result: "There's an issue with the selected model (claude-haiku-5-5). It may not exist or you may not have access to it." });
-    for (const role of ["prd", "references", "look"] as const) expect(await world({ [role]: no }, { model: "claude-haiku-5-5" }).go(), role).toMatchObject({ ok: false, reason: "model", message: "Claude Code does not take the model chosen for this agent, Haiku 5.5. An Admin can choose another one on the Agents page. That counts for new requests, so this one has to be sent again." });
+    for (const role of ["prd", "references", "look"] as const) expect(await world({ [role]: no }, { model: "claude-haiku-5-5" }).go(), role).toMatchObject({ ok: false, reason: "model", message: "Claude Code does not take the model chosen for this agent, Haiku 5.5. An Admin can choose another one in Settings, AI helpers. That counts for new requests, so this one has to be sent again." });
   });
 });
 
@@ -317,10 +326,11 @@ describe("what a chosen model and effort come to (PRD 19.7)", () => {
     const r = await world({ prd: read }).go();
     expect(r).toMatchObject({ ok: false, reason: "failed" });
   });
-  test("a correction of a piece works one step higher, only where an effort was chosen", async () => {
+  test("a correction of a piece works one step higher, only where another effort than medium was chosen", async () => {
     const bad: Act = (cwd) => { put(cwd, { "product/prd.md": PRD.replace("Selling online. (brief)", "Pays by card.") }); return log(PLAN); };
     const efforts = async (settings?: ProductJob["settings"]) => { const w = world({ prd: (cwd, turn) => (turn === 1 ? bad : GOOD.prd)(cwd, turn) }, settings ? { settings } : {}); await w.go(); return w.seen.filter((s) => s.role === "prd").map((s) => s.args[s.args.indexOf("--effort") + 1]); };
-    expect(await efforts({ Planner: { effort: "medium" } })).toEqual(["medium", "high"]);
+    expect(await efforts({ Planner: { model: "claude-opus-5-5", effort: "low" } })).toEqual(["medium", "high"]);
+    expect(await efforts({ Planner: { model: "claude-opus-5-5", effort: "medium" } })).toEqual(["high", "high"]);
     expect(await efforts()).toEqual(["high", "high"]);
   });
   test("settings that are not on the list start nobody", async () => {

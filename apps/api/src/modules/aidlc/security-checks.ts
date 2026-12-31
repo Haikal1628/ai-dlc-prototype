@@ -172,21 +172,18 @@ export async function checkActivity(ctx: Ctx, id: string, q: SecurityActivityLis
 }
 
 /** The row, its activity entry and its job, in the caller's transaction. */
-async function start(tx: InTx, actor: Ctx, x: Pick<typeof c.$inferInsert, "spaceId" | "projectId" | "kind" | "location" | "signIn" | "name"> & { language: CheckLanguage; kinds: FindingKind[] }): Promise<string> {
+async function start(tx: InTx, actor: Ctx, x: Pick<typeof c.$inferInsert, "spaceId" | "projectId" | "kind" | "location" | "signIn" | "name"> & { language: CheckLanguage }): Promise<string> {
   const id = Bun.randomUUIDv7();
-  const [made] = await tx.insert(c).values({ id, startedBy: actor.user.id, ...x }).returning();
-  await recordActivity(tx, actor, { action: "aidlc.security_check", target: target(made!), after: { ...place(made!), kinds: made!.kinds } });
+  const [made] = await tx.insert(c).values({ id, startedBy: actor.user.id, kinds: [...FINDING_KINDS], ...x }).returning();
+  await recordActivity(tx, actor, { action: "aidlc.security_check", target: target(made!), after: place(made!) });
   await enqueue(QUEUES.aidlcSecurity, { checkId: id, spaceId: made!.spaceId }, { key: id, tx });
   return id;
 }
 /** The database lets one check of a project, and of one person's address or folder, go at a time. */
 const once = (e: unknown): never => { throw isUniqueViolation(e) ? refuse("invalid_state", "refusal.checkGoing") : e; };
 
-type How = { language: CheckLanguage; kinds: FindingKind[] };
-/** The kinds chosen, always in one order; none named: `was`, or all of them. */
-const how = (b: SecurityCheckAgainBody, was: readonly string[] = FINDING_KINDS): How => ({ language: b.language, kinds: FINDING_KINDS.filter((k) => (b.kinds ?? was).includes(k)) });
 
-async function ofProject(ctx: Ctx, who: Reader, projectId: string, how: How): Promise<string> {
+async function ofProject(ctx: Ctx, who: Reader, projectId: string, language: CheckLanguage): Promise<string> {
   const [at] = await reading(who, (tx) => tx.select({ spaceId: p.spaceId }).from(p).where(and(eq(p.id, projectId), inArray(p.spaceId, who.spaceIds))));
   if (!at) throw notFound("AI-DLC project");
   return withSpace({ spaceIds: [at.spaceId], userId: who.id }, async (tx) => {
@@ -195,11 +192,11 @@ async function ofProject(ctx: Ctx, who: Reader, projectId: string, how: How): Pr
     if (await isSpaceArchived(tx, at.spaceId)) throw new ApiError("space_archived");
     if (x.setup === "pending") throw refuse("invalid_state", "refusal.setupPending");
     if (x.setup === "failed") throw refuse("invalid_state", "refusal.setupFailed");
-    return start(tx, actor, { spaceId: at.spaceId, projectId, kind: "project", name: x.name, ...how });
+    return start(tx, actor, { spaceId: at.spaceId, projectId, kind: "project", name: x.name, language });
   }).catch(once);
 }
 
-async function ofLocation(ctx: Ctx, who: Reader, input: string, how: How): Promise<string> {
+async function ofLocation(ctx: Ctx, who: Reader, input: string, language: CheckLanguage): Promise<string> {
   const [creates, member] = await reading(who, async (tx) => [await mayCreateProject(tx, ctx), await inProject(tx, who)] as const);
   if (!creates && !member) throw refuse("forbidden", "refusal.checkMembers");
   const loc = readLocation(input);
@@ -220,18 +217,18 @@ async function ofLocation(ctx: Ctx, who: Reader, input: string, how: How): Promi
   return db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
     if ((found.kind === "folder" || found.signIn) && !(await mayCreateProject(tx, actor))) throw refuse("forbidden", "refusal.checkFolder");
-    return start(tx, actor, { ...found, ...how });
+    return start(tx, actor, { ...found, language });
   }).catch(once);
 }
 
 export async function newCheck(ctx: Ctx, b: NewSecurityCheckBody): Promise<SecurityCheckDto> {
   const who = await readerOf(ctx);
-  return securityCheck(ctx, b.projectId ? await ofProject(ctx, who, b.projectId, how(b)) : await ofLocation(ctx, who, b.location!, how(b)));
+  return securityCheck(ctx, b.projectId ? await ofProject(ctx, who, b.projectId, b.language) : await ofLocation(ctx, who, b.location!, b.language));
 }
 /** The same project, address or folder once more, by the rules of a new check; the earlier report stays as it is. */
 export async function checkAgain(ctx: Ctx, id: string, b: SecurityCheckAgainBody): Promise<SecurityCheckDto> {
   const who = await readerOf(ctx), { check: x } = await reading(who, (tx) => checkRow(tx, who, id));
-  return securityCheck(ctx, x.projectId ? await ofProject(ctx, who, x.projectId, how(b, x.kinds)) : await ofLocation(ctx, who, x.location!, how(b, x.kinds)));
+  return securityCheck(ctx, x.projectId ? await ofProject(ctx, who, x.projectId, b.language) : await ofLocation(ctx, who, x.location!, b.language));
 }
 /** Deleting one that is still going stops it: its job finds the row gone and removes its copy. */
 export async function removeCheck(ctx: Ctx, id: string): Promise<void> {

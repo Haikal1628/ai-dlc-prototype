@@ -105,7 +105,7 @@ export class CallFailed extends Error {
  */
 export class ModelRefused extends CallFailed {
   constructor(model: string, meter: CallMeter) {
-    super(`Claude Code does not take the model chosen for this agent, ${modelName(model)}. An Admin can choose another one on the Agents page. That counts for new requests, so this one has to be sent again.`, meter);
+    super(`Claude Code does not take the model chosen for this agent, ${modelName(model)}. An Admin can choose another one in Settings, AI helpers. That counts for new requests, so this one has to be sent again.`, meter);
     this.name = "ModelRefused";
   }
 }

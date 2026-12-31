@@ -279,7 +279,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   pageUnchecked: { id: "Halamannya tidak bisa dicek di browser di komputer ini." },
   installSlow: { id: "Memasang paket project ini lebih dari {n} menit, dua kali." },
   installOffline: { id: "Paket project ini tidak bisa diunduh, dua kali: komputer ini tidak bisa menghubungi tempat paketnya." },
-  modelRefused: { id: "Claude Code tidak menerima model yang dipilih untuk agent ini, {model}. Admin bisa memilih yang lain di halaman Agents. Pilihan itu berlaku untuk request baru, jadi request ini perlu dikirim ulang." },
+  modelRefused: { id: "Claude Code tidak menerima model yang dipilih untuk agent ini, {model}. Admin bisa memilih yang lain di Pengaturan, tab Pembantu AI. Pilihan itu berlaku untuk request baru, jadi request ini perlu dikirim ulang." },
   installSignIn: { id: "Paket project ini tidak bisa diunduh: tempat paketnya meminta login." },
   installVersion: { id: "Project ini meminta versi pemasang paket yang lain dari yang ada di komputer ini." },
   buildSlow: { id: "Membuat versi jadi project ini lebih dari {n} menit." },

@@ -4,3 +4,6 @@ apps/engine/vendor/antislop/** text eol=lf
 apps/engine/vendor/ui-skills/** text eol=lf
 apps/engine/vendor/code-skills/** text eol=lf
 apps/engine/vendor/security-skills/** text eol=lf
+# A shell script or a list its container reads, checked out on Windows too.
+*.sh text eol=lf
+scripts/semgrep.txt text eol=lf

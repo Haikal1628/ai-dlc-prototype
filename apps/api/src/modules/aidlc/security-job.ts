@@ -12,7 +12,9 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import type { CheckActivity, CheckFailure, CheckLanguage, CheckStep, FindingKind, SecurityReport, StepState } from "@starterkit/shared/aidlc/security-check";
+import type { AgentSetting } from "@starterkit/shared/aidlc/model";
+import { FINDING_KINDS } from "@starterkit/shared/aidlc/security-check";
+import type { CheckActivity, CheckFailure, CheckLanguage, CheckStep, SecurityReport, StepState } from "@starterkit/shared/aidlc/security-check";
 import { aidlcLive } from "../../kernel/config";
 import type { db, InTx, Tx } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
@@ -30,9 +32,11 @@ import { APP_ROOT, orgKilled, reposRoot } from "./service";
 /** The engine's side, handed over by the worker (the only file that imports it); tests pass one that runs nothing. */
 export interface SecurityTools {
   check: (j: {
-    source: { kind: "folder" | "github"; from: string; branch?: string; signIn?: boolean }; dir: string; language: CheckLanguage; kinds: readonly FindingKind[];
+    source: { kind: "folder" | "github"; from: string; branch?: string; signIn?: boolean }; dir: string; language: CheckLanguage;
     /** false: the report holds the scanners' word alone. */
     agent: boolean;
+    /** What the Security Engineer thinks with, as an Admin set it (PRD 19.7). */
+    setting?: AgentSetting;
     onStep: (step: CheckStep, state: StepState) => Promise<void>; onActivity: (step: CheckStep, a: CheckActivity) => void; signal: AbortSignal; aiOff: AbortSignal;
   }) => Promise<({ report: SecurityReport } | { failure: CheckFailure }) & { cost: number; ms: number; costLowerBound: boolean }>;
 }
@@ -97,7 +101,7 @@ export async function checkNext(on: typeof db, data: unknown, deps: SecurityDeps
     const x = await withSpace(scope, async (tx) => {
       const [row] = await tx.select().from(c).where(and(eq(c.id, checkId), eq(c.state, "pending"))).for("update");
       if (!row || !(await aiMay(tx, row))) return null;
-      return (await tx.update(c).set({ state: "running", startedAt: new Date() }).where(eq(c.id, checkId)).returning())[0]!;
+      return (await tx.update(c).set({ state: "running", startedAt: new Date(), kinds: [...FINDING_KINDS] }).where(eq(c.id, checkId)).returning())[0]!;
     }, on);
     return x ? run(on, x, deps) : null;
   });
@@ -116,11 +120,11 @@ async function run(on: typeof db, x: Check, deps: SecurityDeps): Promise<"done" 
   const watch = setInterval(() => void look(), deps.pollMs ?? POLL_MS);
   const end = async (state: "done" | "failed", set: Partial<Check>) => ((await save({ state, steps, finishedAt: new Date(), ...set })) ? state : null);
   try {
-    const off = await withSpace(scope, async (tx) => (await latestOrgPolicy(tx))?.agentsOff.includes("Security") ?? false, on);
+    const org = await withSpace(scope, (tx) => latestOrgPolicy(tx), on), off = org?.agentsOff.includes("Security") ?? false, setting = org?.agentModels.Security;
     const source = await sourceOf(on, x);
     if (!source) return await end("failed", { failure: "copy" });
     const out = await deps.tools.check({
-      source, dir: path.join(copiesRoot(), x.id), language: x.language as CheckLanguage, kinds: x.kinds as FindingKind[], agent: (deps.live ?? aidlcLive()) && !off, signal, aiOff: aiOff.signal,
+      source, dir: path.join(copiesRoot(), x.id), language: x.language as CheckLanguage, agent: (deps.live ?? aidlcLive()) && !off, signal, aiOff: aiOff.signal, ...(setting ? { setting } : {}),
       onStep: async (step, state) => { steps[step] = state; if (!(await save({ steps }))) gone.abort(); }, onActivity: (step, a) => lines.push(step, a),
     });
     const spent = { costUsd: out.cost, ms: Math.round(out.ms), costLowerBound: out.costLowerBound };

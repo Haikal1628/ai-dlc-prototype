@@ -1,4 +1,4 @@
-import { effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings } from "./model";
+import { effortOnTry, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings } from "./model";
 import { ACTOR_NAMES } from "./names";
 /**
  * AI-DLC run state machine (PRD v0.6 §4-§7), shared by the web simulation and the local agent engine.
@@ -1136,7 +1136,7 @@ export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${usedOf({ used: n, max: p.noLimits ? null : p.ci })})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (!p.noLimits && n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
-  return enter(nr, "building", at, ev("Orchestrator", effortAt(r.agentSettings?.Builder?.effort ?? "medium", 2) === "high" ? "Retry at high effort" : "The Software Engineer tries again", `CI round ${p.noLimits ? n : `${n} of ${p.ci}`} used. The Software Engineer retries.`, at));
+  return enter(nr, "building", at, ev("Orchestrator", effortOnTry(r.agentSettings?.Builder?.effort ?? "medium", 2) === "high" ? "Retry at high effort" : "The Software Engineer tries again", `CI round ${p.noLimits ? n : `${n} of ${p.ci}`} used. The Software Engineer retries.`, at));
 }
 /** The engine's own sentence on a "QA verdict" event when the QA Engineer left no note: a restatement, not QA's words. */
 export const QA_VERDICT_TEXT = {

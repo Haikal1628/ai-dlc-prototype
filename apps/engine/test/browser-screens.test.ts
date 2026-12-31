@@ -5,7 +5,7 @@ import path from "node:path";
 import { BROWSER_TOOL } from "../src/browser";
 import { git, head } from "../src/git";
 import { sh } from "../src/proc";
-import type { Screen } from "../tools/screen-steps";
+import { play, type Screen } from "../tools/screen-steps";
 import { freshProject, SCRATCH, track } from "./helpers";
 
 setDefaultTimeout(120_000);
@@ -19,6 +19,21 @@ const doc = (body: string, head = "") => `<!doctype html><html lang="id"><head><
 const write = (dir: string, files: Record<string, string>) => {
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); }
 };
+/** A page of the test's own: each read of it answers with the next of `reads`, or throws it. */
+const pageOf = (reads: (string | Error)[]) => ({
+  keyboard: { press: async () => {} }, waitForTimeout: (ms: number) => Bun.sleep(Math.min(ms, 1)), waitForLoadState: async () => {},
+  evaluate: async () => { const x = reads.length > 1 ? reads.shift()! : reads[0]!; if (x instanceof Error) throw x; return x; },
+}) as unknown as Parameters<typeof play>[0];
+describe("a step that opens another page (a form sent with Enter)", () => {
+  const gone = () => new Error("page.evaluate: Execution context was destroyed, most likely because of a navigation"), screen: Screen = { name: "Cari", steps: [{ press: "Enter" }], see: ["1 cocok"] };
+  test("read while the new page comes in: read again, not the end of the whole check", async () => {
+    expect(await play(pageOf(["Daftar", gone(), gone(), "1 cocok"]), screen, [])).toBeNull();
+  });
+  test("another fault of reading is not swallowed", async () => {
+    expect(await play(pageOf([new Error("Target page, context or browser has been closed")]), screen, []).then(() => "played", (e: Error) => e.message)).toContain("has been closed");
+  });
+});
+
 let n = 0;
 const site = (files: Record<string, string>) => { const dir = track(path.join(SCRATCH, `browser-screens-${process.pid}-${n++}`)); write(dir, files); return dir; };
 interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string; notes?: string[]; only?: true }

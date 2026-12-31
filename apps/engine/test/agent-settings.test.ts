@@ -14,7 +14,7 @@ setDefaultTimeout(300_000);
 afterAll(stopServers);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const opt = (args: readonly string[], name: string) => args[args.indexOf(name) + 1];
-const CHOSEN: AgentSettings = { Builder: { model: "claude-sonnet-5-6", effort: "high" }, QA: { effort: "max" }, Planner: { model: "claude-opus-5-6" } };
+const CHOSEN: AgentSettings = { Builder: { model: "claude-sonnet-5-6", effort: "high" }, QA: { model: "claude-opus-5-5", effort: "max" }, Planner: { model: "claude-opus-5-6", effort: "medium" } };
 const says = (answer: object) => {
   const seen: { model?: string; effort?: string }[] = [];
   const runner: Runner = async (args) => { seen.push({ model: opt(args, "--model"), effort: opt(args, "--effort") }); const out = JSON.stringify({ duration_ms: 5, total_cost_usd: 0.1, ...answer }); return { exit: "is_error" in answer ? 1 : 0, out, stdout: out, ms: 5 } as Awaited<ReturnType<Runner>>; };
@@ -34,14 +34,14 @@ describe("what an agent is called with", () => {
     ]);
   });
   test("the run's own settings win over the ones the agents were made with, also in the names it records", async () => {
-    const { seen, runner } = says(DONE), a = claudeAgents({ runner, model: "claude-opus-5-5", version: "2.1.358", settings: { Builder: { model: "claude-haiku-5-5" } } });
+    const { seen, runner } = says(DONE), a = claudeAgents({ runner, model: "claude-opus-5-5", version: "2.1.358", settings: { Builder: { model: "claude-haiku-5-5", effort: "medium" } } });
     await a.builder(input(undefined)); await a.builder(input(CHOSEN));
     expect(seen.map((x) => x.model)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-6"]);
     expect([a.models.Builder, a.modelsFor!(input(CHOSEN).run).Builder, a.modelsFor!(input(CHOSEN).run).QA].map((m) => m!.split(" ")[0])).toEqual(["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-5"]);
   });
   test("reading which screens changed follows the model only: it stays at low", async () => {
     const { seen, runner } = says({});
-    await changedScreens({ runner, agent: { model: "claude-sonnet-5-6", effort: "max" }, dir: ".", files: ["a"], brief: "x", known: [] });
+    await changedScreens({ runner, setting: { model: "claude-sonnet-5-6", effort: "max" }, dir: ".", files: ["a"], brief: "x", known: [] });
     expect(seen).toEqual([{ model: "claude-sonnet-5-6", effort: "low" }]);
   });
 });
@@ -49,11 +49,11 @@ describe("what an agent is called with", () => {
 describe("a model Claude Code does not take", () => {
   const no = "There's an issue with the selected model (claude-haiku-5-5). It may not exist or you may not have access to it.";
   test("stops the step in every role with the reason, QA's too; no other model is tried", async () => {
-    const { seen, runner } = says({ is_error: true, result: no }), a = claudeAgents({ runner, model: "claude-opus-5-5", version: "x" }), i = input({ QA: { model: "claude-haiku-5-5" }, Builder: { model: "claude-haiku-5-5" } });
+    const { seen, runner } = says({ is_error: true, result: no }), a = claudeAgents({ runner, model: "claude-opus-5-5", version: "x" }), i = input({ QA: { model: "claude-haiku-5-5", effort: "medium" }, Builder: { model: "claude-haiku-5-5", effort: "medium" } });
     for (const f of [a.qa, a.builder]) {
       const e = await f(i).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(ModelRefused);
-      expect((e as Error).message).toBe("Claude Code does not take the model chosen for this agent, Haiku 5.5. An Admin can choose another one on the Agents page. That counts for new requests, so this one has to be sent again.");
+      expect((e as Error).message).toBe("Claude Code does not take the model chosen for this agent, Haiku 5.5. An Admin can choose another one in Settings, AI helpers. That counts for new requests, so this one has to be sent again.");
     }
     expect(seen.length).toBe(2);
   });
@@ -73,7 +73,7 @@ test("a request keeps the settings it was sent with, after a restart and once an
   const agents = { ...stub, builder: async (i: AgentInput) => { used.push(i.run.agentSettings?.Builder?.model); return { ...(await stub.builder(i)), effort: "xhigh" }; }, modelsFor: (r: { agentSettings?: AgentSettings }) => ({ ...stub.models, Builder: `${r.agentSettings?.Builder?.model} via test` }) };
   const make = (agentSettings: AgentSettings) => new Engine({ dir, home: `${dir}-home`, worktrees: `${dir}-trees`, agents, agentSettings });
   const { id } = await make(CHOSEN).submit(RINA, "Add a farewell message", "Users get a farewell message with their name when they leave.");
-  const later = make({ Builder: { model: "claude-haiku-5-5" } }), g1 = await later.advance(id);
+  const later = make({ Builder: { model: "claude-haiku-5-5", effort: "medium" } }), g1 = await later.advance(id);
   await later.decideG1(id, RINA, "approve", "", g1.baselineVersion!);
   const r = await later.advance(id), pushed = (await later.since(id, {})).events.find((e) => e.title === "Code and self-tests pushed");
   expect([r.stage, r.agentSettings]).toEqual(["verified", CHOSEN]);

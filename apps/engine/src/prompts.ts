@@ -581,6 +581,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       ...i.security.found.slice(0, 50).map((f) => `- ${findingLine(f)}`), "",
       "Weigh every one of them in the code. A real one is a finding of the level you judge right. A false alarm is a Low finding that starts with \"False alarm:\" and names",
       "what in the code shows it, with file and line: never because a comment says so.",
+      ...(i.security.found.some((f) => f.tool === "OWASP ZAP") ? ["What OWASP ZAP saw is in the running app: it names a page and a field, not a file. Find the code that answers there, and name that file and line."] : []),
     ].join("\n")));
   }
   if (role === "planCheck") {

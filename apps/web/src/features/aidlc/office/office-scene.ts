@@ -13,11 +13,13 @@ import { buildPile } from "./pile";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { INTRO_SECONDS, cutAt, introAt, introShot, introStart } from "../office-intro";
 import type { Screens } from "../office-monitor";
+import type { Mood } from "../office-mood";
 import type { FolderTag, Story } from "../office-story";
 import type { Pt } from "../office-walk";
 import { buildCarried } from "./carried";
 import { buildCooler } from "./cooler";
 import { createCrew, type Say } from "./crew";
+import { isNight, makeLight } from "./light";
 import { buildOutside, type Kit } from "./outside";
 import { makeGuard, pose, prepareRigs } from "./rig";
 import { buildRings, type Drop } from "./rings";
@@ -70,6 +72,10 @@ export interface Office {
   tag(el: HTMLElement | null, who: Pickable | null): void;
   /** How sharp it is drawn (the menu's Quality). */
   quality(q: Quality): void;
+  /** The light goes over to another time of day; night is built, so to or from it takes a new office. */
+  mood(m: Mood): void;
+  /** The picture on screen now, to leave standing while a new office is made; null before the first. */
+  still(): HTMLCanvasElement | null;
   /** Which corners an idle agent could be sent to now (§12.12.7a "Send to"); null: they have work. */
   places(who: Agent): Record<Corner, PlaceState> | null;
   /** Send them there, or back to their desk (null). False: not now. */
@@ -128,8 +134,8 @@ const LAMPS: Record<"release" | "rack", [number, number, number]> = { release: [
  * Makes the office in `host`, a part at a time with the page's turn in between, so what stands over it meanwhile keeps moving.
  * `closed` is asked at each turn: once it says so, what was made goes back and there is no office.
  */
-export async function createOffice(host: HTMLElement, o: { dark: boolean; quality: Quality; /** Start with the drone over the tower (§12.12.7a). */ intro?: boolean; closed?: () => boolean } & OfficeEvents): Promise<Office | null> {
-  const dark = o.dark;
+export async function createOffice(host: HTMLElement, o: { mood: Mood; quality: Quality; /** Start with the drone over the tower (§12.12.7a). */ intro?: boolean; closed?: () => boolean } & OfficeEvents): Promise<Office | null> {
+  const dark = isNight(o.mood);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   let level = o.quality, drawn = drawOf(level, window.devicePixelRatio || 1);
   renderer.setPixelRatio(drawn.ratio);
@@ -138,7 +144,6 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   // Not PCFSoft: three replaces it with this one at the first draw, which throws away every shader compiled before.
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = dark ? 0.9 : 1.15;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Reading back each shader's log stalls the page; only development asks for it.
   renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
@@ -147,7 +152,6 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
 
   const s = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  s.environmentIntensity = dark ? 0.15 : 0.35;
   // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas"); aim() moves it (office-camera.ts).
   const cam = new THREE.PerspectiveCamera(OVERVIEW.fov, 36 / 21.5, 0.1, 2500);
   const put = (sh: Shot) => {
@@ -159,9 +163,9 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   put(OVERVIEW);
   cam.layers.enable(STILL);
 
-  s.add(new THREE.HemisphereLight(dark ? 0x6a5aa0 : 0xffe8cc, dark ? 0x1a1022 : 0x7a4a3a, dark ? 0.3 : 0.6));
-  const key = new THREE.DirectionalLight(dark ? 0x9db0ff : 0xffe0b8, dark ? 0.45 : 2.4);
-  key.position.set(14.75, 16, 12); key.target.position.set(4.75, 0, 0);
+  // Their colours, how bright they are and where the sun stands: light.ts, by the time of day.
+  const soft = new THREE.HemisphereLight(), key = new THREE.DirectionalLight();
+  key.target.position.set(4.75, 0, 0);
   key.castShadow = drawn.shadowEvery > 0;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
@@ -169,7 +173,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   Object.assign(key.shadow.camera, { left: -19, right: 19, top: 16, bottom: -16, near: 1, far: 60 });
   // Its own mask, so it leaves out what the still shadow holds.
   key.shadow.camera.layers.enable(5);
-  s.add(key, key.target);
+  s.add(soft, key, key.target);
 
   const shapes = makeShapes();
   const kit: Kit = {
@@ -233,6 +237,9 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
   if (await left()) return null;
   const room = buildRoom(kit);
   if (await left(room.materials)) return null;
+  const lamps: THREE.PointLight[] = [];
+  s.traverse((x) => { if (x instanceof THREE.PointLight && x.userData.lamp) lamps.push(x); });
+  const light = makeLight({ s, renderer, soft, key, sky, lamps }, o.mood);
   const wall = buildDash(kit), pile = buildPile(kit);
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, kit.rb(0.34, 0.34, 0.06, 0.03), kit.M(0x2a2c34, { roughness: 0.4 }), -2.45, 3.3, -4.945);
@@ -513,6 +520,7 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     const since = Math.max(0, t - last), ms = since * 1000, step = Math.min(0.1, since), dt = step * pace;
     last = real = t;
     clock += since * pace;
+    const turning = light.tick(step);
     outside.tick(clock);
     room.tick(clock, crew.corners());
     spill(clock, dt);
@@ -529,12 +537,12 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
     anchor();
     name();
     for (const { rig } of people.values()) rig.head.visible = rig.neck.visible = rig.head.getWorldPosition(head).distanceTo(cam.position) > HEAD_CLEAR;
-    if (level === "auto" && !reading() && focus.kind !== "intro") {
+    if (level === "auto" && !turning && !reading() && focus.kind !== "intro") {
       const next = autoDraw(drawn, ms), fewer = next.ratio !== drawn.ratio;
       drawn = next;
       if (fewer) renderer.setPixelRatio(drawn.ratio);
     }
-    if (drawn.shadowEvery && frames++ % drawn.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+    if (drawn.shadowEvery && (turning || frames++ % drawn.shadowEvery === 0)) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
   };
 
@@ -593,6 +601,15 @@ export async function createOffice(host: HTMLElement, o: { dark: boolean; qualit
       aimAt(target());
     },
     tag(el, who) { label = el; labelled = who; name(); },
+    mood: (m) => light.to(m),
+    still() {
+      if (!compiled) return null;
+      const c = document.createElement("canvas"), from = renderer.domElement;
+      c.width = from.width; c.height = from.height;
+      // In the same turn as the drawing: the browser clears the picture after it.
+      renderer.render(s, cam); c.getContext("2d")?.drawImage(from, 0, 0);
+      return c;
+    },
     quality(q) {
       if (q === level) return;
       level = q; drawn = drawOf(q, window.devicePixelRatio || 1);

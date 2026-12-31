@@ -21,12 +21,13 @@ export function budgetFrom(args, env) {
 }
 
 /**
- * Routes allowed past the budget, each to its own ceiling in KiB, with why (DEC-067, Alvien 19 Dec 2026). Any growth past
+ * Routes allowed past the budget, each to its own ceiling in KiB, with why (DEC-067, Alvien 19 and 31 Dec 2026). Any growth past
  * the ceiling still fails; every other route keeps the budget. DEC-040: the budget is a guard, not a target.
  */
 export const BUDGET_EXCEPTIONS = {
-  "/aidlc/projects/[id]": { kb: 310, why: "DEC-067: the default Requests tab's server table (filters, saved views, columns with their plain sentences and stepper) renders filled on first paint (AGENTS §8)." },
-  "/aidlc/requests/[id]": { kb: 312, why: "DEC-067 (312 since its second 19 Dec amendment, Q18 tabs): the decision card is the page's purpose while a run waits on someone and must be there on first paint (AGENTS §7, 400% zoom)." },
+  "/aidlc/projects/[id]": { kb: 312, why: "DEC-067 (312 since its 31 Dec amendment): the default Requests tab's server table (filters, saved views, columns with their plain sentences and stepper) renders filled on first paint (AGENTS §8)." },
+  "/aidlc/requests/[id]": { kb: 315, why: "DEC-067 (315 since its 31 Dec amendment, the code before and after and the findings a request fixes): the decision card is the page's purpose while a run waits on someone and must be there on first paint (AGENTS §7, 400% zoom)." },
+  "/aidlc/parts": { kb: 302, why: "DEC-067 (31 Dec amendment): the parts' preview page shows every AI-DLC part at once; nobody works on it." },
 };
 
 /** The most first-load JS a route may carry, in KiB: its listed ceiling, else the budget. */

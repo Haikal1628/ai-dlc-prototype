@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
+import type { AgentSetting } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES } from "@starterkit/shared/aidlc/run";
-import { CHECK_MAX, NO_COUNTS, type CheckActivity, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type FindingKind, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
+import { CHECK_MAX, NO_COUNTS, type CheckActivity, type CheckFailure, type CheckFinding, type CheckLanguage, type CheckScan, type CheckStep, type DismissedFinding, type SecurityReport, type StepState, type UncheckedPart } from "@starterkit/shared/aidlc/security-check";
 import type { Runner } from "./claude";
 import { copyRepo, type RepoSource } from "./security-copy";
 import { excerptsOf } from "./security-excerpt";
@@ -17,12 +18,12 @@ export interface CheckJob {
   /** An empty or missing folder of its own for the copy; removed at the end. */
   dir: string;
   language: CheckLanguage;
-  /** What to look for; left out: everything. */
-  kinds?: readonly FindingKind[];
   scanners: Scanners;
   osv: Osv;
   /** null: AI is switched off, and the report holds the scanners' word alone. */
   runner: Runner | null;
+  /** What the Security Engineer thinks with (PRD 19.7). */
+  setting?: AgentSetting;
   onStep?: (step: CheckStep, state: StepState) => void | Promise<void>;
   /** What happens, for the terminal of the check: no secret, and of the code only what `excerptsOf` lets through. */
   onActivity?: (step: CheckStep, a: CheckActivity) => void;
@@ -66,8 +67,7 @@ export function findingsOf(raw: readonly Raw[], r: Pick<Reviewed, "weighed" | "a
 }
 
 export async function checkRepository(j: CheckJob): Promise<CheckResult> {
-  const step = async (s: CheckStep, state: StepState) => { j.signal?.throwIfAborted(); await j.onStep?.(s, state); }, spent: CheckCost = { cost: 0, ms: 0, costLowerBound: false }, wants = (k: FindingKind) => !j.kinds || j.kinds.includes(k);
-  const left = (s: CheckScan["step"]): ScanOut => ({ raw: [], unchecked: [{ step: s, why: "notChosen", what: null, files: null }], scan: { step: s, state: "unchecked", tool: null, version: null, ms: 0 } });
+  const step = async (s: CheckStep, state: StepState) => { j.signal?.throwIfAborted(); await j.onStep?.(s, state); }, spent: CheckCost = { cost: 0, ms: 0, costLowerBound: false };
   const tell = ({ raw, unchecked, scan: s }: ScanOut) => j.onActivity?.(s.step, s.state !== "unchecked" && s.tool ? { kind: "scanned", step: s.step, tool: s.tool, version: s.version, count: raw.length }
     : { kind: "notScanned", step: s.step, tool: s.tool ?? unchecked[0]?.what ?? null, why: unchecked[0]?.why ?? "failed" });
   try {
@@ -79,8 +79,7 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     await step("copy", "done");
     // Secrets first and alone: the next steps read files it has blanked.
     await step("secrets", "running");
-    // Also when nobody asked for them: the agent reads no code whose secrets still stand in it.
-    const all = await scanSecrets(j.scanners, wants("secret") ? c : { ...c, git: null }, j.signal), secrets = wants("secret") ? all : { ...left("secrets"), blanked: all.blanked };
+    const secrets = await scanSecrets(j.scanners, c, j.signal);
     tell(secrets);
     const excerpts = excerptsOf(c.code, c.files, secrets.blanked);
     let flags: number = CHECK_MAX.flagged;
@@ -92,15 +91,15 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     point("secrets", secrets.raw);
     await step("secrets", secrets.scan.state);
     await step("code", "running");
-    const code = wants("code") ? await scanCode(j.scanners, c.code, c.files, j.signal) : left("code");
-    if (wants("code") && c.missing) code.unchecked.push({ step: "code", why: "unreadable", what: null, files: c.missing });
-    if (wants("code")) for (const s of c.submodules.slice(0, 20)) code.unchecked.push({ step: "code", why: "unreadable", what: s, files: null });
+    const code = await scanCode(j.scanners, c.code, c.files, j.signal);
+    if (c.missing) code.unchecked.push({ step: "code", why: "unreadable", what: null, files: c.missing });
+    for (const s of c.submodules.slice(0, 20)) code.unchecked.push({ step: "code", why: "unreadable", what: s, files: null });
     if (code.scan.state === "done" && code.unchecked.length) code.scan.state = "partly";
     tell(code);
     point("code", code.raw);
     await step("code", code.scan.state);
     await step("libraries", "running");
-    const libraries = wants("library") ? await scanLibraries(c.code, c.files, j.osv, j.signal) : left("libraries");
+    const libraries = await scanLibraries(c.code, c.files, j.osv, j.signal);
     tell(libraries);
     point("libraries", libraries.raw);
     await step("libraries", libraries.scan.state);
@@ -109,7 +108,7 @@ export async function checkRepository(j: CheckJob): Promise<CheckResult> {
     await step("review", "running");
     const t0 = performance.now(), stops = [j.signal, j.aiOff].filter((s) => s !== undefined);
     const review = !j.runner || j.aiOff?.aborted ? none("aiOff") : !secrets.blanked ? none("secretsOpen")
-      : await reviewCode({ runner: j.runner, copy: c, raw, look: wants("code"), language: j.language, onActivity: (a) => j.onActivity?.("review", a), excerpt: excerpts.read, unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
+      : await reviewCode({ runner: j.runner, ...(j.setting ? { setting: j.setting } : {}), copy: c, raw, language: j.language, onActivity: (a) => j.onActivity?.("review", a), excerpt: excerpts.read, unread: code.unchecked.flatMap((u) => (u.why === "language" && u.what ? [u.what] : [])), ...(stops.length ? { signal: AbortSignal.any(stops) } : {}) });
     Object.assign(spent, { cost: review.cost, ms: review.ms, costLowerBound: review.costLowerBound });
     const did = review.weighed.size > 0 || review.added.length > 0 || !review.unchecked.length;
     const looked: CheckScan = { step: "review", state: !did ? "unchecked" : review.unchecked.length ? "partly" : "done", tool: null, version: null, ms: Math.round(performance.now() - t0) };

@@ -247,7 +247,7 @@ export function eventFlows(): RunState[] {
   parked(mergeConflicted(agreed, ["DESIGN.md"], T), "resume");
   w(productPiece(product("code"), "prdCode", T, M));
   // An agent that works as an Admin chose (PRD 19.7): the titles that name no effort.
-  const chosen: RunState = { ...building(), agentSettings: { Builder: { effort: "max" } } };
+  const chosen: RunState = { ...building(), agentSettings: { Builder: { model: "claude-opus-5-5", effort: "max" } } };
   w(buildReady(w(ciResult(w(buildReady(chosen, T, M, [], "max")), false, T, 500)), T, M, [], "max"));
   return out;
 }

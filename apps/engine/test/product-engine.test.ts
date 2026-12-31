@@ -49,6 +49,7 @@ describe("a run that writes the product's plan", () => {
     expect([r.stage, r.product!.result!.requests.map((x) => [x.id, x.wave]), r.product!.result!.look.passed]).toEqual(["g1", [["R-1", 1], ["R-2", 1]], true]);
     expect(r.product!.result!.pictures).toEqual(["low-desktop-light.png", "low-phone-dark.png", "stock-desktop-light.png", "stock-phone-dark.png"]);
     expect(r.log.reduce((n, e) => n + (e.cost ?? 0), 0)).toBeCloseTo(0.6);
+    expect((await w.engine.since(1, {})).events.filter((e) => e.cost !== undefined).map((e) => e.effort)).not.toContain(undefined);
     expect(await w.onMain("docs/product/prd.md")).toBeNull();
     const done = await w.engine.decideG1(1, RINA, "approve", "", r.baselineVersion!);
     expect(done.stage).toBe("merged");

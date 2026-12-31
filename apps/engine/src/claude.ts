@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AGENT_MODEL, effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings, type Effort, type SettableAgent } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSettings, type Effort, effortOnTry, readAgentSettings, SETTINGS_UNREADABLE } from "@starterkit/shared/aidlc/model";
 import { findsCause, QA_NO_ANSWER, SEVERITIES, type Agent, type Models, type Question, type RunState, type Severity } from "@starterkit/shared/aidlc/run";
 import { CallFailed, ModelRefused, modelRefused, StepCostLimit, type AgentInput, type Agents, type CallMeter, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
@@ -72,9 +72,9 @@ const TOOLS: Record<Role, string> = {
   architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep", planCheck: "Read,Glob,Grep",
 };
 
-/** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, or at the one an Admin chose, and every retry of the role a step higher (PRD 19.7 M-4). */
+/** Effort cascade (PRD §7 "Retry (cascade)", 19.7 M-4): the agent's own setting (medium when it has none) first, a level up on every retry. */
 export function effortFor(actor: Agent, attempt: number, settings?: AgentSettings): Effort {
-  return effortAt(settings?.[actor as SettableAgent]?.effort ?? "medium", attempt);
+  return effortOnTry(settings?.[actor as keyof AgentSettings]?.effort ?? "medium", attempt);
 }
 
 const QUESTION = {
@@ -127,7 +127,7 @@ export interface ClaudeOptions {
   runner: Runner;
   /** One model for every role first (PRD §10 point 3); an alias such as "sonnet" or a full name. */
   model: string;
-  /** Model and effort per agent (PRD 19.7), for a run that has none of its own (`RunState.agentSettings`, which wins). */
+  /** What an Admin set per agent (PRD 19.7), for a run that has none of its own (`RunState.agentSettings`, which wins). An agent left out works as before. */
   settings?: AgentSettings;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
@@ -304,7 +304,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     // The plan check is none of the agents: its work is not shown as one of theirs.
     const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
-    const own = LIMITS[role], settings = checkedSettings(i.run), model = settings[ACTOR[role] as SettableAgent]?.model ?? o.model, effort = effortFor(ACTOR[role], i.tries ?? i.attempt, settings);
+    const own = LIMITS[role], settings = checkedSettings(i.run), model = settings[ACTOR[role] as keyof AgentSettings]?.model ?? o.model, effort = effortFor(ACTOR[role], i.tries ?? i.attempt, settings);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
@@ -366,7 +366,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     return { meter: c.meter, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}), ...(c.lacks ? { lacks: c.lacks } : {}) };
   }
   const models = (settings: AgentSettings): Models => {
-    const label = (role: Role) => `${settings[ACTOR[role] as SettableAgent]?.model ?? o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
+    const label = (role: Role) => `${settings[ACTOR[role] as keyof AgentSettings]?.model ?? o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
     return { Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"), Designer: label("designer"), Security: label("security") };
   };
   const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {

@@ -126,6 +126,16 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(effortFor("Planner", 1)).toBe("medium");
   });
 
+  test("an agent an Admin set runs on its own model and effort, a level up on a retry, and its label says so; the others as before (PRD 19.7)", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { summary: "done", verdict: "PASS", findings: [] } } }));
+    const a = claudeAgents({ runner, model: AGENT_MODEL, version: "x", settings: { Builder: { model: "claude-sonnet-5-6", effort: "high" } } });
+    await a.builder(input());
+    await a.builder(input({ attempt: 2 }));
+    await a.qa(input());
+    expect(calls.map((c) => [opt(c.args, "--model"), opt(c.args, "--effort")])).toEqual([["claude-sonnet-5-6", "high"], ["claude-sonnet-5-6", "xhigh"], [AGENT_MODEL, "medium"]]);
+    expect([a.models.Builder, a.models.QA]).toEqual([expect.stringMatching(/^claude-sonnet-5-6 via /), expect.stringMatching(/^claude-opus-5-5 via /)]);
+  });
+
   test("an attempt that was cut off, or lost with its process, is no retry: the next one runs, and is told, as if it were that one", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.2, duration_ms: 10, structured_output: { summary: "done" } } }));
     const a = claudeAgents({ runner, model: "sonnet", version: "x" });

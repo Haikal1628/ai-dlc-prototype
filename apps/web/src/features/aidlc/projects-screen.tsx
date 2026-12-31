@@ -49,7 +49,7 @@ export function AidlcProjectsScreen() {
   const may = q.data?.canCreateProject ?? false;
   // F-A5: shown to everyone once Home is read; disabled with who to ask for anyone who may not create (PRD 0.74).
   const header = <PageHeader title={t("projects.title")} description={t("ui.list.projects.lead")} actions={q.data && (may
-    ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
+    ? <Button variant="create-solid" data-help="new-project" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
     : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
   const dialog = creating && <ChunkBoundary><NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} /></ChunkBoundary>;
   if (q.error && !q.data) {

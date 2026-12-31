@@ -130,20 +130,22 @@ describe("a check without a project", () => {
 });
 
 describe("what it looks for", () => {
-  it("only the kinds chosen, in one order; \"again\" keeps them unless others are named", async () => {
-    const x = await started(f.token.rina, { projectId, kinds: ["library", "code"] }), seen: Job[] = [];
-    expect(x.kinds).toEqual(["code", "library"]);
-    const left = { step: "secrets", why: "notChosen", what: null, files: null } as const;
-    expect(await work(x, tools({ unchecked: [left] }, seen))).toBe("done");
-    expect(seen[0]!.kinds).toEqual(["code", "library"]);
+  it("everything, always: no kind can be chosen or left out", async () => {
+    for (const kinds of [["code"], ["code", "secret", "library"], []]) expect((await start(f.token.rina, { projectId, kinds })).status).toBe(400);
+    const x = await started(f.token.rina, { projectId }), seen: Job[] = [];
+    expect(x.kinds).toEqual(["code", "secret", "library"]);
+    expect(await work(x, tools({}, seen))).toBe("done");
+    expect(seen[0]).not.toHaveProperty("kinds");
+  });
+  it("an older check of some kinds still says so, and once more it looks for everything", async () => {
+    const x = await started(f.token.rina, { projectId }), left = { step: "secrets", why: "notChosen", what: null, files: null } as const;
+    await work(x, tools({ unchecked: [left] }));
+    await withSpace({ spaceIds: [f.spaceId], userId: null }, (tx) => tx.update(checks).set({ kinds: ["code", "library"] }).where(eq(checks.id, x.id)));
     // Left out on purpose is not a part that could not be checked, and the report still names it.
-    expect(await read(f.token.rina, x.id)).toMatchObject({ unchecked: 0, report: { unchecked: [left] } });
-    const again = async (id: string, b: object) => (await (await call("POST", `${URL}/${id}/again`, { token: f.token.rina, body: { language: "id", ...b } })).json()) as SecurityCheckDto;
-    const y = await again(x.id, {});
-    expect(y.kinds).toEqual(["code", "library"]);
-    await work(y, tools());
-    expect((await again(y.id, { kinds: ["secret"] })).kinds).toEqual(["secret"]);
-    for (const kinds of [[], ["code", "code"], ["xss"]]) expect((await start(f.token.rina, { projectId, kinds })).status).toBe(400);
+    expect(await read(f.token.rina, x.id)).toMatchObject({ kinds: ["code", "library"], unchecked: 0, report: { unchecked: [left] } });
+    const again = (b: object) => call("POST", `${URL}/${x.id}/again`, { token: f.token.rina, body: { language: "id", ...b } });
+    expect((await again({ kinds: ["code"] })).status).toBe(400);
+    expect(((await (await again({})).json()) as SecurityCheckDto).kinds).toEqual(["code", "secret", "library"]);
   });
 });
 
@@ -232,7 +234,7 @@ describe("the job", () => {
   it("keeps the steps, the terminal and the report, with what it cost; a second run of the same job does nothing", async () => {
     const x = await started(f.token.rina, { projectId }), jobs: Job[] = [];
     expect(await work(x, tools({}, jobs))).toBe("done");
-    expect(jobs[0]).toMatchObject({ source: { kind: "folder", branch: "main" }, language: "id", kinds: ["code", "secret", "library"], agent: true });
+    expect(jobs[0]).toMatchObject({ source: { kind: "folder", branch: "main" }, language: "id", agent: true });
     expect(path.dirname(jobs[0]!.dir)).toBe(copiesRoot());
     const y = await read(f.token.obi, x.id);
     expect(y).toMatchObject({ state: "done", failure: null, counts: { Low: 2, Medium: 0, High: 1, Critical: 0 }, unchecked: 1, codeMoved: false, cost: { usd: 0.25, lowerBound: false }, can: { fix: false, fixBlock: "requestNotAllowed", again: false, remove: false } });

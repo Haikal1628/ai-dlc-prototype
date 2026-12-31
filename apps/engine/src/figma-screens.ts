@@ -11,8 +11,8 @@ import { readToolLog } from "./figma-log";
 
 export interface ScreensJob {
   runner: Runner;
-  /** The UI/UX Designer's model (PRD 19.7); this step stays at low effort. Absent: as always. */
-  agent?: AgentSetting;
+  /** What the UI/UX Designer thinks with (PRD 19.7); this small step takes its model only. */
+  setting?: AgentSetting;
   /** A copy of the project as merged. */
   dir: string;
   /** The files the merge changed. */
@@ -74,7 +74,7 @@ export async function changedScreens(j: ScreensJob): Promise<ScreensResult> {
   const r = await j.runner([
     "-p", prompt(j), "--append-system-prompt", SYSTEM,
     "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA),
-    "--model", j.agent?.model ?? AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
+    "--model", j.setting?.model ?? AGENT_MODEL, "--effort", "low", "--tools", TOOLS, "--allowedTools", TOOLS,
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
   ], j.dir, 0, undefined, j.signal);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSettings } from "@starterkit/shared/aidlc/model";
 import type { PortClash } from "@starterkit/shared/aidlc/own-ports";
 import { callFailed, ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith, StaleWrite, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -20,6 +20,7 @@ import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/clau
 import type { ChangeScanners } from "@starterkit/engine/src/security-change";
 import { checkRepository } from "@starterkit/engine/src/security-check";
 import { osvDev } from "@starterkit/engine/src/security-libraries";
+import { realZap } from "@starterkit/engine/src/security-live";
 import { realScanners } from "@starterkit/engine/src/security-scan";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
@@ -65,7 +66,7 @@ type Deps = {
   /** The AIDLC_LIVE switch (kernel/config.ts `aidlcLive`); tests pass it. */
   live?: boolean;
   /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
-  liveAgents?: (dir: string) => Promise<Agents>;
+  liveAgents?: (dir: string, settings?: AgentSettings) => Promise<Agents>;
   /** The scanners each change goes through after its automatic checks (PRD 19.9, K-7); none when not given. */
   scanners?: ChangeScanners;
   /** The Admins' step_failed notice (Q65); tests pass one that fails. */
@@ -73,12 +74,12 @@ type Deps = {
 };
 /**
  * The options of a live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on
- * the one shared model, and with no limit (PRD 1.27, Alvien 22 Dec 2026): `noLimits` leaves out `--max-turns`,
+ * what an Admin set for each (PRD 19.7, else the shared model), and with no limit (PRD 1.27, Alvien 22 Dec 2026): `noLimits` leaves out `--max-turns`,
  * `--max-budget-usd` and the kill timer, so no cost, time or turn stops a step; what each step cost stays in the log.
  */
-export const liveAgentOptions = (version: string, paths: Awaited<ReturnType<typeof readProject>>) =>
-  ({ runner: claudeCli, model: AGENT_MODEL, version, paths, noLimits: true }) as const;
-const claudeFor = async (dir: string): Promise<Agents> => claudeAgents(liveAgentOptions(await cliVersion(dir), await readProject(dir)));
+export const liveAgentOptions = (version: string, paths: Awaited<ReturnType<typeof readProject>>, settings: AgentSettings = {}) =>
+  ({ runner: claudeCli, model: AGENT_MODEL, settings, version, paths, noLimits: true }) as const;
+const claudeFor = async (dir: string, settings?: AgentSettings): Promise<Agents> => claudeAgents(liveAgentOptions(await cliVersion(dir), await readProject(dir), settings));
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
@@ -112,7 +113,7 @@ const FIGMA_TOOLS: FigmaTools = {
 };
 
 /** The scanners on this computer, for a whole repository and for one request's change. */
-const SCANNERS: ChangeScanners = { scanners: realScanners, osv: osvDev };
+const SCANNERS: ChangeScanners = { scanners: realScanners, osv: osvDev, zap: realZap };
 /** What a security check asks of the engine: the scanners on this computer, and the Security Engineer when it may be called. */
 const SECURITY_TOOLS: SecurityTools = { check: ({ agent, ...j }) => checkRepository({ ...j, ...SCANNERS, runner: agent ? claudeCli : null }) };
 
@@ -497,7 +498,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const keys = isDeployEffect(applying) ? await withSpace(at, (tx) => deployKeyValues(tx, project.id), on) : new Map<string, string>();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(), ...(deps.scanners ? { scanners: deps.scanners } : {}),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path, org?.agentModels) : noAgents()) : (deps.agents ?? noAgents)(), ...(deps.scanners ? { scanners: deps.scanners } : {}),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,

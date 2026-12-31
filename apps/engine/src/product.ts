@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AGENT_MODEL, effortAt, readAgentSettings, SETTINGS_UNREADABLE, type AgentSettings, type Effort, type SettableAgent } from "@starterkit/shared/aidlc/model";
+import { AGENT_MODEL, type AgentSettings, DEFAULT_SETTING, type Effort, effortOfStep, effortOnTry, readAgentSettings, SETTINGS_UNREADABLE } from "@starterkit/shared/aidlc/model";
 import { ModelRefused, modelRefused } from "./agents";
 import {
   betterLook, DESIGNED_SCREENS, LOOK_PASS, parseLook, parsePlaces, parsePlan, planProblems, PRODUCT_MAX, REFERENCES_MIN, isDrawnLogo, kindUnnamed, logoFile, logoNames, restyleProblems, toImprove, waitsForAnswers, waves,
@@ -49,6 +49,8 @@ const AS_IT_IS = "The app exists already: its look is described as it is, no pag
 
 export interface ProductJob {
   runner: Runner;
+  /** What each agent thinks with (PRD 19.7); the steps' own efforts are for an agent at medium (`effortOfStep`). */
+  settings?: AgentSettings;
   browser: BrowserCheck;
   /** Takes the pictures of the pages the search found. */
   photograph: PhotographPages;
@@ -83,8 +85,7 @@ export interface ProductJob {
   onActivity?: (role: ProductRole, line: string) => void;
   onStep?: (step: ProductStep) => void | Promise<void>;
   signal?: AbortSignal;
-  /** Model and effort per agent (PRD 19.7), and the model of one without its own; absent: as always. */
-  settings?: AgentSettings;
+  /** The model of an agent without a setting of its own; absent: as always. */
   model?: string;
 }
 export interface ProductStep { role: ProductRole; /** What it really worked with (PRD 19.7 M-5). */ model: string; effort: Effort; cost: number; ms: number; costLowerBound: boolean; /** It ended without an answer: its cost counts, nothing of it is used. */ failed?: true }
@@ -142,12 +143,14 @@ const WRITE = "Read,Glob,Grep,Write,Edit";
 const TOOLS: Record<ProductRole, string> = { prdCode: WRITE, style: WRITE, prd: WRITE, guide: WRITE, references: "WebSearch", read: "Read", design: WRITE, fix: WRITE, look: "Read,Glob,Grep" };
 const EFFORT: Record<ProductRole, Effort> = { prdCode: "high", style: "medium", prd: "high", guide: "medium", references: "low", read: "medium", design: "high", fix: "high", look: "medium" };
 /**
- * The model and effort of one piece of work: what an Admin chose for the agent whose work it is, else as always. A small step stays
- * at low, whatever was chosen; a repair of the look is a second try of the design, and a correction (`attempt`) one of its own piece.
+ * The model and effort of one piece of work: what an Admin chose for the agent whose work it is, else as always. Where another effort
+ * than `medium` was chosen, a second try works a step higher (PRD 19.7, M-4): a correction (`attempt`), and a repair of the look,
+ * which is a second try of the design. A small step stays at low.
  */
 function worksWith(role: ProductRole, j: Pick<ProductJob, "settings" | "model">, attempt = 1): { model: string; effort: Effort } {
-  const s = j.settings?.[pieceAgent(role) as SettableAgent];
-  return { model: s?.model ?? j.model ?? AGENT_MODEL, effort: s?.effort === undefined || EFFORT[role] === "low" ? EFFORT[role] : effortAt(s.effort, role === "fix" ? 2 : attempt) };
+  const s = j.settings?.[pieceAgent(role) as keyof AgentSettings], own = EFFORT[role], effort = effortOfStep(own, s?.effort ?? DEFAULT_SETTING.effort);
+  const climbs = own !== "low" && s !== undefined && s.effort !== DEFAULT_SETTING.effort;
+  return { model: s?.model ?? j.model ?? AGENT_MODEL, effort: climbs ? effortOnTry(effort, role === "fix" ? 2 : attempt) : effort };
 }
 /** The files each may write or change, from the product folder; nothing outside it. */
 const MAY: Record<ProductRole, RegExp> = {

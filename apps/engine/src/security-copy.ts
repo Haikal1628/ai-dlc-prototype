@@ -86,10 +86,21 @@ export async function copyRepo(s: RepoSource, dir: string, signal?: AbortSignal)
   return { git: bare, code, branch, commit, files: files.filter((f) => !IGNORE_FILES.includes(path.posix.basename(f))), missing: named - files.length, submodules, exceptions };
 }
 
+/** One file as a commit has it; null: it can't be read. */
+export async function fileAt(bare: string, commit: string, file: string, signal?: AbortSignal): Promise<string | null> {
+  const r = await inBare(bare, ["show", `${commit}:${file}`], bare, signal);
+  return r.exit === 0 ? r.stdout ?? null : null;
+}
+
 /** Where a secret stands in a file, as the scanner says it. */
 export interface SecretSpot { file: string; line: number; endLine: number; column: number; endColumn: number }
 /** The scanner's columns are one too high after a file's first line, so a little more than it names is blanked. */
 const SLACK = 2;
+/** A secret's own characters, a few short at its ends since the columns are not exact: only to look for it elsewhere, never to be kept or shown. */
+export function heartOf(text: string, s: SecretSpot): string {
+  const lines = text.split("\n").slice(s.line - 1, s.endLine), last = lines.length - 1;
+  return lines.map((l, i) => l.slice(i ? 0 : s.column - 1, i === last ? Math.max(0, s.endColumn - SLACK) : undefined).replace(/\r$/, "")).join("\n");
+}
 /**
  * Blanks secrets in the copy, so no scanner message, prompt or report can hold one. The line breaks and quotes stay, so the
  * file still reads as code. On the same lines every long unbroken word goes too: a second secret beside the first may not be named.

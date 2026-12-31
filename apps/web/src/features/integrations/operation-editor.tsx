@@ -20,7 +20,7 @@ export function OperationEditor({ op, onChange, disabled }: { op: OperationSpec;
     <div className="grid gap-section">
       <div className="grid gap-4 md:grid-cols-2">
         <Field id={id("name")} label="Name" required>
-          <Input id={id("name")} value={op.name} maxLength={80} disabled={disabled} placeholder="Misc debit credit" onChange={(e) => onChange({ ...op, name: e.target.value })} />
+          <Input id={id("name")} value={op.name} maxLength={80} disabled={disabled} placeholder="Create a record" onChange={(e) => onChange({ ...op, name: e.target.value })} />
         </Field>
         <Field id={id("key")} label="Key" required help="Lowercase letters, digits and _. Modules call the operation by its key.">
           <Input id={id("key")} value={op.key} maxLength={40} disabled={disabled} className="font-mono" onChange={(e) => onChange({ ...op, key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") })} />
@@ -30,7 +30,7 @@ export function OperationEditor({ op, onChange, disabled }: { op: OperationSpec;
             <Select aria-label="Method" value={op.method} disabled={disabled} className="w-28" onChange={(e) => onChange({ ...op, method: e.target.value as OperationSpec["method"] })}>
               {(["POST", "GET", "PUT"] as const).map((m) => <option key={m} value={m}>{m}</option>)}
             </Select>
-            <Input id={id("path")} value={op.path} maxLength={300} disabled={disabled} className="font-mono" placeholder="/openapi/v2.0/misc/debit-credit" onChange={(e) => onChange({ ...op, path: e.target.value })} />
+            <Input id={id("path")} value={op.path} maxLength={300} disabled={disabled} className="font-mono" placeholder="/api/v1/records" onChange={(e) => onChange({ ...op, path: e.target.value })} />
           </span>
         </Field>
         <Field id={id("timeout")} label="Time limit (seconds)" required>
