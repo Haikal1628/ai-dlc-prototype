@@ -11,17 +11,17 @@ import { cleanText } from "./security-review";
 /**
  * The running app of one request, looked at from outside by OWASP ZAP (PRD 19.9, K-8): only a server the engine started itself
  * for this request on 127.0.0.1, from a clean checkout, without a key and with example data; never the live app or another address.
- * It looks at every request; it tries attacks only when the caller says so (`attack`). What the version before this change
+ * It tries known attacks, so the engine asks for it only where that is worth its minutes. What the version before this change
  * shows too is nobody's fault here. Not installed or broken off, it says so, and nothing reads as clean.
  */
 export interface LiveAlert { rule: string; name: string; level: Severity; cwe: string | null; method: string; path: string; param: string; attacked: boolean }
-export interface ZapAsk { origin: string; pages: readonly string[]; attack: boolean; /** An empty folder of its own, removed by the caller. */ dir: string; signal?: AbortSignal }
+export interface ZapAsk { origin: string; pages: readonly string[]; /** An empty folder of its own, removed by the caller. */ dir: string; signal?: AbortSignal }
 export type ZapAnswer = { alerts: LiveAlert[] } | { why: "it is not installed on this computer" | "it failed" | "it ran out of time" };
 export type Zap = (a: ZapAsk) => Promise<ZapAnswer>;
 
 export const LIVE_COMMAND = `${SCAN_COMMAND} (the running app)`;
 const LEVELS: Record<string, Severity> = { "3": "High", "2": "Medium", "1": "Low" };
-const LOOK_MS = 5 * 60_000, ATTACK_MIN = 5, ATTACK_MS = LOOK_MS + ATTACK_MIN * 60_000, KEEP_MS = 7 * 86_400_000;
+const ATTACK_MIN = 5, LIMIT_MS = (5 + ATTACK_MIN) * 60_000, KEEP_MS = 7 * 86_400_000;
 /** The DOM check starts a browser of its own for every page, which no worker may have open on the person's screen. */
 const NEEDS_BROWSER = 40026;
 
@@ -36,7 +36,7 @@ export function findZap(roots: readonly string[] = [path.join(homedir(), ".local
 }
 
 /** What ZAP is told to do. JSON, which its YAML reader takes too. Everything outside `origin` is outside its scope. */
-export function planOf(a: Pick<ZapAsk, "origin" | "pages" | "attack" | "dir">): object {
+export function planOf(a: Pick<ZapAsk, "origin" | "pages" | "dir">): object {
   const own = `${a.origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(/.*)?(\\?.*)?`, pages = [...new Set(a.pages.map((p) => new URL(p, a.origin)).filter((u) => u.origin === a.origin).map((u) => { u.hash = ""; return u.href; }))];
   return {
     env: { contexts: [{ name: "app", urls: [a.origin], includePaths: [own] }], parameters: { failOnError: true, progressToStdout: true } },
@@ -44,7 +44,7 @@ export function planOf(a: Pick<ZapAsk, "origin" | "pages" | "attack" | "dir">): 
       ...(pages.length ? [{ type: "requestor", requests: pages.map((url) => ({ url, method: "GET" })) }] : []),
       { type: "spider", parameters: { context: "app", maxDuration: 1 } },
       { type: "passiveScan-wait", parameters: { maxDuration: 2 } },
-      ...(a.attack ? [{ type: "activeScan", parameters: { context: "app", maxScanDurationInMins: ATTACK_MIN, threadPerHost: 2 }, policyDefinition: { rules: [{ id: NEEDS_BROWSER, threshold: "off" }] } }] : []),
+      { type: "activeScan", parameters: { context: "app", maxScanDurationInMins: ATTACK_MIN, threadPerHost: 2 }, policyDefinition: { rules: [{ id: NEEDS_BROWSER, threshold: "off" }] } },
       { type: "report", parameters: { template: "traditional-json", reportDir: a.dir, reportFile: "report.json" } },
     ],
   };
@@ -74,7 +74,7 @@ export const realZap: Zap = async (a) => {
   const plan = path.join(a.dir, "plan.yaml"), report = path.join(a.dir, "report.json");
   writeFileSync(plan, JSON.stringify(planOf(a)));
   // `-silent`, `-notel`: it asks nothing of the internet and tells nobody it ran. Its settings live and go with `dir`.
-  const r = await sh([java, "-Xmx512m", "-jar", jar, "-dir", path.join(a.dir, "home"), "-silent", "-notel", "-cmd", "-autorun", plan], path.dirname(jar), a.attack ? ATTACK_MS : LOOK_MS, scrubbedEnv(), { signal: a.signal, group: true });
+  const r = await sh([java, "-Xmx512m", "-jar", jar, "-dir", path.join(a.dir, "home"), "-silent", "-notel", "-cmd", "-autorun", plan], path.dirname(jar), LIMIT_MS, scrubbedEnv(), { signal: a.signal, group: true });
   if (r.stopped) return { why: "it ran out of time" };
   const alerts = existsSync(report) ? readReport(readFileSync(report, "utf8"), a.origin) : null;
   return alerts ? { alerts } : { why: "it failed" };
@@ -94,7 +94,6 @@ export interface LiveScan {
   sha: string; settings: ServerSettings; base: string;
   /** Pages the plan names, beside the ones it finds from the first page on. */
   pages: readonly string[];
-  attack: boolean;
   /** The request fixes a report's findings, and no Security Engineer is there to weigh: a new one goes back at once. */
   back: boolean;
   /** A folder of its own, removed at the end, and where what a commit showed is kept for the next round. */
@@ -104,15 +103,14 @@ export interface LiveScan {
 export async function scanLive(o: LiveScan): Promise<ScanOfChange> {
   const t0 = performance.now(), found: NewFinding[] = [], notes: string[] = [];
   let left: string | null = null;
-  /** Both versions the same way: an attack makes an app show more, which would else look new. */
   const look = async (sha: string): Promise<ZapAnswer | null> => {
     const dir = path.join(o.dir, sha.slice(0, 12));
     mkdirSync(dir, { recursive: true });
-    return onServer(o, sha, o.settings.read, async (app) => (app.healthy ? o.zap({ origin: new URL(app.url).origin, pages: o.pages, attack: o.attack, dir, signal: o.signal }) : null), (said) => { left = said; });
+    return onServer(o, sha, o.settings.read, async (app) => (app.healthy ? o.zap({ origin: new URL(app.url).origin, pages: o.pages, dir, signal: o.signal }) : null), (said) => { left = said; });
   };
   /** The keys of the version before the change; null: it can't be told. Kept, since every round of every request on that commit asks the same. */
   const earlier = async (): Promise<Set<string> | null> => {
-    const file = path.join(o.keep, `live-${o.base}-${o.attack ? "attack" : "look"}.json`);
+    const file = path.join(o.keep, `live-${o.base}.json`);
     try { return new Set(JSON.parse(readFileSync(file, "utf8")) as string[]); } catch { /* not looked at yet */ }
     const r = await look(o.base).catch((e: unknown) => { if (o.signal?.aborted) throw e; return null; });
     if (!r || "why" in r) return null;
@@ -140,8 +138,8 @@ export async function scanLive(o: LiveScan): Promise<ScanOfChange> {
     if (!had) notes.push(`NOTE What the app showed before this change could not be seen, so what may have been there already (${serious.length - fresh.length}) is not called new.`);
     else if (serious.length > fresh.length) notes.push(`NOTE There before this change: ${serious.length - fresh.length} more.`);
     notes.push("NOTE Only pages that open without signing in were looked at.");
-    const lines = found.map(findingLine), how = o.attack ? "looked at the running app and tried known attacks on it" : "looked at the running app, without attacking it";
-    return end([`OWASP ZAP ${how}. ${lines.length ? `This change brings in ${lines.length} new:\n${lines.join("\n")}` : "It sees nothing new of Medium or higher."}`, ...(o.back ? lines.map((l) => `PROBLEM New: ${l}`) : [])], o.back && lines.length ? 1 : 0);
+    const lines = found.map(findingLine);
+    return end([`OWASP ZAP looked at the running app and tried known attacks on it. ${lines.length ? `This change brings in ${lines.length} new:\n${lines.join("\n")}` : "It sees nothing new of Medium or higher."}`, ...(o.back ? lines.map((l) => `PROBLEM New: ${l}`) : [])], o.back && lines.length ? 1 : 0);
   } catch (e) {
     if (o.signal?.aborted) throw e;
     return end(["NOTE The security scan of the running app broke off, so nothing was checked by it."]);

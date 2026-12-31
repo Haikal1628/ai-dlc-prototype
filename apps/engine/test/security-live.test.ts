@@ -20,12 +20,12 @@ afterAll(stopServers, 120_000);
 const APP = (body: string) => `const body = ${JSON.stringify(body)};\nBun.serve({ hostname: process.env.HOST, port: Number(process.env.PORT), fetch: () => new Response(body) });\n`;
 const alert = (o: Partial<LiveAlert> = {}): LiveAlert => ({ rule: "40012", name: "Cross Site Scripting (Reflected)", level: "High", cwe: "CWE-79", method: "GET", path: "/cari", param: "kata", attacked: true, ...o });
 const HEADER = alert({ rule: "10038", name: "Content Security Policy (CSP) Header Not Set", level: "Medium", cwe: "CWE-693", path: "/", param: "", attacked: false });
-/** Sees a word in what the app answers as a weakness: `xss` only when it may attack. */
+/** Sees a word in what the app answers as a weakness. */
 function fakeZap(asks: ZapAsk[] = []): Zap {
   return async (a) => {
     asks.push({ ...a });
     const body = await (await fetch(a.origin)).text();
-    return { alerts: [...(body.includes("nocsp") ? [HEADER, { ...HEADER, path: "/lain" }] : []), ...(a.attack && body.includes("xss") ? [alert()] : []), ...(body.includes("minor") ? [alert({ rule: "1", level: "Low", attacked: false })] : [])] };
+    return { alerts: [...(body.includes("nocsp") ? [HEADER, { ...HEADER, path: "/lain" }] : []), ...(body.includes("xss") ? [alert()] : []), ...(body.includes("minor") ? [alert({ rule: "1", level: "Low", attacked: false })] : [])] };
   };
 }
 async function project(name: string, app: string, server = true) {
@@ -41,20 +41,19 @@ const put = async (dir: string, app: string) => {
   await git(dir, "add", "-A"); await git(dir, "commit", "-qm", "the app");
   return head(dir);
 };
-const scan = async (dir: string, base: string, sha: string, zap: Zap, more: { attack?: boolean; back?: boolean } = {}) =>
-  scanLive({ repo: dir, home: `${dir}-home`, id: 1, pollMs: 100, zap, sha, base, settings: (await serverSettings(dir, base, sha))!, pages: [], attack: true, back: false, dir: `${dir}-live`, keep: `${dir}-keep`, ...more });
+const scan = async (dir: string, base: string, sha: string, zap: Zap, more: { back?: boolean } = {}) =>
+  scanLive({ repo: dir, home: `${dir}-home`, id: 1, pollMs: 100, zap, sha, base, settings: (await serverSettings(dir, base, sha))!, pages: [], back: false, dir: `${dir}-live`, keep: `${dir}-keep`, ...more });
 
 describe("what ZAP is told and what is read back", () => {
-  test("only the engine's own server is in its scope; attacks only when asked; the check that opens a browser is off", () => {
-    const plan = (attack: boolean) => planOf({ origin: "http://127.0.0.1:4100", pages: ["jobs?id=1", "/jobs?id=1", "http://evil.test/x", "http://127.0.0.1:9/x"], attack, dir: "C:/x" }) as { env: { contexts: { urls: string[]; includePaths: string[] }[] }; jobs: { type: string; requests?: { url: string }[]; policyDefinition?: unknown }[] };
-    const [ctx] = plan(false).env.contexts, own = new RegExp(`^${ctx!.includePaths[0]!}$`);
+  test("only the engine's own server is in its scope; the check that opens a browser is off", () => {
+    const plan = () => planOf({ origin: "http://127.0.0.1:4100", pages: ["jobs?id=1", "/jobs?id=1", "http://evil.test/x", "http://127.0.0.1:9/x"], dir: "C:/x" }) as { env: { contexts: { urls: string[]; includePaths: string[] }[] }; jobs: { type: string; requests?: { url: string }[]; policyDefinition?: unknown }[] };
+    const [ctx] = plan().env.contexts, own = new RegExp(`^${ctx!.includePaths[0]!}$`);
     expect(ctx!.urls).toEqual(["http://127.0.0.1:4100"]);
     expect(["http://127.0.0.1:4100", "http://127.0.0.1:4100/a?b=1"].every((u) => own.test(u))).toBe(true);
     expect(["http://127.0.0.1:41000/", "http://127x0.0.1:4100/", "http://127.0.0.1:4100.evil.test/", "http://127.0.0.1:4100@evil.test/"].some((u) => own.test(u))).toBe(false);
-    expect(plan(false).jobs.map((j) => j.type)).toEqual(["requestor", "spider", "passiveScan-wait", "report"]);
-    expect(plan(false).jobs[0]!.requests!.map((r) => r.url)).toEqual(["http://127.0.0.1:4100/jobs?id=1"]);
-    expect(plan(true).jobs.map((j) => j.type)).toContain("activeScan");
-    expect(JSON.stringify(plan(true))).toContain('"id":40026,"threshold":"off"');
+    expect(plan().jobs.map((j) => j.type)).toEqual(["requestor", "spider", "passiveScan-wait", "activeScan", "report"]);
+    expect(plan().jobs[0]!.requests!.map((r) => r.url)).toEqual(["http://127.0.0.1:4100/jobs?id=1"]);
+    expect(JSON.stringify(plan())).toContain('"id":40026,"threshold":"off"');
   });
   test("its report: kind, page and field; never what the app answered or was sent, nor another address", () => {
     const one = (o: object) => ({ pluginid: "40012", name: "Cross Site Scripting (Reflected)", riskcode: "3", cweid: "79", instances: [{ uri: "http://127.0.0.1:4100/cari?kata=RAHASIA", method: "GET", param: "kata", attack: "<x>", evidence: "RAHASIA", otherinfo: "RAHASIA" }], ...o });
@@ -87,12 +86,12 @@ describe("the running app of a change (K-8)", () => {
     expect((await scan(dir, base, at, zap)).security.found).toHaveLength(1);
     expect(asks).toHaveLength(3);
   });
-  test("nothing serious: the version before is not started; without attacks none is tried", async () => {
-    const { dir, base } = await project("live-calm", APP("")), at = await put(dir, APP("xss minor")), asks: ZapAsk[] = [];
-    const x = await scan(dir, base, at, fakeZap(asks), { attack: false });
+  test("nothing serious: the version before is not started", async () => {
+    const { dir, base } = await project("live-calm", APP("")), at = await put(dir, APP("minor")), asks: ZapAsk[] = [];
+    const x = await scan(dir, base, at, fakeZap(asks));
     expect(x.security.found).toEqual([]);
-    expect(x.command.tail).toContain("without attacking it. It sees nothing new of Medium or higher.");
-    expect(asks.map((a) => a.attack)).toEqual([false]);
+    expect(x.command.tail).toContain("tried known attacks on it. It sees nothing new of Medium or higher.");
+    expect(asks).toHaveLength(1);
   });
   test("a version before that can't be seen: a missing header is not called new, an attack that worked is told", async () => {
     const { dir, base } = await project("live-old-dead", "process.exit(3);\n"), at = await put(dir, APP("nocsp xss"));
@@ -129,25 +128,24 @@ describe("engine: the running app after green CI", () => {
     const events = (await e.since(r.id, {})).events;
     return { r, lines: events.filter((x) => x.command === LIVE_COMMAND), agents: events.filter((x) => x.title === "Step started").map((x) => x.text.split(",")[0]) };
   }
-  test("an ordinary change is only looked at", async () => {
+  test("an ordinary change does not wait for it", async () => {
     const asks: ZapAsk[] = [], calm = await project("live-engine", APP(""));
     const a = await go(calm.dir, fakeZap(asks));
     expect(a.r.stage).toBe("verified");
-    expect(a.lines).toHaveLength(1);
-    expect(asks.map((x) => x.attack)).toEqual([false]);
+    expect(a.lines).toEqual([]);
+    expect(asks).toEqual([]);
   });
   test("a high-risk path is attacked, and the Security Engineer reads what that finds", async () => {
     const risky = await project("live-risky", APP("")), tried: ZapAsk[] = [];
     const b = await go(risky.dir, fakeZap(tried), { risk: ["src/"], script: { /* The first is set aside when the work moves to the full path. */ builds: [{ "src/app.ts": APP("xss") }, { "src/app.ts": APP("xss") }, { "src/app.ts": APP("") }], security: [["High"], []] } });
-    expect(tried[0]!.attack).toBe(true);
     expect(b.lines[0]!.text).toContain("Cross Site Scripting");
     expect(b.agents.filter((a) => a === "Security")).toHaveLength(2);
     expect(b.r.stage).toBe("verified");
   });
   test("a project without a server of its own, or an engine without ZAP, gets no line", async () => {
     const asks: ZapAsk[] = [], none = await project("live-noserver", APP(""), false), off = await project("live-off", APP(""));
-    expect((await go(none.dir, fakeZap(asks))).lines).toEqual([]);
-    expect((await go(off.dir, null)).lines).toEqual([]);
+    expect((await go(none.dir, fakeZap(asks), { risk: ["src/"] })).lines).toEqual([]);
+    expect((await go(off.dir, null, { risk: ["src/"] })).lines).toEqual([]);
     expect(asks).toEqual([]);
   });
 });

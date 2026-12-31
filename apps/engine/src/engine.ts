@@ -510,7 +510,9 @@ export class Engine {
       const stopped = (await this.openPages(s, ci, base, cfg.browser?.entry)) ?? (await this.tryDeploy(s, ci, base));
       if (!stopped && ci.pass && this.o.scanners && !this.stopped) {
         await this.scanned(s, ci, base, this.o.scanners, cfg.ci.some(isBunTest));
-        if (ci.pass && this.o.scanners.zap && !this.stopped) await this.scannedLive(s, ci, base, this.o.scanners.zap, await this.touchesRisk(s, cfg));
+        // It takes minutes, so only where an attack from outside matters; an ordinary request does not wait for it.
+        const live = Boolean(s.run.fixes) || Boolean(ci.security?.found.some(heavy)) || (await this.touchesRisk(s, cfg));
+        if (live && ci.pass && this.o.scanners.zap && !this.stopped) await this.scannedLive(s, ci, base, this.o.scanners.zap);
       }
       return { ci, stopped };
     });
@@ -647,15 +649,15 @@ export class Engine {
   }
   /**
    * The running app of this request from outside (`security-live.ts`, K-8), as another line of the round, where the project has a
-   * server of its own. Attacks are tried only where it matters: a request that fixes a report's findings, a high-risk path, or a
-   * new weakness the other scanners see.
+   * server of its own. Asked only for a request that fixes a report's findings, a high-risk path, or a new weakness the other
+   * scanners see.
    */
-  private async scannedLive(s: State, ci: CiRun, sha: string, zap: Zap, risky: boolean): Promise<void> {
-    const settings = await serverSettings(this.o.dir, s.base, sha), fixes = Boolean(s.run.fixes);
+  private async scannedLive(s: State, ci: CiRun, sha: string, zap: Zap): Promise<void> {
+    const settings = await serverSettings(this.o.dir, s.base, sha);
     if (!settings) return;
     const pages = (await planScreens(this.wd(s.run.id), runDir(s.run.id), true)).screens.flatMap((x) => (x.page && !x.page.startsWith("#") ? [x.page] : []));
     const x = await scanLive({ repo: this.o.dir, home: this.deployHome, id: s.run.id, pollMs: this.o.deployPollMs, signal: this.o.signal, zap, sha, settings, base: s.base, pages,
-      attack: fixes || risky || Boolean(ci.security?.found.some(heavy)), back: fixes && !s.run.roles?.includes("Security"), dir: `${this.scanDir(s.run.id)}-live`, keep: path.join(this.o.home, "scan") }).catch((e: unknown) => { if (!this.stopped) throw e; return null; });
+      back: Boolean(s.run.fixes) && !s.run.roles?.includes("Security"), dir: `${this.scanDir(s.run.id)}-live`, keep: path.join(this.o.home, "scan") }).catch((e: unknown) => { if (!this.stopped) throw e; return null; });
     if (!x) return;
     ci.commands.push(x.command);
     ci.ms += x.command.ms;
