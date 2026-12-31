@@ -40,11 +40,8 @@ const failed = (why: string, ms: number, pass = false): BrowserRun =>
 export async function onServer<T>(o: Pick<ServerPages, "repo" | "home" | "id" | "pollMs" | "signal">, sha: string, how: Settings, work: (app: Served) => Promise<T>, left: (said: string) => void): Promise<T> {
   // One that an earlier try left (a crash) stops first: a run has one server at a time.
   if (!(await stopRunPreview(o.repo, o.home, o.id))) throw new Error(`an earlier server of this run (process ${readPreviewSlot(o.home, o.id)?.pid}) did not stop`);
-  const start = () => serveRun({ repo: o.repo, home: o.home, id: o.id, sha, ...how.preview, timeoutSec: how.healthTimeoutSec, pollMs: o.pollMs, signal: o.signal });
   try {
-    let app = await start();
-    if (app.taken) app = await start();
-    return await work(app);
+    return await work(await serveRun({ repo: o.repo, home: o.home, id: o.id, sha, ...how.preview, timeoutSec: how.healthTimeoutSec, pollMs: o.pollMs, signal: o.signal }));
   } finally {
     if (!(await stopRunPreview(o.repo, o.home, o.id))) left(`NOTE The app's server did not stop after the check (process ${readPreviewSlot(o.home, o.id)?.pid}).`);
   }

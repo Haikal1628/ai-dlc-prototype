@@ -82,7 +82,8 @@ export async function readPreview(repo: string, sha: string): Promise<PreviewRea
  * A port on 127.0.0.1 that nothing answers on, for a run's test server: a random one in 20000-39999, probed by connecting.
  * The engine opens no listener of its own (AGENTS.md section 1), so it never binds one to find out. A refused connection is
  * free; anything else (an answer, another error, no reply in 4 s; Windows takes about 2 s to refuse) counts as taken.
- * Another program may still take it before the server starts: `serveRun` says so.
+ * Another program may still take it before the server starts, and Windows keeps ranges to itself where nothing answers and
+ * nothing may listen: `serveRun` says so.
  */
 export async function freePort(tries = 12): Promise<number> {
   for (let i = 0; i < tries; i++) {
@@ -347,16 +348,21 @@ export async function launch(o: {
  * did not pass), its last HTTP status, and its command as the log keeps it. `taken`: another program got its port first.
  */
 export interface Served { url: string; healthy: boolean; why: string | null; status: number | null; taken: boolean; run: DeployRun }
+/** Whether the app ended because this port was refused to it, in the words of Bun and Node. Another port than its own is the app's fault. */
+const refusedPort = (tail: string, url: string) => /\b(?:EADDRINUSE|EACCES)\b/.test(tail) && new RegExp(`\\b${new URL(url).port}\\b`).test(tail);
 /**
  * Starts a run's own server and waits until it is healthy: from a clean checkout of `sha`, on a free port of 127.0.0.1
  * (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Its process is recorded the moment it starts, so
  * `stopRunPreview` ends it also after a crash; the caller calls that before (one server per run) and when this throws
  * (a folder, a port, git). A command that ends is no server: what it left running is stopped here, since nothing could find
- * it later and it would hold the folder.
+ * it later and it would hold the folder. A port it could not have is no fault of the app: once more, on another.
  */
-export async function serveRun(o: {
-  repo: string; home: string; id: number; sha: string; command: string[]; health: string; timeoutSec: number; pollMs: number; env?: Record<string, string>; signal?: AbortSignal;
-}): Promise<Served> {
+export async function serveRun(o: ServeRun): Promise<Served> {
+  const app = await serveOnce(o);
+  return app.taken && !o.signal?.aborted ? serveOnce(o) : app;
+}
+interface ServeRun { repo: string; home: string; id: number; sha: string; command: string[]; health: string; timeoutSec: number; pollMs: number; env?: Record<string, string>; signal?: AbortSignal }
+async function serveOnce(o: ServeRun): Promise<Served> {
   const dir = previewFolder(o.home, o.id), url = `http://127.0.0.1:${await freePort()}${o.health}`, slot: PreviewSlot = { pid: null, startedAt: null, dir, url };
   await previewTree(o.repo, dir, o.sha);
   writePreviewSlot(o.home, o.id, slot);
@@ -372,7 +378,7 @@ export async function serveRun(o: {
     if (own && out.run.exit !== null) await stopRest(out.commandPid ?? own.pid, own.at);
     await stopRunPreview(o.repo, o.home, o.id);
   }
-  const taken = !running && out.failed?.startsWith(ADDRESS_TAKEN) === true;
+  const taken = !running && (out.failed?.startsWith(ADDRESS_TAKEN) === true || refusedPort(out.run.tail, url));
   const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
   return { url, healthy, why, status: taken ? null : out.health.status, taken, run: out.run };
 }
