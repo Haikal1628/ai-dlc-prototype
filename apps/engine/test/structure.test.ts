@@ -42,7 +42,7 @@ describe("what each role is told", () => {
     // The light path has no plan: the standard is there to read, and nothing has to be written.
     expect(await told(dir, "builder")).toContain("Do not write a structure file");
     expect(removeStructure("builder", { dir, runDir: RUN } as AgentInput)).toBeNull();
-    expect(await told(dir, "planner")).toContain('a web project is "web": Next.js (App Router) and TypeScript');
+    expect(await told(dir, "planner")).toContain('a web project is "web": Next.js (App Router), TypeScript and Tailwind CSS');
     put(dir, { [DOC]: LAYOUT });
     expect(await told(dir, "planner")).toContain("Read docs/structure.md");
     expect(await told(dir, "planner", { replanning: true })).toContain("name the full path of every new file");

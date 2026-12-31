@@ -22,7 +22,7 @@ Pairs that work (heading, text): bricolage-grotesque with instrument-sans; newsr
 manrope alone. At most two families. Choose by the product's character and write the reason in one sentence; the first row is not a default.
 
 In CSS, from the folder of the CSS file: `@font-face { font-family: "Heading"; src: url("fonts/sora.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }`
-In Next.js: `localFont({ src: "./fonts/sora.woff2", weight: "100 800" })`. Keep the file name. Always give a fallback (`system-ui, sans-serif`).
+In Next.js: `localFont({ src: "../styles/fonts/sora.woff2", weight: "100 800", variable: "--font-sora" })` in `src/app/layout.tsx`; with Tailwind, `tokens.css` then says `--font-heading: var(--font-sora), system-ui, sans-serif;` and the class is `font-heading`. Keep the file name. Always give a fallback (`system-ui, sans-serif`).
 
 ## Icons
 

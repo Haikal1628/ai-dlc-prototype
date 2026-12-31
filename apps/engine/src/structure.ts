@@ -40,7 +40,7 @@ export async function placeStructure(role: PromptRole, i: AgentInput, locked: re
     if (!(await code())) {
       place();
       return [`This project has no code yet, so this request decides how it is laid out. Read ${rules}: the standard for each kind of project.`,
-        `Write ${own} with one line: "Standard: web", "Standard: page", "Standard: service" or "Standard: mobile". When the request names no technology, a web project is "web": Next.js (App Router) and TypeScript.`,
+        `Write ${own} with one line: "Standard: web", "Standard: page", "Standard: service" or "Standard: mobile". When the request names no technology, a web project is "web": Next.js (App Router), TypeScript and Tailwind CSS.`,
         `For an app for phones choose between two, and say in "defaults", first and in plain words, which one it is and that the other can be asked for: a website people can put on the home screen of their phone ("web", with a web app manifest),`,
         '  unless the request asks for an app to install, an APK or Expo, or needs what a website cannot do on a phone (work in the background, a scanner, a list of contacts); then "mobile". With "mobile", say in "notIncluded" that a file to install (APK), an iPhone version and the app stores are not part of this yet.',
         `  The plan of a "mobile" project has a task for "deploy.preview" in .aidlc/project.json and scripts/preview.ts, whatever the request says: without them nobody can open the app. ${i.runDir}${DEPLOY_GUIDE} has both under "An app for phones (Expo)".`,

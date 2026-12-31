@@ -2372,6 +2372,7 @@ S-4 hanya menilai berkas yang disentuh request, supaya project lama tidak langsu
 **Teknologi bawaan (diputuskan Alvien, 30 Des 2026: "defaultnya pake next sama typescript aja"):** project web baru yang tidak menyebut
 teknologinya memakai Next.js (App Router) dan TypeScript. Teknologi yang disebut di request tetap menang. Project yang sudah ada tetap memakai
 teknologinya sendiri, kecuali requestnya meminta pindah. Bun sebagai runtime dan pemasang paketnya masih usulan tim, mengikuti repository ini.
+Untuk CSS-nya dipakai Tailwind (diputuskan Haikal, 31 Des 2026). Halaman tanpa framework (`page`) tetap CSS biasa.
 
 ### 19.5 Project aplikasi mobile (sesudah 19.3 dan 19.4)
 

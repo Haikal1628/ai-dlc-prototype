@@ -6,7 +6,7 @@ that lies in none of those folders sends the plan or the change back.
 
 ## Kind: web
 
-A web app with Next.js (App Router) and TypeScript, run and installed with Bun. Settings of the tools lie at the root.
+A web app with Next.js (App Router), TypeScript and Tailwind CSS, run and installed with Bun. Settings of the tools lie at the root.
 
 | Where | What belongs there |
 | --- | --- |
@@ -17,7 +17,7 @@ A web app with Next.js (App Router) and TypeScript, run and installed with Bun. 
 | `src/components/layout/` | The frame around the pages: header, navigation, footer |
 | `src/lib/` | Helpers two or more features use: dates, money, sign-in. Never a rule of one feature |
 | `src/db/` | The connection, the tables and the example data. Only `queries.ts` and `actions.ts` of a feature use it |
-| `src/styles/` | `tokens.css` and `globals.css`: the one place for colours, type and spacing |
+| `src/styles/` | `tokens.css`: the one place for colours, type and spacing, light and dark. `globals.css` loads Tailwind, then the tokens. `fonts/` holds the font files |
 | `src/types/` | Types of packages that bring none |
 | `test/unit/` | Tests, in the same folders as what they test below `src/` |
 | `test/e2e/` | Tests that use the app in a browser |
@@ -25,11 +25,17 @@ A web app with Next.js (App Router) and TypeScript, run and installed with Bun. 
 | `public/` | Pictures, fonts and icons, as they are served |
 
 - A feature never reaches into another feature's files, but for its `types.ts`. What both need moves to `src/lib/` or `src/components/ui/`.
+- Styles are Tailwind classes in the component itself. `postcss.config.mjs` names the plugin `@tailwindcss/postcss`; there is no `tailwind.config`.
+  `globals.css` begins with `@import "tailwindcss";` and `@import "./tokens.css";`. `tokens.css` holds the values as variables, with those of dark
+  beside them, and gives them to Tailwind in `@theme inline`. That block starts with `--color-*: initial;`: Tailwind's own colours are off, so a
+  class such as `bg-blue-500` does nothing and only the colours of this project's design make a class (`bg-brand`, `text-ink`).
+- A class never carries a value of its own (`bg-[#0f6b57]`, `p-[13px]`): what is missing becomes a token first. Classes that come back together
+  become a component in `src/components/ui/`. A `.module.css` beside its component is only for what no class can say.
 - `package.json` has the scripts `dev`, `build`, `start`, `lint` (`eslint .`) and `format` (`prettier --write .`). `tsconfig.json` maps `@/*`
   to `src/*` and has `"types": ["bun"]`, or the build stops at the unit tests. `eslint.config.mjs` spreads the
   lists `eslint-config-next/core-web-vitals` and `eslint-config-next/typescript`.
-- These versions are known to work together: next 16.4.5, react and react-dom 19.3.0; for development typescript 6.0.3, @types/bun 1.4.3,
-  @types/react 19.2.0, eslint 9.39.5, eslint-config-next 16.4.5, prettier 3.10.3.
+- These versions are known to work together: next 16.4.5, react and react-dom 19.3.0; for development tailwindcss and @tailwindcss/postcss 4.3.3,
+  typescript 6.0.3, @types/bun 1.4.3, @types/react and @types/react-dom 19.2.0, eslint 9.39.5, eslint-config-next 16.4.5, prettier 3.10.3.
 
 ## Kind: page
 
