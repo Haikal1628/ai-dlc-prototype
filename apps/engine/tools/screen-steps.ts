@@ -46,12 +46,26 @@ function reason(e: unknown): string {
   return s.split("\n")[0]!.replace(/^(?:locator|page|keyboard)\.\w+: /, "").replace(/^Error: /, "").slice(0, 160);
 }
 
+/**
+ * Reads the page, once more when it went to another one meanwhile: a key or a click may open a page, and what was being read
+ * is gone with the old one. That is no fault of the page, and never the end of the check.
+ */
+export async function reading<T>(page: Page, read: () => Promise<T>): Promise<T> {
+  for (const end = Date.now() + WAIT; ;) {
+    try { return await read(); } catch (e) {
+      if (!/Execution context was destroyed|because of a navigation|Cannot find context/.test(String(e)) || Date.now() >= end) throw e;
+      await page.waitForLoadState("load", { timeout: WAIT }).catch(() => {});
+      await page.waitForTimeout(100);
+    }
+  }
+}
+
 /** The elements that show of the first kind that has one, waiting for it up to WAIT: `kinds` runs from the closest match to the loosest. */
 async function showing(page: Page, kinds: readonly Locator[]): Promise<Locator[]> {
   for (const end = Date.now() + WAIT; ;) {
     for (const kind of kinds) {
       const on: Locator[] = [];
-      for (const l of (await kind.all()).slice(0, 20)) if (await l.isVisible()) on.push(l);
+      for (const l of (await reading(page, () => kind.all())).slice(0, 20)) if (await l.isVisible()) on.push(l);
       if (on.length) return on;
     }
     if (Date.now() >= end) return [];
@@ -109,7 +123,7 @@ export async function play(page: Page, screen: Screen, said: readonly string[]):
     if (why) return `step ${n + 1} (${stepText(s)}) could not be done: ${why}`;
   }
   for (const end = Date.now() + WAIT; ;) {
-    const now = [await page.evaluate<string>(SEEN), ...said].join("\n"), seen = flat(now);
+    const now = [await reading(page, () => page.evaluate<string>(SEEN)), ...said].join("\n"), seen = flat(now);
     const missing = screen.see.filter((t) => !seen.includes(flat(t)));
     if (!missing.length) return null;
     if (Date.now() >= end) return `${list(missing.map(q))} ${missing.length > 1 ? "do" : "does"} not show after its steps. On screen: ${q(now.replace(/\s+/g, " ").trim().slice(0, 400))}`;
