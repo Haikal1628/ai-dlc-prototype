@@ -18,12 +18,17 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // A stand-in: nothing answers there, so the app shows its failed state until a real address stands here.
+        buildConfigField("String", "API_URL", "\"https://example.com/\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
 
     // The locked tests lie at the root of the project and run with the app's own unit tests.

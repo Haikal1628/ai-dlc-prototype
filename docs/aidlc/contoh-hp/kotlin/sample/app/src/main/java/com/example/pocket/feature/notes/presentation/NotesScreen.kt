@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,37 +43,50 @@ fun NotesScreen(
     viewModel: NotesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    NotesContent(state = state, onAdd = viewModel::add, onDelete = viewModel::delete, modifier = modifier)
+    NotesContent(
+        state = state,
+        onAdd = viewModel::add,
+        onDelete = viewModel::delete,
+        onLoad = viewModel::load,
+        modifier = modifier,
+    )
 }
 
 @Composable
 fun NotesContent(
     state: NotesUiState,
-    onAdd: (String) -> Unit,
+    onAdd: (text: String, onSaved: () -> Unit) -> Unit,
     onDelete: (Long) -> Unit,
+    onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().padding(horizontal = Spacing.medium)) {
         Text(
             text = stringResource(R.string.notes_title),
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = Spacing.medium),
+            modifier = Modifier.padding(vertical = Spacing.medium).semantics { heading() },
         )
         NewNote(onAdd)
         when (state) {
             NotesUiState.Loading -> ScreenMessage(stringResource(R.string.notes_loading))
-            is NotesUiState.Ready ->
+            NotesUiState.Failed -> {
+                ScreenMessage(stringResource(R.string.notes_failed))
+                Button(onClick = onLoad) { Text(stringResource(R.string.notes_retry)) }
+            }
+            is NotesUiState.Ready -> {
+                if (state.changeFailed) ScreenMessage(stringResource(R.string.notes_not_kept))
                 if (state.notes.isEmpty()) {
                     ScreenMessage(stringResource(R.string.notes_empty))
                 } else {
                     NoteList(state.notes, onDelete)
                 }
+            }
         }
     }
 }
 
 @Composable
-private fun NewNote(onAdd: (String) -> Unit) {
+private fun NewNote(onAdd: (text: String, onSaved: () -> Unit) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val problem = noteProblem(text)
     OutlinedTextField(
@@ -85,8 +101,9 @@ private fun NewNote(onAdd: (String) -> Unit) {
     )
     Button(
         onClick = {
-            onAdd(text)
-            text = ""
+            // What was typed goes only once it is kept, and not when the person has typed on meanwhile.
+            val typed = text
+            onAdd(typed) { if (text == typed) text = "" }
         },
         enabled = problem == null,
         modifier = Modifier.padding(vertical = Spacing.small),
@@ -102,13 +119,19 @@ private fun NoteList(
 ) {
     LazyColumn {
         items(notes, key = { it.id }) { note ->
+            val deleteThis = stringResource(R.string.notes_delete_this, note.text)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                 modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.small),
             ) {
                 Text(note.text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { onDelete(note.id) }) { Text(stringResource(R.string.notes_delete)) }
+                TextButton(onClick = { onDelete(note.id) }) {
+                    Text(
+                        text = stringResource(R.string.notes_delete),
+                        modifier = Modifier.semantics { contentDescription = deleteThis },
+                    )
+                }
             }
             HorizontalDivider()
         }
@@ -119,6 +142,6 @@ private fun NoteList(
 @Composable
 private fun NotesPreview() {
     PocketTheme {
-        NotesContent(NotesUiState.Ready(listOf(Note(1, "Buy milk"))), onAdd = {}, onDelete = {})
+        NotesContent(NotesUiState.Ready(listOf(Note(1, "Buy milk"))), onAdd = { _, _ -> }, onDelete = {}, onLoad = {})
     }
 }

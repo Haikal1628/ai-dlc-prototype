@@ -30,26 +30,28 @@ Android apps have: `data`, `domain` and `presentation`. Settings of the tools li
 - File and folder names: `Kotlin`
 - A file is named after the class or the screen in it (`NotesScreen.kt`), a package is one word in lower-case letters (`joblistings`).
   Only the folders a feature needs: one without an API has no `remote/`.
+- The package of the code, and with it `namespace`, has three parts (`com.acme.jobs`). A name with more, such as `id.co.acme.jobs`, is only the
+  `applicationId`: that is the one the phone and the store know.
 
 Who may use whom goes one way: screen, ViewModel, use case, repository, database or API. This table says it exactly, and
 `ArchitectureTest.kt` reads it and refuses the rest, whether a name is imported or written out in full.
 
 | File in | May import | Never imports |
 | --- | --- | --- |
-| every file | `kotlin`, `kotlinx.coroutines`, `java`, `javax.inject` | |
+| every file | `kotlin`, `kotlinx.coroutines`, `java.io.IOException`, `java.math`, `java.text`, `java.time`, `java.util`, `javax.inject` | |
 | `feature.<name>.domain` | `feature.<name>.domain`, `core.domain` | `*` |
-| `feature.<name>.data` | `feature.<name>.data`, `feature.<name>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
-| `feature.<name>.presentation.<other>ViewModel` | `feature.<name>.presentation`, `feature.<name>.domain`, `core.domain` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `feature.<name>.presentation` | `feature.<name>.presentation`, `feature.<name>.domain.model`, `core.domain.model`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `feature.<name>.data` | `feature.<name>.data`, `feature.<name>.domain`, `core`, `R` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `feature.<name>.presentation.<other>ViewModel`, `feature.<name>.presentation.<other>.<other>ViewModel` | `feature.<name>.presentation`, `feature.<name>.domain`, `core.domain` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `feature.<name>.presentation` | `feature.<name>.presentation`, `feature.<name>.domain.model`, `core.domain.model`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
 | `core.domain` | `core.domain` | `*` |
-| `core.data` | `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `core.data` | `core`, `R` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
 | `core.database` | `core.database` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `retrofit2`, `okhttp3` |
-| `core.network` | `core.network` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `androidx.room`, `androidx.sqlite`, `android.database` |
-| `ui` | `ui`, `R` | `androidx.lifecycle`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `navigation` | `navigation`, `feature.<other>.presentation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `di` | `di`, `feature.<other>.data`, `feature.<other>.domain`, `core` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
-| `MainActivity` | `navigation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
-| `<other>Application` | `R` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `android.database`, `retrofit2`, `okhttp3` |
+| `core.network` | `core.network`, `BuildConfig` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3`, `androidx.room`, `androidx.sqlite`, `android.database` |
+| `ui` | `ui`, `R` | `androidx.lifecycle`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `navigation` | `navigation`, `feature.<other>.presentation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `di` | `di`, `feature.<other>.data`, `feature.<other>.domain`, `core`, `BuildConfig` | `androidx.compose`, `androidx.activity`, `androidx.lifecycle`, `androidx.navigation3` |
+| `MainActivity` | `navigation`, `ui`, `R` | `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `android.content.SharedPreferences`, `retrofit2`, `okhttp3`, `io.ktor`, `com.google.firebase`, `java.io`, `java.net`, `java.nio`, `java.sql` |
+| `<other>Application` | `R`, `BuildConfig` | `androidx.compose`, `androidx.room`, `androidx.sqlite`, `androidx.datastore`, `android.database`, `retrofit2`, `okhttp3`, `io.ktor` |
 
 A name stands for itself and all below it; this app's own packages are written without `com.example.app` in front. `<name>` is the feature the
 file itself lies in, `<other>` any one name. The first row that fits the file's package and name holds, together with `every file`. A package of
@@ -60,6 +62,12 @@ this app that the row does not list is refused; a library only when the last col
   calls the repository interface itself.
 - A ViewModel has one `uiState: StateFlow` and functions the screen calls. `NotesScreen` takes it with `hiltViewModel()` and reads it with
   `collectAsStateWithLifecycle()`; `NotesContent` beside it takes only the state and functions, so a test and a preview can show it.
+- What fails in `data/`, a call or a save, comes back as a result the ViewModel puts in the state, and the screen says it: nothing thrown there
+  may close the app. What a person typed is cleared once it is saved, never before.
+- A screen without a lazy list scrolls (`verticalScroll`), so nothing is out of reach on a small phone or with large type. A control says what it
+  acts on ("Delete Milk", not "Delete"), and the title of a screen or a part is a heading (`semantics { heading() }`).
+- The address of the API is a `buildConfigField` in `app/build.gradle.kts`, read as `BuildConfig.API_URL` in `di/` or `core/network/`. Whoever has the
+  app can read it: never a secret, there or in the code.
 - Hilt puts the parts together: `@Inject constructor` on a class, `@Binds` from an interface to its `Impl`, `@Provides` for Room and Retrofit.
 - `@Database` has `exportSchema = false`. A table changes with a higher `version` and a migration, never with `fallbackToDestructiveMigration`. A text on a screen is in `strings.xml`.
 - `ArchitectureTest.kt` is this file, word for word but for its first line, and reads the table from `docs/structure.md`; a project may add to
@@ -86,9 +94,17 @@ class ArchitectureTest {
 
     private val notCode = Regex(""""{3}[\s\S]*?"{3}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|/\*[\s\S]*?\*/|//[^\n]*""")
     private val packageLine = Regex("""^\s*package\s+([\w.]+).*""", RegexOption.MULTILINE)
-    private val importLine = Regex("""^\s*import\s+(?:static\s+)?([\w.]+)""", RegexOption.MULTILINE)
-    private val fullName = Regex("""(?<![\w.])(?:${Regex.escape(app)}|android|androidx|com|dagger|kotlinx|okhttp3|org|retrofit2)\.[\w.]+""")
-    private val ownLook = Regex("""\bColor\(\s*0x|\d\.sp\b""")
+    private val importLine = Regex("""(?:^|;)\s*import\s+(?:static\s+)?(\w+\.[\w.]*\w)""", RegexOption.MULTILINE)
+
+    // A value may be called org or com (`org.name`), so behind those a class has to follow.
+    private val fullName = Regex(
+        """(?<![\w.])(?:(?:${Regex.escape(app)}|androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]*\w|""" +
+            """(?:com|dev|io|java|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)""",
+    )
+    private val ownLook = Regex(
+        """\bColor\(\s*(?:red\b|\d)|\d\.(?:sp|em)\b|""" +
+            """\bColor\.(?:Black|DarkGray|Gray|LightGray|White|Red|Green|Blue|Yellow|Cyan|Magenta|hsl|hsv)\b""",
+    )
 
     /** Whether a name is one of these or lies below it: `<name>` is the file's own feature, `<other>` any one name, `*` everything. */
     private fun List<String>.hold(name: String, feature: String = "[a-z0-9]+") = any {
@@ -142,12 +158,16 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "API_URL", "\"https://api.example.com/\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
 
     // The locked tests lie at the root of the project and run with the app's own unit tests.
@@ -197,7 +217,7 @@ tasks.withType<Test>().configureEach {
 - Every test runs on the computer, without a phone. A test of a screen uses `createComposeRule()` of `androidx.compose.ui.test.junit4.v2`, and
   `onRoot().captureRoboImage("build/outputs/roborazzi/notes-light.png")` leaves a picture in `app/build/outputs/roborazzi/`: one in light and one
   in dark for each screen, for whoever looks at the app. A locked test starts the whole app with `createAndroidComposeRule<MainActivity>()`.
-- These versions are chosen to work together: Gradle 9.7.0, Java 17, compileSdk 37, targetSdk 36, minSdk 26. Plugins: com.android.application 9.3.1
+- These versions are chosen to work together: Gradle 9.7.0, Java 17, compileSdk 37, targetSdk 36, minSdk 26. Plugins: com.android.application 9.3.3
   (it brings Kotlin: no `org.jetbrains.kotlin.android`), org.jetbrains.kotlin.plugin.compose and org.jetbrains.kotlin.plugin.serialization 2.4.21,
   com.google.devtools.ksp 2.3.16, com.google.dagger.hilt.android 2.61, io.github.takahirom.roborazzi 1.85.0, com.diffplug.spotless 8.12.0 with
   ktlint 1.8.0. Packages: androidx.compose:compose-bom 2026.09.00 (it gives material3, ui, ui-tooling, ui-tooling-preview, ui-test-junit4 and

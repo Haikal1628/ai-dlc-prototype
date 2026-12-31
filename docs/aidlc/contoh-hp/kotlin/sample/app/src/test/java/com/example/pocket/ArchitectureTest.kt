@@ -18,9 +18,17 @@ class ArchitectureTest {
 
     private val notCode = Regex(""""{3}[\s\S]*?"{3}|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|/\*[\s\S]*?\*/|//[^\n]*""")
     private val packageLine = Regex("""^\s*package\s+([\w.]+).*""", RegexOption.MULTILINE)
-    private val importLine = Regex("""^\s*import\s+(?:static\s+)?([\w.]+)""", RegexOption.MULTILINE)
-    private val fullName = Regex("""(?<![\w.])(?:${Regex.escape(app)}|android|androidx|com|dagger|kotlinx|okhttp3|org|retrofit2)\.[\w.]+""")
-    private val ownLook = Regex("""\bColor\(\s*0x|\d\.sp\b""")
+    private val importLine = Regex("""(?:^|;)\s*import\s+(?:static\s+)?(\w+\.[\w.]*\w)""", RegexOption.MULTILINE)
+
+    // A value may be called org or com (`org.name`), so behind those a class has to follow.
+    private val fullName = Regex(
+        """(?<![\w.])(?:(?:${Regex.escape(app)}|androidx?|dagger|kotlinx|okhttp3|retrofit2)\.[\w.]*\w|""" +
+            """(?:com|dev|io|java|me|net|org)\.(?:[a-z]\w*\.)+[A-Z][\w.]*)""",
+    )
+    private val ownLook = Regex(
+        """\bColor\(\s*(?:red\b|\d)|\d\.(?:sp|em)\b|""" +
+            """\bColor\.(?:Black|DarkGray|Gray|LightGray|White|Red|Green|Blue|Yellow|Cyan|Magenta|hsl|hsv)\b""",
+    )
 
     /** Whether a name is one of these or lies below it: `<name>` is the file's own feature, `<other>` any one name, `*` everything. */
     private fun List<String>.hold(name: String, feature: String = "[a-z0-9]+") = any {

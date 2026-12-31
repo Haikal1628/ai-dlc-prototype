@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -23,12 +24,22 @@ class NotesScreenTest {
     val compose = createComposeRule()
 
     private val added = mutableListOf<String>()
+    private var kept = false
+    private var loads = 0
+
+    private fun add(
+        text: String,
+        onSaved: () -> Unit,
+    ) {
+        added += text
+        if (kept) onSaved()
+    }
 
     private fun show(
         state: NotesUiState,
         dark: Boolean = false,
     ) = compose.setContent {
-        PocketTheme(darkTheme = dark) { NotesContent(state, onAdd = { added += it }, onDelete = {}) }
+        PocketTheme(darkTheme = dark) { NotesContent(state, onAdd = ::add, onDelete = {}, onLoad = { loads++ }) }
     }
 
     @Test
@@ -40,6 +51,25 @@ class NotesScreenTest {
         compose.onNodeWithText("New note").performTextInput("Buy milk")
         compose.onNodeWithText("Save note").assertIsEnabled().performClick()
         assertEquals(listOf("Buy milk"), added)
+
+        // The phone did not keep it: the text is still there. Kept, it goes.
+        compose.onNodeWithText("Buy milk").assertIsDisplayed()
+        kept = true
+        compose.onNodeWithText("Save note").performClick()
+        compose.onNodeWithText("Buy milk").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailureIsSaidAndOffersAnotherTry() {
+        show(NotesUiState.Failed)
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(1, loads)
+    }
+
+    @Test
+    fun aDeleteButtonSaysWhichNote() {
+        show(NotesUiState.Ready(someNotes))
+        compose.onNodeWithContentDescription("Delete Buy milk").assertIsDisplayed()
     }
 
     @Test

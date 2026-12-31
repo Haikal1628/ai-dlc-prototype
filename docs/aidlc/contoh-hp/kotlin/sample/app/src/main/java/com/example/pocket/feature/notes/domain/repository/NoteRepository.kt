@@ -4,10 +4,10 @@ import com.example.pocket.feature.notes.domain.model.Note
 import kotlinx.coroutines.flow.Flow
 
 interface NoteRepository {
-    /** The newest first. */
-    fun observeNotes(): Flow<List<Note>>
+    /** The newest first. A failure when the phone cannot read them; it is the last one then. */
+    fun observeNotes(): Flow<Result<List<Note>>>
 
-    suspend fun add(text: String)
+    suspend fun add(text: String): Result<Unit>
 
-    suspend fun delete(id: Long)
+    suspend fun delete(id: Long): Result<Unit>
 }

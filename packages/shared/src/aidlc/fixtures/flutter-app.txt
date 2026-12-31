@@ -34,13 +34,13 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 | --- | --- | --- |
 | every file | `package:collection/`, `package:equatable/`, `package:intl/`, `package:meta/`, `dart:async`, `dart:collection`, `dart:convert`, `dart:core`, `dart:math`, `dart:typed_data` | `package:flutter/material.dart`, `package:flutter/cupertino.dart` |
 | `lib/features/<name>/domain/` | `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:`, `dart:` |
-| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/` |
-| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/` |
-| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:dio/` |
+| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/`, `package:bloc/`, `package:bloc_concurrency/`, `package:rxdart/` | `package:`, `dart:` |
+| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar` |
+| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
 | `lib/l10n/` | `lib/l10n/` | |
 | `lib/app/`, `lib/main.dart` | `lib/app/`, `lib/core/`, `lib/features/`, `lib/l10n/` | |
 
@@ -49,8 +49,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 - A use case is written when there is a decision to make. A cubit that only reads a list asks the repository; no class that only passes a call on.
 - State is a `Cubit` of `flutter_bloc`, with one `sealed` state class: loading, failed, loaded. A page is one `switch` over it, so none can be
   forgotten. `BlocProvider` in `router.dart` makes the cubit and closes it; after an `await` a cubit asks `isClosed` before it emits.
-- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people. Only the API client uses `http`; only `data/` uses the phone's
-  store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
+- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people: a call and a read or write of the store stand inside the
+  `try`, and what no `on` names is caught too, or the page loads for ever. Only the API client uses `http`; only `data/` uses the phone's store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
   `sqflite`, which has no web version: the preview then gets another implementation of the repository, chosen in `main.dart`.
 - Material comes from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and the parts of the two do not fit together.
 - A widget reads colours and type from `Theme.of(context)` and distances from `AppSpacing`, never a value of its own. Pictures and fonts are files
@@ -65,7 +65,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
   `prefer_single_quotes`. `.gitignore` names `.dart_tool/`, `.flutter-plugins-dependencies`, `.idea/`, `*.iml`, `/build/`, `/coverage/`, `*.jks`,
   `*.keystore` and `/android/key.properties`.
 - The commands are `dart format .`, `flutter analyze`, `flutter test`, `flutter build apk` and `flutter build web --no-web-resources-cdn`. Addresses and
-  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`. What is given that way can be read by anyone who
+  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`; the API client adds the `/` at the end
+  of the address when it is missing, or `resolve` drops its last part. What is given that way can be read by anyone who
   has the app: never a secret.
 - The preview is the web version, started by `tool/preview.ts`, and it comes with the first screen. The browser that checks it has no internet and sees only
   a canvas, so three things have to be there: `--no-web-resources-cdn` puts the renderer (CanvasKit) and the font Roboto into the build;
@@ -73,6 +74,13 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
   `if (kIsWeb) SemanticsBinding.instance.ensureSemantics();`, which writes the texts and buttons into the page.
   Every button without a text has a `tooltip`, and every field a `labelText`: that is how they are found. A part that only a phone has, such as the
   camera, gets a plain answer there instead of an error.
+- The preview shows invented data. `tool/preview.ts` builds with `--dart-define=EXAMPLE_DATA=true`; `main.dart` reads that with
+  `bool.fromEnvironment('EXAMPLE_DATA')` and then gives the API client the `MockClient` (`package:http/testing.dart`) that
+  `lib/app/example_data.dart` makes. Without it the app uses the API, never invented data.
+- A locked test lies in `test/acceptance/` and imports the app as `package:<name>/app/app.dart`; a new app gets its name from that import, so it is the same
+  in every locked test. It starts the whole app, `await tester.pumpWidget(App(...))` and `pumpAndSettle()`, and gives `App` a stand-in for each
+  repository, written in the test itself after the interface that spec.md names: no network and no store of a phone takes part. It finds
+  things by the words a person reads.
 - A use case, a repository and a cubit are tested with values and a fake, a page with `testWidgets`. No golden pictures: they are files no agent
   can write, and they differ from one computer to the next. What a page looks like is proven by the states of screens.json in the preview.
 - `test/architecture_test.dart` is this file, word for word; a project may add to it, never take out:
@@ -172,15 +180,15 @@ void main() {
 
 - These versions were the newest on 31 December 2026, and their own limits fit each other: Flutter 3.50.4 with Dart 3.14.4; bloc 9.2.3,
   equatable 3.0.0, flutter_bloc 9.1.4, go_router 18.2.1, http 1.7.0, material_ui 1.14.0, shared_preferences 2.5.6; for development
-  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and, as `flutter create` writes them, Gradle 9.5.0 and the Android
-  Gradle Plugin 9.3.1.
+  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and Gradle 9.5.0, as `flutter create`
+  writes it. The Android Gradle Plugin it writes is 9.3.1, whose lint stops on Java 17: `android/settings.gradle.kts` gets 9.3.3 instead.
 
 ## Names
 
 - Names of files, folders and code are English, and short: `job_seekers`, not a piece of a sentence. What people read on a screen is in the
   project's language.
 - A name says what is inside: `format_money.dart`, not `utils.dart`, `helpers2.dart` or `new_page.dart`.
-- A component is written `JobCard` in `job_card.dart`; a function starts with a verb.
+- A widget is written `JobCard` in `job_card.dart`; a function starts with a verb.
 
 ## When a file is split
 
@@ -192,7 +200,7 @@ void main() {
 ## One place for colours and styles
 
 - Every colour, type size, radius and shadow stands in the files of `lib/core/theme/`. A widget uses them, never a value of its own.
-- The styles of a part lie beside that part, not in one sheet for the whole app.
+- The look of a part lies in that part, not in one file for the whole app.
 
 ## Before you add something
 
@@ -395,24 +403,38 @@ class ApiClient {
   final http.Client _client;
   final Uri _base;
 
+  /// Without a slash at its end [Uri.resolve] drops the last part of a path.
+  Uri _address(String path) {
+    final base = _base.path.endsWith('/')
+        ? _base
+        : _base.replace(path: '${_base.path}/');
+    return base.resolve(path);
+  }
+
   Future<Object?> get(String path) async {
     if (!_base.hasAuthority) {
       throw const AppException('This app was built without API_URL.');
     }
     try {
       final answer = await _client
-          .get(_base.resolve(path))
+          .get(_address(path))
           .timeout(const Duration(seconds: 15));
       if (answer.statusCode != 200) {
         throw AppException('The server answered ${answer.statusCode}.');
       }
       return jsonDecode(utf8.decode(answer.bodyBytes));
+    } on AppException {
+      rethrow;
     } on http.ClientException {
       throw const AppException('No connection. Check the internet.');
     } on TimeoutException {
       throw const AppException('The server took too long to answer.');
     } on FormatException {
       throw const AppException('The answer of the server cannot be read.');
+    } on Object {
+      // Such as a certificate that is refused. Without this the page would
+      // load for ever.
+      throw const AppException('The server cannot be reached.');
     }
   }
 }
@@ -933,14 +955,14 @@ class SavedJobRepositoryImpl implements SavedJobRepository {
 
   @override
   Future<List<SavedJob>> getSavedJobs() async {
-    final text = await _preferences.getString(_key);
-    if (text == null) return const [];
     try {
+      final text = await _preferences.getString(_key);
+      if (text == null) return const [];
       return switch (jsonDecode(text)) {
         final List<Object?> items => items.map(SavedJobModel.fromJson).toList(),
         _ => throw const FormatException('This is not a list.'),
       };
-    } on FormatException {
+    } on Object {
       throw const AppException('The saved jobs cannot be read.');
     }
   }
@@ -959,7 +981,11 @@ class SavedJobRepositoryImpl implements SavedJobRepository {
     final done = _last.then((_) async {
       final jobs = change(await getSavedJobs());
       final json = jobs.map(SavedJobModel.toJson).toList();
-      await _preferences.setString(_key, jsonEncode(json));
+      try {
+        await _preferences.setString(_key, jsonEncode(json));
+      } on Object {
+        throw const AppException('The phone could not keep this change.');
+      }
     });
     _last = done.then((_) {}, onError: (Object _) {});
     return done;

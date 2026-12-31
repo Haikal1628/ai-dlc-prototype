@@ -48,6 +48,7 @@ describe("who may use whom, held without Flutter and without Gradle", () => {
       "FeatureUsesOtherFeaturesData.kt": ["com.example.pocket.feature.notes.data.mapper.toNote"],
       "FullNameWithoutImport.kt": ["retrofit2.Retrofit.Builder"],
       "ImportWithAnotherName.kt": ["com.example.pocket.feature.notes.data.repository.NoteRepositoryImpl"],
+      "ScreenHasNamedColour.kt": ["has a colour or a text size of its own. Those lie in the theme."],
       "ScreenHasOwnColour.kt": ["has a colour or a text size of its own. Those lie in the theme."],
       "ScreenReadsDatabase.kt": ["com.example.pocket.core.database.NoteDao"],
       "ScreenUsesRepository.kt": ["com.example.pocket.feature.notes.domain.repository.NoteRepository"],

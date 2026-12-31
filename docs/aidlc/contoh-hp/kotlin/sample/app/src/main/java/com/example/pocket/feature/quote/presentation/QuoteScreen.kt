@@ -3,6 +3,8 @@ package com.example.pocket.feature.quote.presentation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -10,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,11 +38,16 @@ fun QuoteContent(
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().padding(horizontal = Spacing.medium)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.medium),
+    ) {
         Text(
             text = stringResource(R.string.quote_title),
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(vertical = Spacing.medium),
+            modifier = Modifier.padding(vertical = Spacing.medium).semantics { heading() },
         )
         when (state) {
             QuoteUiState.Loading -> ScreenMessage(stringResource(R.string.quote_loading))

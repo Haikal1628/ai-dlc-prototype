@@ -33,13 +33,13 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 | --- | --- | --- |
 | every file | `package:collection/`, `package:equatable/`, `package:intl/`, `package:meta/`, `dart:async`, `dart:collection`, `dart:convert`, `dart:core`, `dart:math`, `dart:typed_data` | `package:flutter/material.dart`, `package:flutter/cupertino.dart` |
 | `lib/features/<name>/domain/` | `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:`, `dart:` |
-| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/` |
-| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:shared_preferences/`, `package:sqflite/` |
-| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:shared_preferences/`, `package:sqflite/` |
+| `lib/features/<name>/data/` | `lib/features/<name>/data/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:http/`, `package:dio/` |
+| `lib/features/<name>/presentation/cubit/` | `lib/features/<name>/presentation/cubit/`, `lib/features/<name>/domain/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/utils/`, `package:bloc/`, `package:bloc_concurrency/`, `package:rxdart/` | `package:`, `dart:` |
+| `lib/features/<name>/presentation/pages/` | `lib/features/<name>/presentation/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/error/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/features/<name>/presentation/widgets/` | `lib/features/<name>/presentation/widgets/`, `lib/features/<name>/domain/entities/`, `lib/features/<other>/domain/entities/`, `lib/core/theme/`, `lib/core/utils/`, `lib/core/widgets/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/theme/`, `lib/core/widgets/` | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/utils/`, `lib/l10n/` | `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:io`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
+| `lib/core/network/` | `lib/core/network/`, `lib/core/error/`, `lib/core/utils/` | `package:flutter/widgets.dart`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar` |
+| `lib/core/error/`, `lib/core/utils/` | `lib/core/error/`, `lib/core/utils/` | `package:flutter/`, `package:material_ui/`, `package:cupertino_ui/`, `dart:ui`, `dart:io`, `package:bloc/`, `package:flutter_bloc/`, `package:go_router/`, `dart:html`, `dart:js_interop`, `package:web/`, `package:web_socket_channel/`, `package:http/`, `package:dio/`, `package:shared_preferences/`, `package:flutter_secure_storage/`, `package:path_provider/`, `package:sqflite`, `package:drift`, `package:hive`, `package:isar`, `package:firebase_`, `package:cloud_firestore/`, `package:supabase` |
 | `lib/l10n/` | `lib/l10n/` | |
 | `lib/app/`, `lib/main.dart` | `lib/app/`, `lib/core/`, `lib/features/`, `lib/l10n/` | |
 
@@ -48,8 +48,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
 - A use case is written when there is a decision to make. A cubit that only reads a list asks the repository; no class that only passes a call on.
 - State is a `Cubit` of `flutter_bloc`, with one `sealed` state class: loading, failed, loaded. A page is one `switch` over it, so none can be
   forgotten. `BlocProvider` in `router.dart` makes the cubit and closes it; after an `await` a cubit asks `isClosed` before it emits.
-- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people. Only the API client uses `http`; only `data/` uses the phone's
-  store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
+- Whatever fails in `data/` leaves it as an `AppException` with a sentence for people: a call and a read or write of the store stand inside the
+  `try`, and what no `on` names is caught too, or the page loads for ever. Only the API client uses `http`; only `data/` uses the phone's store. Small things are kept as JSON with `SharedPreferencesAsync`, never a password or a token. Many records that are searched need
   `sqflite`, which has no web version: the preview then gets another implementation of the repository, chosen in `main.dart`.
 - Material comes from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and the parts of the two do not fit together.
 - A widget reads colours and type from `Theme.of(context)` and distances from `AppSpacing`, never a value of its own. Pictures and fonts are files
@@ -64,7 +64,8 @@ exactly; `<name>` is the feature a file itself lies in, `<other>` any other one.
   `prefer_single_quotes`. `.gitignore` names `.dart_tool/`, `.flutter-plugins-dependencies`, `.idea/`, `*.iml`, `/build/`, `/coverage/`, `*.jks`,
   `*.keystore` and `/android/key.properties`.
 - The commands are `dart format .`, `flutter analyze`, `flutter test`, `flutter build apk` and `flutter build web --no-web-resources-cdn`. Addresses and
-  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`. What is given that way can be read by anyone who
+  switches are given to a build with `--dart-define=API_URL=...` and read with `String.fromEnvironment`; the API client adds the `/` at the end
+  of the address when it is missing, or `resolve` drops its last part. What is given that way can be read by anyone who
   has the app: never a secret.
 - The preview is the web version, started by `tool/preview.ts`, and it comes with the first screen. The browser that checks it has no internet and sees only
   a canvas, so three things have to be there: `--no-web-resources-cdn` puts the renderer (CanvasKit) and the font Roboto into the build;
@@ -178,8 +179,8 @@ void main() {
 
 - These versions were the newest on 31 December 2026, and their own limits fit each other: Flutter 3.50.4 with Dart 3.14.4; bloc 9.2.3,
   equatable 3.0.0, flutter_bloc 9.1.4, go_router 18.2.1, http 1.7.0, material_ui 1.14.0, shared_preferences 2.5.6; for development
-  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and, as `flutter create` writes them, Gradle 9.5.0 and the Android
-  Gradle Plugin 9.3.1.
+  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and Gradle 9.5.0, as `flutter create`
+  writes it. The Android Gradle Plugin it writes is 9.3.1, whose lint stops on Java 17: `android/settings.gradle.kts` gets 9.3.3 instead.
 
 ## Names
 

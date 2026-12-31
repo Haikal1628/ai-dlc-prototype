@@ -7,11 +7,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FakePreferences extends Fake implements SharedPreferencesAsync {
   final Map<String, String> values = {};
 
-  @override
-  Future<String?> getString(String key) async => values[key];
+  /// When this is set, the store of the phone does not answer.
+  bool broken = false;
 
   @override
-  Future<void> setString(String key, String value) async => values[key] = value;
+  Future<String?> getString(String key) async =>
+      broken ? throw StateError('no store') : values[key];
+
+  @override
+  Future<void> setString(String key, String value) async =>
+      broken ? throw StateError('no store') : values[key] = value;
 }
 
 void main() {
@@ -47,5 +52,17 @@ void main() {
       SavedJobRepositoryImpl(preferences).getSavedJobs(),
       throwsA(isA<AppException>()),
     );
+  });
+
+  test('a store that does not answer is told, and works again later', () async {
+    final preferences = FakePreferences()..broken = true;
+    final repository = SavedJobRepositoryImpl(preferences);
+
+    await expectLater(repository.getSavedJobs(), throwsA(isA<AppException>()));
+    await expectLater(repository.save(first), throwsA(isA<AppException>()));
+
+    preferences.broken = false;
+    await repository.save(second);
+    expect(await ids(repository), ['2']);
   });
 }

@@ -11,7 +11,10 @@ class AddNoteUseCase @Inject constructor(
     /** Saves the text without the spaces around it, or saves nothing and says why. */
     suspend operator fun invoke(text: String): NoteProblem? {
         val problem = noteProblem(text)
-        if (problem == null) notes.add(text.trim())
-        return problem
+        return when {
+            problem != null -> problem
+            notes.add(text.trim()).isFailure -> NoteProblem.NOT_KEPT
+            else -> null
+        }
     }
 }

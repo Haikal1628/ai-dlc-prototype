@@ -33,4 +33,28 @@ void main() {
       await expectLater(repository.getJobs(), throwsA(isA<AppException>()));
     }
   });
+
+  test('so does one that no one has thought of', () async {
+    final client = MockClient(
+      (request) async => throw StateError('the certificate is refused'),
+    );
+    final base = Uri.parse('https://api.test/');
+
+    await expectLater(
+      JobRepositoryImpl(ApiClient(client, base)).getJobs(),
+      throwsA(isA<AppException>()),
+    );
+  });
+
+  test('an address without a slash at its end keeps its last part', () async {
+    final asked = <String>[];
+    final client = MockClient((request) async {
+      asked.add(request.url.toString());
+      return http.Response('[]', 200);
+    });
+    final base = Uri.parse('https://api.test/v1');
+    await JobRepositoryImpl(ApiClient(client, base)).getJobs();
+
+    expect(asked, ['https://api.test/v1/jobs']);
+  });
 }

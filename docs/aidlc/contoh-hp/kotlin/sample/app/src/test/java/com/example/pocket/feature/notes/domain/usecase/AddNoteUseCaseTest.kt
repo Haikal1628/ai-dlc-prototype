@@ -25,4 +25,10 @@ class AddNoteUseCaseTest {
         assertNull(addNote("x".repeat(LONGEST_NOTE)))
         assertEquals(1, repository.notes.value.size)
     }
+
+    @Test
+    fun saysWhenThePhoneDidNotKeepIt() = runTest {
+        repository.broken = true
+        assertEquals(NoteProblem.NOT_KEPT, addNote("Buy milk"))
+    }
 }

@@ -412,8 +412,8 @@ void main() {
 
 - These versions were the newest on 31 December 2026, and their own limits fit each other: Flutter 3.50.4 with Dart 3.14.4; bloc 9.2.3,
   equatable 3.0.0, flutter_bloc 9.1.4, go_router 18.2.1, http 1.7.0, material_ui 1.14.0, shared_preferences 2.5.6; for development
-  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and, as `flutter create` writes them, Gradle 9.5.0 and the Android
-  Gradle Plugin 9.3.1.
+  flutter_lints 6.0.0. sqflite 2.4.8 only when needed. `android/` needs JDK 17 and Gradle 9.5.0, as `flutter create`
+  writes it. The Android Gradle Plugin it writes is 9.3.1, whose lint stops on Java 17: `android/settings.gradle.kts` gets 9.3.3 instead.
 
 ## Kind: kotlin
 

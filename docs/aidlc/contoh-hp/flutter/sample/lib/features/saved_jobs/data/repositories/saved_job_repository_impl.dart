@@ -19,14 +19,14 @@ class SavedJobRepositoryImpl implements SavedJobRepository {
 
   @override
   Future<List<SavedJob>> getSavedJobs() async {
-    final text = await _preferences.getString(_key);
-    if (text == null) return const [];
     try {
+      final text = await _preferences.getString(_key);
+      if (text == null) return const [];
       return switch (jsonDecode(text)) {
         final List<Object?> items => items.map(SavedJobModel.fromJson).toList(),
         _ => throw const FormatException('This is not a list.'),
       };
-    } on FormatException {
+    } on Object {
       throw const AppException('The saved jobs cannot be read.');
     }
   }
@@ -45,7 +45,11 @@ class SavedJobRepositoryImpl implements SavedJobRepository {
     final done = _last.then((_) async {
       final jobs = change(await getSavedJobs());
       final json = jobs.map(SavedJobModel.toJson).toList();
-      await _preferences.setString(_key, jsonEncode(json));
+      try {
+        await _preferences.setString(_key, jsonEncode(json));
+      } on Object {
+        throw const AppException('The phone could not keep this change.');
+      }
     });
     _last = done.then((_) {}, onError: (Object _) {});
     return done;

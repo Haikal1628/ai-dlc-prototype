@@ -237,7 +237,7 @@ describe("who may use whom, without Flutter and without Gradle", () => {
     .map((p) => /^(\w+) (\S+)\n([\s\S]*)$/.exec(p)!).filter((m) => m[1] === tag).map((m) => [m[2]!, m[3]!]));
   const check = async (dir: string, base: string, approved = base) => { const c = await structureCheck(dir, { base, approved, head: await head(dir), runDir: RUN, locked: LOCKED, generated: async () => [] }); return { exit: c!.exit, problems: c!.tail.split("\n").filter((l) => l.startsWith("PROBLEM ")) }; };
   test("the sample apps are green; each file that goes another way is red with its name", async () => {
-    for (const [name, bad] of [["flutter", 5], ["kotlin", 10]] as const) {
+    for (const [name, bad] of [["flutter", 5], ["kotlin", 11]] as const) {
       const dir = await freshProject(`imports-${name}`), base = await save(dir, { ...sample(name, "structure"), "pubspec.yaml": "name: job_board\n" });
       await save(dir, sample(name, "good"));
       expect(await check(dir, base)).toEqual({ exit: 0, problems: [] });

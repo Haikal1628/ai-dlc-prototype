@@ -4,11 +4,15 @@
 
     <string name="notes_title">Notes</string>
     <string name="notes_loading">Loading your notes</string>
+    <string name="notes_failed">Your notes could not be read from this phone.</string>
+    <string name="notes_retry">Try again</string>
+    <string name="notes_not_kept">The phone could not keep this change. Check its free space and try again.</string>
     <string name="notes_empty">No notes yet. Write the first one above.</string>
     <string name="notes_field">New note</string>
     <string name="notes_too_long">A note has at most %1$d characters.</string>
     <string name="notes_save">Save note</string>
     <string name="notes_delete">Delete</string>
+    <string name="notes_delete_this">Delete %1$s</string>
 
     <string name="quote_title">Quote</string>
     <string name="quote_loading">Loading a quote</string>
