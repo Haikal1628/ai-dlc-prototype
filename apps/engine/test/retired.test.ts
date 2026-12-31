@@ -115,6 +115,7 @@ describe("a request that makes old tests untrue", () => {
     // The final approval's check still holds: nothing but the approved list changed.
     expect((await t.events()).findLast((e) => e.evidence)?.evidence?.lockedUnchanged).toBe(true);
   });
+  // Alone it takes 83 s on a Windows laptop, nearly all of it starting git and the project's programs; beside another file more.
   test("they stay out when the branch starts again from a newer main, and on main once it is merged", async () => {
     const t = await project("retire-merge", LIST, { builds: [{ "src/judul.ts": 'export const judul = "Baru";\n' }] });
     await t.engine.decideG1(t.id, RINA, "approve", "", t.g1.baselineVersion!);
@@ -135,7 +136,7 @@ describe("a request that makes old tests untrue", () => {
     const main = await git(t.dir, "show", `main:${OLD}`);
     expect(main.out).toContain('test.skip("AC-1: judulnya Lama"');
     expect((await git(t.dir, "ls-tree", "-r", "--name-only", "main")).out).not.toContain(WHOLE);
-  });
+  }, 300_000);
   test("a whole file that main gave another test meanwhile is read and approved again: nobody had read that one", async () => {
     const t = await project("retire-again", LIST, { builds: [{ "src/judul.ts": 'export const judul = "Baru";\n' }] });
     await t.engine.decideG1(t.id, RINA, "approve", "", t.g1.baselineVersion!);
