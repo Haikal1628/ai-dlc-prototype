@@ -48,7 +48,7 @@ export function buildRoom(kit: Kit): Room {
   const k = clay(kit), { s, M, E, rb, sphere, slab, lathe, put, G, dark } = k;
   const P = { desk: 0xf4efe8, metal: 0x737a8c, wood: 0xdb8544, leaf: 0x6fbf4a, leaf2: 0x4e9a36, carpet: dark ? 0x4a3d6e : 0xa79ad8 };
   const zb = FLOOR.back - 0.15;
-  const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, dark ? i * 2.2 : i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
+  const lamp = (x: number, y: number, z: number, c: number, i: number, d: number) => { const l = new THREE.PointLight(c, i, d, 1.6); l.position.set(x, y, z); l.userData.lamp = i; s.add(l); return l; };
 
   const shell = buildShell(kit);
 

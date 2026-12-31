@@ -41,7 +41,7 @@ beforeAll(() => {
 afterAll(() => { HTMLCanvasElement.prototype.getContext = had; });
 beforeEach(() => { Object.assign(card, { calls: [], ratio: 0, compiled: [] }); });
 afterEach(() => { office?.dispose(); office = null; document.body.innerHTML = ""; });
-const open = async (o: { quality?: Quality; intro?: boolean } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = (await createOffice(host, { dark: false, quality: "auto", ...o }))!; return { office, host }; };
+const open = async (o: { quality?: Quality; intro?: boolean } & OfficeEvents = {}) => { const host = document.createElement("div"); document.body.append(host); office = (await createOffice(host, { mood: "day", quality: "auto", ...o }))!; return { office, host }; };
 const settled = async () => { for (const done of card.compiled.splice(0)) done(); await office!.ready; await Promise.resolve(); };
 
 describe("the office gives its graphics context back when it closes", () => {
@@ -76,7 +76,7 @@ describe("the office is made a part at a time, so the loader over it keeps movin
     const host = document.createElement("div");
     let asked = 0;
     document.body.append(host);
-    expect(await createOffice(host, { dark: false, quality: "auto", closed: () => ++asked === 2 })).toBeNull();
+    expect(await createOffice(host, { mood: "day", quality: "auto", closed: () => ++asked === 2 })).toBeNull();
     expect(card.calls).toEqual(["made", "disposed", "given back"]);
     expect([asked, host.querySelectorAll("canvas").length]).toEqual([2, 0]);
   });

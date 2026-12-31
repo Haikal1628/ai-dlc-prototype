@@ -8,6 +8,7 @@ import { getT } from "../i18n";
 import { networkOfRun } from "../network";
 import { monitorsOf, type Screens } from "../office-monitor";
 import { officeOf } from "../office-model";
+import type { Mood } from "../office-mood";
 import { atCi, logOf } from "../office-story.test-util";
 import OfficeEntry from "./office-entry";
 import type { OfficeScreenState } from "./office-screen";
@@ -17,21 +18,20 @@ import { inApp } from "./render.test-util";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** The scene, seen from the view: every one built, what it was handed, and whether it was given back. */
-interface Built { dark: boolean; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void; pick: (who: string) => void; rest: () => void }
-const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, theme: "light", home: undefined as unknown, runs: { runs: null as unknown, failed: false }, run: {} as unknown }));
+interface Built { mood: Mood; intro: boolean; got: Map<string, unknown[]>; disposed: boolean; land: () => void; pick: (who: string) => void; rest: () => void }
+const at = vi.hoisted(() => ({ built: [] as Built[], due: false, flown: 0, ready: null as Promise<void> | null, reduced: false, home: undefined as unknown, runs: { runs: null as unknown, failed: false }, run: {} as unknown }));
 vi.mock("../office/office-scene", () => ({
-  createOffice: async (_: HTMLElement, o: { dark: boolean; intro?: boolean; onFollowEnd: () => void; onPick: (who: string) => void; onRest: () => void }) => {
-    const one: Built = { dark: o.dark, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd, pick: o.onPick, rest: o.onRest }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
+  createOffice: async (_: HTMLElement, o: { mood: Mood; intro?: boolean; onFollowEnd: () => void; onPick: (who: string) => void; onRest: () => void }) => {
+    const one: Built = { mood: o.mood, intro: !!o.intro, got: new Map(), disposed: false, land: o.onFollowEnd, pick: o.onPick, rest: o.onRest }, take = (name: string) => (...a: unknown[]) => { one.got.set(name, a); return null; };
     at.built.push(one);
     return {
-      ready: at.ready ?? Promise.resolve(), dispose: () => { one.disposed = true; },
-      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "pile", "screens", "letGo", "places", "fly", "tour", "pace", "settle", "replay"].map((k) => [k, take(k)])),
+      ready: at.ready ?? Promise.resolve(), still: () => document.createElement("canvas"), dispose: () => { one.disposed = true; },
+      pin: (el: unknown, to: string) => take(`pin ${to}`)(el), ...Object.fromEntries(["show", "follow", "aim", "tag", "quality", "dash", "pile", "screens", "letGo", "places", "fly", "tour", "pace", "settle", "replay", "mood"].map((k) => [k, take(k)])),
     };
   },
 }));
 vi.mock("../office-intro", async (real) => ({ ...(await real<object>()), introDue: () => at.due, introSeen: () => { at.due = false; at.flown++; } }));
 vi.mock("@starterkit/ui/motion", async (real) => ({ ...(await real<object>()), usePrefersReducedMotion: () => at.reduced }));
-vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: at.theme }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useParams: () => ({}) }));
 vi.mock("../use-aidlc-home", () => ({ useAidlcHomeData: () => ({ data: at.home }) }));
 vi.mock("../use-aidlc", async (real) => ({ ...(await real<object>()), useAidlcLive: () => null }));
@@ -42,6 +42,9 @@ const t = getT("en"), run = atCi(), log = logOf(run), net = networkOfRun(run), s
 const screens: Screens = { desks: { builder: monitorsOf(t, "builder", { run, log, blocks: [] }) ?? [] }, rack: null };
 const view = () => inApp(h(OfficeView, { scene, screens, narration: "The checks run.", said: { ci: "Running" } as never, run: "#7 Add a date filter", onClose: () => {} }));
 
+const NOON = new Date(2026, 11, 31, 12).getTime(), clock = (h: number, m = 0) => act(async () => { vi.setSystemTime(new Date(2026, 11, 31, h, m)); document.dispatchEvent(new Event("visibilitychange")); });
+/** The new scene has come up under the old picture, and that has faded. */
+const faded = () => act(async () => { for (const name of ["transitionend", "webkitTransitionEnd"]) el("office-held")?.dispatchEvent(new Event(name, { bubbles: true })); });
 let root: Root | null = null, asked: string[] = [], had: typeof HTMLCanvasElement.prototype.getContext;
 const mount = () => { const el = document.createElement("div"); document.body.append(el); root = createRoot(el); };
 const put = (node: ReturnType<typeof view>) => act(async () => { root!.render(node); });
@@ -53,8 +56,8 @@ const part = () => act(async () => { const puff = el("office-loader")!.querySele
 const close = async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; };
 const mode = () => document.querySelector('[data-slot="office"]')?.getAttribute("data-mode");
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-  Object.assign(at, { built: [], due: false, flown: 0, ready: null, reduced: false, theme: "light", home: undefined, runs: { runs: null, failed: false }, run: { data: null, words: null, log: LOG, project: "", pending: false, failed: false } });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"], now: NOON });
+  Object.assign(at, { built: [], due: false, flown: 0, ready: null, reduced: false, home: undefined, runs: { runs: null, failed: false }, run: { data: null, words: null, log: LOG, project: "", pending: false, failed: false } });
   asked = []; had = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = ((kind: string) => { asked.push(kind); return {}; }) as never;
   vi.stubGlobal("fetch", () => new Promise(() => {}));
@@ -85,18 +88,37 @@ describe("the office's graphics contexts: the browser keeps only so many before 
   });
 });
 
-describe("another theme while the office is open: the scene is built again", () => {
+describe("night falls while the office is open: the scene is built again", () => {
   it("the new one gets everything the first one had: the run, the wall screen, the monitors, the bubble and both labels", async () => {
     mount(); await put(view()); await later(2.5);
     const had = [...at.built[0]!.got.keys()].sort();
     expect(had).toEqual(expect.arrayContaining(["dash", "follow", "pin folder", "pin tablet", "screens", "show"]));
-    at.theme = "dark"; await put(view()); await later(2.5);
-    expect(at.built.map((b) => [b.dark, b.disposed])).toEqual([[false, true], [true, false]]);
+    await clock(18, 15); await later(2.5);
+    expect(at.built.map((b) => [b.mood, b.disposed])).toEqual([["day", true], ["night", false]]);
     expect(mode()).toBe("scene");
     const now = at.built[1]!.got;
     expect([...now.keys()].sort()).toEqual(expect.arrayContaining(had));
     expect(now.get("screens")).toEqual([screens]);
     for (const k of ["follow", "pin folder", "pin tablet"]) expect((now.get(k)![0] as HTMLElement).isConnected, k).toBe(true);
+  });
+  it("the last picture stands until the new one is up: no loader, no drone, and the bars stay", async () => {
+    let up = () => {};
+    mount(); await put(view()); await later(2.5); await part();
+    at.ready = new Promise<void>((done) => { up = done; }); at.due = true;
+    await clock(18, 15); await later(2.5);
+    const words = el("office-title")!.textContent;
+    expect([mode(), !!el("office-held")!.querySelector("canvas"), el("office-loader"), !!el("office-full"), !!el("office-camera")]).toEqual(["loading", true, null, true, true]);
+    expect(words).not.toContain(t("office.loading"));
+    await act(async () => up()); await later(0.1);
+    expect([mode(), at.built[1]!.intro, el("office-held")!.className.includes("opacity-0"), el("office-loader")]).toEqual(["scene", false, true, null]);
+    await faded(); expect(el("office-held")).toBeNull();
+  });
+  it("from morning to evening the light alone changes, by itself at the hour", async () => {
+    vi.setSystemTime(new Date(2026, 11, 31, 9, 59, 50));
+    mount(); await put(view()); await later(2.5);
+    expect([at.built[0]!.mood, at.built[0]!.got.get("mood")]).toEqual(["morning", ["morning"]]);
+    await later(10); expect(at.built[0]!.got.get("mood")).toEqual(["day"]);
+    await clock(16); expect([at.built.length, at.built[0]!.disposed, at.built[0]!.got.get("mood")]).toEqual([1, false, ["evening"]]);
   });
 });
 
@@ -164,7 +186,7 @@ describe("the drone's way in, once a session", () => {
     await act(async () => el("office-intro-skip")!.click());
     expect([two.got.get("aim"), el("office-intro-skip")]).toEqual([[{ kind: "auto" }], null]);
   });
-  it("Replay intro flies it again though it was seen, once: a new theme after it goes straight to the office", async () => {
+  it("Replay intro flies it again though it was seen, once: nightfall after it goes straight to the office", async () => {
     mount(); await put(flying()); await later(2.5); await part();
     expect(at.built[0]!.intro).toBe(false);
     await act(async () => el("office-intro-again")!.click()); await later(2.5);
@@ -173,20 +195,44 @@ describe("the drone's way in, once a session", () => {
     expect([at.built[1]!.got.has("fly"), el("office-intro-skip")!.textContent]).toEqual([true, t("office.intro.skip")]);
     await act(async () => at.built[1]!.land());
     expect(el("office-intro-again")).not.toBeNull();
-    at.theme = "dark"; await put(flying()); await later(2.5);
-    expect([at.built[2]!.dark, at.built[2]!.intro]).toEqual([true, false]);
+    await clock(19); await later(2.5);
+    expect([at.built[2]!.mood, at.built[2]!.intro]).toEqual(["night", false]);
+  });
+});
+
+/** Chooses `to` under `from` in the office's menu. */
+const pickIn = async (from: string, to: string) => {
+  await act(async () => { await menuLoader.load(); });
+  const press = (x: Element | null | undefined, key: string) => act(async () => { (x as HTMLElement).focus(); x!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+  await press(el("office-more"), "Enter");
+  await press([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent!.startsWith(from)), "ArrowRight");
+  await press([...document.querySelectorAll('[role="menuitemradio"]')].find((x) => x.textContent === to), "Enter");
+};
+describe("the time of day in the menu", () => {
+  afterEach(() => localStorage.clear());
+  const pick = (to: string) => pickIn(t("office.mood"), to);
+  it("the viewer's choice goes before the clock, is remembered, and Auto gives it back to the clock", async () => {
+    mount(); await put(view()); await later(2.5); await part();
+    await pick(t("office.mood.evening")); expect([at.built.length, at.built[0]!.got.get("mood")]).toEqual([1, ["evening"]]);
+    await clock(20); expect(at.built.length).toBe(1);
+    await close(); mount(); await put(view()); await later(2.5); await part();
+    expect(at.built[1]!.mood).toBe("evening");
+    await pick(t("office.mood.auto")); await later(2.5);
+    expect([at.built.length, at.built[2]!.mood]).toEqual([3, "night"]);
+  });
+  it("there is nothing to light over the still picture", async () => {
+    localStorage.setItem("aidlc.office.quality", "still");
+    mount(); await put(view()); await later(2.5);
+    await act(async () => { await menuLoader.load(); });
+    await act(async () => { el("office-more")!.focus(); el("office-more")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent!);
+    expect([items.some((x) => x.startsWith(t("office.quality"))), items.some((x) => x.startsWith(t("office.mood")))]).toEqual([true, false]);
   });
 });
 
 describe("Still, the lowest quality (PRD 12.12.7)", () => {
   afterEach(() => localStorage.clear());
-  const pick = async (to: string) => {
-    await act(async () => { await menuLoader.load(); });
-    const press = (x: Element | null | undefined, key: string) => act(async () => { (x as HTMLElement).focus(); x!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); await vi.advanceTimersByTimeAsync(50); });
-    await press(el("office-more"), "Enter");
-    await press([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent!.startsWith(t("office.quality"))), "ArrowRight");
-    await press([...document.querySelectorAll('[role="menuitemradio"]')].find((x) => x.textContent === to), "Enter");
-  };
+  const pick = (to: string) => pickIn(t("office.quality"), to);
   it("no scene is built, it says why, and the menu leads back to one", async () => {
     localStorage.setItem("aidlc.office.quality", "still");
     mount(); await put(view()); await later(2.5);
@@ -275,9 +321,9 @@ describe("where the camera looks (PRD 12.12.6): it follows the work, or stays wh
     await press("office-camera"); await pick("builder"); expect(el("office-card")).not.toBeNull();
     await pick("area:table"); expect([el("office-card"), aim()]).toEqual([null, { kind: "auto" }]);
   });
-  it("another theme builds the scene again and keeps the choice; the keyboard reaches every area", async () => {
+  it("nightfall builds the scene again and keeps the choice; the keyboard reaches every area", async () => {
     mount(); await shown(); await later(2.5);
-    await press("office-camera"); at.theme = "dark"; await shown(); await later(2.5);
+    await press("office-camera"); await clock(19); await later(2.5);
     expect([at.built.length, aim()]).toEqual([2, { kind: "wide" }]);
     const areas = [...document.querySelectorAll<HTMLElement>('[data-who^="area:"]')];
     expect(areas.map((a) => a.textContent)).toEqual(["Round table", "Agents' desks", "Glass room", "Game corner", "Table tennis and reading corner", "Pantry and lifts"].map((a) => `Look closer: ${a}`));
