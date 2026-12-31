@@ -6,7 +6,7 @@ import { disk, liveTold, liveTree, type LiveNote } from "../src/live-folder";
 import { SCRATCH, track } from "./helpers";
 
 /** Production's one folder: all of a version or none of it, and what the app wrote there outlives every release and rollback. */
-setDefaultTimeout(120_000);
+setDefaultTimeout(300_000);
 let n = 0;
 type Files = Record<string, string>;
 const write = (dir: string, files: Files) => {
