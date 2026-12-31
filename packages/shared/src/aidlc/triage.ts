@@ -116,13 +116,25 @@ const tidy = (s: string) => s.replace(/[^\S\n]+/g, " ").replace(/ ?\n\s*/g, "\n"
 /** The words that decided, on one line, as the recorded rule shows them. */
 const word = (found: string) => found.toLowerCase().replace(/\s+/g, " ");
 
+/**
+ * A sentence of its own that says the new thing needs no login ("Tidak perlu login."). Only there does the word ask nothing
+ * of the login: said about something ("halaman laporan tidak perlu login"), or with "lagi" or "untuk ...", it opens what was closed.
+ */
+const NO_LOGIN = new RegExp(`(^|[.!?;\\n]\\s*)(?:${NOT} (?:perlu|usah|butuh|harus|pakai|ada)|tanpa) (?:ada )?log[ -]?in(?=\\s*(?:[.!?;,\\n]|$)|\\s(?:dan|and)\\s)`
+  + "|(^|[.!?;\\n]\\s*)(?:no log[ -]?in(?: is)?(?: (?:needed|required|necessary))?|log[ -]?in is(?: not|n't) (?:needed|required|necessary)|without (?:a )?log[ -]?in)(?=\\s*(?:[.!?;,\\n]|$)|\\sand\\s)", "gi");
+/** The title of something added. "Buat" is left out: "buat laporan bisa dibuka siapa saja" changes what is there. */
+const ADDS = new RegExp(`^(?:(?:tolong|mohon|please)\\s)?(?:${verb("tambah", "nambah")}|buat(?:kan|in)|bikin(?:kan|in)|add|create|build)\\b`, "i");
+/** The request without that sentence, when it adds something and no Admin's part is in it. */
+const loginAside = (head: string, intent: string) => (ADDS.test(head) && !/\badmin/i.test(intent) ? intent.replace(NO_LOGIN, (_, a?: string, b?: string) => a ?? b ?? "") : intent);
+
 export function triage(title: string, text: string): Triage {
   const [head, body] = [tidy(title), tidy(text)];
   const all = `${head}\n${body}`;
   const steps = body.search(STEPS);
   const intent = steps < 0 ? all : `${head}\n${body.slice(0, steps)}`;
+  const risky = loginAside(head, intent);
   for (const [category, re] of HIGH_RISK) {
-    const m = intent.match(re);
+    const m = risky.match(re);
     if (m) return { path: "full", risk: "High", rule: `High-risk category ${category}: mentions "${word(m[0])}". High risk always takes the full path.` };
   }
   const asked = tidy(intent.replace(QUOTED, " "));
