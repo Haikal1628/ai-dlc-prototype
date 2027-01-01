@@ -1,10 +1,11 @@
 "use client";
 import { QueryProvider } from "@/components/query-provider";
+import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 import { Button } from "@starterkit/ui/ui/button";
 import { QaColumns } from "./components/qa-view";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
-import { LimitCounter, Panel } from "@starterkit/ui/ds";
+import { ChunkBoundary, LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
 import type { Lang, Messages } from "./i18n";
 import { BuildWithField } from "./build-with-field";
@@ -14,8 +15,7 @@ import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
 import { RunStepper } from "./components/run-stepper";
 import { DecisionCard } from "./components/decision-card";
-import { InProduction } from "./components/in-production";
-import { RolledBack } from "./components/rolled-back";
+import { LazyShape } from "./components/lazy-shape";
 import { HelpPanel } from "./components/help-panel";
 import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
@@ -28,6 +28,10 @@ import { SKETCH_SVG } from "./sketch-sample";
 import { newRun, type Risk, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend, type G2Checks } from "@starterkit/shared/aidlc/recommend";
 import { blockWords, errorWords, failureWords } from "./localize";
+
+// Loaded on demand, as the run page does (DEC-067).
+const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
+const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
 
 /**
  * /aidlc/parts: every AI-DLC part in its states, on fictional data (Contoh Logistik), for the design review before W1
@@ -221,13 +225,13 @@ function Parts() {
             ready={{ settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } }}
             release={{ title: RELEASED.title, users: "The greeting shows the signed-in person's own name.", approval: { name: "Rina", ago: "1 h ago", reason: "Tried it, the name is right." }, before: { run: 9, sha: "0123456789abcdef" } }}
             onDecide={() => {}} />
-          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
-          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}}
-            check={{ ok: true, at: NOW, since: NOW - H, why: null, detail: null, restartedAt: null }} />
-          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}} onSwitch={async () => {}}
-            check={{ ok: false, at: NOW, since: NOW, why: "off", detail: null, restartedAt: null }} off={{ at: NOW, byName: "Owen Halim", reason: "The prices on it are wrong." }} />
-          <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
-            fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
+          <ChunkBoundary><InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} /></ChunkBoundary>
+          <ChunkBoundary><InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}}
+            check={{ ok: true, at: NOW, since: NOW - H, why: null, detail: null, restartedAt: null }} /></ChunkBoundary>
+          <ChunkBoundary><InProduction run={RELEASED} blocked={null} busy={false} problem={null} onRollback={async () => {}} onSwitch={async () => {}}
+            check={{ ok: false, at: NOW, since: NOW, why: "off", detail: null, restartedAt: null }} off={{ at: NOW, byName: "Owen Halim", reason: "The prices on it are wrong." }} /></ChunkBoundary>
+          <ChunkBoundary><RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
+            fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} /></ChunkBoundary>
         </div>
       </Section>
       <NetworkSections parkedWhat={failure.what} />

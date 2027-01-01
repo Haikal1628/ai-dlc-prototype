@@ -80,3 +80,9 @@ export function readAgentSettings(x: unknown): AgentSettings | null {
   }
   return out;
 }
+/** For who starts a request: the settings it is to keep, or an error when any of them is none. */
+export function checkedAgentSettings(x: AgentSettings): AgentSettings {
+  const settings = readAgentSettings(x);
+  if (!settings) throw new Error(SETTINGS_UNREADABLE);
+  return settings;
+}

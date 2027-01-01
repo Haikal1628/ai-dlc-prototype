@@ -4,7 +4,7 @@
  * API worker a Postgres store, and both pass the same contract (`store-contract.ts`). Pure: no I/O here; MemoryRunStore
  * is the reference store the contract is checked on.
  */
-import type { AgentSettings } from "./model";
+import { checkedAgentSettings, type AgentSettings } from "./model";
 import type { ProductFrom } from "./product";
 import type { SecurityFixes } from "./security-check";
 import { eventsSince, makeEvent, type RunEvent } from "./events";
@@ -110,7 +110,7 @@ export function withoutOpen({ open, lost }: Pick<RunRecord, "open" | "lost">): P
  * engine adopts it through the store like one it opened itself. What the API writes for "submit a request".
  */
 export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string; roles?: readonly ConditionalAgent[]; designFirst?: boolean; product?: ProductFrom; fixes?: SecurityFixes; agentSettings?: AgentSettings; buildWith?: BuildWith }): { record: RunRecord<never, never>; events: RunEvent[] } {
-  const run: RunState = { ...newRun(i), applying: { kind: "start" } };
+  const run: RunState = { ...newRun(i.agentSettings ? { ...i, agentSettings: checkedAgentSettings(i.agentSettings) } : i), applying: { kind: "start" } };
   const blank: RunRecord<never, never> = {
     run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null,
     effort: {}, exported: null,

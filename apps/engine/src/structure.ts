@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { ARTIFACTS } from "@starterkit/shared/aidlc/events";
 import { brokenImports, heldByImports, readImportRules } from "@starterkit/shared/aidlc/import-rules";
-import { asksKind, BUILD_NAMES, chosenKind, type BuildWith } from "@starterkit/shared/aidlc/build-with";
+import { asksKind, chosenKind } from "@starterkit/shared/aidlc/build-words";
+import { BUILD_NAMES, type BuildWith } from "@starterkit/shared/aidlc/build-with";
 import { assigned, findsCause, LOOK_ROUNDS, plannedFiles, STRUCTURE_CHECK, type RunState } from "@starterkit/shared/aidlc/run";
 import { CODE_FILE, judged, LINT_FILE, lintProblem, misplaced, NAMINGS, readStructure, standardAsked, standardFor, standardInShort, STRUCTURE_FILE, tooLong, unreadPlaces } from "@starterkit/shared/aidlc/structure";
 import type { PhoneKind } from "@starterkit/shared/aidlc/structure";

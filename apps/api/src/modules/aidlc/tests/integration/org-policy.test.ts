@@ -245,4 +245,19 @@ describe("Settings / AI helpers (Q36, Q37)", () => {
     expect(seen[before]!.every((s) => !s || !Object.keys(s).length)).toBe(true);
     expect(seen[after]).toEqual([PRESETS.saver]);
   });
+
+  it("the retry after a red CI is named by the models and efforts the request works with", async () => {
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
+    const broken = { "src/greet.ts": "export function greet(name: string): string {\n  return `Hi`;\n}\n" };
+    const retried = async () => {
+      const id = await send();
+      for (let i = 0; i < 40; i++) if (!(await advanceRun(db, { spaceId: f.spaceId, runId: id }, { live: true, liveAgents: async () => stubAgents({ builds: [broken, {}] }) })).more) break;
+      const titles = (await runOf(id)).log.map((e) => e.title);
+      await db.update(aidlcRuns).set({ stage: "killed" }).where(eq(aidlcRuns.id, id));
+      return titles.filter((x) => x === "Retry at high effort" || x === "The Software Engineer tries again");
+    };
+    expect(await retried()).toEqual(["Retry at high effort"]);
+    expect((await models(PRESETS.saver, null)).status).toBe(200);
+    expect(await retried()).toEqual(["The Software Engineer tries again"]);
+  });
 });

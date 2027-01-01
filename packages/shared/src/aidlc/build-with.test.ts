@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { asksKind, BUILD_NAMES, BUILD_WITH, chosenKind, isBuildWith, kindAfter, kindAnswered, kindsNamed, kindWanted, type BuildWith } from "./build-with";
+import { asksKind, chosenKind, kindAfter, kindAnswered, kindsNamed, kindWanted } from "./build-words";
+import { BUILD_NAMES, BUILD_WITH, isBuildWith, type BuildWith } from "./build-with";
 
 const WEB = "A website people can put on the home screen of their phone";
 const Q = { options: ["React Native", "Flutter", "Kotlin (Android only)", WEB] };

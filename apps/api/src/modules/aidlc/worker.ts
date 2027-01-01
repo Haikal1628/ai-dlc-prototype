@@ -501,7 +501,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), ports: portsHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path, org?.agentModels) : noAgents()) : (deps.agents ?? noAgents)(), ...(deps.scanners ? { scanners: deps.scanners } : {}),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
-    store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
+    store, policy: policyFor(project, org), ...(isLive && org && Object.keys(org.agentModels).length ? { agentSettings: org.agentModels } : {}), gateSlaMs: project.slaHours * 3_600_000, now,
     highRiskPaths: areas,
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).

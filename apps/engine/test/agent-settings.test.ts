@@ -80,3 +80,16 @@ test("a request keeps the settings it was sent with, after a restart and once an
   expect(used).toEqual(["claude-sonnet-5-6"]);
   expect([pushed?.model, pushed?.effort]).toEqual(["claude-sonnet-5-6 via test", "xhigh"]);
 });
+
+test("the retry after a red CI is named by the Admin's rules for a request that keeps no settings of its own", async () => {
+  const dir = await freshProject("judul-ulang"), broken = { "src/farewell.ts": "export function farewell(name: string): string {\n  return `Bye`;\n}\n" };
+  const make = (agentSettings?: AgentSettings) => new Engine({ dir, home: `${dir}-home`, worktrees: `${dir}-trees`, agents: stubAgents({ builds: [broken, {}] }), ...(agentSettings ? { agentSettings } : {}) });
+  const { id } = await make().submit(RINA, "Add a farewell message", "Users get a farewell message with their name when they leave.");
+  const admin = make({ Builder: { model: "claude-sonnet-5-6", effort: "high" } }), g1 = await admin.advance(id);
+  await admin.decideG1(id, RINA, "approve", "", g1.baselineVersion!);
+  const r = await admin.advance(id), titles = (await admin.since(id, {})).events.map((e) => e.title);
+  expect([r.stage, r.agentSettings]).toEqual(["verified", undefined]);
+  expect(titles).toContain("The Software Engineer tries again");
+  expect(titles).not.toContain("Retry at high effort");
+  expect(() => new Engine({ dir, home: `${dir}-home`, worktrees: `${dir}-trees`, agents: stubAgents(), agentSettings: { Builder: { model: "opus --x" } } as never }).submit(RINA, "x", "A change.")).toThrow("not on the list");
+});

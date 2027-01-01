@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   LOOK_CHECK, LOOK_ROUNDS, STRUCTURE_CHECK, POLICY, areaRefused, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
@@ -5,7 +6,9 @@ import {
 } from "./run";
 import { answerOf } from "./admin-decisions";
 import { EVIDENCE_CRITERIA_MAX, type QaCriterion } from "./evidence";
+import { type Effort, type AgentSettings, SETTINGS_UNREADABLE } from "./model";
 import { recommend } from "./recommend";
+import { requestRecord } from "./store";
 
 const T = 1_800_000_000_000;
 const OWNER: Viewer = { person: "Rina", role: "Owner" };
@@ -33,6 +36,24 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
   it("triage records path and rule; the full path goes to the Planner, the light path to the Builder", () => {
     expect(triaged(intakeDone(fresh(), T), T)).toMatchObject({ stage: "planning", triage: { path: "full" } });
     expect(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T)).toMatchObject({ stage: "building", triage: { path: "light" } });
+  });
+  it("the retry's title says high only when the Software Engineer goes on at high: the run's own settings, else the Admin's", () => {
+    const title = (admin?: Effort, own?: Effort) =>
+      ciResult({ ...atCi(), ...(own ? { agentSettings: { Builder: { model: "claude-opus-5-5", effort: own } } } : {}) }, false, T, 500, POLICY, undefined, admin).log.at(-1)!.title;
+    const HIGH = "Retry at high effort", AGAIN = "The Software Engineer tries again";
+    expect([title(), title("medium"), title("low"), title("high"), title("max")]).toEqual([HIGH, HIGH, AGAIN, AGAIN, AGAIN]);
+    expect([title("high", "medium"), title("medium", "high")]).toEqual([HIGH, AGAIN]);
+  });
+  it("a request is not recorded with a model or effort that is on no list; {} is none", () => {
+    const ask = (agentSettings: unknown) => requestRecord({ id: 1, title: "x", text: "x", requester: "Rina", at: T, agentSettings: agentSettings as AgentSettings }).record.run.agentSettings;
+    const good: AgentSettings = { Builder: { model: "claude-sonnet-5-6", effort: "high" } };
+    expect([ask(good), ask({}), ask(undefined)]).toEqual([good, undefined, undefined]);
+    expect(() => ask({ Builder: { model: "opus --x", effort: "high" } })).toThrow(SETTINGS_UNREADABLE);
+  });
+  it("what only reads a run brings none of the steps' word readers and rubric into a page (DEC-067)", () => {
+    const from = [...readFileSync(new URL("./run.ts", import.meta.url), "utf8").matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
+    for (const f of ["./model", "./build-with", "./build-words", "./triage", "./triage-rules", "./writable"]) expect(from).not.toContain(f);
+    expect(readFileSync(new URL("./build-with.ts", import.meta.url), "utf8")).not.toContain("RegExp");
   });
   it("a CI failure under the limit retries; at the limit it parks; totals count both", () => {
     const once = ciResult(atCi(), false, T, 500);

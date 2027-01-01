@@ -1,4 +1,4 @@
-import type { AgentSettings } from "@starterkit/shared/aidlc/model";
+import { checkedAgentSettings, type AgentSettings } from "@starterkit/shared/aidlc/model";
 import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import { fieldsOf, planSummaryOf, shortPlan, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { dockerState, opensAsPhone, phoneCheck, phoneKind, phoneTools, plansPhoneKind, toolsLine, type DockerState } from "./phone-app";
-import { chosenKind } from "@starterkit/shared/aidlc/build-with";
+import { chosenKind } from "@starterkit/shared/aidlc/build-words";
 import { asPlanned, choiceProblem, kindOf, plannedKind, recordStructure, RUN_STRUCTURE, structureCheck, structureMeets, structureProblem } from "./structure";
 import { putTidied, tidyChange, type Tidied } from "./tidy";
 import { STRUCTURE_FILE } from "@starterkit/shared/aidlc/structure";
@@ -108,7 +108,8 @@ export interface EngineOptions {
    * (§4.5.4 point 3). Each must be a role the agents can play.
    */
   roles?: readonly ConditionalAgent[];
-  /** The model and effort per agent a request starts with (PRD 19.7); it keeps them to its end, whatever this says later. Absent: as always. */
+  /** The model and effort per agent a request starts with (PRD 19.7); it keeps them to its end, whatever this says later. For a
+   * request that keeps none they are what its agents were made with, so its log says so. Absent: as always. */
   agentSettings?: AgentSettings;
   /**
    * The git remote `main` is pushed to right after a G2 merge (the owner's flow, 17 Dec 2026: G2 approved means merged and
@@ -390,7 +391,7 @@ export class Engine {
     if (asked && !(await readProject(this.o.dir)).areas.some((a) => a.id === asked)) throw new Error(`The area ${asked} is not in this project's settings.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(await lastRunOnMain(this.o.dir), ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
-    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), ...(this.o.agentSettings ? { agentSettings: this.o.agentSettings } : { models: this.o.agents.models }), policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}), ...(o.fixes ? { fixes: o.fixes } : {}), ...(o.product ? { product: o.product } : {}) }), applying: { kind: "start" as const } };
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), ...(this.o.agentSettings ? { agentSettings: checkedAgentSettings(this.o.agentSettings) } : { models: this.o.agents.models }), policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}), ...(o.designFirst ? { designFirst: true } : {}), ...(o.fixes ? { fixes: o.fixes } : {}), ...(o.product ? { product: o.product } : {}) }), applying: { kind: "start" as const } };
     const s: State = {
       run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: {}, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
@@ -596,7 +597,7 @@ export class Engine {
       const risky = await this.touchesRisk(s, cfg), fresh = Boolean(ci.security?.found.some(heavy)), fixes = Boolean(s.run.fixes);
       s.run = rosterUpdate(s.run, "Security", risky || fresh || fixes, done, fixes ? "securityFix" : fresh ? "newFinding" : "highRiskPath");
     }
-    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy, ci.untried);
+    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy, ci.untried, this.o.agentSettings?.Builder?.effort);
     // Checked again, and the tools are still missing: it waits for the final approval as before, its test server with it.
     if (s.run.stage === "verified" && !s.run.applying) await this.startPreview(s);
   }
